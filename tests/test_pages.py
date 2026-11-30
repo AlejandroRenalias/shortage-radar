@@ -198,12 +198,15 @@ def test_home_is_the_patient_page_and_the_old_home_is_the_professional_page():
     out = render_pages(749, {'substitute': 5, 'no_alternative': 1, 'nogroup': 1, 'vet': 1}, None, 3, '2026-11-24')
     home, pros = out['index.html'], out['professionals.html']
     assert 'data-page="index"' in home and 'src="patient.js"' in home and 'data-page="professionals"' in pros and 'src="home.js"' in pros
-    # First screen: the question, the search and the hint, with the one closed dropdown after them; no counts, strip, picture or charts.
+    # First screen: the question, the search and the hint, then a status line, the week facts and three shortcuts, then the one closed dropdown; no strip, triage or charts.
     main = home[home.index('<main'):home.index('</main>')]
     assert main.index('data-i18n="ptQuestion"') < main.index('role="search"') < main.index('data-i18n="ptHint"') < main.index('<details')
     assert main.count('<details') == 1 and '<details class="eu-fold eu-notes pt-info">' in main and '<details open' not in main
-    for gone in ('class="strip"', 'id="triage"', 'eu-hero-art', 'id="hero-line"', 'id="facts"', 'id="shelf"'):
+    for gone in ('class="strip"', 'id="triage"', 'id="hero-line"', 'id="facts"', 'id="shelf"'):
         assert gone not in main
+    assert main.index('id="pt-results"') < main.index('id="pt-extra"') < main.index('<details')
+    assert main.count('class="pt-go"') == 3 and all(f'href="{h}"' in main for h in ('shortages.html', 'critical.html', 'trends.html'))
+    assert 'eu-hero-art' not in main[:main.index('<details')]
     # The dropdown links to the professional page and the About page; the footer links to the professional page on every page.
     box = main[main.index('<details'):]
     assert 'href="professionals.html"' in box and 'href="about.html"' in box and 'data-i18n="ptInfoStock"' in box
@@ -256,3 +259,41 @@ def test_no_page_script_or_stored_state_for_the_tab_mark():
         if meta['file'] not in out:
             continue
         assert 'tabbar.js' not in out[meta['file']] and 'referrerpolicy' not in out[meta['file']]
+
+
+NEW_KEYS = ['ptStatusLabel', 'ptGoShortagesText', 'ptGoEuText', 'ptGoTrendsText']
+BANNED = ['available', 'availability', 'in stock', 'out of stock', 'supply', 'supplied', 'shortage-free', 'safe', 'substitute']
+
+
+def new_strings():
+    i18n = (ROOT / 'site' / 'i18n.js').read_text(encoding='utf-8')
+    en_part, fi_part = i18n.split('\n  fi: {', 1)
+    out = {'en': [], 'fi': []}
+    for lang, part in (('en', en_part), ('fi', fi_part)):
+        for key in NEW_KEYS:
+            m = re.search(rf'^    {key}: "([^"]+)",$', part, re.M)
+            assert m, (lang, key)
+            out[lang].append(m.group(1))
+    return out
+
+
+def test_new_home_strings_have_no_banned_words_in_english_or_finnish():
+    strings = new_strings()
+    html = render_pages(749)['index.html']
+    extra = html[html.index('id="pt-extra"'):html.index('<details')]
+    en_template = re.findall(r'data-i18n="(?:ptStatusLabel|ptGo\w+)">([^<]+)<', extra)
+    assert len(en_template) == 4 and en_template == strings['en']
+    for text in strings['en'] + en_template:
+        for word in BANNED:
+            assert not re.search(rf'{re.escape(word)}', text, re.I), (word, text)
+    # The Finnish draft text must not promise stock or pharmacy supply either.
+    for text in strings['fi']:
+        for word in ('saatavilla', 'varastossa', 'turvallinen', 'korvaava', 'apteekissa'):
+            assert word not in text.lower(), (word, text)
+    assert all(strings['fi'])
+
+
+def test_home_status_line_text_comes_from_the_build_numbers():
+    html = render_pages(736, None, None, 36, '2026-11-30')['index.html']
+    assert 'id="pt-count" data-count="736" data-soon="36">Fimea’s list: 736 packages in shortage now, 36 more expected to start within 2 weeks.' in html
+    assert 'id="hero-fresh" hidden' in html and 'id="stale" hidden' in html

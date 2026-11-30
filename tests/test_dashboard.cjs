@@ -1781,3 +1781,44 @@ test('the third count is named as all listed notices, including starts after two
   const html = homeWith("{'substitute': 539, 'no_alternative': 61, 'nogroup': 117, 'vet': 39}");
   assert.match(html, /id="strip-asof" data-asof="2026-11-24">Counts are as of 24 Nov 2026\./);
 });
+
+test('home status line and week facts show the numbers of summary.json and week.json, in English and Finnish', () => {
+  const [env, get] = pageEnv(['patient.js']);
+  const summary = JSON.parse(fs.readFileSync('site/summary.json', 'utf8').length ? fs.readFileSync('site/summary.json', 'utf8') : '{}');
+  const week = {from: '2026-11-23', to: '2026-11-30', new: 56, left: 41};
+  vm.runInContext(`summary=${JSON.stringify({short_now: 736, expected_soon: 36})}; week=${JSON.stringify(week)}; renderExtra();`, env);
+  assert.equal(get('pt-count').textContent, 'Fimea’s list: 736 packages in shortage now, 36 more expected to start within 2 weeks.');
+  assert.equal(get('pt-week').hidden, false);
+  assert.match(get('pt-week-facts').innerHTML, />56<.*New on the list.*>41<.*Left the list/s);
+  vm.runInContext("language='fi'; renderExtra();", env);
+  assert.match(get('pt-count').textContent, /736 pakkauksella.*36 lisää/);
+  assert.match(get('pt-week-since').textContent, /23\.11\.2026/);
+  // No week.json: the week block stays hidden.
+  vm.runInContext("week=null; renderExtra();", env);
+  assert.equal(get('pt-week').hidden, true);
+  void summary;
+});
+
+test('home status numbers equal summary.json when it is built', { skip: !fs.existsSync('site/summary.json') }, () => {
+  const s = JSON.parse(fs.readFileSync('site/summary.json', 'utf8'));
+  const [env, get] = pageEnv(['patient.js']);
+  vm.runInContext(`summary=${JSON.stringify(s)}; renderExtra();`, env);
+  assert.ok(get('pt-count').textContent.includes(numberOf(s.short_now)) && (!s.expected_soon || get('pt-count').textContent.includes(numberOf(s.expected_soon))));
+  const html = fs.readFileSync('site/index.html', 'utf8');
+  assert.ok(html.includes(`data-count="${s.short_now}" data-soon="${s.expected_soon}"`));
+});
+function numberOf(n) { return new Intl.NumberFormat('en-GB').format(n); }
+
+test('a search hides the extra home content and the answer cards still draw', async () => {
+  const [env, get] = pageEnv(['patient.js']);
+  const section = {classList: {on: false, toggle(name, on) { this.on = on; }}};
+  get('pt-page'); Object.assign(get('pt-page'), section);
+  vm.runInContext(`snapshotDate='2026-11-25'; currentRows=${JSON.stringify(names)}; pastRows=[]; registerNames=${JSON.stringify(index)}; query='buranagel'; render();`, env);
+  assert.equal(get('pt-page').classList.on, true);
+  assert.ok(get('pt-results').innerHTML.includes('Fimea lists a shortage.') && get('pt-results').innerHTML.includes('Buranagel 50 mg/g'));
+  vm.runInContext("query=''; render();", env);
+  assert.equal(get('pt-page').classList.on, false);
+  assert.equal(get('pt-results').innerHTML, '');
+  const css = read('style.css');
+  assert.match(css, /\.pt-searching \.pt-extra\{display:none\}/);
+});
