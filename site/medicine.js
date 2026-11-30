@@ -36,13 +36,18 @@ function validCard(c, h) {
     if (i && e.first_seen <= eps[i - 1].last_seen) return false;
   }
   if (c.first_seen < h.archive_start || eps[eps.length - 1].last_seen > h.snapshot_date) return false;
+  // Counts the archive can hold: no episode has more captures than days (first to last), and all of them together no more than the archive's captures.
+  const cv = h.coverage, held = cv.captures + (cv.earlier ? cv.earlier.captures : 0);
+  if (eps.some(e => e.captures > dayDiff(e.first_seen, e.last_seen) + 1) || eps.reduce((n, e) => n + e.captures, 0) > held || c.times > held) return false;
+  const kind = c.first_seen === h.archive_start ? 'archive' : (cv.earlier !== null && c.first_seen === cv.first) ? 'series' : '';
+  if (c.first_capture !== kind) return false;
   if (!Array.isArray(c.gaps)) return false;
   for (const g of c.gaps) {
     if (!sameKeys(g, ['from', 'to', 'days']) || !realDate(g.from) || !realDate(g.to) || g.from >= g.to || g.days !== dayDiff(g.from, g.to) || g.days <= h.max_gap_days) return false;
     if (!eps.some(e => e.first_seen <= g.from && g.to <= e.last_seen)) return false;
   }
-  if (!isCount(c.longest) || c.longest > Math.max(...eps.map(e => dayDiff(e.first_seen, e.last_seen)))) return false;
   const lastSeen = eps[eps.length - 1].last_seen;
+  if (!isCount(c.longest) || c.longest > Math.max(...eps.map(e => dayDiff(e.first_seen, e.last_seen))) || c.longest > dayDiff(c.first_seen, lastSeen)) return false;
   if (c.left === null) { if (lastSeen !== h.snapshot_date) return false; }
   else if (!sameKeys(c.left, ['on', 'last_seen', 'after_gap']) || !realDate(c.left.on) || c.left.last_seen !== lastSeen || c.left.on <= lastSeen || c.left.on > h.snapshot_date
     || typeof c.left.after_gap !== 'boolean' || c.left.after_gap !== (dayDiff(lastSeen, c.left.on) > h.max_gap_days)) return false;
@@ -51,20 +56,23 @@ function validCard(c, h) {
     && (n.later === 0) === (n.max_later === 0) && (n.estimate === null || realDate(n.estimate)) && n.current === (c.left === null);
 }
 function validHistoryShard(d, v) {
-  if (!sameKeys(d, ['v', 'archive_start', 'snapshot_date', 'max_gap_days', 'coverage', 'packages']) || d.v !== 1 || !realDate(d.archive_start) || !realDate(d.snapshot_date) || d.archive_start > d.snapshot_date) return false;
+  if (!sameKeys(d, ['v', 'archive_start', 'snapshot_date', 'built', 'max_gap_days', 'coverage', 'packages']) || d.v !== 1 || typeof d.built !== 'string' || d.built === '' || !realDate(d.archive_start) || !realDate(d.snapshot_date) || d.archive_start > d.snapshot_date) return false;
   if (!Number.isInteger(d.max_gap_days) || d.max_gap_days < 1) return false;
   const cv = d.coverage, run = r => sameKeys(r, ['captures', 'first', 'last']) && isCount(r.captures) && r.captures >= 1 && realDate(r.first) && realDate(r.last) && r.first <= r.last;
-  if (!sameKeys(cv, ['captures', 'first', 'last', 'earlier']) || !run({captures: cv.captures, first: cv.first, last: cv.last}) || (cv.earlier !== null && (!run(cv.earlier) || cv.earlier.last >= cv.first))) return false;
+  if (!sameKeys(cv, ['captures', 'first', 'last', 'earlier']) || !run({captures: cv.captures, first: cv.first, last: cv.last}) || (cv.earlier !== null && (!run(cv.earlier) || cv.earlier.last >= cv.first || cv.earlier.first !== d.archive_start)) || cv.last !== d.snapshot_date || (cv.earlier === null && cv.first !== d.archive_start)) return false;
   if (!isObject(d.packages) || !Object.keys(d.packages).every(k => validVnr(k) && k.slice(-2) === v.slice(-2))) return false;
   const c = d.packages[v];
   return isObject(c) && !('withheld' in c) && validCard(c, d);
 }
-// The card must describe the same notices as the page's own data file (two files of different builds are not mixed).
-function agrees(c, events) {
-  const mine = events.filter(e => e.NordicArticleNumber === vnr);
+// The card must come from the same build as the page's own data file (same build time and data date) and describe the same notices, with the same last estimate.
+function agrees(c, page, h) {
+  if (!isObject(page) || !Array.isArray(page.events) || typeof page.generated_at !== 'string' || page.generated_at === '' || h.built !== page.generated_at || h.snapshot_date !== page.snapshot_date) return false;
+  const mine = page.events.filter(e => e.NordicArticleNumber === vnr);
   if (!mine.length || mine.length !== c.notices) return false;
   const first = mine.map(e => e.first_seen).sort()[0], last = mine.map(e => e.last_seen).sort().pop();
-  return c.first_seen === first && c.episodes[c.episodes.length - 1].last_seen === last && (c.left === null) === mine.some(e => !e.removed_on);
+  const key = e => [e.last_seen || '', e.first_seen || '', e.DateOfTheNotification || ''].join('|');
+  const latest = mine.reduce((x, e) => key(e) > key(x) ? e : x);
+  return c.first_seen === first && c.episodes[c.episodes.length - 1].last_seen === last && (c.left === null) === mine.some(e => !e.removed_on) && c.end.estimate === (latest.EndingDate || null);
 }
 function historyMarkup(c, d) {
   const t = copy[language], dt = dateText, cv = d.coverage, e = c.end, limit = numberText(d.max_gap_days);
@@ -93,7 +101,7 @@ function fillHistory() {
   const slot = $('history-slot');
   if (!slot || !shard || !historySettled) return;
   const c = historyShard && validVnr(vnr) ? historyShard.packages[vnr] : null;
-  slot.innerHTML = c && agrees(c, shard.events) ? historyMarkup(c, historyShard) : '';
+  slot.innerHTML = c && agrees(c, shard, historyShard) ? historyMarkup(c, historyShard) : '';
 }
 function detailsMarkup(e) {
   const t = copy[language];

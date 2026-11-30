@@ -21,6 +21,7 @@ from gaps import add_capture, days_between, gaps_of, is_gap
 
 V = 1
 META_KEYS = ('archive_start', 'snapshot_date')
+# `built` is the build time (`generated_at`) that every p/NN.json shard of the same build carries: the page shows a card only when both files say the same.
 
 
 def shard_name(vnr):
@@ -147,15 +148,19 @@ def cards(events, history, end_date_changes):
 
 
 def empty_shards(meta, days):
-    head = dict({'v': V}, **{k: meta[k] for k in META_KEYS}, max_gap_days=gaps.MAX_GAP_DAYS, coverage=coverage(days))
+    head = dict({'v': V}, **{k: meta[k] for k in META_KEYS}, built=meta['generated_at'], max_gap_days=gaps.MAX_GAP_DAYS, coverage=coverage(days))
     return {f'{n:02d}': dict(head, packages={}) for n in range(100)}
 
 
-def read_published(site):
+def read_published(site, meta_built):
     """(events of every p/NN.json, history.json's end_changes), read back from the files the page reads."""
-    published = []
+    published, built = [], set()
     for shard_file in sorted((Path(site) / 'p').glob('[0-9][0-9].json')):
-        published += json.loads(shard_file.read_text(encoding='utf-8'))['events']
+        shard = json.loads(shard_file.read_text(encoding='utf-8'))
+        published += shard['events']
+        built.add(shard.get('generated_at'))
+    if built != {meta_built}:
+        raise ValueError('p/NN.json and the cards come from different builds')
     return published, json.loads((Path(site) / 'history.json').read_text(encoding='utf-8'))['end_changes']
 
 
@@ -188,30 +193,36 @@ def build_shards(events, history, meta, end_date_changes, published, history_end
     return shards, withheld
 
 
+def clear_folder(folder):
+    """Delete every file in `folder`. A file that cannot be deleted does not stop the others; the errors are returned (ASCII text) for one warning."""
+    errors = []
+    for old in list(Path(folder).glob('*')):
+        try:
+            if old.is_file():
+                old.unlink()
+        except OSError as error:
+            errors.append(f'{ascii(old.name)}: {type(error).__name__}: {ascii(str(error))}')
+    return errors
+
+
 def publish_cards(site, events, history, meta, end_date_changes):
     """Write site/h/NN.json. Never raises. It first removes everything in site/h/; if anything fails or a total differs, no shard is left and a warning is printed (the page then shows no card)."""
     folder = Path(site) / 'h'
+    errors = clear_folder(folder)
     try:
-        for old in list(folder.glob('*')):
-            if old.is_file():
-                old.unlink()
-    except OSError:
-        pass
-    try:
-        published, history_end = read_published(site)
+        published, history_end = read_published(site, meta['generated_at'])
         shards, withheld = build_shards(events, history, meta, end_date_changes, published, history_end)
         folder.mkdir(exist_ok=True)
         for name, shard in shards.items():
             (folder / f'{name}.json').write_text(json.dumps(shard, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     except Exception as error:
         print(f'::warning::History cards not built: {type(error).__name__}: {ascii(str(error))}')
-        try:
-            for old in list(folder.glob('*')):
-                if old.is_file():
-                    old.unlink()
-        except OSError:
-            pass
+        errors += clear_folder(folder)
+        if errors:
+            print(f'::warning::History cards: files not removed: {errors[:5]}')
         return {'cards': 0, 'withheld': '*'}
+    if errors:
+        print(f'::warning::History cards: files not removed: {errors[:5]}')
     if withheld:
         print(f'::warning::History cards withheld: {ascii(sorted(withheld.items())[:10])}')
     return {'cards': sum(len(s['packages']) for s in shards.values()) - len(withheld), 'withheld': len(withheld)}

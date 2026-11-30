@@ -16,7 +16,7 @@ import history_cards as H
 from build import HEADER, end_date_changes, events, read_snapshot
 
 ROOT = Path(__file__).resolve().parents[1]
-META = {'archive_start': '2026-01-01', 'snapshot_date': '2026-03-01'}
+META = {'archive_start': '2026-01-01', 'snapshot_date': '2026-03-01', 'generated_at': '2026-03-01T04:00:00+00:00'}
 
 
 def row(vnr='111111', ending='2027-01-01', start='2026-01-01'):
@@ -160,7 +160,7 @@ def test_a_clean_build_publishes_every_card_with_the_shape_the_page_reads(tmp_pa
     result = H.publish_cards(site, es, history, META, end_date_changes)
     assert result == {'cards': 2, 'withheld': 0}
     shard = json.loads((site / 'h' / '11.json').read_text(encoding='utf-8'))
-    assert sorted(shard) == ['archive_start', 'coverage', 'max_gap_days', 'packages', 'snapshot_date', 'v']
+    assert sorted(shard) == ['archive_start', 'built', 'coverage', 'max_gap_days', 'packages', 'snapshot_date', 'v'] and shard['built'] == META['generated_at']
     assert shard['packages']['111111']['times'] == 2 and shard['packages']['111111']['end']['later'] == 1
     assert sorted(p.name for p in (site / 'h').glob('*.json')) == [f'{n:02d}.json' for n in range(100)]
 
@@ -231,10 +231,56 @@ def test_a_failure_in_one_card_withholds_that_card_and_the_build_goes_on(tmp_pat
     assert H.publish_cards(site, es, history, META, end_date_changes)['cards'] == 0
 
 
+def test_shards_of_another_build_than_p_json_are_not_published(tmp_path, capsys):
+    es, history = fixture(tmp_path)
+    site = published_of(es, history, tmp_path)
+    assert H.publish_cards(site, es, history, dict(META, generated_at='2026-03-02T04:00:00+00:00'), end_date_changes) == {'cards': 0, 'withheld': '*'}
+    assert not list((site / 'h').glob('*.json')) and 'different builds' in capsys.readouterr().out
+
+
+def test_cleanup_tries_every_file_and_reports_once_in_ascii(tmp_path, monkeypatch):
+    folder = tmp_path / 'h'
+    folder.mkdir()
+    for n in range(5):
+        (folder / f'{n:02d}.json').write_text('old', encoding='utf-8')
+    real = Path.unlink
+    def flaky(self, *args, **kwargs):
+        if self.name == '01.json':
+            raise PermissionError('kiinni ä')
+        return real(self, *args, **kwargs)
+    monkeypatch.setattr(Path, 'unlink', flaky)
+    errors = H.clear_folder(folder)
+    assert sorted(p.name for p in folder.glob('*')) == ['01.json'] and len(errors) == 1 and ''.join(errors).isascii()
+
+
+def test_build_removes_old_shards_before_the_module_is_imported_and_still_completes(tmp_path, monkeypatch, capsys):
+    import builtins
+    import build
+    (tmp_path / 'site' / 'h').mkdir(parents=True)
+    for n in range(100):
+        (tmp_path / 'site' / 'h' / f'{n:02d}.json').write_text('{"old": true}', encoding='utf-8')
+    monkeypatch.setattr(build, 'ROOT', tmp_path)
+    monkeypatch.setattr(build, 'load_snapshots', lambda: ([('2026-11-01', [row('012345')])], set()))
+    monkeypatch.setattr(build, 'read_rss_counts', lambda: [])
+    monkeypatch.setattr(build, 'register', lambda *args: {'012345': {'name': 'Example', 'current_vnr': '012345', 'atc': 'N02'}})
+    monkeypatch.setenv('LAST_CHECKED', '2026-11-02')
+    real_import = builtins.__import__
+    def refuse(name, *args, **kwargs):
+        if name == 'history_cards':
+            raise OSError('ei löydy ٣')
+        return real_import(name, *args, **kwargs)
+    monkeypatch.setattr(builtins, '__import__', refuse)
+    build.build()                                      # does not raise
+    assert (tmp_path / 'site/current.json').exists() and (tmp_path / 'site/removed.json').exists()
+    assert list((tmp_path / 'site' / 'h').glob('*')) == []
+    out = capsys.readouterr().out
+    assert '::warning::History cards not built: OSError' in out and out.isascii()
+
+
 def test_build_calls_the_module_only_in_a_try_block_and_only_adds_lines():
     text = (ROOT / 'scripts/build.py').read_text(encoding='utf-8')
     i = text.index('from history_cards import publish_cards')
-    assert 'try:' in text[i - 80:i] and 'except Exception' in text[i:i + 200] and 'publish_cards(ROOT / \'site\', es, history, meta, end_date_changes)' in text[i:i + 200]
+    assert 'try:' in text[i - 80:i] and text.index("/ 'site/h').glob") < i and 'except Exception' in text[i:i + 200] and 'publish_cards(ROOT / \'site\', es, history, meta, end_date_changes)' in text[i:i + 200]
 
 
 # ---- the real archive: every package has a card, and it equals a plain re-count from the raw rows (the rules of the phase 0 data check)
