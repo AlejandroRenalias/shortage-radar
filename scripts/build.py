@@ -429,6 +429,12 @@ def build():
         publish_groups(ROOT / 'site', current, meta)
     except Exception as error:
         discard_groups(ROOT / 'site', error)
+    # The history card of each package (h/NN.json) (history_cards.py): checked against the p/NN.json and history.json just written; whatever happens there, the build goes on.
+    try:
+        from history_cards import publish_cards
+        publish_cards(ROOT / 'site', es, history, meta, end_date_changes)
+    except Exception as error:
+        print(f'::warning::History cards not built: {type(error).__name__}: {ascii(str(error))}')
     (ROOT / 'site/removed.json').write_text(json.dumps(dict(meta, events=[dict(r, substance_fi=search_words[r['NordicArticleNumber']]) if search_words.get(r['NordicArticleNumber']) else r for r in removed_index(es)]), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     home = summary(current, meta)
     (ROOT / 'site/summary.json').write_text(json.dumps(home, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')

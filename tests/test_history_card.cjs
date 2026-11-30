@@ -1,0 +1,253 @@
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const read = name => fs.readFileSync('site/' + name, 'utf8');
+const plain = value => JSON.parse(JSON.stringify(value));
+
+// A page environment: a fake document whose elements keep what the script writes, and a fetch the test controls.
+function env(fetchImpl = () => new Promise(() => {})) {
+  const elements = {};
+  const get = id => elements[id] ||= {textContent: '', innerHTML: '', hidden: true, href: '', value: 'en', dataset: {}, addEventListener() {}, setAttribute() {}};
+  const document = {getElementById: get, documentElement: {dataset: {}, classList: {remove() {}}}, querySelector: () => ({}), querySelectorAll: () => []};
+  const ctx = vm.createContext({Intl, Date, URLSearchParams, matchMedia: () => ({matches: false}), document, navigator: {language: 'en'}, localStorage: {getItem: () => null, setItem() {}}, fetch: (...a) => fetchImpl(...a), location: {search: ''}});
+  vm.runInContext(read('i18n.js') + '\n' + read('lib.js') + '\n' + read('medicine.js'), ctx);
+  return [ctx, get];
+}
+const run = (ctx, code) => vm.runInContext(code, ctx);
+
+// What the build writes for a package that was reported twice, with a gap, end date changes and a first capture in the archive.
+const CARD = {notices: 2, first_seen: '2024-11-18', first_capture: 'archive',
+  episodes: [{first_seen: '2024-11-18', last_seen: '2026-09-23', captures: 3}, {first_seen: '2026-10-19', last_seen: '2026-11-30', captures: 9}],
+  times: 2, gaps: [{from: '2024-11-18', to: '2026-09-15', days: 666}], longest: 42, left: null,
+  end: {changes: 3, later: 2, earlier: 1, max_later: 31, estimate: '2027-01-12', current: true}};
+const COVER = {captures: 32, first: '2026-09-15', last: '2026-11-30', earlier: {captures: 1, first: '2024-11-18', last: '2024-11-18'}};
+const shardOf = (card = CARD, vnr = '437717') => ({v: 1, archive_start: '2024-11-18', snapshot_date: '2026-11-30', max_gap_days: 14, coverage: COVER, packages: {[vnr]: card}});
+// A card needs episodes inside the gap: the gap above lies inside the first episode (2024-11-18 to 2026-09-23).
+const events = [{NordicArticleNumber: '437717', first_seen: '2024-11-18', last_seen: '2026-09-23', removed_on: '2026-10-06'}, {NordicArticleNumber: '437717', first_seen: '2026-10-19', last_seen: '2026-11-30', removed_on: null}];
+
+const mutate = (fn, card = CARD, shard) => { const d = plain(shard || shardOf(card)); fn(d, d.packages['437717']); return d; };
+
+// ---- words
+
+// Words the new texts must never use: they say or hint that a pharmacy has a package, or that a shortage is over. Real word boundaries.
+const BANNED_EN = [String.raw`\bavailab\w*`, String.raw`\bin stock\b`, String.raw`\bsuppl(y|ied|ies|ier)\w*`, String.raw`\bshortage ended\b`, String.raw`\bresolved\b`, String.raw`\bback on the market\b`, String.raw`\bsafe\w*`, String.raw`\bfragile\b`, String.raw`\bsubstitut\w*`].map(p => new RegExp(p, 'i'));
+const BANNED_FI = [String.raw`\bsaatavil\w*`, String.raw`\bsaatavuu\w*`, String.raw`\bvarastossa\b`, String.raw`\bvarasto\w*`, String.raw`\btoimitu\w*`, String.raw`\bturvall\w*`, String.raw`\bkorva\w*`, String.raw`\bratkenn\w*`, String.raw`\bhauras\b`, String.raw`\bloppu\w*`, String.raw`\btakaisin markkinoilla\b`].map(p => new RegExp(p, 'i'));
+const violates = (text, list) => list.some(r => r.test(text));
+
+// Every new text, for the numbers and flags that change its words.
+function histTexts(ctx, lang) {
+  const t = run(ctx, `copy.${lang}`), out = [];
+  run(ctx, `language='${lang}'`);
+  const args = {histTimes: [[1], [2], [14]], histLongest: [[1], [2], [45]], histEndNow: [['12 Jan 2027']], histEndLast: [['12 Jan 2027']], histEndNone: [['14']],
+    histEndChanged: [[1, 1, 0, 1, '14'], [3, 2, 1, 31, '14'], [2, 0, 2, 0, '14']], histLeft: [['3 Oct 2026', false, '2 Oct 2026'], ['3 Oct 2026', true, '2 Oct 2026']],
+    histCover: [[1, '15 Sep 2026', '15 Sep 2026'], [32, '15 Sep 2026', '30 Nov 2026']], histEarlier1: [['18 Nov 2024']], histEarlierN: [[3, '18 Nov 2024', '2 Dec 2024']]};
+  for (const key of Object.keys(t).filter(k => /^hist[A-Z]/.test(k))) {
+    if (typeof t[key] === 'string') { out.push([key, t[key]]); continue; }
+    assert.ok(args[key], `${lang} ${key}: add sample arguments`);
+    for (const a of args[key]) out.push([key, t[key](...a)]);
+  }
+  return out;
+}
+
+test('the history card has the same text keys in English and Finnish', () => {
+  const [ctx] = env();
+  const keys = lang => Object.keys(run(ctx, `copy.${lang}`)).filter(k => /^hist[A-Z]/.test(k)).sort();
+  assert.deepEqual(keys('en'), keys('fi'));
+  assert.ok(keys('en').length >= 20);
+});
+
+test('no new English or Finnish text of the history card uses a word of the banned list', () => {
+  const [ctx] = env();
+  for (const [lang, list] of [['en', BANNED_EN], ['fi', BANNED_FI]]) {
+    const texts = histTexts(ctx, lang);
+    assert.ok(texts.length > 30);
+    for (const [key, text] of texts) assert.equal(violates(text, list), false, `${lang} ${key}: ${text}`);
+  }
+});
+
+test('the banned word guard fails on the words it is meant to catch, and not on a word that only contains one', () => {
+  for (const w of ['available', 'Availability', 'unavailable data is available', 'supply', 'supplied', 'in stock', 'shortage ended', 'resolved', 'back on the market', 'safe', 'safely', 'fragile', 'substitute', 'Substitution']) assert.ok(violates(w, BANNED_EN), w);
+  for (const w of ['saatavilla', 'saatavuus', 'varastossa', 'toimitus', 'turvallinen', 'korvaava', 'ratkennut', 'loppunut']) assert.ok(violates(w, BANNED_FI), w);
+  for (const w of ['Left the list on 3 Oct 2026.', 'reported', 'listed', 'found in the data']) assert.equal(violates(w, BANNED_EN), false, w);
+  // A raw pattern keeps its \b: a word that merely ends in a banned word is not caught by accident ("unsafe" has no boundary before "safe").
+  assert.equal(violates('unsafe', BANNED_EN), false);
+  assert.match(BANNED_EN[0].source, /^\\b/);
+});
+
+test('the fixed sentences say what they must', () => {
+  const [ctx] = env();
+  const en = run(ctx, 'copy.en');
+  assert.equal(en.histTitle, 'History on Fimea’s list');
+  assert.equal(en.histLeftNote, 'This does not show if the pharmacy has it.');
+  assert.equal(en.histUnknown, 'Days between captures are unknown time.');
+  assert.equal(en.histTimes(1), 'At least 1 time');
+  assert.equal(en.histTimes(3), 'At least 3 times');
+  assert.equal(en.histLongest(45), 'Up to 45 days');
+  assert.equal(en.histEarlier1('18 Nov 2024'), 'Earlier: one capture on 18 Nov 2024.');
+  assert.equal(en.histCover(32, '15 Sep 2026', '30 Nov 2026'), 'Archive: 32 captures from 15 Sep 2026 to 30 Nov 2026.');
+  assert.equal(en.histLeft('3 Oct 2026', false, '2 Oct 2026'), 'Left the list on 3 Oct 2026, the first capture without it.');
+  assert.match(en.histEndChanged(3, 2, 1, 31, '14'), /^The company’s estimate changed 3 times: 2 later, 1 earlier\. Largest move to a later date: 31 days\./);
+  for (const [, text] of histTexts(ctx, 'en')) assert.doesNotMatch(text, /\b(will|promise|guarantee|expect(ed)? to)\b/i);
+});
+
+// ---- the strict shard check
+
+test('a whole card for the requested package is accepted', () => {
+  const [ctx] = env();
+  assert.equal(run(ctx, `validHistoryShard(${JSON.stringify(shardOf())}, '437717')`), true);
+  const left = {...CARD, left: {on: '2026-12-01', last_seen: '2026-11-30', after_gap: false}, end: {...CARD.end, current: false}};
+  assert.equal(run(ctx, `validHistoryShard(${JSON.stringify(mutate(() => {}, left, {...shardOf(left), snapshot_date: '2026-12-01'}))}, '437717')`), true);
+  const one = {notices: 1, first_seen: '2026-11-30', first_capture: '', episodes: [{first_seen: '2026-11-30', last_seen: '2026-11-30', captures: 1}], times: 1, gaps: [], longest: 0, left: null, end: {changes: 0, later: 0, earlier: 0, max_later: 0, estimate: null, current: true}};
+  assert.equal(run(ctx, `validHistoryShard(${JSON.stringify(shardOf(one))}, '437717')`), true);
+});
+
+test('anything but a whole, consistent answer is refused', () => {
+  const [ctx] = env();
+  const ok = mutated => run(ctx, `validHistoryShard(${JSON.stringify(mutated)}, '437717')`);
+  const bad = {
+    'another version': d => { d.v = 2; },
+    'extra field of the file': d => { d.extra = 1; },
+    'missing field of the file': d => { delete d.coverage; },
+    'extra field of the card': (d, c) => { c.extra = 1; },
+    'missing field of the card': (d, c) => { delete c.longest; },
+    'count as text': (d, c) => { c.times = '2'; },
+    'count as fraction': (d, c) => { c.longest = 1.5; },
+    'negative count': (d, c) => { c.end.later = -1; c.end.changes = 0; c.end.earlier = 1; },
+    'date that does not exist': (d, c) => { c.first_seen = '2024-02-30'; c.episodes[0].first_seen = '2024-02-30'; },
+    'date in the wrong form': (d, c) => { c.episodes[1].last_seen = '30.11.2026'; },
+    'times differ from the episodes': (d, c) => { c.times = 3; },
+    'first date differs from the first episode': (d, c) => { c.first_seen = '2024-11-19'; },
+    'episodes overlap': (d, c) => { c.episodes[1].first_seen = '2026-09-23'; },
+    'episode of one capture with two dates': (d, c) => { c.episodes[1].captures = 1; },
+    'episode of many captures with one date': (d, c) => { c.episodes[1].first_seen = c.episodes[1].last_seen; },
+    'episode runs past the data date': (d, c) => { c.episodes[1].last_seen = '2026-12-05'; },
+    'gap shorter than the limit': (d, c) => { c.gaps[0] = {from: '2026-11-20', to: '2026-11-30', days: 10}; },
+    'gap days do not match its dates': (d, c) => { c.gaps[0].days = 500; },
+    'gap outside every episode': (d, c) => { c.gaps[0] = {from: '2026-10-01', to: '2026-10-18', days: 17}; },
+    'longest stretch longer than any episode': (d, c) => { c.longest = 99999; },
+    'left though the last capture lists it': (d, c) => { c.left = {on: '2026-12-01', last_seen: '2026-11-30', after_gap: false}; },
+    'current but not in the last capture': (d, c) => { c.episodes[1].last_seen = '2026-11-20'; c.episodes[1].captures = 5; },
+    'left date not after the last capture': (d, c) => { c.episodes[1].last_seen = '2026-11-20'; c.left = {on: '2026-11-20', last_seen: '2026-11-20', after_gap: false}; c.end.current = false; },
+    'left after-gap flag wrong': (d, c) => { c.episodes[1].last_seen = '2026-11-20'; c.left = {on: '2026-11-24', last_seen: '2026-11-20', after_gap: true}; c.end.current = false; },
+    'later and earlier do not add up': (d, c) => { c.end.changes = 5; },
+    'largest move without a later change': (d, c) => { c.end.later = 0; c.end.earlier = 3; },
+    'current flag differs from left': (d, c) => { c.end.current = false; },
+    'estimate not a date': (d, c) => { c.end.estimate = 'soon'; },
+    'withheld package': (d) => { d.packages['437717'] = {withheld: 'dates'}; },
+    'requested package missing': (d) => { d.packages = {}; },
+    'other package under the shard': (d) => { d.packages['437718'] = d.packages['437717']; },
+    'package of another shard': (d) => { d.packages['437701'] = d.packages['437717']; },
+    'packages as a list': (d) => { d.packages = [d.packages['437717']]; },
+    'coverage count zero': (d) => { d.coverage.captures = 0; },
+    'earlier run not before the latest': (d) => { d.coverage.earlier.last = '2026-09-15'; },
+    'limit not a count': (d) => { d.max_gap_days = '14'; },
+    'data date before the archive start': (d) => { d.snapshot_date = '2024-01-01'; },
+    'first capture kind unknown': (d, c) => { c.first_capture = 'all'; },
+    'card as text': (d) => { d.packages['437717'] = 'ok'; },
+  };
+  assert.equal(ok(shardOf()), true);
+  for (const [name, fn] of Object.entries(bad)) assert.equal(ok(mutate(fn)), false, name);
+  for (const x of [null, [], 'x', 3, {}]) assert.equal(run(ctx, `validHistoryShard(${JSON.stringify(x)}, '437717')`), false);
+  // The card must also be the page's own notices: another count of notices, another first date, or a different present state is refused.
+  run(ctx, "vnr = '437717'");
+  const agrees = (c, ev) => run(ctx, `agrees(${JSON.stringify(c)}, ${JSON.stringify(ev)})`);
+  assert.equal(agrees(CARD, events), true);
+  assert.equal(agrees(CARD, events.slice(1)), false);
+  assert.equal(agrees(CARD, [{...events[0], first_seen: '2024-11-19'}, events[1]]), false);
+  assert.equal(agrees(CARD, [events[0], {...events[1], removed_on: '2026-12-01'}]), false);
+  assert.equal(agrees(CARD, [events[0], {...events[1], NordicArticleNumber: '111111'}]), false);
+});
+
+// ---- the page
+
+function ready(ctx, {card = CARD, v = '437717', shard = {snapshot_date: '2026-11-30', events}} = {}) {
+  run(ctx, `vnr = ${JSON.stringify(v)}; shard = ${JSON.stringify(shard)}; historyShard = null; historySettled = false; language = 'en'`);
+}
+
+test('nothing is shown before the request settles, and a failure shows no card and no number', async () => {
+  for (const [name, answer] of [['404', () => Promise.resolve({ok: false, status: 404, json: () => Promise.reject(Error('x'))})], ['network error', () => Promise.reject(Error('offline'))],
+    ['not JSON', () => Promise.resolve({ok: true, json: () => Promise.reject(Error('bad'))})], ['wrong shape', () => Promise.resolve({ok: true, json: () => Promise.resolve({v: 1, packages: {'437717': {times: 99}}})})],
+    ['withheld', () => Promise.resolve({ok: true, json: () => Promise.resolve(mutate(d => { d.packages['437717'] = {withheld: 'dates'}; }))})],
+    ['other package', () => Promise.resolve({ok: true, json: () => Promise.resolve(shardOf(CARD, '111117'))})]]) {
+    const [ctx, get] = env(answer);
+    ready(ctx);
+    run(ctx, "$('history-slot')"); get('history-slot').innerHTML = '';
+    const done = run(ctx, "loadHistory('437717')");
+    assert.equal(get('history-slot').innerHTML, '', `${name}: nothing before it settles`);
+    await done;
+    assert.equal(get('history-slot').innerHTML, '', `${name}: no card`);
+    assert.equal(run(ctx, 'historyShard'), null, name);
+    assert.equal(run(ctx, 'historySettled'), true);
+  }
+});
+
+test('a pending request keeps the slot empty even when the page data is there', () => {
+  const [ctx, get] = env();
+  ready(ctx);
+  run(ctx, "fillHistory()");
+  assert.equal(get('history-slot').innerHTML, '');
+});
+
+test('a whole answer shows the card once, in the page language; a language change redraws it from the same answer', async () => {
+  const [ctx, get] = env(() => Promise.resolve({ok: true, json: () => Promise.resolve(shardOf())}));
+  ready(ctx);
+  await run(ctx, "loadHistory('437717')");
+  let html = get('history-slot').innerHTML;
+  assert.match(html, /<h2 id="hist-title">History on Fimea’s list<\/h2>/);
+  assert.match(html, /<dt>First seen on the list<\/dt><dd>18 Nov 2024<small>This is the first capture in the archive\. The days since then are unknown\.<\/small>/);
+  assert.match(html, /<dt>Times reported<\/dt><dd>At least 2 times<small>A new time is counted only when a capture shows the package off the list between two captures that list it\. Not observed between 18 Nov 2024 and 15 Sep 2026\.<\/small>/);
+  assert.match(html, /<dt>Longest stretch on the list<\/dt><dd>Up to 42 days<small>From the first to the last capture of one stretch\./);
+  assert.match(html, /<dt>Company’s estimated end date<\/dt><dd>Estimate now: 12 Jan 2027<small>The company’s estimate changed 3 times: 2 later, 1 earlier\. Largest move to a later date: 31 days\. Only changes between captures at most 14 days apart are counted\./);
+  assert.match(html, /<p class="note hist-cover">Archive: 32 captures from 15 Sep 2026 to 30 Nov 2026\. Earlier: one capture on 18 Nov 2024\. Days between captures are unknown time\.<\/p>/);
+  assert.doesNotMatch(html, /Left the list/);
+  assert.equal((html.match(/<h[1-6]/g) || []).length, 1, 'one heading, level 2');
+  assert.match(html, /aria-labelledby="hist-title"/);
+  run(ctx, "language = 'fi'; fillHistory()");
+  html = get('history-slot').innerHTML;
+  assert.match(html, /<h2 id="hist-title">Historia Fimean listalla<\/h2>/);
+  assert.match(html, /Vähintään 2 kertaa/); assert.match(html, /Arkisto: 32 tallennetta ajalta 15\.9\.2026–30\.11\.2026\. Aiemmin: yksi tallenne 18\.11\.2024\./);
+  assert.doesNotMatch(html, /undefined|NaN|\[object/);
+});
+
+test('a card of another build than the page data shows nothing', async () => {
+  const [ctx, get] = env(() => Promise.resolve({ok: true, json: () => Promise.resolve(shardOf())}));
+  ready(ctx, {shard: {snapshot_date: '2026-11-30', events: events.slice(1)}});
+  await run(ctx, "loadHistory('437717')");
+  assert.equal(get('history-slot').innerHTML, '');
+});
+
+test('a package that left the list says when, and that this does not show if the pharmacy has it', async () => {
+  const left = {...CARD, left: {on: '2026-12-01', last_seen: '2026-11-30', after_gap: false}, end: {...CARD.end, current: false}};
+  const shard = {...shardOf(left), snapshot_date: '2026-12-01'};
+  const [ctx, get] = env(() => Promise.resolve({ok: true, json: () => Promise.resolve(shard)}));
+  ready(ctx, {shard: {snapshot_date: '2026-12-01', events: [events[0], {...events[1], removed_on: '2026-12-01'}]}});
+  await run(ctx, "loadHistory('437717')");
+  const html = get('history-slot').innerHTML;
+  assert.match(html, /<dt>Left the list<\/dt><dd>Left the list on 1 Dec 2026, the first capture without it\.<small>This does not show if the pharmacy has it\.<\/small>/);
+  assert.match(html, /Last estimate: 12 Jan 2027/);
+  const gap = {...left, left: {on: '2026-12-20', last_seen: '2026-11-30', after_gap: true}};
+  run(ctx, 'historyShard = ' + JSON.stringify({...shardOf(gap), snapshot_date: '2026-12-20'}) + '; language = "en"; fillHistory()');
+  assert.match(get('history-slot').innerHTML, /Not on the list in the capture of 20 Dec 2026\. The days since 30 Nov 2026 were not observed\./);
+});
+
+test('one capture, no end date change and no gap: short lines, no invented number', async () => {
+  const one = {notices: 1, first_seen: '2026-11-30', first_capture: '', episodes: [{first_seen: '2026-11-30', last_seen: '2026-11-30', captures: 1}], times: 1, gaps: [], longest: 0, left: null, end: {changes: 0, later: 0, earlier: 0, max_later: 0, estimate: '2027-01-01', current: true}};
+  const [ctx, get] = env(() => Promise.resolve({ok: true, json: () => Promise.resolve(shardOf(one))}));
+  ready(ctx, {shard: {snapshot_date: '2026-11-30', events: [{NordicArticleNumber: '437717', first_seen: '2026-11-30', last_seen: '2026-11-30', removed_on: null}]}});
+  await run(ctx, "loadHistory('437717')");
+  const html = get('history-slot').innerHTML;
+  assert.match(html, /At least 1 time/); assert.match(html, /Not known: each time it was in one capture only/); assert.match(html, /No change seen between captures at most 14 days apart\./);
+  assert.doesNotMatch(html, /This is the first capture|Not observed|Left the list/);
+});
+
+test('the medicine page puts the card slot under the timeline and before the advice, and nowhere else', () => {
+  const [ctx, get] = env();
+  ready(ctx);
+  run(ctx, "shard.events = [{NordicArticleNumber:'437717', name:'Vaxigrip', UnavailableFrom:'2026-10-19', EndingDate:'2027-01-12', first_seen:'2026-10-19', last_seen:'2026-11-30', removed_on:null, spans:[], gaps:[], Company:'X', atc:'J07BB02'}]; shard.groups = {}; render()");
+  const html = get('medicine').innerHTML;
+  const at = s => html.indexOf(s);
+  assert.ok(at('id="tl-title"') > 0 && at('id="history-slot"') > at('id="tl-title"') && at('id="history-slot"') < at('id="what-title"'));
+  assert.equal((html.match(/id="history-slot"/g) || []).length, 1);
+  assert.equal(get('history-slot').innerHTML, '', 'no card before the request has settled');
+});
