@@ -83,7 +83,7 @@ def test_old_vnr_that_is_also_an_exact_vnr_is_withheld_not_fatal(tmp_path):
     published for that group (it is in the withheld list) and the other group is."""
     packs = [package('100001', 'a'), package('100002', 'a', old='100001'), package('100003', 'a'), package('200001', 'b'), package('200002', 'b')]
     events, lists, shards, withheld = outputs(tmp_path, packs, [product('a', '0001'), product('b', '0002')], ['100001', '200001'])
-    assert withheld == {'0001': 'listed_package'} and '0001' not in shards['01']['groups']
+    assert withheld == {'0001': 'listed_package'} and shards['01']['groups']['0001'] == {'withheld': withheld['0001']}
     same_everywhere([e for e in events if e['substitution_group'] == '0002'], lists, shards, {}, '0002')
 
 
@@ -109,7 +109,7 @@ def test_reversed_exact_vnr_fixture(tmp_path):
     events, lists, shards, withheld = outputs(tmp_path, [z0, a1, package('100005', 'a')], prods, ['100001'])
     same_everywhere(events, lists, shards, withheld)
     events, lists, shards, withheld = outputs(tmp_path, [a1, z0, package('100005', 'a')], prods, ['100001'])
-    assert withheld == {'0001': 'listed_package'} and '0001' not in shards['01']['groups']
+    assert withheld == {'0001': 'listed_package'} and shards['01']['groups']['0001'] == {'withheld': withheld['0001']}
 
 
 def test_duplicate_records_with_different_names_and_holders_in_either_order(tmp_path):
@@ -131,7 +131,7 @@ def test_alias_only_duplicate_withholds_the_group_and_changes_nothing_else(tmp_p
     flagged, eligible = package('100002', 'f', short='1', entry='2020-01-01', old='100001'), package('100002', 'z', short='0', entry='2020-01-01')
     for order in ([flagged, eligible], [eligible, flagged]):
         events, lists, shards, withheld = outputs(tmp_path, order + other, prods, ['100001', '200001'])
-        assert list(withheld) == ['0001'] and '0001' not in shards['01']['groups']
+        assert list(withheld) == ['0001'] and shards['01']['groups']['0001'] == {'withheld': withheld['0001']}
         alone = outputs(tmp_path, other, prods, ['200001'])
         assert shards['02'] == alone[2]['02']
         same_everywhere([e for e in events if e['substitution_group'] == '0002'], lists, shards, {}, '0002')
@@ -188,7 +188,9 @@ def test_real_build_every_group_page_agrees_with_current_json():
     for e in current:
         if e.get('substitution_group'):
             by_group.setdefault(e['substitution_group'], []).append(e)
-    assert json.loads((ROOT / 'site/g/withheld.json').read_text(encoding='utf-8')) == {'withheld': {}}      # on the real data no group is withheld
+    assert not [c for c, page in pages.items() if 'withheld' in page]      # on the real data no group is withheld
+    assert all(json.loads((ROOT / f'site/g/{n:02d}.json').read_text(encoding='utf-8'))['v'] == 1 for n in range(100))
+    assert not (ROOT / 'site/g/withheld.json').exists()
     assert set(pages) == set(by_group) and len(pages) > 300      # a page for every group with a notice, and for no other
     for code, events in by_group.items():
         page = pages[code]
@@ -217,20 +219,21 @@ def test_no_alternative_row_has_a_link_target(tmp_path):
     assert 'alternative_link' in differences(events, lists['0001'], page)
 
 
-@pytest.mark.parametrize('code', ['7', '12345', '', 'abc', '00 1', '07'])
+@pytest.mark.parametrize('code', ['7', '12345', '', 'abc', '00 1', '07', '٠٠٠١', '０００１', '000١', '²²²²'])
 def test_an_odd_group_code_never_stops_the_build(tmp_path, code):
-    """Main builds p/NN.json for any code the register writes; a group page exists only for four digits, other codes are withheld (or have no group at all)."""
+    """Main builds p/NN.json for any code the register writes; a group page exists only for exactly four ASCII digits. Other codes (Arabic-Indic, full-width and other
+    Unicode digits too) have no shard entry and are reported with reason `code`."""
     packs = [package('100001', 'a'), package('100002', 'a'), package('200001', 'b'), package('200002', 'b')]
     events, lists, shards, withheld = outputs(tmp_path, packs, [product('a', code), product('b', '0002')], ['100001', '200001'])
-    assert sorted(shards) == [f'{n:02d}' for n in range(100)]
-    assert '0002' in shards['02']['groups']
+    assert sorted(shards) == [f'{n:02d}' for n in range(100)] and all(sh['v'] == 1 for sh in shards.values())
+    assert '0002' in shards['02']['groups'] and 'withheld' not in shards['02']['groups']['0002']
     if code:
         assert withheld == {code: 'code'} and not any(code in sh['groups'] for sh in shards.values())
     else:
         assert withheld == {}
 
 
-def test_a_forced_exception_withholds_the_group_or_the_whole_step_and_the_build_goes_on(tmp_path, monkeypatch, capsys):
+def test_a_forced_exception_withholds_the_group_and_the_build_goes_on(tmp_path, monkeypatch, capsys):
     packs = [package('100001', 'a'), package('100002', 'a'), package('200001', 'b'), package('200002', 'b')]
     events, lists, shards, withheld = outputs(tmp_path, packs, [product('a', '0001'), product('b', '0002')], ['100001', '200001'])
     real = group_pages.differences
@@ -241,15 +244,48 @@ def test_a_forced_exception_withholds_the_group_or_the_whole_step_and_the_build_
         return real(events, entries, page)
     monkeypatch.setattr(group_pages, 'differences', broken)
     shards, withheld = group_shards(events, lists, META)
-    assert withheld == {'0001': 'error'} and '0002' in shards['02']['groups'] and '::warning::' in capsys.readouterr().out
-    # The whole step breaks (no p/ files, unreadable meta): empty shards and `*`, nothing raised.
+    assert withheld == {'0001': 'error'} and shards['01']['groups']['0001'] == {'withheld': 'error'} and 'rows' not in json.dumps(shards['01']['groups'])
+    assert 'withheld' not in shards['02']['groups']['0002'] and '::warning::' in capsys.readouterr().out
+
+
+def write_site(tmp_path, events, *, old=True):
     site = tmp_path / 'site'
-    (site / 'p').mkdir(parents=True)
-    (site / 'p' / '01.json').write_text('not json', encoding='utf-8')
+    (site / 'p').mkdir(parents=True, exist_ok=True)
+    (site / 'g').mkdir(exist_ok=True)
+    if old:       # an earlier build left a populated shard and a manifest behind
+        (site / 'g' / '01.json').write_text(json.dumps({'v': 1, 'groups': {'0001': {'heading': {}, 'counts': {}, 'alt_companies': [], 'packages': []}}}), encoding='utf-8')
+        (site / 'g' / 'withheld.json').write_text('{}', encoding='utf-8')
+    return site
+
+
+def test_publish_removes_every_old_shard_and_a_failed_write_leaves_none(tmp_path, monkeypatch, capsys):
+    packs = [package('100001', 'a'), package('100002', 'a')]
+    events, lists, shards, withheld = outputs(tmp_path, packs, [product('a', '0001')], ['100001'])
+    site = write_site(tmp_path, events)
+    (site / 'p' / '01.json').write_text(json.dumps({'groups': lists}), encoding='utf-8')
+    # 1. Normal run over an old folder: old files are gone, 100 new ones are there, each self-describing, and no manifest or temporary file remains.
+    assert publish_groups(site, events, META) == {}
+    names = sorted(f.name for f in (site / 'g').iterdir())
+    assert names == [f'{n:02d}.json' for n in range(100)]
+    assert json.loads((site / 'g' / '01.json').read_text(encoding='utf-8'))['groups']['0001']['counts']['listed'] == 1
+    # 2. A write error on one shard, over a folder that holds an old populated shard: nothing is left, the build goes on.
+    (site / 'g' / '01.json').write_text(json.dumps({'v': 1, 'groups': {'0001': {'old': True}}}), encoding='utf-8')
+    real = Path.replace
+
+    def failing(self, target):
+        if Path(target).name == '05.json':
+            raise PermissionError('forced')
+        return real(self, target)
+    monkeypatch.setattr(Path, 'replace', failing)
+    capsys.readouterr()
     result = publish_groups(site, events, META)
-    assert result == {'*': 'error'}
-    assert json.loads((site / 'g' / 'withheld.json').read_text(encoding='utf-8')) == {'withheld': {'*': 'error'}}
-    assert all(json.loads((site / 'g' / f'{n:02d}.json').read_text(encoding='utf-8'))['groups'] == {} for n in range(100))
-    assert '::warning::Group pages not built' in capsys.readouterr().out
-    # A site folder that cannot be written does not raise either.
+    out = capsys.readouterr().out
+    assert result == {'*': 'error'} and list((site / 'g').iterdir()) == [] and '::warning::Group pages not written' in out
+    # 3. The whole step breaks (an unreadable p/ file): no shard at all, nothing raised.
+    monkeypatch.setattr(Path, 'replace', real)
+    (site / 'g' / '01.json').write_text('old', encoding='utf-8')
+    (site / 'p' / '01.json').write_text('not json', encoding='utf-8')
+    assert publish_groups(site, events, META) == {'*': 'error'}
+    assert list((site / 'g').iterdir()) == [] and '::warning::Group pages not built' in capsys.readouterr().out
+    # 4. A folder that cannot be written does not raise either.
     publish_groups(tmp_path / 'missing' / 'deeper', events, META)

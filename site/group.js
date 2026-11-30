@@ -1,14 +1,16 @@
 // Group: one substitution group of interchangeable packages, from its code in the address (group.html?g=0733).
 // The data comes from one small file for the last two digits of the code (g/NN.json), not from the whole archive. The shortage list of its capture date: no history.
 function codeFromSearch(search) { try { return (new URLSearchParams(search).get('g') || '').trim().slice(0, 8); } catch (_) { return ''; } }
-function validCode(c) { return /^\d{4}$/.test(c); }
-let code = '', shard = null, withheld = null, ready = false;   // withheld: the codes of groups whose page the build did not publish (g/withheld.json), undefined when it cannot be read, null when not asked
-// Nothing is shown until both requests (the group's file and g/withheld.json) have settled; `ready` is set then.
-// The manifest is {"withheld": {"<code>": "<reason>"}}; any other shape counts as unreadable.
-function manifestCodes(w) {
-  const ok = w && typeof w === 'object' && !Array.isArray(w) && w.withheld && typeof w.withheld === 'object' && !Array.isArray(w.withheld) && Object.values(w.withheld).every(v => typeof v === 'string');
-  return ok ? Object.keys(w.withheld) : undefined;
+function validCode(c) { return /^[0-9]{4}$/.test(c); }
+let code = '', shard = null, ready = false;   // ready: the one request (the group's file) has settled; nothing is shown before. shard stays null when it could not be used.
+// The file is {"v": 1, "snapshot_date": ..., "groups": {"<code>": <page> | {"withheld": "<reason>"}}}; any other shape is unusable.
+const isObject = x => !!x && typeof x === 'object' && !Array.isArray(x);
+function validEntry(e) {
+  if (!isObject(e)) return false;
+  if ('withheld' in e) return typeof e.withheld === 'string' && Object.keys(e).length === 1;
+  return isObject(e.heading) && isObject(e.counts) && Array.isArray(e.alt_companies) && Array.isArray(e.packages) && e.packages.every(p => isObject(p) && typeof p.vnr === 'string' && typeof p.name === 'string');
 }
+function validShard(d) { return isObject(d) && d.v === 1 && typeof d.snapshot_date === 'string' && isObject(d.groups) && Object.values(d.groups).every(validEntry); }
 const ROWS_SHOWN = 8;
 // The title of a group in words: active substance, strength and form of the register.
 function groupTitle(h) {
@@ -48,27 +50,33 @@ function foundMarkup(g, d) {
     + `<p class="grp-stock grp-stock-top">${esc(t.grpStock)}</p>${altMarkup(g)}`
     + `<section aria-labelledby="grp-packages"><h2 id="grp-packages">${esc(t.grpPackages)}</h2>${rowsMarkup(g.packages)}</section>${footMarkup(d)}</div>`;
 }
-// A well-formed code that is not in the data: a short dated answer, with no data of the group. Not a code at all (empty, too long, other characters):
-// check the link, with no claim about shortages.
-// A group the build did not publish (it could not show that the page agrees with its sources), or whose list of withheld groups could not be read: no claim either way.
-function unknownMarkup(d) {
-  const t = copy[language], ok = validCode(code), held = ok && (withheld === undefined || (withheld || []).includes(code) || (withheld || []).includes('*'));
-  return `${back()}<div class="grp-page"><h1 class="grp-title">${esc(ok ? t.grpCode(code) : t.grpPackages)}</h1><p class="grp-summary">${esc(!ok ? t.grpInvalid : held ? t.grpWithheld : t.grpUnknown(dateText(d.snapshot_date)))}</p>`
-    + `<p><a href="shortages.html">${esc(t.nfSearch)}</a></p>${footMarkup(d)}</div>`;
+// Three short answers, none with data of the group. Not a code at all (empty, too long, other characters): check the link. A well-formed code that is not in a usable file
+// of the data: the dated absence answer. Anything else (no usable file, or the build withheld the group): neutral, with no claim about shortages.
+function shortMarkup(d, message) {
+  const t = copy[language], ok = validCode(code);
+  return `${back()}<div class="grp-page"><h1 class="grp-title">${esc(ok ? t.grpCode(code) : t.grpPackages)}</h1><p class="grp-summary">${esc(message)}</p>`
+    + `<p><a href="shortages.html">${esc(t.nfSearch)}</a></p>${d ? footMarkup(d) : ''}</div>`;
 }
 function render() {
   const t = copy[language], root = $('group');
-  if (!ready || !shard) return;
-  const g = validCode(code) ? (shard.groups || {})[code] : null;
-  document.title = g ? `${groupTitle(g.heading)} | ${t.brand}` : t.title_group;
-  root.innerHTML = g ? foundMarkup(g, shard) : unknownMarkup(shard);
+  if (!ready) return;
+  const ok = validCode(code), usable = ok ? validShard(shard) : !!shard;
+  const g = ok && usable ? shard.groups[code] : undefined;
+  document.title = g && !g.withheld ? `${groupTitle(g.heading)} | ${t.brand}` : t.title_group;
+  if (g && !('withheld' in g)) root.innerHTML = foundMarkup(g, shard);
+  else if (!ok) root.innerHTML = shortMarkup(usable ? shard : null, t.grpInvalid);
+  else if (usable && g === undefined) root.innerHTML = shortMarkup(shard, t.grpUnknown(dateText(shard.snapshot_date)));
+  else root.innerHTML = shortMarkup(usable ? shard : null, t.grpWithheld);
 }
 function loadGroup() {
-  // The page's own small file and the list of withheld groups; a code that cannot be a group code loads the small source file only, for the dates.
-  const manifest = validCode(code) ? fetchJson('g/withheld.json').then(manifestCodes, () => undefined) : Promise.resolve(null);
-  Promise.all([fetchJson(validCode(code) ? `g/${code.slice(-2)}.json` : 'source.json'), manifest]).then(([d, w]) => {
-    shard = d; withheld = w; renderChrome(d); ready = true; render();
-  }).catch(showLoadError);
+  // The page's own small file; a code that cannot be a group code loads the small source file only, for the dates.
+  fetchJson(validCode(code) ? `g/${code.slice(-2)}.json` : 'source.json').then(d => {
+    shard = d; if (isObject(d)) { try { renderChrome(d); } catch (_) {} }
+    ready = true; render();
+  }, () => {
+    if (!validCode(code)) { showLoadError(); return; }
+    ready = true; render();
+  });
 }
 if (typeof document !== 'undefined' && document.documentElement.dataset && document.documentElement.dataset.page === 'group') {
   code = codeFromSearch(location.search);

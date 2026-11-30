@@ -6,7 +6,7 @@
 - The medicine page lists are read back from the published p/NN.json, so the page and p/ cannot come from two computations (two days).
 - Counts: the number of notices, `other_packages_count` of current.json, and the number of different companies among the alternative rows.
 The page reads `g/NN.json`, NN being the last two digits of the group code (100 files, as with `p/NN.json`). A group with no current notice is in no file.
-`group_shards` compares every published field of a page with its sources and withholds a group that differs (site/g/withheld.json); it never fails the build.
+`group_shards` compares every published field of a page with its sources and withholds a group that differs ({"withheld": reason} in its own shard); it never fails the build.
 """
 import json
 import re
@@ -98,18 +98,19 @@ def differences(events, entries, page):
 
 
 def valid_code(code):
-    """A group code the page can show: four digits (the same rule as site/group.js). The shard of a code is its last two digits."""
-    return bool(re.fullmatch(r'\d{4}', code or ''))
+    """A group code the page can show: exactly four ASCII digits 0-9 (the same rule as site/group.js, /^[0-9]{4}$/). The shard of a code is its last two digits."""
+    return isinstance(code, str) and bool(re.fullmatch(r'[0-9]{4}', code))
 
 
 def empty_shards(meta):
-    return {f'{n:02d}': dict({k: meta[k] for k in META_KEYS}, groups={}) for n in range(100)}
+    """Every shard says what it is: `v` 1, the dates of the data, and its groups. A group is a page or {"withheld": reason}."""
+    return {f'{n:02d}': dict({'v': 1}, **{k: meta[k] for k in META_KEYS}, groups={}) for n in range(100)}
 
 
 def group_shards(current, lists, meta):
-    """({'00': {...meta, 'groups': {code: page}}, ..., '99': ...}, {code: reason}) for the groups of the current notices. `lists` is the medicine page lists as
-    published in p/NN.json. A group whose page differs from its sources in any field, that has a code the page cannot show, or whose check raises an error, is not
-    published: it is in the second part with a reason code."""
+    """({'00': {...meta, 'groups': {code: page | {'withheld': reason}}}, ..., '99': ...}, {code: reason}) for the groups of the current notices. `lists` is the medicine
+    page lists as published in p/NN.json. A group whose page differs from its sources in any field, or whose check raises an error, gets {'withheld': reason} in its own
+    shard and no rows anywhere. A code the page cannot show (not four ASCII digits) has no shard; it is only in the second part, with reason `code`."""
     shards = empty_shards(meta)
     withheld = {}
     for code, events in sorted(by_group(current).items(), key=lambda kv: str(kv[0])):
@@ -122,17 +123,18 @@ def group_shards(current, lists, meta):
             why = differences(events, entries, json.loads(json.dumps(page)))
             if why:
                 withheld[code] = ','.join(why)
-            else:
-                shards[shard_name(code)]['groups'][code] = page
         except Exception as error:     # a group page must never stop the build
             withheld[str(code)] = 'error'
             print(f'::warning::Group page {code}: {type(error).__name__}: {error}')
+        if valid_code(code):
+            shards[shard_name(code)]['groups'][code] = {'withheld': withheld[code]} if code in withheld else page
     return shards, withheld
 
 
 def publish_groups(site, current, meta):
-    """Write site/g/NN.json and site/g/withheld.json from the current notices and the p/NN.json files already written in `site`. Never raises: if the whole step
-    breaks, an empty set of shards is written with `*` in the withheld list (no group page is shown) and the build goes on."""
+    """Write site/g/NN.json from the current notices and the p/NN.json files already written in `site`. Never raises. It first removes everything in site/g/, writes each
+    shard under a temporary name and renames it, and if anything fails it removes every shard again: no shard is left (not an old one either), a warning is printed, and the
+    page then shows its neutral message for every group."""
     group_dir = Path(site) / 'g'
     try:
         published = {}
@@ -141,14 +143,26 @@ def publish_groups(site, current, meta):
         shards, withheld = group_shards(current, published, meta)
     except Exception as error:
         print(f'::warning::Group pages not built: {type(error).__name__}: {error}')
-        shards, withheld = empty_shards(meta), {'*': 'error'}
+        shards, withheld = None, {'*': 'error'}
+    def clear():
+        for old in list(group_dir.glob('*')):
+            if old.is_file():
+                old.unlink()
     try:
         group_dir.mkdir(exist_ok=True)
-        for name, shard in shards.items():
-            (group_dir / f'{name}.json').write_text(json.dumps(shard, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
-        (group_dir / 'withheld.json').write_text(json.dumps({'withheld': withheld}, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+        clear()
+        if shards is not None:
+            for name, shard in shards.items():
+                temp = group_dir / f'{name}.json.tmp'
+                temp.write_text(json.dumps(shard, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+                temp.replace(group_dir / f'{name}.json')
     except Exception as error:
         print(f'::warning::Group pages not written: {type(error).__name__}: {error}')
+        withheld = {'*': 'error'}
+        try:
+            clear()
+        except Exception:
+            pass
     for code, why in withheld.items():
         print(f'::warning::Group page {code} withheld ({why})')
     print(f'group pages withheld: {len(withheld)}')
