@@ -752,3 +752,57 @@ html:not([lang="fi"]) .l-fi-only{display:none}
 .group-link{margin:12px 0 0}
 .group-link a{display:inline-flex;align-items:center;min-height:44px;font-weight:400}
 @media (max-width:719px){html[data-searching] #list>.pkg>.pkg-group{display:none}}
+
+/* Home, under the search: a status line, the week facts and three shortcuts, then a quiet picture. A search hides them (.pt-searching).
+   Below 720px the first screen is unchanged: they sit under the fold. From 720px the column is centred and the page has a calm background. */
+.pt-extra{display:grid;gap:var(--s4);margin-top:var(--s5);max-width:640px}
+.pt-searching .pt-extra{display:none}
+.pt-status{background:var(--white);border:1px solid var(--line);border-radius:var(--r);padding:var(--s4);display:grid;gap:var(--s4)}
+.pt-status[hidden]{display:none}
+.pt-count{margin:0;font-size:1.125rem;line-height:1.4;color:var(--ink);font-weight:500}
+.pt-fresh{display:flex;flex-wrap:wrap;gap:0 .35em;color:var(--muted);font-size:.9375rem;line-height:1.4;margin:var(--s1) 0 0}
+.pt-fresh[hidden]{display:none}
+.pt-fresh span:empty{display:none}
+.pt-fresh:has(#hero-checked:not(:empty)) #hero-file::after{content:" ·"}
+.pt-week{border-top:1px solid var(--line);padding-top:var(--s3)}
+.pt-week[hidden]{display:none}
+.pt-week-head{margin:0 0 var(--s2);font-size:.9375rem;color:var(--muted)}
+.pt-week-head strong{color:var(--ink);font-weight:500}
+.pt-week-facts{margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s4)}
+.pt-fact dd,.pt-fact dt{margin:0}
+.pt-fact-num{font-size:1.75rem;line-height:1.15;font-weight:500;font-variant-numeric:tabular-nums;color:var(--ink)}
+.pt-fact dt{color:var(--text);font-size:1rem}
+.pt-fact-note{color:var(--muted);font-size:.875rem;line-height:1.35;margin-top:2px!important}
+.pt-paths ul{list-style:none;margin:0;padding:0;display:grid;gap:var(--s3)}
+.pt-go{--cut:var(--white);display:flex;align-items:center;gap:var(--s3);min-height:76px;padding:var(--s3) var(--s4);background:var(--white);border:1px solid var(--line);border-radius:var(--r);color:var(--ink);text-decoration:none;transition:border-color .15s,background-color .15s}
+.pt-go:hover{border-color:var(--green-ink);background:var(--mint);--cut:var(--mint)}
+.pt-go .ic-b{color:var(--green-ink);width:28px;height:28px}
+.pt-go-text{display:grid;gap:2px;flex:1;min-width:0;font-size:.9375rem;line-height:1.35;color:var(--muted)}
+.pt-go-text strong{font-size:1.125rem;color:var(--ink);font-weight:500}
+.pt-go-arrow{color:var(--green-ink)}
+.pt-art{display:none}
+@media (min-width:720px){
+  html[data-page="index"] main{display:flex;flex-direction:column;background:linear-gradient(180deg,var(--mint) 0,var(--surface) 560px)}
+  .pt{width:min(1120px,calc(100% - 48px));padding-block:var(--s6) var(--s6)}
+  .pt-first{min-height:0;align-items:center;text-align:center;padding-top:var(--s5);gap:var(--s4)}
+  .pt h1{font-size:clamp(2.75rem,2rem + 1.6vw,3.5rem);max-width:17ch;margin-inline:auto}
+  .pt-search,.pt-results{max-width:720px;margin-inline:auto}
+  .pt-search .searchrow{min-height:72px}
+  .pt-search .hint{text-align:center;margin:12px 0 0}
+  .pt-results{text-align:left}
+  .pt-extra{max-width:960px;margin-inline:auto;margin-top:var(--s5);gap:var(--s4)}
+  .pt-count{font-size:1.25rem}
+  .pt-week-facts{gap:var(--s5)}
+@media (min-width:900px){
+  .pt-status{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:var(--s6);padding:var(--s4) var(--s5)}
+  .pt-week{border-top:0;border-left:1px solid var(--line);padding:0 0 0 var(--s6)}
+}
+@media (min-width:720px){
+  .pt-paths ul{grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s4)}
+  .pt-paths li{display:flex}
+  .pt-go{flex:1;align-items:flex-start;flex-direction:column;gap:var(--s2);padding:var(--s4)}
+  .pt-go-arrow{display:none}
+  .pt-info{margin-inline:auto;margin-top:var(--s5)}
+  .pt-art{display:block;margin-top:auto;line-height:0}
+  .pt-art .eu-hero-art{height:clamp(120px,14vw,200px);border-radius:0;-webkit-mask-image:linear-gradient(to top,#000 45%,transparent);mask-image:linear-gradient(to top,#000 45%,transparent)}
+}

@@ -3,7 +3,7 @@
 // "Not on Fimea's list now" covers a package that left the list and a name that the register has but that was never on the list (names.json, built from the register).
 // The page says nothing about stock, other packages or what to do with a medicine; each card ends with one next step.
 const SHOWN = 5;
-let currentRows = null, pastRows = null, registerNames = null, snapshotDate = '', query = '', shown = SHOWN, typing;
+let currentRows = null, pastRows = null, summary = null, week = null, registerNames = null, snapshotDate = '', query = '', shown = SHOWN, typing;
 
 const byName = (a, b) => (a.name || '').localeCompare(b.name || '', language) || (a.strength || '').localeCompare(b.strength || '', language, {numeric: true}) || (a.NordicArticleNumber || '').localeCompare(b.NordicArticleNumber || '');
 // The newest ended notice of each package (one card for a package, whatever its history), for packages that are not on the list now.
@@ -129,7 +129,25 @@ function ensureNames() {
     render();
   }).catch(() => { namesStarted = false; namesFailed = true; render(); });
 }
+// The part under the search: the status card (one status line and the week facts) and the shortcuts. Numbers come only from summary.json and week.json, the same files the other pages use.
+// The static HTML has no count and the card starts hidden: it is shown only when summary.json has loaded, so no build count is ever shown as current and no empty box is drawn.
+// A search hides it (see .pt-searching in style.css), so an answer is never pushed down.
+function renderExtra() {
+  const t = copy[language], count = $('pt-count');
+  if (!count) return;
+  if (summary && Number.isFinite(summary.short_now)) { count.textContent = t.heroLine(summary.short_now, summary.expected_soon || 0); $('pt-status').hidden = false; }
+  const box = $('pt-week');
+  box.hidden = !week;
+  if (!week) return;
+  $('pt-week-title').textContent = t.factsTitle;
+  $('pt-week-since').textContent = t.factsSince(dateText(week.from));
+  const facts = [[t.factNew, week.new, t.factNewNote], [t.factLeft, week.left, t.factLeftNote]];
+  $('pt-week-facts').innerHTML = facts.map(([label, value, note]) => `<div class="pt-fact"><dd class="pt-fact-num">${esc(numberText(value))}</dd><dt>${esc(label)}</dt><dd class="pt-fact-note">${esc(note)}</dd></div>`).join('');
+}
 function render() {
+  renderExtra();
+  const section = $('pt-page');
+  if (section && section.classList) section.classList.toggle('pt-searching', Boolean(query));
   const box = $('pt-results'), ready = Boolean(currentRows && pastRows && (registerNames || namesFailed));
   $('loading').hidden = !query || ready || !$('load-error').hidden;
   if (!query || !ready) { box.innerHTML = ''; $('pt-more-row').hidden = true; return; }
@@ -161,5 +179,7 @@ if (typeof document !== 'undefined' && document.documentElement.dataset && docum
   start(render);
   if (query) ensureNames();
   loadCurrent().then(d => { currentRows = relevant(d.events); snapshotDate = d.snapshot_date; renderChrome(d); render(); }).catch(showLoadError);
+  loadSummary().then(d => { summary = d; if (!chromeData) renderChrome(d); renderExtra(); }).catch(() => {});
+  fetchJson('week.json').then(w => { week = w; renderExtra(); }).catch(() => {});
   loadRemoved().then(d => { pastRows = d.events || []; render(); }).catch(() => { pastRows = []; render(); });
 }
