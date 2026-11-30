@@ -141,7 +141,7 @@ test('a well-formed code that is not in the data gets a dated answer; an invalid
   const absent = page(null, 'en', '9999').html;
   assert.match(text(absent), /In Fimea’s shortage list of 25 Nov 2026 no package of this group is listed\. This does not show if the pharmacy has it\./);
   assert.match(absent, /<h1 class="grp-title">Group 9999<\/h1>/);
-  assert.match(text(page(null, 'fi', '9999').html), /Fimean saatavuushäiriölistalla 25\.11\.2026 ei ole yhtään tämän ryhmän pakkausta\./);
+  assert.match(text(page(null, 'fi', '9999').html), /Fimean 25\.11\.2026 päivätyllä saatavuushäiriölistalla ei ole yhtään tämän ryhmän pakkausta\./);
   const long = '0052' + '1'.repeat(500);
   for (const g of ['abc', '', long, '<script>alert(1)</script>', '00 52', '052']) {
     for (const lang of ['en', 'fi']) {

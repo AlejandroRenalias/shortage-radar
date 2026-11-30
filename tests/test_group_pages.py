@@ -97,9 +97,8 @@ def test_exact_vnr_wins_over_an_old_vnr_on_another_package(tmp_path):
 def test_the_lowest_vnr_owns_an_old_vnr_that_no_package_has_as_its_own(tmp_path):
     packs = [package('100003', 'a', old='099999'), package('100002', 'a', old='099999')]    # the order of the file does not matter
     found, members, shards, lists = all_outputs(tmp_path, packs, [product('a', '0001')], {'099999'})
-    assert found['099999']['current_vnr'] == '100002'
     assert [(p['vnr'], p['listed']) for p in shards['01']['groups']['0001']['packages']] == [('100002', True), ('100003', False)]
-    assert resolve_identity([('1', {'9'}, '1', '0'), ('2', {'9'}, '1', '0')])[1] == {'1': {'9'}, '2': set()}
+    assert resolve_identity([('1', {'9'}, 0), ('2', {'9'}, 0)])[1] == {'1': {'9'}, '2': set()}
 
 
 def test_two_register_records_of_one_vnr_are_one_package(tmp_path):
@@ -111,6 +110,28 @@ def test_two_register_records_of_one_vnr_are_one_package(tmp_path):
     assert [p['vnr'] for p in page['packages']] == ['100001', '100002', '100003'] and page['counts']['market'] == 3
     # With two records that disagree, the one that says "available" stands for the VNR (the rule the counts always had); here it is the second.
     assert [p['alt'] for p in page['packages']] == [False, True, True]
+
+
+def test_the_duplicate_record_that_qualifies_on_the_build_day_stands_for_the_vnr(tmp_path):
+    """Two records for 100002, both Kaupan 1 and Saatavuushairio 0: the first enters the market on 1 Dec (after the build day 25 Nov), the second in 2020.
+    The second qualifies, so the alternative is counted (as before the group pages) in current.json, the package list and the group page."""
+    packs = [package('100001', 'a'), package('100002', 'a', entry='2026-12-01'), package('100002', 'a', entry='2020-01-01')]
+    found, members, shards, lists = all_outputs(tmp_path, packs, [product('a', '0001')], {'100001'})
+    page = shards['01']['groups']['0001']
+    assert found['100001']['other_packages_count'] == page['counts']['alternatives'] == len(lists['0001']['available']) == 1
+    packs = [package('100001', 'a'), package('100002', 'a', entry='2020-01-01'), package('100002', 'a', entry='2026-12-01')]    # the other order
+    found, members, shards, lists = all_outputs(tmp_path, packs, [product('a', '0001')], {'100001'})
+    assert found['100001']['other_packages_count'] == shards['01']['groups']['0001']['counts']['alternatives'] == 1
+
+
+def test_a_removed_notice_keeps_its_old_vnr_enrichment_and_the_order_of_the_file(tmp_path):
+    """A record with no VNR of its own that lists a notice as old VNR still gives that notice its name and group (as before the group pages); it is
+    not a member of the group. Members stay in the order of the register file."""
+    blank = '<Pakkaus Laakevalmiste-ref="a"><VanhaVNR>409612</VanhaVNR><Kaupanolo><Kaupan>0</Kaupan></Kaupanolo></Pakkaus>'
+    packs = [package('100009', 'a'), package('100001', 'a'), blank]
+    found, members, shards, lists = all_outputs(tmp_path, packs, [product('a', '0001')], {'409612', '100001'})
+    assert found['409612']['name'] == 'Nimi' and found['409612']['substitution_group'] == '0001' and found['409612']['current_vnr'] == ''
+    assert [p['vnr'] for p in members['0001']] == ['100009', '100001']
 
 
 def test_the_build_check_stops_pages_that_disagree_with_current_json(tmp_path):

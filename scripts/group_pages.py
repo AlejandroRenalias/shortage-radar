@@ -26,21 +26,20 @@ def shard_name(code):
 
 
 def resolve_identity(records):
-    """Which register record stands for which package. `records` is [(VNR, old VNRs, market flag, shortage flag)] in register order.
+    """Which register record stands for which package. `records` is [(VNR, old VNRs, rank)] in register order; a lower rank is better.
 
     Returns (keep, own_old):
-    - `keep` {VNR: index of the record that stands for it}. A VNR that has several records counts as ONE package. The record that would make
-      it an available alternative wins (on the market, `Kaupan` 1, and not flagged short, `Saatavuushairio` 0), then the one on the market,
-      then the first in the register file; this keeps the rule "one record that says available makes the package available" that the
-      counts always had. Records without a VNR are ignored.
-    - `own_old` {VNR: the old VNRs it owns}, from all the records of the VNR. An old VNR that is the VNR of another package is not an old VNR: the exact VNR wins. Otherwise
-      the lowest VNR that lists it as old owns it, so the result does not depend on the order of the file.
-    A shortage notice belongs to the package whose VNR it is, else to the package that owns it as old VNR."""
-    def rank(r):
-        return 0 if (r[2], r[3]) == ('1', '0') else 1 if r[2] == '1' else 2
+    - `keep` {VNR: index of the record that stands for it}. A VNR that has several records counts as ONE package. The lowest rank wins, then the first
+      in the register file. `build.register` ranks a record 0 when it is an available alternative on the build day (`triage.is_available_alternative`:
+      market dates first, then the flags), 1 when it is on the market, else 2, so a record that qualifies is never dropped for one that does not.
+      Records without a VNR are ignored here.
+    - `own_old` {VNR: the old VNRs it owns}, from all the records of the VNR. An old VNR that is the VNR of another package is not an old VNR: the exact
+      VNR wins. Otherwise the lowest VNR that lists it as old owns it, so the result does not depend on the order of the file.
+    This is for group membership and the alternative counts only. The historical notices (`build.register`'s `packages`) keep their own lookup, which
+    also uses records with no VNR of their own."""
     keep = {}
     for i, r in enumerate(records):
-        if r[0] and (r[0] not in keep or rank(r) < rank(records[keep[r[0]]])):
+        if r[0] and (r[0] not in keep or r[2] < records[keep[r[0]]][2]):
             keep[r[0]] = i
     olds = {}
     for r in records:

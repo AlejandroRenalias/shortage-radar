@@ -152,7 +152,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     `day` (default: today in Helsinki) is the day the register is read for; see triage.is_available_alternative.
     """
     day = day or helsinki_today()
-    products, substances = {}, {}
+    packages, exact, products, substances = {}, set(), {}, {}
     candidates = []
     pack_refs = set()
     current_shortages = set(current_shortages)
@@ -165,6 +165,16 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
             pack_refs.add((el.get('Laakevalmiste-ref'), tuple(package[1])))
             candidates.append((el.get('Laakevalmiste-ref'), vnr, old_vnrs, el.findtext('Kaupanolo/Kaupan'), el.findtext('SaatavuushairioTiedot/Saatavuushairio'),
                                el.findtext('Kaupanolo/Kauppaantulopaiva'), el.findtext('Kaupanolo/Kaupastapoistumispaiva'), package[2], package[4], package[1]))
+            # Historical enrichment of the notices (name, ATC, form, group ...), exactly as before the group pages: the exact VNR, else a package that lists it
+            # as an old VNR (also a record with no VNR of its own). It is not part of the package identity below, which decides only group membership.
+            if vnr in wanted:
+                packages[vnr] = package
+                exact.add(vnr)
+            for old in (x.text for x in el.findall('VanhaVNR')):
+                if old in wanted and old not in exact:
+                    previous = packages.get(old)
+                    if previous is None or (not previous[3] and vnr):
+                        packages[old] = package
             el.clear()
         elif el.tag == 'Laakevalmiste':
             atc, form, group = el.find('ATC-koodi'), el.find('Laakemuoto'), el.find('Substituutioryhma')
@@ -186,18 +196,19 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     dictionary = finnish_pairs((substance, products[ref]['atc'], products[ref]['atc_name']) for ref, substance in single)
     if names is not None:
         names['substances'].update(set(dictionary.values()))
-    # Package identity, resolved once (group_pages.resolve_identity): one record for each VNR, and an old VNR belongs to the package that has it as its
-    # own VNR, otherwise to the lowest VNR that lists it. Everything below, and every page, reads this one result.
-    keep, own_old = resolve_identity([(c[1], c[2], c[3], c[4]) for c in candidates])
-    available, packages = {}, {}
-    for vnr, i in sorted(keep.items()):
+    # Package identity for group membership and the alternative counts, resolved once (group_pages.resolve_identity): one record for each VNR, and an old VNR
+    # belongs to the package that has it as its own VNR, otherwise to the lowest VNR that lists it. The record of a VNR with several records is the one that
+    # is an available alternative on `day` (the rule of is_available_alternative, dates first), then one on the market, then the first in the file.
+    def rank(c):
+        probe = {'vnr': c[1], 'old': c[2], 'market': c[3], 'shortage_flag': c[4], 'entry': c[5], 'exit': c[6]}
+        return 0 if is_available_alternative(probe, current_shortages, day, True) else 1 if c[3] == '1' else 2
+    keep, own_old = resolve_identity([(c[1], c[2], rank(c)) for c in candidates])
+    available = {}
+    for vnr, i in sorted(keep.items(), key=lambda kv: kv[1]):     # the order of the register file, as before
         ref, _, _, market, shortage, entry, exit_, pack, unit, refs = candidates[i]
         product = products.get(ref, {})
         key = group_key(product)
         old_vnrs = own_old[vnr]
-        for notice in [vnr, *old_vnrs]:
-            if notice in wanted:
-                packages[notice] = (ref, refs, pack, vnr, unit)
         if not key:
             continue
         member = {'vnr': vnr, 'old': old_vnrs, 'market': market, 'short': shortage == '1', 'shortage_flag': shortage, 'entry': entry, 'exit': exit_,
