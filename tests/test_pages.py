@@ -320,3 +320,15 @@ def test_home_extras_are_not_hidden_on_phones_and_a_search_is_the_only_thing_tha
     assert css.count('.pt-searching .pt-extra{display:none}') == 1
     rest = css.replace('.pt-searching .pt-extra{display:none}', '')
     assert re.findall(r'\.pt-extra\{display:none\}|\.pt-paths\{display:none\}', rest) == []
+
+
+def test_phone_home_puts_the_extras_right_under_the_search_with_no_spacer():
+    css = (ROOT / 'site' / 'style.css').read_text(encoding='utf-8')
+    # No min-height on the first block, so no empty area sits between the search and the status card.
+    first = [rule for rule in re.findall(r'\.pt-first\{[^}]*\}', css) if 'min-height:0' not in rule]
+    assert first and all('min-height' not in rule for rule in first)
+    # The phone block (below 720px) keeps the card, the week facts and the shortcuts shown at 390px; only the long notes may go.
+    phone = css[css.index('@media (max-width:719px){\n  .pt{'):css.index('@media (min-width:720px){\n  html[data-page="index"] main')]
+    assert '.pt-extra{margin-top:var(--s3)' in phone
+    hidden = re.findall(r'([^{}]+)\{display:none\}', phone)
+    assert all(sel.strip() in ('.pt-fact-note', '.pt-go-text span') for sel in hidden), hidden
