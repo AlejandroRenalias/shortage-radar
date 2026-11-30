@@ -47,6 +47,11 @@ def assert_consistent(current, shards, lists):
             problems.append(f'{code}: page alternatives {page["counts"]["alternatives"]}, current.json {sorted(counts)}')
         if code in lists and alt != {p['vnr'] for p in lists[code]['available']}:
             problems.append(f'{code}: alternatives differ from the medicine page list')
+        elif code in lists:
+            entries = {(i['vnr'], i['name'], i['company']) for i in lists[code]['available']}
+            for p in page['packages']:
+                if p['alt'] and (p['vnr'], p['name'], p['company']) not in entries:
+                    problems.append(f'{code}: {p["vnr"]} is shown as {p["name"]} / {p["company"]}, not as in the medicine page list')
         if not {e.get('current_vnr') or e['NordicArticleNumber'] for e in events} <= listed or page['counts']['listed'] != len(listed):
             problems.append(f'{code}: listed rows differ from the listed packages')
     problems += [f'{c}: group page without a listed notice' for c in sorted(set(pages) - set(by_group))]
@@ -62,19 +67,17 @@ def on_list(p, current_vnrs):
 def classify(members, current_vnrs, day):
     """[(package, on the shortage list, interchangeable package found in the data)] for the register packages of one group that are
     on the market (`Kaupan` 1) or on the list, in a stable order: name, strength, pack. The third value is `is_available_alternative`
-    with the register day's flags, exactly the check the impact level uses. Records with the same VNR make one row (listed or interchangeable
-    if any record is), as current.json counts a VNR once."""
-    ordered = sorted(members, key=lambda p: (p['name'].casefold(), p['strength'], p['pack']))
-    out = []
-    for p in ordered:
+    with the register day's flags, exactly the check the impact level uses. Records with the same VNR make one row, as current.json counts a VNR
+    once: the row is listed or interchangeable if any record is, and ALL its fields (name, strength, pack, company, dates) come from one record, the
+    first one that is an interchangeable package, else the first in the register file. Fields of two records are never mixed."""
+    by_vnr = {}
+    for p in members:                                    # the order of the register file
         listed = on_list(p, current_vnrs)
         if p['market'] == '1' or listed:
-            out.append((p, listed, is_available_alternative(p, current_vnrs, day, True)))
-    merged = {}
-    for p, listed, alt in out:
-        first, was_listed, was_alt = merged.get(p['vnr'], (p, False, False))
-        merged[p['vnr']] = (first, was_listed or listed, was_alt or alt)
-    return list(merged.values())
+            alt = is_available_alternative(p, current_vnrs, day, True)
+            first, was_listed, was_alt = by_vnr.get(p['vnr'], (None, False, False))
+            by_vnr[p['vnr']] = (p if first is None or (alt and not was_alt) else first, was_listed or listed, was_alt or alt)
+    return sorted(by_vnr.values(), key=lambda r: (r[0]['name'].casefold(), r[0]['strength'], r[0]['pack']))
 
 
 def heading(rows):

@@ -118,6 +118,25 @@ def test_duplicate_records_with_different_market_dates_give_the_same_result_in_e
         assert agree(found, shards, lists, '100001') == ['100002']
 
 
+def test_a_row_with_two_records_takes_all_its_fields_from_the_record_that_qualifies(tmp_path):
+    """Two records for 100002 with different names and holders, both on the market since 2020: A is flagged short and sorts first, Z is not. The page shows
+    Z (name and company), as the medicine list does; fields of two records are never mixed. The same in both file orders."""
+    flagged = package('100002', 'f', short='1', entry='2020-01-01')
+    eligible = package('100002', 'z', short='0', entry='2020-01-01')
+    prods = [product('a', '0001', 'Listed'), product('f', '0001', 'A Flagged', company='Flagged Co'), product('z', '0001', 'Z Eligible', company='Eligible Co')]
+    for order in ([flagged, eligible], [eligible, flagged]):
+        found, members, shards, lists = all_outputs(tmp_path, [package('100001', 'a')] + order, prods, {'100001'})
+        assert agree(found, shards, lists, '100001') == ['100002']
+        page = shards['01']['groups']['0001']
+        row = next(p for p in page['packages'] if p['vnr'] == '100002')
+        assert (row['name'], row['company']) == ('Z Eligible', 'Eligible Co') == (lists['0001']['available'][0]['name'], lists['0001']['available'][0]['company'])
+        assert page['alt_companies'] == ['Eligible Co']
+        assert_consistent([dict(found['100001'], NordicArticleNumber='100001')], shards, lists)
+        row['name'] = 'A Flagged'      # a row that shows another record than the medicine list stops the build
+        with pytest.raises(ValueError, match='100002'):
+            assert_consistent([dict(found['100001'], NordicArticleNumber='100001')], shards, lists)
+
+
 def test_the_build_check_stops_pages_that_disagree_with_current_json(tmp_path):
     found, members, shards, lists = all_outputs(tmp_path, [package('100001', 'a'), package('100002', 'a')], [product('a', '0001')], {'100001'})
     event = dict(found['100001'], NordicArticleNumber='100001')
