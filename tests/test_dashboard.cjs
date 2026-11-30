@@ -1812,7 +1812,6 @@ function indexEnv(fetchImpl) {
   const get = id => elements[id] ||= {textContent:'', innerHTML:'', hidden:true, href:'', value:'', clientWidth:400, dataset:{}, addEventListener(){}, setAttribute(){}, scrollIntoView(){}, classList:{toggle(){}}};
   const document = {getElementById:get, documentElement:{dataset:{page:'index'}, classList:{remove(){}, add(){}}}, querySelector:()=>({}), querySelectorAll:()=>[]};
   const env = vm.createContext({Intl, Date, URLSearchParams, matchMedia: () => ({matches: false}), document, navigator:{language:'en'}, localStorage:{getItem:()=>null,setItem(){}}, fetch:(url)=>fetchImpl(url), location:{search:'', href:'https://example.test/index.html'}, history:{replaceState(){}}});
-  get('pt-status').hidden = false; // as the static HTML has it
   vm.runInContext(shared + '\n' + read('patient.js'), env);
   return [env, get];
 }
@@ -1823,11 +1822,21 @@ test('the home status card is filled from summary.json, and the numbers equal th
   const fromSite = url => fs.existsSync('site/' + url) ? reply(JSON.parse(fs.readFileSync('site/' + url, 'utf8'))) : reply(null, false);
   const [env, get] = indexEnv(fromSite);
   assert.equal(get('pt-count').textContent, '', 'the card is empty before the data loads');
+  assert.equal(get('pt-status').hidden, true, 'the card is hidden before the data loads');
   await settle();
   const s = JSON.parse(fs.readFileSync('site/summary.json', 'utf8'));
   const expected = `Fimea’s list: ${numberOf(s.short_now)} ${s.short_now === 1 ? 'package' : 'packages'} in shortage now${s.expected_soon ? `, ${numberOf(s.expected_soon)} more expected to start within 2 weeks` : ''}.`;
   assert.equal(get('pt-count').textContent, expected);
   assert.equal(get('pt-status').hidden, false);
+});
+
+test('week.json failing: the card shows the count and no week block', { skip: !fs.existsSync('site/summary.json') }, async () => {
+  const fromSite = url => url !== 'week.json' && fs.existsSync('site/' + url) ? reply(JSON.parse(fs.readFileSync('site/' + url, 'utf8'))) : reply(null, false);
+  const [env, get] = indexEnv(fromSite);
+  await settle();
+  assert.equal(get('pt-status').hidden, false);
+  assert.notEqual(get('pt-count').textContent, '');
+  assert.equal(get('pt-week').hidden, true);
 });
 
 test('with current.json and summary.json both failing, the status card shows no count and is hidden', async () => {

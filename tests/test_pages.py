@@ -310,5 +310,13 @@ def test_static_home_carries_no_status_count_and_no_digits_in_the_card():
     assert 'in shortage now' not in html and 'expected to start' not in html and 'data-count' not in extra
     # The card and the shortcuts have no digits in their text, so no build number can appear before JavaScript fills the card.
     assert re.search(r'\d', re.sub(r'<[^>]+>', '', extra)) is None
-    # With JavaScript off, the card is hidden (no empty box).
-    assert '<noscript><style>.pt-status{display:none}</style></noscript>' in extra
+    # The card starts hidden, so no empty box shows while the data loads, without JavaScript, or when summary.json fails.
+    assert '<section class="pt-status" id="pt-status" aria-labelledby="pt-status-title" hidden>' in extra and 'noscript' not in extra
+
+
+def test_home_extras_are_not_hidden_on_phones_and_a_search_is_the_only_thing_that_hides_them():
+    css = (ROOT / 'site' / 'style.css').read_text(encoding='utf-8')
+    # Only a search hides the status card and the shortcuts (.pt-searching); no media query may hide them at any width.
+    assert css.count('.pt-searching .pt-extra{display:none}') == 1
+    rest = css.replace('.pt-searching .pt-extra{display:none}', '')
+    assert re.findall(r'\.pt-extra\{display:none\}|\.pt-paths\{display:none\}', rest) == []

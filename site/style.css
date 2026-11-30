@@ -757,8 +757,7 @@ html:not([lang="fi"]) .l-fi-only{display:none}
    Below 720px the first screen is unchanged: they sit under the fold. From 720px the column is centred and the page has a calm background. */
 .pt-extra{display:grid;gap:var(--s4);margin-top:var(--s5);max-width:640px}
 .pt-searching .pt-extra{display:none}
-/* The card keeps the height it has when filled (measured with the week facts), so the shortcuts below do not move when site/patient.js fills it. */
-.pt-status{background:var(--white);border:1px solid var(--line);border-radius:var(--r);padding:var(--s4);display:grid;gap:var(--s4);min-height:27.1rem}
+.pt-status{background:var(--white);border:1px solid var(--line);border-radius:var(--r);padding:var(--s4);display:grid;gap:var(--s4)}
 .pt-status[hidden]{display:none}
 .pt-count{margin:0;font-size:1.125rem;line-height:1.4;color:var(--ink);font-weight:500}
 .pt-fresh{display:flex;flex-wrap:wrap;gap:0 .35em;color:var(--muted);font-size:.9375rem;line-height:1.4;margin:var(--s1) 0 0}
@@ -793,10 +792,9 @@ html:not([lang="fi"]) .l-fi-only{display:none}
   .pt-results{text-align:left}
   .pt-extra{max-width:960px;margin-inline:auto;margin-top:var(--s5);gap:var(--s4)}
   .pt-count{font-size:1.25rem}
-  .pt-status{min-height:16.6rem}
   .pt-week-facts{gap:var(--s5)}
 @media (min-width:900px){
-  .pt-status{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:var(--s6);padding:var(--s4) var(--s5);min-height:12.2rem}
+  .pt-status{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:var(--s6);padding:var(--s4) var(--s5)}
   .pt-week{border-top:0;border-left:1px solid var(--line);padding:0 0 0 var(--s6)}
 }
 @media (min-width:720px){

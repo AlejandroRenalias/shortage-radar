@@ -188,8 +188,7 @@ def patient_home():
 <p class="pt-more" id="pt-more-row" hidden><button type="button" class="btn-quiet" id="pt-more" data-i18n="more">Show more</button></p>
 </div>
 <div class="pt-extra" id="pt-extra">
-<noscript><style>.pt-status{{display:none}}</style></noscript>
-<section class="pt-status" id="pt-status" aria-labelledby="pt-status-title">
+<section class="pt-status" id="pt-status" aria-labelledby="pt-status-title" hidden>
 <h2 class="sr-only" id="pt-status-title" data-i18n="ptStatusLabel">Fimea’s list today</h2>
 <div class="pt-status-main"><p class="pt-count" id="pt-count"></p>
 <p class="pt-fresh" id="hero-fresh" hidden><span id="hero-file"></span><span id="hero-checked"></span></p></div>
