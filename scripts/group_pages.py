@@ -1,17 +1,16 @@
 """Group pages: one page for each substitution group that has at least one package on Fimea's shortage list (site/group.html?g=<code>).
 
-One source of truth. `classify` is the only place that decides, for the register packages of one group, which are on the shortage list
-and which are interchangeable packages found in the data (`triage.is_available_alternative`, the rule that sets `other_packages_count`
-and `impact`). The medicine page lists (`build.group_lists`) and the group page data (`group_shards`) both read its result, so no page
-can count alternatives in another way. `alternatives` of a group page is the length of the same list; for every listed package of the
-group it equals the `other_packages_count` of that package in current.json (tests/test_group_pages.py checks it on the real build).
+The group page defines no package identity of its own. It uses the objects and rules that already decide `other_packages_count`/`impact` in current.json and
+the list of other packages on the medicine page (`build.group_lists`): the register members of the group that `build.register` collects, a package is on
+the shortage list when its VNR or an old VNR is in the shortage file, and a package is an interchangeable package found in the data by
+`triage.is_available_alternative` (the rule that sets the impact level). So the page, current.json and the medicine page list agree by construction,
+including their imperfect results where the register has duplicate VNR records or a VNR that is also an old VNR of another package (docs/internals.md,
+"Known limit"). A VNR counts once on this page, as in current.json: records with the same VNR make one row.
+`assert_consistent` checks the three against each other in every build.
 
 The page reads `g/NN.json`, where NN is the last two digits of the group code (every one of the 100 files exists, as with `p/NN.json`).
 A group without a listed package is not in any file: the page then gives a dated answer that no package of the group is listed, and nothing more.
 Packages without a group (`nogroup`) never get a page. The page holds the shortage list of its capture date and the register of its date, no history.
-
-Package identity is resolved once, in `resolve_identity`, before any list or count is made: `build.register` calls it, and current.json, the
-`p/NN.json` lists and the `g/NN.json` data all read the members it produces. `assert_consistent` re-checks the three against each other in every build.
 """
 import re
 from collections import Counter
@@ -25,38 +24,10 @@ def shard_name(code):
     return code[-2:]
 
 
-def resolve_identity(records):
-    """Which register record stands for which package. `records` is [(VNR, old VNRs, rank)] in register order; a lower rank is better.
-
-    Returns (keep, own_old):
-    - `keep` {VNR: index of the record that stands for it}. A VNR that has several records counts as ONE package. The lowest rank wins, then the first
-      in the register file. `build.register` ranks a record 0 when it is an available alternative on the build day (`triage.is_available_alternative`:
-      market dates first, then the flags), 1 when it is on the market, else 2, so a record that qualifies is never dropped for one that does not.
-      Records without a VNR are ignored here.
-    - `own_old` {VNR: the old VNRs it owns}, from all the records of the VNR. An old VNR that is the VNR of another package is not an old VNR: the exact
-      VNR wins. Otherwise the lowest VNR that lists it as old owns it, so the result does not depend on the order of the file.
-    This is for group membership and the alternative counts only. The historical notices (`build.register`'s `packages`) keep their own lookup, which
-    also uses records with no VNR of their own."""
-    keep = {}
-    for i, r in enumerate(records):
-        if r[0] and (r[0] not in keep or r[2] < records[keep[r[0]]][2]):
-            keep[r[0]] = i
-    olds = {}
-    for r in records:
-        if r[0]:
-            olds.setdefault(r[0], set()).update(r[1])
-    claim = {}
-    for vnr in sorted(keep):
-        for old in olds[vnr]:
-            if old not in keep:
-                claim.setdefault(old, vnr)
-    return keep, {vnr: {o for o in olds[vnr] if claim.get(o) == vnr} for vnr in keep}
-
-
 def assert_consistent(current, shards, lists):
     """Fail the build when the group pages (`shards`), the medicine page lists (`lists`) and current.json (`current`, the notices on the list)
     disagree: for every group, the alternatives of the page equal `other_packages_count` of each of its notices and the alternative VNRs of the
-    medicine page list, and the rows marked as listed are exactly the packages of the notices. The deploy job runs only the build, not the tests,
+    medicine page list, and the rows marked as listed include the package of every notice (a package that only lists a notice's VNR as an old VNR is listed too, as in the medicine page list). The deploy job runs only the build, not the tests,
     so this is the check that keeps a wrong page from going out."""
     pages = {c: page for shard in shards.values() for c, page in shard['groups'].items()}
     by_group = {}
@@ -76,7 +47,7 @@ def assert_consistent(current, shards, lists):
             problems.append(f'{code}: page alternatives {page["counts"]["alternatives"]}, current.json {sorted(counts)}')
         if code in lists and alt != {p['vnr'] for p in lists[code]['available']}:
             problems.append(f'{code}: alternatives differ from the medicine page list')
-        if listed != {e.get('current_vnr') or e['NordicArticleNumber'] for e in events} or page['counts']['listed'] != len(listed):
+        if not {e.get('current_vnr') or e['NordicArticleNumber'] for e in events} <= listed or page['counts']['listed'] != len(listed):
             problems.append(f'{code}: listed rows differ from the listed packages')
     problems += [f'{c}: group page without a listed notice' for c in sorted(set(pages) - set(by_group))]
     if problems:
@@ -91,14 +62,19 @@ def on_list(p, current_vnrs):
 def classify(members, current_vnrs, day):
     """[(package, on the shortage list, interchangeable package found in the data)] for the register packages of one group that are
     on the market (`Kaupan` 1) or on the list, in a stable order: name, strength, pack. The third value is `is_available_alternative`
-    with the register day's flags, exactly the check the impact level uses."""
+    with the register day's flags, exactly the check the impact level uses. Records with the same VNR make one row (listed or interchangeable
+    if any record is), as current.json counts a VNR once."""
     ordered = sorted(members, key=lambda p: (p['name'].casefold(), p['strength'], p['pack']))
     out = []
     for p in ordered:
         listed = on_list(p, current_vnrs)
         if p['market'] == '1' or listed:
             out.append((p, listed, is_available_alternative(p, current_vnrs, day, True)))
-    return out
+    merged = {}
+    for p, listed, alt in out:
+        first, was_listed, was_alt = merged.get(p['vnr'], (p, False, False))
+        merged[p['vnr']] = (first, was_listed or listed, was_alt or alt)
+    return list(merged.values())
 
 
 def heading(rows):

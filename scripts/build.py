@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 import critical as eu_list
 from changes import _shift, feeds, week_summary
 from gaps import MAX_GAP_DAYS, add_capture, days_between, gaps_of, is_gap
-from group_pages import assert_consistent, classify, group_shards, resolve_identity
+from group_pages import assert_consistent, group_shards
 from medicine_pages import build_pages
 from packs import pack_label
 from pages import render_pages
@@ -154,6 +154,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     day = day or helsinki_today()
     packages, exact, products, substances = {}, set(), {}, {}
     candidates = []
+    candidate_refs = []   # the Laakeaine refs of each candidate, for the group pages only (same order as `candidates`)
     pack_refs = set()
     current_shortages = set(current_shortages)
     for _, el in ET.iterparse(path, events=('end',)):
@@ -162,11 +163,10 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
             unit = el.find('Pakkauskokoyksikko')
             package = (el.get('Laakevalmiste-ref'), [x.get('Laakeaine-ref') for x in el.findall('Pakkaus_Laakeaine')], el.findtext('Pakkauskokoteksti', ''), vnr or '', unit.get('value', '') if unit is not None else '')
             old_vnrs = {x.text for x in el.findall('VanhaVNR') if x.text}
+            candidate_refs.append(package[1])
             pack_refs.add((el.get('Laakevalmiste-ref'), tuple(package[1])))
             candidates.append((el.get('Laakevalmiste-ref'), vnr, old_vnrs, el.findtext('Kaupanolo/Kaupan'), el.findtext('SaatavuushairioTiedot/Saatavuushairio'),
-                               el.findtext('Kaupanolo/Kauppaantulopaiva'), el.findtext('Kaupanolo/Kaupastapoistumispaiva'), package[2], package[4], package[1]))
-            # Historical enrichment of the notices (name, ATC, form, group ...), exactly as before the group pages: the exact VNR, else a package that lists it
-            # as an old VNR (also a record with no VNR of its own). It is not part of the package identity below, which decides only group membership.
+                               el.findtext('Kaupanolo/Kauppaantulopaiva'), el.findtext('Kaupanolo/Kaupastapoistumispaiva'), package[2], package[4]))
             if vnr in wanted:
                 packages[vnr] = package
                 exact.add(vnr)
@@ -196,29 +196,24 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     dictionary = finnish_pairs((substance, products[ref]['atc'], products[ref]['atc_name']) for ref, substance in single)
     if names is not None:
         names['substances'].update(set(dictionary.values()))
-    # Package identity for group membership and the alternative counts, resolved once (group_pages.resolve_identity): one record for each VNR, and an old VNR
-    # belongs to the package that has it as its own VNR, otherwise to the lowest VNR that lists it. The record of a VNR with several records is the one that
-    # is an available alternative on `day` (the rule of is_available_alternative, dates first), then one on the market, then the first in the file.
-    def rank(c):
-        probe = {'vnr': c[1], 'old': c[2], 'market': c[3], 'shortage_flag': c[4], 'entry': c[5], 'exit': c[6]}
-        return 0 if is_available_alternative(probe, current_shortages, day, True) else 1 if c[3] == '1' else 2
-    keep, own_old = resolve_identity([(c[1], c[2], rank(c)) for c in candidates])
     available = {}
-    for vnr, i in sorted(keep.items(), key=lambda kv: kv[1]):     # the order of the register file, as before
-        ref, _, _, market, shortage, entry, exit_, pack, unit, refs = candidates[i]
+    refs_iter = iter(candidate_refs)
+    for ref, vnr, old_vnrs, market, shortage, entry, exit_, pack, unit in candidates:
+        refs = next(refs_iter)
         product = products.get(ref, {})
         key = group_key(product)
-        old_vnrs = own_old[vnr]
-        if not key:
+        if not (key and vnr):
             continue
         member = {'vnr': vnr, 'old': old_vnrs, 'market': market, 'short': shortage == '1', 'shortage_flag': shortage, 'entry': entry, 'exit': exit_,
-                  'name': product['name'], 'strength': product['strength'], 'form': product['form'], 'pack': pack, 'pack_label': pack_label(pack, unit, product['form']), 'company': product['holder'],
-                  'substances': ', '.join(dict.fromkeys(s for r in refs for s in substances.get(r, []) if s))}
+                  'name': product['name'], 'strength': product['strength'], 'pack': pack, 'pack_label': pack_label(pack, unit, product['form']), 'company': product['holder']}
         # The same rule as the history of newly critical groups (triage.is_available_alternative); today's register reads the flags.
         if is_available_alternative(member, current_shortages, day, True):
             available.setdefault(key, set()).add(vnr)
         if members is not None:
             members.setdefault(key, []).append(member)
+        # Two more fields for the heading of the group page; nothing else reads them.
+        member['form'] = product['form']
+        member['substances'] = ', '.join(dict.fromkeys(s for r in refs for s in substances.get(r, []) if s))
     result = {}
     for vnr, (ref, refs, pack, current_vnr, unit) in packages.items():
         if ref in products:
@@ -336,15 +331,17 @@ def read_triage_counts():
 def group_lists(current, members, current_vnrs, day=None):
     """{group: {'available': [...], 'short': [...]}} for the groups of current shortages: the other packages on the market,
     split into those a pharmacy can usually give (triage.is_available_alternative, the rule that sets the impact level) and those that are short too.
-    Small, so it goes with the medicine pages. The split is made by group_pages.classify, which the group pages use too."""
+    Small, so it goes with the medicine pages."""
     day = day or helsinki_today()
     def item(p):
         return {k: p[k] for k in ('vnr', 'name', 'strength', 'pack_label', 'company')}
+    def listed(p):
+        return bool(({p['vnr']} | p['old']) & current_vnrs)
     out = {}
     for g in sorted({e['substitution_group'] for e in current if e.get('substitution_group')}):
-        rows = [(p, listed, alt) for p, listed, alt in classify(members.get(g, []), current_vnrs, day) if p['market'] == '1']
-        out[g] = {'available': [item(p) for p, _, alt in rows if alt],
-                  'short': [dict(item(p), listed=listed) for p, listed, _ in rows if listed or p['short']]}
+        packs = sorted((p for p in members.get(g, []) if p['market'] == '1'), key=lambda p: (p['name'].casefold(), p['strength'], p['pack']))
+        out[g] = {'available': [item(p) for p in packs if is_available_alternative(p, current_vnrs, day, True)],
+                  'short': [dict(item(p), listed=listed(p)) for p in packs if listed(p) or p['short']]}
     return out
 
 
@@ -374,9 +371,8 @@ def build():
     current_vnrs = {e['NordicArticleNumber'] for e in es if e['removed_on'] is None}
     members = {}
     details = {}
-    day = helsinki_today()  # one register day for the impact levels, the medicine pages and the group pages
     names = {'trade': Counter(), 'substances': Counter(), 'strengths': {}}
-    products = register(ROOT / 'data/source/register.xml', {e['NordicArticleNumber'] for e in es}, current_vnrs, members, details, day, names)
+    products = register(ROOT / 'data/source/register.xml', {e['NordicArticleNumber'] for e in es}, current_vnrs, members, details, None, names)
     search_words = {}
     for e in es:
         e.update(products.get(e['NordicArticleNumber'], {}))
@@ -433,17 +429,15 @@ def build():
     (ROOT / 'site/source.json').write_text(json.dumps(meta, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     shard_dir = ROOT / 'site/p'
     shard_dir.mkdir(exist_ok=True)
-    lists = group_lists(current, members, current_vnrs, day)
-    for name, shard in package_shards(es, meta, lists).items():
+    for name, shard in package_shards(es, meta, group_lists(current, members, current_vnrs)).items():
         (shard_dir / f'{name}.json').write_text(json.dumps(shard, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
-    # The group pages (group.html?g=<code>): only groups with a package on the shortage list today, from the same classification as the impact level.
+    # The group pages (group.html?g=<code>), from the same rules as the impact level and the medicine page list (group_pages.py), and the check that they agree.
     group_dir = ROOT / 'site/g'
     group_dir.mkdir(exist_ok=True)
-    group_data = group_shards({e['substitution_group'] for e in current if e.get('substitution_group')}, members, current_vnrs, day, {e['NordicArticleNumber'] for e in es}, meta)
-    # The scheduled Pages deploy runs this build and not the tests: pages that disagree with current.json stop the build, and the deployed site stays as it was.
-    # (Tests that replace `register` give no members, so there is nothing to compare.)
-    if members:
-        assert_consistent(current, group_data, lists)
+    group_day = helsinki_today()
+    group_data = group_shards({e['substitution_group'] for e in current if e.get('substitution_group')}, members, current_vnrs, group_day, {e['NordicArticleNumber'] for e in es}, meta)
+    if members:   # tests that replace `register` give no members, so there is nothing to compare
+        assert_consistent(current, group_data, group_lists(current, members, current_vnrs))
     for name, shard in group_data.items():
         (group_dir / f'{name}.json').write_text(json.dumps(shard, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     (ROOT / 'site/removed.json').write_text(json.dumps(dict(meta, events=[dict(r, substance_fi=search_words[r['NordicArticleNumber']]) if search_words.get(r['NordicArticleNumber']) else r for r in removed_index(es)]), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
