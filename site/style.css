@@ -744,6 +744,7 @@ html:not([lang="fi"]) .l-fi-only{display:none}
 .grp-vnr a{display:inline-block;min-height:24px}
 .grp-foot{margin-top:var(--s5);padding-top:var(--s4);border-top:1px solid var(--line)}
 .grp-stock{font-size:1.0625rem;color:var(--ink);margin-bottom:var(--s1)}
+.grp-stock-top{margin:var(--s2) 0 var(--s3)}
 .grp-foot .source-note{padding:0;margin:0}
 @media (min-width:720px){.grp-row{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:var(--s4)}.grp-mark{grid-column:1/-1}.grp-vnr{grid-column:2;grid-row:2/4;align-self:center;margin:0!important}}
 .pkg-group{position:relative;z-index:1;margin:0;padding:0 var(--s4) var(--s3);font-size:.9375rem}

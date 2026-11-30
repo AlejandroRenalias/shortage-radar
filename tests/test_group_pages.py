@@ -8,7 +8,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from build import group_lists, register
-from group_pages import group_page, group_shards, shard_name
+from group_pages import assert_consistent, group_page, group_shards, resolve_identity, shard_name
 
 ROOT = Path(__file__).resolve().parents[1]
 META = {'archive_start': '2026-11-01', 'snapshot_date': '2026-11-25', 'source_metadata': {}, 'generated_at': 'x', 'last_checked': None}
@@ -68,6 +68,60 @@ def test_listed_by_old_vnr_counts_once_and_a_group_without_a_listed_package_has_
     every = group_shards({'0001', '0002', ''}, members, listed, DAY, set(), META)
     assert [c for s in every.values() for c in s['groups']] == ['0001']
     assert sorted(every) == [f'{n:02d}' for n in range(100)] and every['00']['snapshot_date'] == '2026-11-25'
+
+
+def all_outputs(tmp_path, packs, prods, listed):
+    """The register through the real parser, then every output that reads it: (found, members, group page, medicine page lists)."""
+    path = tmp_path / 'register.xml'
+    path.write_text('<Perusrekisteri>' + ''.join(packs + prods) + '</Perusrekisteri>', encoding='utf-8')
+    members = {}
+    found = register(path, listed, listed, members, day=DAY)
+    codes = {f['substitution_group'] for f in found.values() if f['substitution_group']}
+    shards = group_shards(codes, members, listed, DAY, listed, META)
+    lists = group_lists([{'substitution_group': c} for c in codes], members, listed, DAY)
+    return found, members, shards, lists
+
+
+def test_exact_vnr_wins_over_an_old_vnr_on_another_package(tmp_path):
+    """Fixture (a): notice 100001 is the exact package 100001, and package 100002 also lists 100001 as an old VNR. Only 100001 is on the list,
+    and only it links to the notice; 100002 is another package that is available."""
+    packs = [package('100001', 'a'), package('100002', 'a', old='100001'), package('100003', 'a')]
+    found, members, shards, lists = all_outputs(tmp_path, packs, [product('a', '0001')], {'100001'})
+    page = shards['01']['groups']['0001']
+    assert [(p['vnr'], p['listed'], p['link']) for p in page['packages']] == [('100001', True, '100001'), ('100002', False, ''), ('100003', False, '')]
+    assert found['100001']['current_vnr'] == '100001'
+    assert page['counts']['listed'] == 1 and page['counts']['alternatives'] == found['100001']['other_packages_count'] == 2
+    assert [p['vnr'] for p in lists['0001']['available']] == ['100002', '100003']
+
+
+def test_the_lowest_vnr_owns_an_old_vnr_that_no_package_has_as_its_own(tmp_path):
+    packs = [package('100003', 'a', old='099999'), package('100002', 'a', old='099999')]    # the order of the file does not matter
+    found, members, shards, lists = all_outputs(tmp_path, packs, [product('a', '0001')], {'099999'})
+    assert found['099999']['current_vnr'] == '100002'
+    assert [(p['vnr'], p['listed']) for p in shards['01']['groups']['0001']['packages']] == [('100002', True), ('100003', False)]
+    assert resolve_identity([('1', {'9'}, '1', '0'), ('2', {'9'}, '1', '0')])[1] == {'1': {'9'}, '2': set()}
+
+
+def test_two_register_records_of_one_vnr_are_one_package(tmp_path):
+    """Fixture (b): two records for the alternative VNR 100002. The group page, the package page list and current.json each count it once."""
+    packs = [package('100001', 'a'), package('100002', 'a'), package('100002', 'a'), package('100003', 'a', short='1'), package('100003', 'a')]
+    found, members, shards, lists = all_outputs(tmp_path, packs, [product('a', '0001')], {'100001'})
+    page = shards['01']['groups']['0001']
+    assert page['counts']['alternatives'] == found['100001']['other_packages_count'] == len(lists['0001']['available']) == 2
+    assert [p['vnr'] for p in page['packages']] == ['100001', '100002', '100003'] and page['counts']['market'] == 3
+    # With two records that disagree, the one that says "available" stands for the VNR (the rule the counts always had); here it is the second.
+    assert [p['alt'] for p in page['packages']] == [False, True, True]
+
+
+def test_the_build_check_stops_pages_that_disagree_with_current_json(tmp_path):
+    found, members, shards, lists = all_outputs(tmp_path, [package('100001', 'a'), package('100002', 'a')], [product('a', '0001')], {'100001'})
+    event = dict(found['100001'], NordicArticleNumber='100001')
+    assert_consistent([event], shards, lists)
+    with pytest.raises(ValueError, match='0001'):
+        assert_consistent([dict(event, other_packages_count=2)], shards, lists)
+    shards['01']['groups']['0001']['packages'][0]['listed'] = False
+    with pytest.raises(ValueError, match='0001'):
+        assert_consistent([event], shards, lists)
 
 
 def test_heading_comes_from_the_listed_packages_and_rows_list_the_listed_first():

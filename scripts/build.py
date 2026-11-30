@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 import critical as eu_list
 from changes import _shift, feeds, week_summary
 from gaps import MAX_GAP_DAYS, add_capture, days_between, gaps_of, is_gap
-from group_pages import classify, group_shards
+from group_pages import assert_consistent, classify, group_shards, resolve_identity
 from medicine_pages import build_pages
 from packs import pack_label
 from pages import render_pages
@@ -152,7 +152,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     `day` (default: today in Helsinki) is the day the register is read for; see triage.is_available_alternative.
     """
     day = day or helsinki_today()
-    packages, exact, products, substances = {}, set(), {}, {}
+    products, substances = {}, {}
     candidates = []
     pack_refs = set()
     current_shortages = set(current_shortages)
@@ -165,14 +165,6 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
             pack_refs.add((el.get('Laakevalmiste-ref'), tuple(package[1])))
             candidates.append((el.get('Laakevalmiste-ref'), vnr, old_vnrs, el.findtext('Kaupanolo/Kaupan'), el.findtext('SaatavuushairioTiedot/Saatavuushairio'),
                                el.findtext('Kaupanolo/Kauppaantulopaiva'), el.findtext('Kaupanolo/Kaupastapoistumispaiva'), package[2], package[4], package[1]))
-            if vnr in wanted:
-                packages[vnr] = package
-                exact.add(vnr)
-            for old in (x.text for x in el.findall('VanhaVNR')):
-                if old in wanted and old not in exact:
-                    previous = packages.get(old)
-                    if previous is None or (not previous[3] and vnr):
-                        packages[old] = package
             el.clear()
         elif el.tag == 'Laakevalmiste':
             atc, form, group = el.find('ATC-koodi'), el.find('Laakemuoto'), el.find('Substituutioryhma')
@@ -194,11 +186,19 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     dictionary = finnish_pairs((substance, products[ref]['atc'], products[ref]['atc_name']) for ref, substance in single)
     if names is not None:
         names['substances'].update(set(dictionary.values()))
-    available = {}
-    for ref, vnr, old_vnrs, market, shortage, entry, exit_, pack, unit, refs in candidates:
+    # Package identity, resolved once (group_pages.resolve_identity): one record for each VNR, and an old VNR belongs to the package that has it as its
+    # own VNR, otherwise to the lowest VNR that lists it. Everything below, and every page, reads this one result.
+    keep, own_old = resolve_identity([(c[1], c[2], c[3], c[4]) for c in candidates])
+    available, packages = {}, {}
+    for vnr, i in sorted(keep.items()):
+        ref, _, _, market, shortage, entry, exit_, pack, unit, refs = candidates[i]
         product = products.get(ref, {})
         key = group_key(product)
-        if not (key and vnr):
+        old_vnrs = own_old[vnr]
+        for notice in [vnr, *old_vnrs]:
+            if notice in wanted:
+                packages[notice] = (ref, refs, pack, vnr, unit)
+        if not key:
             continue
         member = {'vnr': vnr, 'old': old_vnrs, 'market': market, 'short': shortage == '1', 'shortage_flag': shortage, 'entry': entry, 'exit': exit_,
                   'name': product['name'], 'strength': product['strength'], 'form': product['form'], 'pack': pack, 'pack_label': pack_label(pack, unit, product['form']), 'company': product['holder'],
@@ -422,12 +422,18 @@ def build():
     (ROOT / 'site/source.json').write_text(json.dumps(meta, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     shard_dir = ROOT / 'site/p'
     shard_dir.mkdir(exist_ok=True)
-    for name, shard in package_shards(es, meta, group_lists(current, members, current_vnrs, day)).items():
+    lists = group_lists(current, members, current_vnrs, day)
+    for name, shard in package_shards(es, meta, lists).items():
         (shard_dir / f'{name}.json').write_text(json.dumps(shard, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     # The group pages (group.html?g=<code>): only groups with a package on the shortage list today, from the same classification as the impact level.
     group_dir = ROOT / 'site/g'
     group_dir.mkdir(exist_ok=True)
-    for name, shard in group_shards({e['substitution_group'] for e in current if e.get('substitution_group')}, members, current_vnrs, day, {e['NordicArticleNumber'] for e in es}, meta).items():
+    group_data = group_shards({e['substitution_group'] for e in current if e.get('substitution_group')}, members, current_vnrs, day, {e['NordicArticleNumber'] for e in es}, meta)
+    # The scheduled Pages deploy runs this build and not the tests: pages that disagree with current.json stop the build, and the deployed site stays as it was.
+    # (Tests that replace `register` give no members, so there is nothing to compare.)
+    if members:
+        assert_consistent(current, group_data, lists)
+    for name, shard in group_data.items():
         (group_dir / f'{name}.json').write_text(json.dumps(shard, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     (ROOT / 'site/removed.json').write_text(json.dumps(dict(meta, events=[dict(r, substance_fi=search_words[r['NordicArticleNumber']]) if search_words.get(r['NordicArticleNumber']) else r for r in removed_index(es)]), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     home = summary(current, meta)

@@ -1,5 +1,5 @@
 // Group: one substitution group of interchangeable packages, from its code in the address (group.html?g=0733).
-// The data comes from one small file for the last two digits of the code (g/NN.json), not from the whole archive. Today only: no history.
+// The data comes from one small file for the last two digits of the code (g/NN.json), not from the whole archive. The shortage list of its capture date: no history.
 function codeFromSearch(search) { try { return (new URLSearchParams(search).get('g') || '').trim().slice(0, 8); } catch (_) { return ''; } }
 function validCode(c) { return /^\d{4}$/.test(c); }
 let code = '', shard = null;
@@ -29,22 +29,24 @@ function rowsMarkup(packages) {
   return `<ul class="grp-list">${shown.map(rowMarkup).join('')}</ul>`
     + (rest.length ? `<details class="alts-more grp-more"><summary>${esc(t.altAll(packages.length))}</summary><ul class="grp-list">${rest.map(rowMarkup).join('')}</ul></details>` : '');
 }
-// The same two lines on every group page: not a stock check, and the dates that this page is made from.
+// The same two lines at the end of every group page: not a stock check (it is also shown at the top of a found group), and the dates that this page is made from.
 function footMarkup(d) {
   const t = copy[language], register = sourceDays(d.source_metadata || {}).register;
   return `<div class="grp-foot"><p class="grp-stock">${esc(t.grpStock)}</p><p class="source-note">${esc(t.grpCoverage(dateText(d.snapshot_date), register ? dateText(register) : t.dateUnknown))}</p></div>`;
 }
 function back() { return `<a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(copy[language].medBack)}</span></a>`; }
 function foundMarkup(g, d) {
-  const t = copy[language], c = g.counts;
+  const t = copy[language], c = g.counts, register = sourceDays(d.source_metadata || {}).register;
   return `${back()}<div class="grp-page"><h1 class="grp-title">${esc(groupTitle(g.heading))}</h1><p class="grp-code">${esc(t.grpCode(code))}</p>`
-    + `<p class="grp-summary">${esc(t.grpSummary(c.market, c.listed, c.alternatives, c.companies))}</p>${altMarkup(g)}`
+    + `<p class="grp-summary">${esc(t.grpSummary(c.market, c.listed, c.alternatives, c.companies, dateText(d.snapshot_date), register ? dateText(register) : ''))}</p>`
+    + `<p class="grp-stock grp-stock-top">${esc(t.grpStock)}</p>${altMarkup(g)}`
     + `<section aria-labelledby="grp-packages"><h2 id="grp-packages">${esc(t.grpPackages)}</h2>${rowsMarkup(g.packages)}</section>${footMarkup(d)}</div>`;
 }
-// A code that is not on the list today, or not a code at all: a short neutral page, with no data of the group.
+// A well-formed code that is not in the data: a short dated answer, with no data of the group. Not a code at all (empty, too long, other characters):
+// check the link, with no claim about shortages.
 function unknownMarkup(d) {
-  const t = copy[language];
-  return `${back()}<div class="grp-page"><h1 class="grp-title">${esc(validCode(code) ? t.grpCode(code) : t.grpPackages)}</h1><p class="grp-summary">${esc(t.grpUnknown)}</p>`
+  const t = copy[language], ok = validCode(code);
+  return `${back()}<div class="grp-page"><h1 class="grp-title">${esc(ok ? t.grpCode(code) : t.grpPackages)}</h1><p class="grp-summary">${esc(ok ? t.grpUnknown(dateText(d.snapshot_date)) : t.grpInvalid)}</p>`
     + `<p><a href="shortages.html">${esc(t.nfSearch)}</a></p>${footMarkup(d)}</div>`;
 }
 function render() {

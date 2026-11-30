@@ -12,7 +12,7 @@ const run = code => vm.runInContext(code, ctx);
 const BANNED_EN = [/\bavailab/i, /\bin stock\b/i, /\bout of stock\b/i, /\bsuppl(y|ied|ies|ier)/i, /shortage-free/i, /\bsafe/i, /\bfragile/i, /\brisk/i, /\bsubstitut/i];
 const BANNED_FI = [/varastossa/i, /varasto(?!tarkistus)/i, /saatavilla/i, /saatavissa/i, /saatavuus(?!häiriö)/i, /toimitu/i, /toimitta/i, /toimitettavissa/i, /turvallinen/i, /turvallis/i, /turvaton/i, /korvaava/i, /korvike/i, /riski/i, /hauras/i, /loppunut/i];
 const STOCK_EN = 'This is not a stock check. Ask your pharmacy.';
-const STOCK_FI = 'Tämä ei ole varastotarkistus. Kysy apteekista.';
+const STOCK_FI = 'Sivu ei näytä apteekkien varastotietoja. Kysy apteekista.';
 // Every text of the group page, for the numbers that change its words (and a company name).
 function groupTexts(lang) {
   const t = run(`copy.${lang}`), out = [];
@@ -20,7 +20,7 @@ function groupTexts(lang) {
   for (const key of Object.keys(t).filter(k => /^grp[A-Z]/.test(k) || k === 'title_group' || k === 'desc_group')) {
     const v = t[key];
     if (typeof v === 'string') { out.push([key, v]); continue; }
-    const args = {grpSummary: [[0, 0, 0, 0], [1, 1, 1, 1], [7, 7, 0, 0], [12, 2, 5, 3]], grpCode: [['0733']], grpAltMany: [[2], [29]], grpAllFrom: [['Glenmark Pharmaceuticals Nordic AB']], grpCoverage: [['25 Nov 2026', '25 Nov 2026']]}[key];
+    const args = {grpSummary: [[0, 0, 0, 0, '25 Nov 2026', '24 Nov 2026'], [1, 1, 1, 1, '25 Nov 2026', ''], [7, 7, 0, 0, '25 Nov 2026', '24 Nov 2026'], [12, 2, 5, 3, '25 Nov 2026', '24 Nov 2026']], grpUnknown: [['25 Nov 2026']], grpCode: [['0733']], grpAltMany: [[2], [29]], grpAllFrom: [['Glenmark Pharmaceuticals Nordic AB']], grpCoverage: [['25 Nov 2026', '25 Nov 2026']]}[key];
     assert.ok(args, `${lang} ${key}: add sample arguments`);
     for (const a of args) out.push([key, v(...a)]);
   }
@@ -34,11 +34,15 @@ test('the group page has the same text keys in English and Finnish, and the fixe
   assert.equal(run('copy.en.grpStock'), STOCK_EN);
   assert.equal(run('copy.fi.grpStock'), STOCK_FI);
   assert.equal(run('copy.en.grpAlt0'), 'No other interchangeable package found in the data.');
-  assert.equal(run('copy.en.grpAlt1'), 'Narrow group: 1 other package listed.');
+  assert.equal(run('copy.en.grpAlt1'), 'Narrow group. 1 other interchangeable package found in the data.');
+  assert.equal(run('copy.fi.grpAlt1'), 'Suppea ryhmä. Aineistosta löytyy yksi muu vaihtokelpoinen pakkaus.');
   assert.equal(run('copy.en.grpOnList'), 'On Fimea’s shortage list');
   assert.equal(run('copy.en.grpOffList'), 'Not on Fimea’s shortage list');
-  assert.equal(run('copy.en.grpUnknown'), 'No package of this group is on Fimea’s shortage list now. This does not show if the pharmacy has it.');
-  assert.equal(run('copy.en.grpCoverage')('25 Nov 2026', '24 Nov 2026'), 'Today only. Fimea shortage list of 25 Nov 2026, register of 24 Nov 2026.');
+  assert.equal(run('copy.en.grpUnknown')('25 Nov 2026'), 'In Fimea’s shortage list of 25 Nov 2026 no package of this group is listed. This does not show if the pharmacy has it.');
+  assert.equal(run('copy.en.grpInvalid'), 'This link does not hold a valid group code. Check the link, or search the shortage list.');
+  assert.equal(run('copy.en.grpCoverage')('25 Nov 2026', '24 Nov 2026'), 'Fimea shortage list of 25 Nov 2026. Register of 24 Nov 2026.');
+  // No word that makes a dated list read as today's: "Today only", "now".
+  for (const lang of ['en', 'fi']) for (const [key, v] of groupTexts(lang)) assert.doesNotMatch(v, /today only|now|vain tämä päivä|nyt/i, `${lang} ${key}: ${v}`);
 });
 
 test('no new English or Finnish text of the group page uses a word that says or hints that a pharmacy has a package', () => {
@@ -47,7 +51,7 @@ test('no new English or Finnish text of the group page uses a word that says or 
     assert.ok(texts.length > 15);
     for (const [key, text] of texts) {
       // The one sentence that names stock is the fixed line; "stock" is allowed nowhere else.
-      const rest = text.replace(stock, '').replace(/ \| (Saatavuustutka|Shortage Radar)$/, '');  // the site's name is not new text
+      const rest = text.split(stock).join('').replace(/ \| (Saatavuustutka|Shortage Radar)$/, '');  // the site's name is not new text
       for (const word of banned) assert.doesNotMatch(rest, word, `${lang} ${key}: ${text}`);
       if (lang === 'en') assert.doesNotMatch(rest, /\bstock\b/i, `${lang} ${key}: ${text}`);
       if (lang === 'fi') assert.doesNotMatch(rest, /varasto/i, `${lang} ${key}: ${text}`);
@@ -81,14 +85,15 @@ test('0 alternatives, exactly 1, many, and all from one company each get their o
   assert.match(text(zero), /No other interchangeable package found in the data\./);
   assert.doesNotMatch(zero, /All from/);
   const one = page(GROUP(1, ['Teva B.V.'], [pack('1', 'A', true), pack('2', 'B', false)])).html;
-  assert.match(text(one), /Narrow group: 1 other package listed\./);
+  assert.match(text(one), /Narrow group\. 1 other interchangeable package found in the data\./);
+  assert.doesNotMatch(text(one), /1 other package listed/);
   assert.match(text(one), /All from Teva B\.V\./);
   const many = page(GROUP(4, ['Glenmark', 'Orion'], [pack('1', 'A', true), pack('2', 'B', false), pack('3', 'B', false), pack('4', 'B', false), pack('5', 'B', false)])).html;
   assert.match(text(many), /4 other interchangeable packages found in the data\./);
   assert.doesNotMatch(many, /All from/);
   const same = page(GROUP(4, ['Glenmark'], [pack('1', 'A', true), pack('2', 'B', false)])).html;
   assert.match(text(same), /All from Glenmark/);
-  assert.match(text(many), /5 packages of this group are on the market and 1 is on Fimea’s shortage list; 4 other interchangeable packages found in the data, from 2 companies\./);
+  assert.match(text(many), /In the register of 24 Nov 2026, 5 packages of this group are on the market\. 1 is on Fimea’s shortage list of 25 Nov 2026\. 4 other interchangeable packages found in the data, from 2 companies\./);
 });
 
 test('rows: name, strength, pack, company, VNR, a plain mark, listed first; only a package with a page links to it', () => {
@@ -112,12 +117,15 @@ test('the page has one h1 then h2 only, the code is small text, the two fixed li
   assert.doesNotMatch(html, /<h[3-6]|<table/);
   assert.match(html, /<h1 class="grp-title">Isotretinoin 20 mg, capsule<\/h1><p class="grp-code">Group 0733<\/p>/);
   assert.match(text(html), /This is not a stock check\. Ask your pharmacy\./);
-  assert.match(text(html), /Today only\. Fimea shortage list of 25 Nov 2026, register of 24 Nov 2026\./);
+  assert.match(text(html), /Fimea shortage list of 25 Nov 2026\. Register of 24 Nov 2026\./);
+  // The stock line is at the top, right after the summary, and again at the end.
+  assert.ok(html.indexOf('grp-summary') < html.indexOf('grp-stock-top') && html.indexOf('grp-stock-top') < html.indexOf('grp-alt'));
+  assert.equal((html.match(/Ask your pharmacy/g) || []).length, 2);
   assert.equal(title, 'Isotretinoin 20 mg, capsule | Shortage Radar');
   const fi = page(GROUP(0, [], [pack('1', 'A', true)]), 'fi');
   assert.match(text(fi.html), /Ryhmä 0733/);
-  assert.match(text(fi.html), /Tämä ei ole varastotarkistus\. Kysy apteekista\./);
-  assert.match(text(fi.html), /Vain tämä päivä\. Fimean saatavuushäiriölista 25\.11\.2026, rekisteri 24\.11\.2026\./);
+  assert.match(text(fi.html), /Sivu ei näytä apteekkien varastotietoja\. Kysy apteekista\./);
+  assert.match(text(fi.html), /Fimean saatavuushäiriölista 25\.11\.2026\. Rekisteri 24\.11\.2026\./);
 });
 
 test('a long group shows every listed package and the first others, the rest opens on request', () => {
@@ -129,24 +137,30 @@ test('a long group shows every listed package and the first others, the rest ope
   assert.match(rest, /Show all 26/);
 });
 
-test('an unknown or invalid code gives the short neutral page, with no data', () => {
-  for (const g of ['9999', 'abc', '']) {
-    const html = page(null, 'en', g).html;
-    assert.match(text(html), /No package of this group is on Fimea’s shortage list now\. This does not show if the pharmacy has it\./);
-    assert.match(text(html), /This is not a stock check\. Ask your pharmacy\./);
-    assert.doesNotMatch(html, /grp-row|grp-alt|Narrow group|other interchangeable/);
-    assert.equal((html.match(/<h1/g) || []).length, 1);
+test('a well-formed code that is not in the data gets a dated answer; an invalid address gets a check-the-link message and no shortage claim', () => {
+  const absent = page(null, 'en', '9999').html;
+  assert.match(text(absent), /In Fimea’s shortage list of 25 Nov 2026 no package of this group is listed\. This does not show if the pharmacy has it\./);
+  assert.match(absent, /<h1 class="grp-title">Group 9999<\/h1>/);
+  assert.match(text(page(null, 'fi', '9999').html), /Fimean saatavuushäiriölistalla 25\.11\.2026 ei ole yhtään tämän ryhmän pakkausta\./);
+  const long = '0052' + '1'.repeat(500);
+  for (const g of ['abc', '', long, '<script>alert(1)</script>', '00 52', '052']) {
+    for (const lang of ['en', 'fi']) {
+      const html = page(null, lang, g).html;
+      assert.doesNotMatch(text(html), /no package of this group|ei ole yhtään|is listed/i, `${lang} ${g}`);
+      assert.match(text(html), lang === 'en' ? /Check the link, or search the shortage list\./ : /Tarkista linkki tai hae saatavuushäiriölistalta\./);
+      assert.doesNotMatch(html, /grp-row|grp-alt|Narrow group|other interchangeable|<script>/);
+      assert.equal((html.match(/<h1/g) || []).length, 1);
+    }
   }
-  assert.match(page(null, 'en', '9999').html, /<h1 class="grp-title">Group 9999<\/h1>/);
-  assert.doesNotMatch(page(null, 'en', '<b>').html, /<b>/);
-  assert.match(text(page(null, 'fi', '9999').html), /Mikään tämän ryhmän pakkaus ei ole nyt Fimean saatavuushäiriölistalla\./);
+  // The address is read as typed: an empty value, a long one and script characters are not group codes.
+  for (const [search, valid] of [['?g=', false], ['?g=0052' + '1'.repeat(500), false], ['?g=%3Cscript%3E', false], ['?g=0052', true], ['', false]]) assert.equal(run(`validCode(codeFromSearch(${JSON.stringify(search)}))`), valid, search);
 });
 
 test('every text the rendered page shows passes the banned-word check in both languages', () => {
   const packages = [pack('1', 'A', true), pack('2', 'B', false)];
   for (const [lang, banned, stock] of [['en', BANNED_EN, STOCK_EN], ['fi', BANNED_FI, STOCK_FI]]) {
     for (const group of [GROUP(0, [], packages), GROUP(1, ['Teva'], packages), GROUP(5, ['A', 'B'], packages), null]) {
-      const shown = text(page(group, lang).html).replace(stock, '').replace(/Not medical advice\./, '');
+      const shown = text(page(group, lang).html).split(stock).join('').replace(/Not medical advice\./, '');
       for (const word of banned) assert.doesNotMatch(shown, word, `${lang}: ${shown}`);
     }
   }
