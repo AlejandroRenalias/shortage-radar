@@ -20,7 +20,7 @@ function groupTexts(lang) {
   for (const key of Object.keys(t).filter(k => /^grp[A-Z]/.test(k) || k === 'title_group' || k === 'desc_group')) {
     const v = t[key];
     if (typeof v === 'string') { out.push([key, v]); continue; }
-    const args = {grpSummary: [[0, 0, 0, 0, '25 Nov 2026', '24 Nov 2026'], [1, 1, 1, 1, '25 Nov 2026', ''], [7, 7, 0, 0, '25 Nov 2026', '24 Nov 2026'], [12, 2, 5, 3, '25 Nov 2026', '24 Nov 2026']], grpUnknown: [['25 Nov 2026']], grpCode: [['0733']], grpAltMany: [[2], [29]], grpAllFrom: [['Glenmark Pharmaceuticals Nordic AB']], grpCoverage: [['25 Nov 2026', '25 Nov 2026']]}[key];
+    const args = {grpSummary: [[0, 0, 0, '25 Nov 2026', '24 Nov 2026'], [1, 1, 1, '25 Nov 2026', ''], [7, 0, 0, '25 Nov 2026', '24 Nov 2026'], [2, 5, 3, '25 Nov 2026', '24 Nov 2026']], grpUnknown: [['25 Nov 2026']], grpCode: [['0733']], grpAltMany: [[2], [29]], grpAllFrom: [['Glenmark Pharmaceuticals Nordic AB']], grpCoverage: [['25 Nov 2026', '25 Nov 2026']]}[key];
     assert.ok(args, `${lang} ${key}: add sample arguments`);
     for (const a of args) out.push([key, v(...a)]);
   }
@@ -68,7 +68,7 @@ test('the banned word lists catch what they are meant to catch', () => {
 
 // The rendered page, from a group of the build's data shape.
 const pack = (vnr, name, listed, extra = {}) => Object.assign({vnr, name, strength: '20 mg', pack_label: {en: '30 capsules', fi: '30 kapselia'}, company: 'Firma Oy', listed, alt: !listed, link: listed ? vnr : ''}, extra);
-const GROUP = (alternatives, companies, packages) => ({heading: {substance: 'Isotretinoin', strength: '20 mg', form: 'kapseli, pehmeä'}, counts: {market: packages.length, listed: packages.filter(p => p.listed).length, alternatives, companies: companies.length}, alt_companies: companies, packages});
+const GROUP = (alternatives, companies, packages) => ({heading: {substance: 'Isotretinoin', strength: '20 mg', form: 'kapseli, pehmeä'}, counts: {listed: packages.filter(p => p.listed).length, alternatives, companies: companies.length}, alt_companies: companies, packages});
 const META = {snapshot_date: '2026-11-25', source_metadata: {register_date: '2026-11-24'}};
 function page(group, lang = 'en', g = '0733') {
   const root = {innerHTML: ''};
@@ -93,7 +93,10 @@ test('0 alternatives, exactly 1, many, and all from one company each get their o
   assert.doesNotMatch(many, /All from/);
   const same = page(GROUP(4, ['Glenmark'], [pack('1', 'A', true), pack('2', 'B', false)])).html;
   assert.match(text(same), /All from Glenmark/);
-  assert.match(text(many), /In the register of 24 Nov 2026, 5 packages of this group are on the market\. 1 is on Fimea’s shortage list of 25 Nov 2026\. 4 other interchangeable packages found in the data, from 2 companies\./);
+  assert.match(text(many), /On Fimea’s shortage list of 25 Nov 2026: 1 package of this group\. 4 other interchangeable packages found in the data \(register of 24 Nov 2026\), from 2 companies\./);
+  assert.doesNotMatch(text(many), /on the market/);
+  assert.equal(run('copy.en.grpSummary')(2, 0, 0, '25 Nov 2026', '24 Nov 2026'), 'On Fimea’s shortage list of 25 Nov 2026: 2 packages of this group. 0 other interchangeable packages found in the data (register of 24 Nov 2026).');
+  assert.equal(run('copy.fi.grpSummary')(2, 5, 3, '25.11.2026', '24.11.2026'), 'Fimean saatavuushäiriölistalla 25.11.2026: ryhmästä 2 pakkausta. Aineistosta löytyy 5 muuta vaihtokelpoista pakkausta (rekisteri 24.11.2026), 3 yritykseltä.');
 });
 
 test('rows: name, strength, pack, company, VNR, a plain mark, listed first; only a package with a page links to it', () => {

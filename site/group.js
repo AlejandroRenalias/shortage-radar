@@ -38,7 +38,7 @@ function back() { return `<a class="back" href="shortages.html">${uiIcon('back',
 function foundMarkup(g, d) {
   const t = copy[language], c = g.counts, register = sourceDays(d.source_metadata || {}).register;
   return `${back()}<div class="grp-page"><h1 class="grp-title">${esc(groupTitle(g.heading))}</h1><p class="grp-code">${esc(t.grpCode(code))}</p>`
-    + `<p class="grp-summary">${esc(t.grpSummary(c.market, c.listed, c.alternatives, c.companies, dateText(d.snapshot_date), register ? dateText(register) : ''))}</p>`
+    + `<p class="grp-summary">${esc(t.grpSummary(c.listed, c.alternatives, c.companies, dateText(d.snapshot_date), register ? dateText(register) : ''))}</p>`
     + `<p class="grp-stock grp-stock-top">${esc(t.grpStock)}</p>${altMarkup(g)}`
     + `<section aria-labelledby="grp-packages"><h2 id="grp-packages">${esc(t.grpPackages)}</h2>${rowsMarkup(g.packages)}</section>${footMarkup(d)}</div>`;
 }

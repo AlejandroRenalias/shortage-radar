@@ -1,4 +1,4 @@
-"""Group pages (scripts/group_pages.py): the page data must come from the same classification as `alternatives` and `impact`."""
+"""Group pages (scripts/group_pages.py): the page re-publishes main's own data, so it must equal current.json and the medicine page list for every register shape."""
 import itertools
 import json
 import sys
@@ -25,144 +25,120 @@ def product(ref, group, name='Nimi', strength='1 mg', company='Firma'):
     return f'<Laakevalmiste id="{ref}"><Kauppanimi>{name}</Kauppanimi><Vahvuus>{strength}</Vahvuus><Laakemuoto value="tabletti"/>{grp}<Myyntilupa><Haltija>{company}</Haltija></Myyntilupa></Laakevalmiste>'
 
 
-def test_page_alternatives_equal_the_impact_count_for_every_combination_of_register_fields(tmp_path):
-    """Every combination of the fields the rule reads, one listed package and one other package in each group: the page's alternatives,
-    the `other_packages_count` of the listed package and the medicine page list always agree."""
+def outputs(tmp_path, packs, prods, notices):
+    """The register through the real parser, then main's own outputs for the notices: (events as in current.json, medicine page lists, group page shards)."""
+    path = tmp_path / 'register.xml'
+    path.write_text('<Perusrekisteri>' + ''.join(packs + prods) + '</Perusrekisteri>', encoding='utf-8')
+    members = {}
+    found = register(path, set(notices), set(notices), members, day=DAY)
+    events = [dict(found[v], NordicArticleNumber=v, Company=f'Notifier {v}') for v in notices if v in found]
+    lists = group_lists(events, members, set(notices), DAY)
+    return events, lists, group_shards(events, lists, set(notices), META)
+
+
+def same_everywhere(events, lists, shards, code='0001'):
+    """The page, the medicine list and current.json say the same; returns the page."""
+    page = shards[code[-2:]]['groups'][code]
+    listed = [p for p in page['packages'] if p['listed']]
+    alt = [p for p in page['packages'] if p['alt']]
+    assert sorted(p['vnr'] for p in listed) == sorted(e['NordicArticleNumber'] for e in events)
+    for p in listed:                                  # a listed row is the notice, field for field
+        e = next(e for e in events if e['NordicArticleNumber'] == p['vnr'])
+        assert (p['name'], p['strength'], p['pack_label'], p['company']) == (e['name'], e['strength'], e['pack_label'], e['Company'])
+    entries = {(i['vnr'], i['name'], i['company']) for i in lists[code]['available']}
+    assert {(p['vnr'], p['name'], p['company']) for p in alt} <= entries and {p['vnr'] for p in alt} == {v for v, _, _ in entries}
+    assert len({p['vnr'] for p in alt}) == len(alt) == page['counts']['alternatives'] == events[0]['other_packages_count']
+    return page
+
+
+def test_page_equals_current_json_and_the_medicine_list_for_every_combination_of_register_fields(tmp_path):
     cases = list(itertools.product(['1', '0'], ['0', '1', ''], ['', '2020-01-01', '2026-12-01'], ['', '2026-01-01', '2030-01-01']))
     packs, prods = [], []
     for n, (market, short, entry, exit_) in enumerate(cases):
         packs.append(package(f'1{n:05}', f'a{n}'))
         packs.append(package(f'2{n:05}', f'b{n}', market, short, entry, exit_))
         prods += [product(f'a{n}', f'{n:04}', 'Listed'), product(f'b{n}', f'{n:04}', 'Other', company=f'Firma {n % 3}')]
-    path = tmp_path / 'register.xml'
-    path.write_text('<Perusrekisteri>' + ''.join(packs + prods) + '</Perusrekisteri>', encoding='utf-8')
-    listed = {f'1{n:05}' for n in range(len(cases))}
-    members = {}
-    found = register(path, listed, listed, members, day=DAY)
-    codes = {found[v]['substitution_group'] for v in listed}
-    shards = group_shards(codes, members, listed, DAY, listed, META)
-    lists = group_lists([{'substitution_group': c} for c in codes], members, listed, DAY)
+    events, lists, shards = outputs(tmp_path, packs, prods, [f'1{n:05}' for n in range(len(cases))])
+    assert len(events) == len(cases)
     for n in range(len(cases)):
-        page = shards[shard_name(f'{n:04}')]['groups'][f'{n:04}']
-        assert page['counts']['alternatives'] == found[f'1{n:05}']['other_packages_count'] == len(lists[f'{n:04}']['available']) == sum(p['alt'] for p in page['packages'])
-        assert page['counts']['listed'] == sum(p['listed'] for p in page['packages']) == 1
-        assert page['packages'][0]['listed'] is True
+        same_everywhere([e for e in events if e['substitution_group'] == f'{n:04}'], lists, shards, f'{n:04}')
+    assert_consistent(events, shards, lists)
 
 
-def test_listed_by_old_vnr_counts_once_and_a_group_without_a_listed_package_has_no_page(tmp_path):
+def test_listed_by_old_vnr_and_a_group_without_a_notice_has_no_page(tmp_path):
     packs = [package('100001', 'a', old='100009'), package('100002', 'a'), package('100003', 'a', market='0'),
              package('200001', 'b'), package('200002', 'b'), package('300001', 'c')]
     prods = [product('a', '0001'), product('b', '0002'), product('c', '')]
-    path = tmp_path / 'register.xml'
-    path.write_text('<Perusrekisteri>' + ''.join(packs + prods) + '</Perusrekisteri>', encoding='utf-8')
-    listed = {'100009', '300001'}   # a notice under the old VNR of 100001, and a package without a group
-    members = {}
-    found = register(path, listed, listed, members, day=DAY)
-    assert found['100009']['current_vnr'] == '100001' and found['300001']['substitution_group'] == ''
-    shards = group_shards({'0001'}, members, listed, DAY, {'100009'}, META)
-    page = shards['01']['groups']['0001']
-    assert page['counts'] == {'market': 2, 'listed': 1, 'alternatives': 1, 'companies': 1}   # 100003 is off the market and not listed: no row
-    assert [(p['vnr'], p['listed'], p['link']) for p in page['packages']] == [('100001', True, '100009'), ('100002', False, '')]
-    assert found['100009']['other_packages_count'] == page['counts']['alternatives']
-    # Group 0002 has no listed package, and a package without a group has no page: neither is in any file.
-    every = group_shards({'0001', '0002', ''}, members, listed, DAY, set(), META)
-    assert [c for s in every.values() for c in s['groups']] == ['0001']
-    assert sorted(every) == [f'{n:02d}' for n in range(100)] and every['00']['snapshot_date'] == '2026-11-25'
+    events, lists, shards = outputs(tmp_path, packs, prods, ['100009', '300001'])   # a notice under the old VNR, and a package without a group
+    page = same_everywhere([e for e in events if e['NordicArticleNumber'] == '100009'], lists, shards)
+    assert page['counts'] == {'listed': 1, 'alternatives': 1, 'companies': 1} and [p['vnr'] for p in page['packages']] == ['100009', '100002']
+    assert [c for s in shards.values() for c in s['groups']] == ['0001'] and sorted(shards) == [f'{n:02d}' for n in range(100)]
+    assert shards['00']['snapshot_date'] == '2026-11-25'
 
 
-def all_outputs(tmp_path, packs, prods, listed):
-    """The register through the real parser, then every output that reads it: (found, members, group page, medicine page lists)."""
-    path = tmp_path / 'register.xml'
-    path.write_text('<Perusrekisteri>' + ''.join(packs + prods) + '</Perusrekisteri>', encoding='utf-8')
-    members = {}
-    found = register(path, listed, listed, members, day=DAY)
-    codes = {f['substitution_group'] for f in found.values() if f['substitution_group']}
-    shards = group_shards(codes, members, listed, DAY, listed, META)
-    lists = group_lists([{'substitution_group': c} for c in codes], members, listed, DAY)
-    return found, members, shards, lists
-
-
-def agree(found, shards, lists, notice, code='0001'):
-    """Whatever the register's quirks give, current.json, the medicine page list and the group page give the SAME alternatives for the notice. Returns the VNRs."""
-    page = shards[code[-2:]]['groups'][code]
-    alt = [p['vnr'] for p in page['packages'] if p['alt']]
-    assert len(alt) == len(set(alt)) == page['counts']['alternatives'] == found[notice]['other_packages_count']
-    assert set(alt) == {p['vnr'] for p in lists[code]['available']}
-    return alt
-
-
-def test_an_old_vnr_that_is_also_an_exact_vnr_gives_the_same_result_on_the_page_the_list_and_current_json(tmp_path):
-    """Notice 100001 is the exact package 100001, and package 100002 also lists 100001 as an old VNR. The register matching of main (kept as it is) treats
-    both packages as on the list; the three outputs agree on it, so none can disagree with another."""
+def test_old_vnr_that_is_also_an_exact_vnr(tmp_path):
+    """100002 lists 100001 as an old VNR while 100001 is a package of its own: whatever main gives, the page gives too."""
     packs = [package('100001', 'a'), package('100002', 'a', old='100001'), package('100003', 'a')]
-    found, members, shards, lists = all_outputs(tmp_path, packs, [product('a', '0001')], {'100001'})
-    assert agree(found, shards, lists, '100001') == ['100003']
-    assert_consistent([dict(found['100001'], NordicArticleNumber='100001')], shards, lists)
+    events, lists, shards = outputs(tmp_path, packs, [product('a', '0001')], ['100001'])
+    same_everywhere(events, lists, shards)
 
 
-def test_two_register_records_of_one_vnr_give_the_same_result_on_the_page_the_list_and_current_json(tmp_path):
-    """Two records for the alternative VNR 100002, and two with different flags for 100003: current.json counts a VNR once; the page agrees, with one row."""
+def test_two_register_records_of_one_vnr(tmp_path):
     packs = [package('100001', 'a'), package('100002', 'a'), package('100002', 'a'), package('100003', 'a', short='1'), package('100003', 'a')]
-    found, members, shards, lists = all_outputs(tmp_path, packs, [product('a', '0001')], {'100001'})
-    assert agree(found, shards, lists, '100001') == ['100002', '100003']
-    page = shards['01']['groups']['0001']
-    assert [p['vnr'] for p in page['packages']] == ['100001', '100002', '100003'] and page['counts']['market'] == 3
-    assert_consistent([dict(found['100001'], NordicArticleNumber='100001')], shards, lists)
+    events, lists, shards = outputs(tmp_path, packs, [product('a', '0001')], ['100001'])
+    page = same_everywhere(events, lists, shards)
+    assert [p['vnr'] for p in page['packages']] == ['100001', '100002', '100003']
 
 
-def test_duplicate_records_with_different_market_dates_give_the_same_result_in_either_order(tmp_path):
-    """Two records for 100002, both Kaupan 1 and Saatavuushairio 0, entering the market on 1 Dec and in 2020; build day 25 Nov."""
+def test_duplicate_records_with_different_market_dates_in_either_order(tmp_path):
     for first, second in [('2026-12-01', '2020-01-01'), ('2020-01-01', '2026-12-01')]:
         packs = [package('100001', 'a'), package('100002', 'a', entry=first), package('100002', 'a', entry=second)]
-        found, members, shards, lists = all_outputs(tmp_path, packs, [product('a', '0001')], {'100001'})
-        assert agree(found, shards, lists, '100001') == ['100002']
+        events, lists, shards = outputs(tmp_path, packs, [product('a', '0001')], ['100001'])
+        same_everywhere(events, lists, shards)
 
 
-def test_a_row_with_two_records_takes_all_its_fields_from_the_record_that_qualifies(tmp_path):
-    """Two records for 100002 with different names and holders, both on the market since 2020: A is flagged short and sorts first, Z is not. The page shows
-    Z (name and company), as the medicine list does; fields of two records are never mixed. The same in both file orders."""
-    flagged = package('100002', 'f', short='1', entry='2020-01-01')
-    eligible = package('100002', 'z', short='0', entry='2020-01-01')
+def test_duplicate_records_with_different_names_and_holders_in_either_order(tmp_path):
+    """Review fixtures. (1) 100002 has two records, A Flagged (short, sorts first) and Z Eligible, one of them with the notice as old VNR. (2) The notice's own
+    VNR has two records, Z Eligible with Kaupan 0 and A Flagged with Kaupan 1."""
     prods = [product('a', '0001', 'Listed'), product('f', '0001', 'A Flagged', company='Flagged Co'), product('z', '0001', 'Z Eligible', company='Eligible Co')]
+    flagged, eligible = package('100002', 'f', short='1', entry='2020-01-01'), package('100002', 'z', short='0', entry='2020-01-01', old='100001')
     for order in ([flagged, eligible], [eligible, flagged]):
-        found, members, shards, lists = all_outputs(tmp_path, [package('100001', 'a')] + order, prods, {'100001'})
-        assert agree(found, shards, lists, '100001') == ['100002']
-        page = shards['01']['groups']['0001']
-        row = next(p for p in page['packages'] if p['vnr'] == '100002')
-        assert (row['name'], row['company']) == ('Z Eligible', 'Eligible Co') == (lists['0001']['available'][0]['name'], lists['0001']['available'][0]['company'])
-        assert page['alt_companies'] == ['Eligible Co']
-        assert_consistent([dict(found['100001'], NordicArticleNumber='100001')], shards, lists)
-        row['name'] = 'A Flagged'      # a row that shows another record than the medicine list stops the build
-        with pytest.raises(ValueError, match='100002'):
-            assert_consistent([dict(found['100001'], NordicArticleNumber='100001')], shards, lists)
+        events, lists, shards = outputs(tmp_path, [package('100001', 'a')] + order, prods, ['100001'])
+        page = same_everywhere(events, lists, shards)
+        for row in (p for p in page['packages'] if p['alt']):      # every alternative shows the record of the medicine list
+            assert (row['name'], row['company']) == (lists['0001']['available'][0]['name'], lists['0001']['available'][0]['company'])
+        assert_consistent(events, shards, lists)
+    z0, a1 = package('100001', 'z', market='0'), package('100001', 'f', market='1', short='1')
+    for order in ([z0, a1], [a1, z0]):
+        events, lists, shards = outputs(tmp_path, order + [package('100005', 'a')], prods, ['100001'])
+        same_everywhere(events, lists, shards)
+        assert_consistent(events, shards, lists)
 
 
-def test_the_build_check_stops_pages_that_disagree_with_current_json(tmp_path):
-    found, members, shards, lists = all_outputs(tmp_path, [package('100001', 'a'), package('100002', 'a')], [product('a', '0001')], {'100001'})
-    event = dict(found['100001'], NordicArticleNumber='100001')
-    assert_consistent([event], shards, lists)
-    with pytest.raises(ValueError, match='0001'):
-        assert_consistent([dict(event, other_packages_count=2)], shards, lists)
-    shards['01']['groups']['0001']['packages'][0]['listed'] = False
-    with pytest.raises(ValueError, match='0001'):
-        assert_consistent([event], shards, lists)
+def test_the_build_check_stops_a_page_that_differs_from_its_sources(tmp_path):
+    packs = [package('100001', 'a'), package('100002', 'z'), package('100003', 'z')]
+    prods = [product('a', '0001', 'Listed'), product('z', '0001', 'Z Eligible', company='Eligible Co')]
+    for change in (lambda p: p['packages'][1].update(name='Other'), lambda p: p['counts'].update(alternatives=5), lambda p: p['packages'][0].update(vnr='999999')):
+        events, lists, shards = outputs(tmp_path, packs, prods, ['100001'])
+        same_everywhere(events, lists, shards)
+        assert_consistent(events, shards, lists)
+        change(shards['01']['groups']['0001'])
+        with pytest.raises(ValueError, match='0001'):
+            assert_consistent(events, shards, lists)
 
 
-def test_heading_comes_from_the_listed_packages_and_rows_list_the_listed_first():
-    def member(vnr, name, substances, listed):
-        return ({'vnr': vnr, 'old': set(), 'market': '1', 'short': False, 'name': name, 'strength': '18 mikrog', 'form': 'inhalaatiojauhe', 'pack': '30', 'pack_label': {'en': '30', 'fi': '30'},
-                 'company': 'X', 'substances': substances, 'entry': '', 'exit': ''}, listed, not listed)
-    rows = [member('1', 'Tiogiva', 'Tiotropium bromide monohydrate, Lactose anhydrous', False), member('2', 'Tiogiva', 'Tiotropium bromide monohydrate, Lactose anhydrous', False),
-            member('3', 'Stada', 'Tiotropium bromide monohydrate', True), member('4', 'Salt', 'Rivastigmine hydrogen tartrate', True)]
-    assert group_page(rows[:3], set())['heading']['substance'] == 'Tiotropium'
-    assert group_page(rows[3:], set())['heading']['substance'] == 'Rivastigmine'
-    assert [p['vnr'] for p in group_page(rows[:3], set())['packages']] == ['3', '1', '2']
+def test_heading_comes_from_the_notices_of_the_group():
+    def event(vnr, name, substances):
+        return {'NordicArticleNumber': vnr, 'name': name, 'substances': substances, 'strength': '18 mikrog', 'form': 'inhalaatiojauhe', 'pack_label': {'en': '30', 'fi': '30'}, 'Company': 'X',
+                'other_packages_count': 0}
+    assert group_page([event('3', 'Stada', 'Tiotropium bromide monohydrate')], [], set())['heading']['substance'] == 'Tiotropium'
+    assert group_page([event('4', 'Salt', 'Rivastigmine hydrogen tartrate')], [], set())['heading']['substance'] == 'Rivastigmine'
 
 
 @pytest.mark.skipif(not (ROOT / 'site/current.json').exists() or not (ROOT / 'site/g/00.json').exists(), reason='needs a build (python scripts/build.py); the pages-build job runs it')
 def test_real_build_every_group_page_agrees_with_current_json():
-    """Exhaustive, over the real build output: for every group on the list, the page's alternatives count is the value current.json holds
-    for each of its packages, and the rows marked as on the shortage list are exactly the listed packages of the group."""
+    """Exhaustive, over the real build output: for every group with a current notice, the page lists exactly its notices, and its alternatives count is the value
+    current.json holds for each of them."""
     current = json.loads((ROOT / 'site/current.json').read_text(encoding='utf-8'))['events']
     pages = {}
     for n in range(100):
@@ -174,12 +150,12 @@ def test_real_build_every_group_page_agrees_with_current_json():
     for e in current:
         if e.get('substitution_group'):
             by_group.setdefault(e['substitution_group'], []).append(e)
-    assert set(pages) == set(by_group) and len(pages) > 300      # a page for every group with a listed package, and for no other
+    assert set(pages) == set(by_group) and len(pages) > 300      # a page for every group with a notice, and for no other
     for code, events in by_group.items():
         page = pages[code]
         assert {e['other_packages_count'] for e in events} == {page['counts']['alternatives']}, code
-        assert page['counts']['alternatives'] == sum(p['alt'] for p in page['packages']) and page['counts']['listed'] == sum(p['listed'] for p in page['packages'])
-        assert {p['vnr'] for p in page['packages'] if p['listed']} >= {e.get('current_vnr') or e['NordicArticleNumber'] for e in events}, code
+        assert page['counts']['alternatives'] == sum(p['alt'] for p in page['packages']) and page['counts']['listed'] == sum(p['listed'] for p in page['packages']) == len(events)
+        assert sorted(p['vnr'] for p in page['packages'] if p['listed']) == sorted(e['NordicArticleNumber'] for e in events), code
         assert page['counts']['companies'] == len(page['alt_companies']) <= page['counts']['alternatives']
         assert all(p['listed'] for p in page['packages'][:page['counts']['listed']])         # listed ones first
         assert not any(p['alt'] and p['listed'] for p in page['packages'])

@@ -154,7 +154,6 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     day = day or helsinki_today()
     packages, exact, products, substances = {}, set(), {}, {}
     candidates = []
-    candidate_refs = []   # the Laakeaine refs of each candidate, for the group pages only (same order as `candidates`)
     pack_refs = set()
     current_shortages = set(current_shortages)
     for _, el in ET.iterparse(path, events=('end',)):
@@ -163,7 +162,6 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
             unit = el.find('Pakkauskokoyksikko')
             package = (el.get('Laakevalmiste-ref'), [x.get('Laakeaine-ref') for x in el.findall('Pakkaus_Laakeaine')], el.findtext('Pakkauskokoteksti', ''), vnr or '', unit.get('value', '') if unit is not None else '')
             old_vnrs = {x.text for x in el.findall('VanhaVNR') if x.text}
-            candidate_refs.append(package[1])
             pack_refs.add((el.get('Laakevalmiste-ref'), tuple(package[1])))
             candidates.append((el.get('Laakevalmiste-ref'), vnr, old_vnrs, el.findtext('Kaupanolo/Kaupan'), el.findtext('SaatavuushairioTiedot/Saatavuushairio'),
                                el.findtext('Kaupanolo/Kauppaantulopaiva'), el.findtext('Kaupanolo/Kaupastapoistumispaiva'), package[2], package[4]))
@@ -197,9 +195,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     if names is not None:
         names['substances'].update(set(dictionary.values()))
     available = {}
-    refs_iter = iter(candidate_refs)
     for ref, vnr, old_vnrs, market, shortage, entry, exit_, pack, unit in candidates:
-        refs = next(refs_iter)
         product = products.get(ref, {})
         key = group_key(product)
         if not (key and vnr):
@@ -211,9 +207,6 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
             available.setdefault(key, set()).add(vnr)
         if members is not None:
             members.setdefault(key, []).append(member)
-        # Two more fields for the heading of the group page; nothing else reads them.
-        member['form'] = product['form']
-        member['substances'] = ', '.join(dict.fromkeys(s for r in refs for s in substances.get(r, []) if s))
     result = {}
     for vnr, (ref, refs, pack, current_vnr, unit) in packages.items():
         if ref in products:
@@ -431,13 +424,13 @@ def build():
     shard_dir.mkdir(exist_ok=True)
     for name, shard in package_shards(es, meta, group_lists(current, members, current_vnrs)).items():
         (shard_dir / f'{name}.json').write_text(json.dumps(shard, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
-    # The group pages (group.html?g=<code>), from the same rules as the impact level and the medicine page list (group_pages.py), and the check that they agree.
+    # The group pages (group.html?g=<code>): main's own notices and medicine page lists, re-published (group_pages.py); the check fails the build if they differ.
     group_dir = ROOT / 'site/g'
     group_dir.mkdir(exist_ok=True)
-    group_day = helsinki_today()
-    group_data = group_shards({e['substitution_group'] for e in current if e.get('substitution_group')}, members, current_vnrs, group_day, {e['NordicArticleNumber'] for e in es}, meta)
+    lists = group_lists(current, members, current_vnrs)
+    group_data = group_shards(current, lists, {e['NordicArticleNumber'] for e in es}, meta)
     if members:   # tests that replace `register` give no members, so there is nothing to compare
-        assert_consistent(current, group_data, group_lists(current, members, current_vnrs))
+        assert_consistent(current, group_data, lists)
     for name, shard in group_data.items():
         (group_dir / f'{name}.json').write_text(json.dumps(shard, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     (ROOT / 'site/removed.json').write_text(json.dumps(dict(meta, events=[dict(r, substance_fi=search_words[r['NordicArticleNumber']]) if search_words.get(r['NordicArticleNumber']) else r for r in removed_index(es)]), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
