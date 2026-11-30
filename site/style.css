@@ -682,9 +682,9 @@ html:not([lang="fi"]) .l-fi-only{display:none}
 .md-notice-head{display:flex;flex-wrap:wrap;gap:0 var(--s3);margin:0 0 var(--s2)}
 .md-notice-head span{color:var(--muted)}
 
-/* Home for everyone: one question, one search box, answer cards. The first block fills the first screen, so nothing else shows there. */
+/* Home for everyone: one question, one search box, answer cards. The status card and the first shortcut sit right under the search, on the first screen. */
 .pt{padding-block:var(--s5) var(--s6)}
-.pt-first{min-height:calc(100svh - var(--header-h) - var(--nav-h) - env(safe-area-inset-bottom) - var(--s6));display:flex;flex-direction:column;gap:var(--s4);padding-top:var(--s5)}
+.pt-first{display:flex;flex-direction:column;gap:var(--s4);padding-top:var(--s5)}
 .pt-first>*{min-width:0}
 .pt h1{font-size:clamp(1.75rem,1.2rem + 3vw,3rem);line-height:1.12;max-width:20ch;overflow-wrap:anywhere}
 .pt-search{max-width:640px;width:100%}
@@ -754,7 +754,7 @@ html:not([lang="fi"]) .l-fi-only{display:none}
 @media (max-width:719px){html[data-searching] #list>.pkg>.pkg-group{display:none}}
 
 /* Home, under the search: a status line, the week facts and three shortcuts, then a quiet picture. A search hides them (.pt-searching).
-   Below 720px the first screen is unchanged: they sit under the fold. From 720px the column is centred and the page has a calm background. */
+   Below 720px they follow the search at once, in a compact form, so the first screen shows the card and the first shortcut. From 720px the column is centred and the page has a calm background. */
 .pt-extra{display:grid;gap:var(--s4);margin-top:var(--s5);max-width:640px}
 .pt-searching .pt-extra{display:none}
 .pt-status{background:var(--white);border:1px solid var(--line);border-radius:var(--r);padding:var(--s4);display:grid;gap:var(--s4)}
@@ -781,6 +781,32 @@ html:not([lang="fi"]) .l-fi-only{display:none}
 .pt-go-text strong{font-size:1.125rem;color:var(--ink);font-weight:500}
 .pt-go-arrow{color:var(--green-ink)}
 .pt-art{display:none}
+@media (max-width:719px){
+  .pt{padding-block:var(--s3) var(--s5)}
+  .pt-first{padding-top:var(--s3);gap:var(--s3)}
+  .pt-search .searchrow{min-height:56px}
+  .pt-search .searchrow .btn{min-height:44px}
+  .pt-search .hint{font-size:1rem;margin-top:8px}
+  .pt-extra{margin-top:var(--s3);gap:var(--s3)}
+  .pt-status{padding:var(--s3);gap:var(--s2)}
+  .pt-count{font-size:1rem}
+  .pt-week{padding-top:var(--s2)}
+  .pt-week-head{margin-bottom:var(--s1);font-size:.875rem}
+  .pt-week-facts{gap:var(--s3)}
+  .pt-fact{display:flex;align-items:baseline;gap:var(--s2);flex-wrap:wrap}
+  .pt-fact-num{font-size:1.375rem}
+  .pt-fact dt{font-size:.9375rem}
+  .pt-fact-note{display:none}
+  .pt-paths ul{gap:var(--s2)}
+  .pt-go{min-height:60px;padding:var(--s2) var(--s3);gap:var(--s2)}
+  .pt-go-text strong{font-size:1.0625rem}
+  .pt-go-text span{font-size:.875rem}
+  .pt-info{margin-top:var(--s1)}
+}
+@media (max-width:719px) and (max-height:800px){
+  .pt-go{min-height:52px}
+  .pt-go-text span{display:none}
+}
 @media (min-width:720px){
   html[data-page="index"] main{display:flex;flex-direction:column;background:linear-gradient(180deg,var(--mint) 0,var(--surface) 560px)}
   .pt{width:min(1120px,calc(100% - 48px));padding-block:var(--s6) var(--s6)}
