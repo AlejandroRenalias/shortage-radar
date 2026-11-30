@@ -2,7 +2,13 @@
 // The data comes from one small file for the last two digits of the code (g/NN.json), not from the whole archive. The shortage list of its capture date: no history.
 function codeFromSearch(search) { try { return (new URLSearchParams(search).get('g') || '').trim().slice(0, 8); } catch (_) { return ''; } }
 function validCode(c) { return /^\d{4}$/.test(c); }
-let code = '', shard = null, withheld = null;   // withheld: the codes of groups whose page the build did not publish (g/withheld.json), or null when not asked
+let code = '', shard = null, withheld = null, ready = false;   // withheld: the codes of groups whose page the build did not publish (g/withheld.json), undefined when it cannot be read, null when not asked
+// Nothing is shown until both requests (the group's file and g/withheld.json) have settled; `ready` is set then.
+// The manifest is {"withheld": {"<code>": "<reason>"}}; any other shape counts as unreadable.
+function manifestCodes(w) {
+  const ok = w && typeof w === 'object' && !Array.isArray(w) && w.withheld && typeof w.withheld === 'object' && !Array.isArray(w.withheld) && Object.values(w.withheld).every(v => typeof v === 'string');
+  return ok ? Object.keys(w.withheld) : undefined;
+}
 const ROWS_SHOWN = 8;
 // The title of a group in words: active substance, strength and form of the register.
 function groupTitle(h) {
@@ -46,25 +52,26 @@ function foundMarkup(g, d) {
 // check the link, with no claim about shortages.
 // A group the build did not publish (it could not show that the page agrees with its sources), or whose list of withheld groups could not be read: no claim either way.
 function unknownMarkup(d) {
-  const t = copy[language], ok = validCode(code), held = ok && (withheld === undefined || (withheld || []).includes(code));
+  const t = copy[language], ok = validCode(code), held = ok && (withheld === undefined || (withheld || []).includes(code) || (withheld || []).includes('*'));
   return `${back()}<div class="grp-page"><h1 class="grp-title">${esc(ok ? t.grpCode(code) : t.grpPackages)}</h1><p class="grp-summary">${esc(!ok ? t.grpInvalid : held ? t.grpWithheld : t.grpUnknown(dateText(d.snapshot_date)))}</p>`
     + `<p><a href="shortages.html">${esc(t.nfSearch)}</a></p>${footMarkup(d)}</div>`;
 }
 function render() {
   const t = copy[language], root = $('group');
-  if (!shard) return;
+  if (!ready || !shard) return;
   const g = validCode(code) ? (shard.groups || {})[code] : null;
   document.title = g ? `${groupTitle(g.heading)} | ${t.brand}` : t.title_group;
   root.innerHTML = g ? foundMarkup(g, shard) : unknownMarkup(shard);
 }
+function loadGroup() {
+  // The page's own small file and the list of withheld groups; a code that cannot be a group code loads the small source file only, for the dates.
+  const manifest = validCode(code) ? fetchJson('g/withheld.json').then(manifestCodes, () => undefined) : Promise.resolve(null);
+  Promise.all([fetchJson(validCode(code) ? `g/${code.slice(-2)}.json` : 'source.json'), manifest]).then(([d, w]) => {
+    shard = d; withheld = w; renderChrome(d); ready = true; render();
+  }).catch(showLoadError);
+}
 if (typeof document !== 'undefined' && document.documentElement.dataset && document.documentElement.dataset.page === 'group') {
   code = codeFromSearch(location.search);
   start(render);
-  // The page's own small file; a code that cannot be a group code loads the small source file only, for the dates.
-  fetchJson(validCode(code) ? `g/${code.slice(-2)}.json` : 'source.json').then(d => {
-    shard = d; renderChrome(d);
-    if (!validCode(code) || (d.groups || {})[code]) { render(); return; }
-    // Not in its file: asked once whether the build withheld it (undefined: the answer could not be read).
-    fetchJson('g/withheld.json').then(w => { withheld = Object.keys(w.withheld || {}); }, () => { withheld = undefined; }).then(render);
-  }).catch(showLoadError);
+  loadGroup();
 }

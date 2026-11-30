@@ -11,6 +11,7 @@ The page reads `g/NN.json`, NN being the last two digits of the group code (100 
 import json
 import re
 from collections import Counter
+from pathlib import Path
 
 from triage import medicine_name
 
@@ -51,27 +52,18 @@ def alternative_rows(entries):
     return out
 
 
-def group_page(events, entries, links):
+def group_page(events, entries):
     """The data of one group page from the current notices `events` of the group and the medicine page list `entries` (its `available` part).
-    `links` maps a package VNR to the notice that has a package page for it (see `package_links`)."""
+    A listed row links to its notice; an alternative row is plain text with its VNR."""
     alt = alternative_rows(entries)
     companies = sorted({i['company'] for i in alt if i['company']}, key=str.casefold)
 
     def row(vnr, i, listed):
         return {'vnr': vnr, 'name': i.get('name', ''), 'strength': i.get('strength', ''), 'pack_label': i.get('pack_label', {}), 'company': i['company'], 'listed': listed,
-                'alt': not listed, 'link': vnr if listed else links.get(vnr, '')}
+                'alt': not listed, 'link': vnr if listed else ''}
     packages = [row(e['NordicArticleNumber'], dict(e, company=e.get('Company', '')), True) for e in events] + [row(i['vnr'], i, False) for i in alt]
     return {'heading': heading(events), 'counts': {'listed': len(events), 'alternatives': events[0]['other_packages_count'], 'companies': len(companies)},
             'alt_companies': companies, 'packages': packages}
-
-
-def package_links(events):
-    """{package VNR: notice VNR of its package page}: the package's own notice if it has one, else the lowest notice that resolves to it (`current_vnr`)."""
-    out = {}
-    for e in sorted(events, key=lambda e: (e.get('current_vnr') != e['NordicArticleNumber'], e['NordicArticleNumber'])):
-        if e.get('current_vnr'):
-            out.setdefault(e['current_vnr'], e['NordicArticleNumber'])
-    return out
 
 
 def differences(events, entries, page):
@@ -80,6 +72,8 @@ def differences(events, entries, page):
     why = []
     listed = [p for p in page['packages'] if p['listed']]
     alt = [p for p in page['packages'] if not p['listed']]
+    if any(p['link'] for p in alt):
+        why.append('alternative_link')
     want = sorted((e['NordicArticleNumber'], e.get('name', ''), e.get('strength', ''), e.get('pack_label', {}), e.get('Company', '')) for e in events)
     if sorted((p['vnr'], p['name'], p['strength'], p['pack_label'], p['company']) for p in listed) != want or page['counts']['listed'] != len(events):
         why.append('listed_rows')
@@ -103,17 +97,59 @@ def differences(events, entries, page):
     return why
 
 
-def group_shards(current, lists, links, meta):
+def valid_code(code):
+    """A group code the page can show: four digits (the same rule as site/group.js). The shard of a code is its last two digits."""
+    return bool(re.fullmatch(r'\d{4}', code or ''))
+
+
+def empty_shards(meta):
+    return {f'{n:02d}': dict({k: meta[k] for k in META_KEYS}, groups={}) for n in range(100)}
+
+
+def group_shards(current, lists, meta):
     """({'00': {...meta, 'groups': {code: page}}, ..., '99': ...}, {code: reason}) for the groups of the current notices. `lists` is the medicine page lists as
-    published in p/NN.json. A group whose page differs from its sources in any field is not published: it is in the second part with a reason code."""
-    shards = {f'{n:02d}': dict({k: meta[k] for k in META_KEYS}, groups={}) for n in range(100)}
+    published in p/NN.json. A group whose page differs from its sources in any field, that has a code the page cannot show, or whose check raises an error, is not
+    published: it is in the second part with a reason code."""
+    shards = empty_shards(meta)
     withheld = {}
-    for code, events in sorted(by_group(current).items()):
-        entries = lists.get(code, {'available': [], 'short': []})
-        page = group_page(events, entries['available'], links)
-        why = differences(events, entries, json.loads(json.dumps(page)))
-        if why:
-            withheld[code] = ','.join(why)
-        else:
-            shards[shard_name(code)]['groups'][code] = page
+    for code, events in sorted(by_group(current).items(), key=lambda kv: str(kv[0])):
+        try:
+            if not valid_code(code):
+                withheld[code] = 'code'
+                continue
+            entries = lists.get(code, {'available': [], 'short': []})
+            page = group_page(events, entries['available'])
+            why = differences(events, entries, json.loads(json.dumps(page)))
+            if why:
+                withheld[code] = ','.join(why)
+            else:
+                shards[shard_name(code)]['groups'][code] = page
+        except Exception as error:     # a group page must never stop the build
+            withheld[str(code)] = 'error'
+            print(f'::warning::Group page {code}: {type(error).__name__}: {error}')
     return shards, withheld
+
+
+def publish_groups(site, current, meta):
+    """Write site/g/NN.json and site/g/withheld.json from the current notices and the p/NN.json files already written in `site`. Never raises: if the whole step
+    breaks, an empty set of shards is written with `*` in the withheld list (no group page is shown) and the build goes on."""
+    group_dir = Path(site) / 'g'
+    try:
+        published = {}
+        for shard_file in sorted((Path(site) / 'p').glob('[0-9][0-9].json')):
+            published.update(json.loads(shard_file.read_text(encoding='utf-8'))['groups'])
+        shards, withheld = group_shards(current, published, meta)
+    except Exception as error:
+        print(f'::warning::Group pages not built: {type(error).__name__}: {error}')
+        shards, withheld = empty_shards(meta), {'*': 'error'}
+    try:
+        group_dir.mkdir(exist_ok=True)
+        for name, shard in shards.items():
+            (group_dir / f'{name}.json').write_text(json.dumps(shard, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+        (group_dir / 'withheld.json').write_text(json.dumps({'withheld': withheld}, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    except Exception as error:
+        print(f'::warning::Group pages not written: {type(error).__name__}: {error}')
+    for code, why in withheld.items():
+        print(f'::warning::Group page {code} withheld ({why})')
+    print(f'group pages withheld: {len(withheld)}')
+    return withheld

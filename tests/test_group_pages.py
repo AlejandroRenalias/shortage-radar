@@ -8,7 +8,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from build import group_lists, register
-from group_pages import differences, group_page, group_shards, package_links, shard_name
+import group_pages
+from group_pages import differences, group_page, group_shards, publish_groups, shard_name
 
 ROOT = Path(__file__).resolve().parents[1]
 META = {'archive_start': '2026-11-01', 'snapshot_date': '2026-11-25', 'source_metadata': {}, 'generated_at': 'x', 'last_checked': None}
@@ -33,7 +34,7 @@ def outputs(tmp_path, packs, prods, notices):
     found = register(path, set(notices), set(notices), members, day=DAY)
     events = [dict(found[v], NordicArticleNumber=v, Company=f'Notifier {v}') for v in notices if v in found]
     lists = group_lists(events, members, set(notices), DAY)
-    shards, withheld = group_shards(events, lists, package_links(events), META)
+    shards, withheld = group_shards(events, lists, META)
     return events, lists, shards, withheld
 
 
@@ -168,8 +169,8 @@ def test_heading_comes_from_the_notices_of_the_group():
     def event(vnr, name, substances):
         return {'NordicArticleNumber': vnr, 'name': name, 'substances': substances, 'strength': '18 mikrog', 'form': 'inhalaatiojauhe', 'pack_label': {'en': '30', 'fi': '30'}, 'Company': 'X',
                 'other_packages_count': 0}
-    assert group_page([event('3', 'Stada', 'Tiotropium bromide monohydrate')], [], set())['heading']['substance'] == 'Tiotropium'
-    assert group_page([event('4', 'Salt', 'Rivastigmine hydrogen tartrate')], [], set())['heading']['substance'] == 'Rivastigmine'
+    assert group_page([event('3', 'Stada', 'Tiotropium bromide monohydrate')], [])['heading']['substance'] == 'Tiotropium'
+    assert group_page([event('4', 'Salt', 'Rivastigmine hydrogen tartrate')], [])['heading']['substance'] == 'Rivastigmine'
 
 
 @pytest.mark.skipif(not (ROOT / 'site/current.json').exists() or not (ROOT / 'site/g/00.json').exists(), reason='needs a build (python scripts/build.py); the pages-build job runs it')
@@ -203,10 +204,52 @@ def test_real_build_every_group_page_agrees_with_current_json():
     assert max(sizes) < 60000, max(sizes)                                                    # small files, one per two last digits
 
 
-def test_an_alternative_links_to_the_notice_that_resolves_to_it():
-    """Olanzapin Sandoz 100710 has no notice of its own VNR, but the removed notice 179773 resolves to it (old VNR): its row links to 179773. A package with a
-    notice of its own links to that notice first."""
-    events = [{'NordicArticleNumber': '179773', 'current_vnr': '100710'}, {'NordicArticleNumber': '100710', 'current_vnr': '100710'},
-              {'NordicArticleNumber': '200002', 'current_vnr': '200001'}, {'NordicArticleNumber': '200003', 'current_vnr': '200001'}, {'NordicArticleNumber': '300001'}]
-    assert package_links(events) == {'100710': '100710', '200001': '200002'}
-    assert package_links(events[:1]) == {'100710': '179773'}
+def test_no_alternative_row_has_a_link_target(tmp_path):
+    """Only a listed row links (to its own notice); an alternative is plain text with its VNR."""
+    packs = [package('100001', 'a'), package('100002', 'a'), package('100003', 'a')]
+    events, lists, shards, withheld = outputs(tmp_path, packs, [product('a', '0001')], ['100001', '100002'])
+    page = shards['01']['groups']['0001']
+    assert all(p['link'] == '' for p in page['packages'] if p['alt'])
+    assert [p['link'] for p in page['packages'] if p['listed']] == [p['vnr'] for p in page['packages'] if p['listed']]
+    page['packages'][-1]['link'] = '100003'
+    page['packages'][-1]['alt'] = True
+    page['packages'][-1]['listed'] = False
+    assert 'alternative_link' in differences(events, lists['0001'], page)
+
+
+@pytest.mark.parametrize('code', ['7', '12345', '', 'abc', '00 1', '07'])
+def test_an_odd_group_code_never_stops_the_build(tmp_path, code):
+    """Main builds p/NN.json for any code the register writes; a group page exists only for four digits, other codes are withheld (or have no group at all)."""
+    packs = [package('100001', 'a'), package('100002', 'a'), package('200001', 'b'), package('200002', 'b')]
+    events, lists, shards, withheld = outputs(tmp_path, packs, [product('a', code), product('b', '0002')], ['100001', '200001'])
+    assert sorted(shards) == [f'{n:02d}' for n in range(100)]
+    assert '0002' in shards['02']['groups']
+    if code:
+        assert withheld == {code: 'code'} and not any(code in sh['groups'] for sh in shards.values())
+    else:
+        assert withheld == {}
+
+
+def test_a_forced_exception_withholds_the_group_or_the_whole_step_and_the_build_goes_on(tmp_path, monkeypatch, capsys):
+    packs = [package('100001', 'a'), package('100002', 'a'), package('200001', 'b'), package('200002', 'b')]
+    events, lists, shards, withheld = outputs(tmp_path, packs, [product('a', '0001'), product('b', '0002')], ['100001', '200001'])
+    real = group_pages.differences
+
+    def broken(events, entries, page):
+        if events[0]['substitution_group'] == '0001':
+            raise RuntimeError('forced')
+        return real(events, entries, page)
+    monkeypatch.setattr(group_pages, 'differences', broken)
+    shards, withheld = group_shards(events, lists, META)
+    assert withheld == {'0001': 'error'} and '0002' in shards['02']['groups'] and '::warning::' in capsys.readouterr().out
+    # The whole step breaks (no p/ files, unreadable meta): empty shards and `*`, nothing raised.
+    site = tmp_path / 'site'
+    (site / 'p').mkdir(parents=True)
+    (site / 'p' / '01.json').write_text('not json', encoding='utf-8')
+    result = publish_groups(site, events, META)
+    assert result == {'*': 'error'}
+    assert json.loads((site / 'g' / 'withheld.json').read_text(encoding='utf-8')) == {'withheld': {'*': 'error'}}
+    assert all(json.loads((site / 'g' / f'{n:02d}.json').read_text(encoding='utf-8'))['groups'] == {} for n in range(100))
+    assert '::warning::Group pages not built' in capsys.readouterr().out
+    # A site folder that cannot be written does not raise either.
+    publish_groups(tmp_path / 'missing' / 'deeper', events, META)

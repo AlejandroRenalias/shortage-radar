@@ -73,7 +73,7 @@ const META = {snapshot_date: '2026-11-25', source_metadata: {register_date: '202
 function page(group, lang = 'en', g = '0733') {
   const root = {innerHTML: ''};
   ctx.document = {title: '', getElementById: () => root};
-  run(`language='${lang}'; code='${g}'; shard=${JSON.stringify(Object.assign({groups: group ? {[g]: group} : {}}, META))}`);
+  run(`language='${lang}'; code='${g}'; ready=true; shard=${JSON.stringify(Object.assign({groups: group ? {[g]: group} : {}}, META))}`);
   run('render()');
   return {html: root.innerHTML, title: ctx.document.title};
 }
@@ -172,6 +172,62 @@ test('a group the build withheld, or whose withheld list cannot be read, gets a 
   run("withheld=['0001']");     // another group is withheld: this code is simply absent from the data, with the dated answer
   assert.match(text(page(null, 'en', '9999').html), /In Fimea’s shortage list of 25 Nov 2026 no package of this group is listed\./);
   run('withheld=null');
+});
+
+// The loading flow, with the two requests answered by a script: the shard of the group and g/withheld.json.
+const FOUND = GROUP(1, ['Teva'], [pack('1', 'A', true), pack('2', 'B', false)]);
+function flow({shardAnswer, manifestAnswer, lang = 'en', g = '0733', during}) {
+  const root = {innerHTML: 'LOADING'}, pending = {};
+  ctx.document = {title: '', getElementById: () => root};
+  ctx.fetch = url => new Promise((resolve, reject) => { pending[url] = {resolve, reject}; });
+  run(`language='${lang}'; code='${g}'; ready=false; shard=null; withheld=null; renderChrome = () => {}`);
+  run('loadGroup()');
+  const answer = (url, a) => { if (a === 'fail') pending[url].resolve({ok: false}); else if (a === 'syntax') pending[url].resolve({ok: true, json: () => Promise.reject(new SyntaxError('x'))}); else pending[url].resolve({ok: true, json: () => Promise.resolve(a)}); };
+  const settle = () => new Promise(r => setTimeout(r, 5));
+  return {root, pending, answer, settle, async run() {
+    answer(`g/${g.slice(-2)}.json`, shardAnswer);
+    await settle();
+    if (during) await during(root);                    // the group's file has arrived, the manifest has not
+    answer('g/withheld.json', manifestAnswer);
+    await settle();
+    return text(root.innerHTML);
+  }};
+}
+const SHARD = (groups) => Object.assign({groups}, META);
+const ABSENT_EN = /no package of this group is listed/, WITHHELD_EN = /We cannot show this group page now\./;
+
+test('nothing is rendered until both the group file and the withheld list have arrived; a language switch meanwhile shows no result', async () => {
+  let seen = [];
+  const f = flow({shardAnswer: SHARD({}), manifestAnswer: {withheld: {'0733': 'count'}}, during: async root => { seen.push(root.innerHTML); run("language='fi'; render()"); seen.push(root.innerHTML); run("language='en'"); }});
+  const out = await f.run();
+  assert.match(out, WITHHELD_EN);
+  assert.doesNotMatch(out, ABSENT_EN);
+  assert.deepEqual(seen, ['LOADING', 'LOADING']);        // no absence claim, no rows while the manifest is pending
+});
+
+test('a valid manifest: found group shows its rows; withheld group and absent group get their own answers', async () => {
+  assert.match(await flow({shardAnswer: SHARD({'0733': FOUND}), manifestAnswer: {withheld: {}}}).run(), /On Fimea’s shortage list of 25 Nov 2026: 1 package of this group/);
+  assert.match(await flow({shardAnswer: SHARD({}), manifestAnswer: {withheld: {'0733': 'count'}}}).run(), WITHHELD_EN);
+  assert.match(await flow({shardAnswer: SHARD({}), manifestAnswer: {withheld: {'0733': 'count'}}, lang: 'fi'}).run(), /Tätä ryhmäsivua ei voi nyt näyttää\./);
+  assert.match(await flow({shardAnswer: SHARD({}), manifestAnswer: {withheld: {'0001': 'count'}}}).run(), ABSENT_EN);
+  assert.match(await flow({shardAnswer: SHARD({}), manifestAnswer: {withheld: {'*': 'error'}}}).run(), WITHHELD_EN);     // the whole step broke: no group is shown
+});
+
+test('a missing, unreadable or wrongly shaped manifest gives the neutral message, never an absence claim', async () => {
+  for (const bad of ['fail', 'syntax', {}, [], null, 'x', {withheld: []}, {withheld: null}, {withheld: 'x'}, {withheld: {'0733': 5}}, {withheld: {'0733': null}}, {withheld: {'0733': ['a']}}]) {
+    const out = await flow({shardAnswer: SHARD({}), manifestAnswer: bad}).run();
+    assert.match(out, WITHHELD_EN, JSON.stringify(bad));
+    assert.doesNotMatch(out, ABSENT_EN, JSON.stringify(bad));
+  }
+  assert.equal(run("manifestCodes({withheld: {'0733': 'count', '0001': ''}}).join()"), '0733,0001');
+});
+
+test('an invalid address needs no manifest and still gets the check-the-link message', async () => {
+  const f = flow({shardAnswer: SHARD({}), manifestAnswer: undefined, g: 'abc'});
+  f.answer('source.json', SHARD({}));
+  await f.settle();
+  assert.match(text(f.root.innerHTML), /Check the link, or search the shortage list\./);
+  assert.equal(Object.keys(f.pending).includes('g/withheld.json'), false);
 });
 
 test('every text the rendered page shows passes the banned-word check in both languages', () => {
