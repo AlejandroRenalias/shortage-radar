@@ -1784,7 +1784,6 @@ test('the third count is named as all listed notices, including starts after two
 
 test('home status line and week facts show the numbers of summary.json and week.json, in English and Finnish', () => {
   const [env, get] = pageEnv(['patient.js']);
-  const summary = JSON.parse(fs.readFileSync('site/summary.json', 'utf8').length ? fs.readFileSync('site/summary.json', 'utf8') : '{}');
   const week = {from: '2026-11-23', to: '2026-11-30', new: 56, left: 41};
   vm.runInContext(`summary=${JSON.stringify({short_now: 736, expected_soon: 36})}; week=${JSON.stringify(week)}; renderExtra();`, env);
   assert.equal(get('pt-count').textContent, 'Fimea’s list: 736 packages in shortage now, 36 more expected to start within 2 weeks.');
@@ -1796,7 +1795,6 @@ test('home status line and week facts show the numbers of summary.json and week.
   // No week.json: the week block stays hidden.
   vm.runInContext("week=null; renderExtra();", env);
   assert.equal(get('pt-week').hidden, true);
-  void summary;
 });
 
 test('home status numbers equal summary.json when it is built', { skip: !fs.existsSync('site/summary.json') }, () => {
@@ -1815,7 +1813,7 @@ test('a search hides the extra home content and the answer cards still draw', as
   get('pt-page'); Object.assign(get('pt-page'), section);
   vm.runInContext(`snapshotDate='2026-11-25'; currentRows=${JSON.stringify(names)}; pastRows=[]; registerNames=${JSON.stringify(index)}; query='buranagel'; render();`, env);
   assert.equal(get('pt-page').classList.on, true);
-  assert.ok(get('pt-results').innerHTML.includes('Fimea lists a shortage.') && get('pt-results').innerHTML.includes('Buranagel 50 mg/g'));
+  assert.ok(get('pt-results').innerHTML.includes('Fimea lists a shortage.') && get('pt-results').innerHTML.replace(/[  ]/g, ' ').includes('Buranagel 50 mg/g'));
   vm.runInContext("query=''; render();", env);
   assert.equal(get('pt-page').classList.on, false);
   assert.equal(get('pt-results').innerHTML, '');
