@@ -190,7 +190,6 @@ def test_real_build_every_group_page_agrees_with_current_json():
             by_group.setdefault(e['substitution_group'], []).append(e)
     assert not [c for c, page in pages.items() if 'withheld' in page]      # on the real data no group is withheld
     assert all(json.loads((ROOT / f'site/g/{n:02d}.json').read_text(encoding='utf-8'))['v'] == 1 for n in range(100))
-    assert not (ROOT / 'site/g/withheld.json').exists()
     assert set(pages) == set(by_group) and len(pages) > 300      # a page for every group with a notice, and for no other
     for code, events in by_group.items():
         page = pages[code]
@@ -252,9 +251,8 @@ def write_site(tmp_path, events, *, old=True):
     site = tmp_path / 'site'
     (site / 'p').mkdir(parents=True, exist_ok=True)
     (site / 'g').mkdir(exist_ok=True)
-    if old:       # an earlier build left a populated shard and a manifest behind
+    if old:       # an earlier build left a populated shard behind
         (site / 'g' / '01.json').write_text(json.dumps({'v': 1, 'groups': {'0001': {'heading': {}, 'counts': {}, 'alt_companies': [], 'packages': []}}}), encoding='utf-8')
-        (site / 'g' / 'withheld.json').write_text('{}', encoding='utf-8')
     return site
 
 
@@ -263,7 +261,7 @@ def test_publish_removes_every_old_shard_and_a_failed_write_leaves_none(tmp_path
     events, lists, shards, withheld = outputs(tmp_path, packs, [product('a', '0001')], ['100001'])
     site = write_site(tmp_path, events)
     (site / 'p' / '01.json').write_text(json.dumps({'groups': lists}), encoding='utf-8')
-    # 1. Normal run over an old folder: old files are gone, 100 new ones are there, each self-describing, and no manifest or temporary file remains.
+    # 1. Normal run over an old folder: old files are gone, 100 new ones are there, each self-describing, and no temporary file remains.
     assert publish_groups(site, events, META) == {}
     names = sorted(f.name for f in (site / 'g').iterdir())
     assert names == [f'{n:02d}.json' for n in range(100)]
@@ -289,3 +287,38 @@ def test_publish_removes_every_old_shard_and_a_failed_write_leaves_none(tmp_path
     assert list((site / 'g').iterdir()) == [] and '::warning::Group pages not built' in capsys.readouterr().out
     # 4. A folder that cannot be written does not raise either.
     publish_groups(tmp_path / 'missing' / 'deeper', events, META)
+
+
+def test_an_exception_escaping_the_publisher_does_not_stop_the_build_and_logs_are_ascii(tmp_path, monkeypatch, capsys):
+    import build
+    (tmp_path / 'site').mkdir()
+    monkeypatch.setattr(build, 'ROOT', tmp_path)
+    monkeypatch.setattr(build, 'load_snapshots', lambda: ([('2026-11-01', [{'NordicArticleNumber': '012345', 'Valid': 'K', 'UnavailableFrom': '2026-11-01', 'EndingDate': '2026-12-01', 'DateOfTheNotification': '2026-10-01', 'Updated': '2026-11-01', 'Company': 'Firma'}])], set()))
+    monkeypatch.setattr(build, 'read_rss_counts', lambda: [])
+    monkeypatch.setattr(build, 'register', lambda *args: {'012345': {'name': 'Example', 'current_vnr': '012345', 'atc': 'N02'}})
+    monkeypatch.setenv('LAST_CHECKED', '2026-11-02')
+
+    def boom(site, current, meta):
+        (Path(site) / 'g').mkdir(exist_ok=True)
+        (Path(site) / 'g' / '01.json').write_text('old', encoding='utf-8')
+        raise RuntimeError('forced \u0663')
+    monkeypatch.setattr(build, 'publish_groups', boom)
+    build.build()                                       # does not raise
+    assert (tmp_path / 'site/current.json').exists() and (tmp_path / 'site/removed.json').exists()
+    out = capsys.readouterr().out
+    assert '::warning::Group pages failed: RuntimeError' in out and out.isascii()
+    assert list((tmp_path / 'site' / 'g').iterdir()) == []
+
+
+def test_group_step_output_is_ascii_for_an_arabic_indic_code_and_a_cp1252_console(tmp_path):
+    import subprocess
+    script = tmp_path / 'run.py'
+    script.write_text(
+        "import sys\nsys.path.insert(0, %r)\nfrom group_pages import publish_groups\nfrom pathlib import Path\n"
+        "site = Path(%r)\n(site / 'p').mkdir(parents=True)\n"
+        "events = [{'NordicArticleNumber': '1', 'substitution_group': '\u0660\u0660\u0660\u0661', 'other_packages_count': 0, 'Company': 'x'}]\n"
+        "meta = {'archive_start': 'a', 'snapshot_date': '2026-11-25', 'source_metadata': {}, 'generated_at': 'x', 'last_checked': None}\n"
+        "print(ascii(publish_groups(site, events, meta)))\n" % (str(ROOT / 'scripts'), str(tmp_path / 'site')), encoding='utf-8')
+    run = subprocess.run([sys.executable, str(script)], capture_output=True, env=dict(__import__('os').environ, PYTHONIOENCODING='cp1252:strict'))
+    assert run.returncode == 0, run.stderr.decode('cp1252', 'replace')
+    assert b'::warning::Group page' in run.stdout and run.stdout.isascii()

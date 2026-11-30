@@ -3,14 +3,31 @@
 function codeFromSearch(search) { try { return (new URLSearchParams(search).get('g') || '').trim().slice(0, 8); } catch (_) { return ''; } }
 function validCode(c) { return /^[0-9]{4}$/.test(c); }
 let code = '', shard = null, ready = false;   // ready: the one request (the group's file) has settled; nothing is shown before. shard stays null when it could not be used.
-// The file is {"v": 1, "snapshot_date": ..., "groups": {"<code>": <page> | {"withheld": "<reason>"}}}; any other shape is unusable.
+// The file is {"v": 1, ..., "snapshot_date": "YYYY-MM-DD", ..., "groups": {"<code>": <page> | {"withheld": "<reason>"}}}. Every field the build writes must be there, with its type, and
+// no other: anything else is unusable (neutral message), so no status is ever guessed from a missing field. Every key of `groups` is a group code of this file (same last two digits).
 const isObject = x => !!x && typeof x === 'object' && !Array.isArray(x);
-function validEntry(e) {
-  if (!isObject(e)) return false;
-  if ('withheld' in e) return typeof e.withheld === 'string' && Object.keys(e).length === 1;
-  return isObject(e.heading) && isObject(e.counts) && Array.isArray(e.alt_companies) && Array.isArray(e.packages) && e.packages.every(p => isObject(p) && typeof p.vnr === 'string' && typeof p.name === 'string');
+const sameKeys = (o, keys) => isObject(o) && Object.keys(o).length === keys.length && keys.every(k => k in o);
+const isString = x => typeof x === 'string';
+const isCount = x => Number.isInteger(x) && x >= 0;
+function realDate(x) {
+  if (!isString(x) || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(x)) return false;
+  const t = new Date(x + 'T00:00:00Z');
+  return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === x;
 }
-function validShard(d) { return isObject(d) && d.v === 1 && typeof d.snapshot_date === 'string' && isObject(d.groups) && Object.values(d.groups).every(validEntry); }
+function validPackage(p) {
+  return sameKeys(p, ['vnr', 'name', 'strength', 'pack_label', 'company', 'listed', 'alt', 'link']) && ['vnr', 'name', 'strength', 'company', 'link'].every(k => isString(p[k]))
+    && sameKeys(p.pack_label, ['en', 'fi']) && isString(p.pack_label.en) && isString(p.pack_label.fi) && typeof p.listed === 'boolean' && typeof p.alt === 'boolean' && p.listed !== p.alt;
+}
+function validEntry(e) {
+  if (sameKeys(e, ['withheld'])) return isString(e.withheld) && e.withheld !== '';
+  return sameKeys(e, ['heading', 'counts', 'alt_companies', 'packages']) && sameKeys(e.heading, ['substance', 'strength', 'form']) && Object.values(e.heading).every(isString)
+    && sameKeys(e.counts, ['listed', 'alternatives', 'companies']) && Object.values(e.counts).every(isCount)
+    && Array.isArray(e.alt_companies) && e.alt_companies.every(isString) && Array.isArray(e.packages) && e.packages.every(validPackage);
+}
+function validShard(d) {
+  return isObject(d) && d.v === 1 && realDate(d.snapshot_date) && isObject(d.groups)
+    && Object.entries(d.groups).every(([k, e]) => validCode(k) && validCode(code) && k.slice(-2) === code.slice(-2) && validEntry(e));
+}
 const ROWS_SHOWN = 8;
 // The title of a group in words: active substance, strength and form of the register.
 function groupTitle(h) {

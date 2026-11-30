@@ -125,7 +125,7 @@ def group_shards(current, lists, meta):
                 withheld[code] = ','.join(why)
         except Exception as error:     # a group page must never stop the build
             withheld[str(code)] = 'error'
-            print(f'::warning::Group page {code}: {type(error).__name__}: {error}')
+            print(f'::warning::Group page {ascii(code)}: {type(error).__name__}: {ascii(str(error))}')
         if valid_code(code):
             shards[shard_name(code)]['groups'][code] = {'withheld': withheld[code]} if code in withheld else page
     return shards, withheld
@@ -142,7 +142,7 @@ def publish_groups(site, current, meta):
             published.update(json.loads(shard_file.read_text(encoding='utf-8'))['groups'])
         shards, withheld = group_shards(current, published, meta)
     except Exception as error:
-        print(f'::warning::Group pages not built: {type(error).__name__}: {error}')
+        print(f'::warning::Group pages not built: {type(error).__name__}: {ascii(str(error))}')
         shards, withheld = None, {'*': 'error'}
     def clear():
         for old in list(group_dir.glob('*')):
@@ -157,13 +157,25 @@ def publish_groups(site, current, meta):
                 temp.write_text(json.dumps(shard, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
                 temp.replace(group_dir / f'{name}.json')
     except Exception as error:
-        print(f'::warning::Group pages not written: {type(error).__name__}: {error}')
+        print(f'::warning::Group pages not written: {type(error).__name__}: {ascii(str(error))}')
         withheld = {'*': 'error'}
         try:
             clear()
         except Exception:
             pass
     for code, why in withheld.items():
-        print(f'::warning::Group page {code} withheld ({why})')
+        print(f'::warning::Group page {ascii(code)} withheld ({ascii(why)})')
     print(f'group pages withheld: {len(withheld)}')
     return withheld
+
+
+def discard_groups(site, error):
+    """Last resort, called by the build when `publish_groups` itself raised: print a warning (ASCII only, safe in any console) and empty site/g/ as far as possible,
+    so the page shows its neutral message for every group. Never raises."""
+    try:
+        print(f'::warning::Group pages failed: {type(error).__name__}: {ascii(str(error))}')
+        for old in list((Path(site) / 'g').glob('*')):
+            if old.is_file():
+                old.unlink()
+    except Exception:
+        pass

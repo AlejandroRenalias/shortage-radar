@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 import critical as eu_list
 from changes import _shift, feeds, week_summary
 from gaps import MAX_GAP_DAYS, add_capture, days_between, gaps_of, is_gap
-from group_pages import publish_groups
+from group_pages import discard_groups, publish_groups
 from medicine_pages import build_pages
 from packs import pack_label
 from pages import render_pages
@@ -424,8 +424,11 @@ def build():
     shard_dir.mkdir(exist_ok=True)
     for name, shard in package_shards(es, meta, group_lists(current, members, current_vnrs)).items():
         (shard_dir / f'{name}.json').write_text(json.dumps(shard, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
-    # The group pages (group.html?g=<code>) and site/g/withheld.json (group_pages.py): built from main's notices and the p/NN.json just written; never stops the build.
-    publish_groups(ROOT / 'site', current, meta)
+    # The group pages (group.html?g=<code>) (group_pages.py): built from main's notices and the p/NN.json just written; whatever happens there, the build goes on.
+    try:
+        publish_groups(ROOT / 'site', current, meta)
+    except Exception as error:
+        discard_groups(ROOT / 'site', error)
     (ROOT / 'site/removed.json').write_text(json.dumps(dict(meta, events=[dict(r, substance_fi=search_words[r['NordicArticleNumber']]) if search_words.get(r['NordicArticleNumber']) else r for r in removed_index(es)]), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     home = summary(current, meta)
     (ROOT / 'site/summary.json').write_text(json.dumps(home, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')

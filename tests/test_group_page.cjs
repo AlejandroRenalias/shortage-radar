@@ -194,7 +194,8 @@ test('a usable file: a found group shows its rows, a withheld entry the neutral 
   assert.doesNotMatch(withheld, ABSENT_EN);
   assert.doesNotMatch(withheld, /Isotretinoin|VNR/);       // a withheld group has no rows
   assert.match(await flow({shardAnswer: SHARD({'0733': {withheld: 'count'}}), lang: 'fi'}).run(), /Tätä ryhmäsivua ei voi nyt näyttää\./);
-  assert.match(await flow({shardAnswer: SHARD({'0001': FOUND})}).run(), ABSENT_EN);
+  assert.match(await flow({shardAnswer: SHARD({'1033': FOUND})}).run(), ABSENT_EN);      // another group of the same file
+  assert.match(await flow({shardAnswer: SHARD({'0001': FOUND})}).run(), WITHHELD_EN);      // a group of another file: the file is unusable
   assert.match(await flow({shardAnswer: SHARD({})}).run(), ABSENT_EN);
 });
 
@@ -208,6 +209,35 @@ test('a missing, unreadable or wrongly shaped file gives the neutral message, ne
     assert.doesNotMatch(out, ABSENT_EN, JSON.stringify(answer));
     assert.doesNotMatch(out, /Isotretinoin/, JSON.stringify(answer));
   }
+});
+
+test('malformed page shapes are unreadable: neutral message, no absence claim, no guessed row status', async () => {
+  const entry = () => JSON.parse(JSON.stringify(FOUND));
+  const without = (o, k) => { const c = JSON.parse(JSON.stringify(o)); delete c[k]; return c; };
+  const cases = [
+    ['unrelated 0101 entry with empty fields under g/01.json for 0001', '0001', SHARD({'0101': {heading: {}, counts: {}, alt_companies: [], packages: []}})],
+    ['only entry keyed 0002 in g/01.json', '0001', SHARD({'0002': entry()})],
+    ['extra field on a page', '0733', SHARD({'0733': Object.assign(entry(), {extra: 1})})],
+    ['extra field on a row', '0733', SHARD({'0733': Object.assign(entry(), {packages: entry().packages.map(p => Object.assign(p, {extra: 1}))})})],
+    ['row missing the listed flag', '0733', SHARD({'0733': Object.assign(entry(), {packages: entry().packages.map(p => without(p, 'listed'))})})],
+    ['row missing alt', '0733', SHARD({'0733': Object.assign(entry(), {packages: entry().packages.map(p => without(p, 'alt'))})})],
+    ['row with a text flag', '0733', SHARD({'0733': Object.assign(entry(), {packages: entry().packages.map(p => Object.assign(p, {listed: 'yes'}))})})],
+    ['row missing link', '0733', SHARD({'0733': Object.assign(entry(), {packages: entry().packages.map(p => without(p, 'link'))})})],
+    ['page missing heading', '0733', SHARD({'0733': without(entry(), 'heading')})],
+    ['counts not numbers', '0733', SHARD({'0733': Object.assign(entry(), {counts: {listed: '1', alternatives: 1, companies: 1}})})],
+    ['not-a-date', '0733', Object.assign(SHARD({'0733': entry()}), {snapshot_date: 'not-a-date'})],
+    ['impossible date', '0733', Object.assign(SHARD({'0733': entry()}), {snapshot_date: '2026-13-45'})],
+    ['empty withheld reason', '0733', SHARD({'0733': {withheld: ''}})],
+  ];
+  for (const [name, g, answer] of cases) {
+    const out = await flow({shardAnswer: answer, g}).run();
+    assert.match(out, WITHHELD_EN, name);
+    assert.doesNotMatch(out, ABSENT_EN, name);
+    assert.doesNotMatch(out, /Not on Fimea’s shortage list|On Fimea’s shortage list of/, name);
+  }
+  // A well-formed shard that lacks the code keeps the dated absence answer, also with other groups of the same file.
+  assert.match(await flow({shardAnswer: SHARD({'0101': entry()}), g: '0001'}).run(), ABSENT_EN);
+  assert.match(await flow({shardAnswer: SHARD({'0733': {withheld: 'count'}}), g: '0733'}).run(), WITHHELD_EN);
 });
 
 test('an invalid address, including non-ASCII digits, still gets the check-the-link message from the small source file', async () => {
