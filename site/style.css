@@ -240,6 +240,7 @@ select{font:inherit;min-height:44px;width:100%;border:1.5px solid var(--line-str
 /* History card on the medicine page: rows of a label and a value with a small note; the empty slot takes no space. */
 .hist-slot:empty{display:none}
 .hist-rows{gap:var(--s3)}
+.hist-rows>div{align-content:start}
 .hist-rows dd{font-weight:600}
 .hist-rows dd small{display:block;margin-top:2px;font-weight:400;font-size:.9375rem;line-height:1.4;color:var(--muted)}
 .hist-cover{margin:var(--s4) 0 0;padding-top:var(--s3);border-top:1px dashed var(--line-strong)}
