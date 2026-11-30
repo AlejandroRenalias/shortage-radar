@@ -3,10 +3,12 @@
 - Rows on Fimea's shortage list: the current notices of the group, exactly as current.json holds them (one row for each notice).
 - Other interchangeable packages: the medicine page list of the group (`build.group_lists`, the same list as in p/NN.json), unchanged. When two entries
   have the same VNR the first one stays (presentation only).
+- The medicine page lists are read back from the published p/NN.json, so the page and p/ cannot come from two computations (two days).
 - Counts: the number of notices, `other_packages_count` of current.json, and the number of different companies among the alternative rows.
 The page reads `g/NN.json`, NN being the last two digits of the group code (100 files, as with `p/NN.json`). A group with no current notice is in no file.
-`assert_consistent` is run by the build: the page and its sources must agree, or the build fails and the deployed site stays as it was.
+`group_shards` compares every published field of a page with its sources and withholds a group that differs (site/g/withheld.json); it never fails the build.
 """
+import json
 import re
 from collections import Counter
 
@@ -49,48 +51,69 @@ def alternative_rows(entries):
     return out
 
 
-def group_page(events, entries, has_page):
-    """The data of one group page from the current notices `events` of the group and the medicine page list `entries` (its `available` part)."""
+def group_page(events, entries, links):
+    """The data of one group page from the current notices `events` of the group and the medicine page list `entries` (its `available` part).
+    `links` maps a package VNR to the notice that has a package page for it (see `package_links`)."""
     alt = alternative_rows(entries)
     companies = sorted({i['company'] for i in alt if i['company']}, key=str.casefold)
 
     def row(vnr, i, listed):
         return {'vnr': vnr, 'name': i.get('name', ''), 'strength': i.get('strength', ''), 'pack_label': i.get('pack_label', {}), 'company': i['company'], 'listed': listed,
-                'alt': not listed, 'link': vnr if listed or vnr in has_page else ''}
+                'alt': not listed, 'link': vnr if listed else links.get(vnr, '')}
     packages = [row(e['NordicArticleNumber'], dict(e, company=e.get('Company', '')), True) for e in events] + [row(i['vnr'], i, False) for i in alt]
     return {'heading': heading(events), 'counts': {'listed': len(events), 'alternatives': events[0]['other_packages_count'], 'companies': len(companies)},
             'alt_companies': companies, 'packages': packages}
 
 
-def group_shards(current, lists, has_page, meta):
-    """{'00': {...meta, 'groups': {code: page}}, ..., '99': ...} for the groups of the current notices."""
+def package_links(events):
+    """{package VNR: notice VNR of its package page}: the package's own notice if it has one, else the lowest notice that resolves to it (`current_vnr`)."""
+    out = {}
+    for e in sorted(events, key=lambda e: (e.get('current_vnr') != e['NordicArticleNumber'], e['NordicArticleNumber'])):
+        if e.get('current_vnr'):
+            out.setdefault(e['current_vnr'], e['NordicArticleNumber'])
+    return out
+
+
+def differences(events, entries, page):
+    """Reason codes (empty when the page agrees) for a published `page` against its sources: the current notices `events` of the group, the medicine page list `entries`
+    as published in p/NN.json (`available` and `short`), and the alternatives count of current.json. Every published field is compared."""
+    why = []
+    listed = [p for p in page['packages'] if p['listed']]
+    alt = [p for p in page['packages'] if not p['listed']]
+    want = sorted((e['NordicArticleNumber'], e.get('name', ''), e.get('strength', ''), e.get('pack_label', {}), e.get('Company', '')) for e in events)
+    if sorted((p['vnr'], p['name'], p['strength'], p['pack_label'], p['company']) for p in listed) != want or page['counts']['listed'] != len(events):
+        why.append('listed_rows')
+    first = alternative_rows(entries['available'])
+    if [(p['vnr'], p['name'], p['strength'], p['pack_label'], p['company']) for p in alt] != [(i['vnr'], i['name'], i['strength'], i['pack_label'], i['company']) for i in first]:
+        why.append('alternative_rows')
+    if page['alt_companies'] != sorted({i['company'] for i in first if i['company']}, key=str.casefold) or page['counts']['companies'] != len(page['alt_companies']):
+        why.append('companies')
+    if {e['other_packages_count'] for e in events} != {page['counts']['alternatives']} or len(alt) != page['counts']['alternatives']:
+        why.append('count')
+    # The package that p/NN.json marks as on the list must be the package of the notice, field for field.
+    for i in (i for i in entries['short'] if i.get('listed')):
+        mine = [e for e in events if (e.get('current_vnr') or e['NordicArticleNumber']) == i['vnr']]
+        if not mine or any((e.get('name', ''), e.get('strength', ''), e.get('pack_label', {})) != (i['name'], i['strength'], i['pack_label']) for e in mine):
+            why.append('listed_package')
+            break
+    for e in events:
+        if any(i['vnr'] == (e.get('current_vnr') or e['NordicArticleNumber']) for i in entries['short'] if not i.get('listed')):
+            why.append('listed_package')
+            break
+    return why
+
+
+def group_shards(current, lists, links, meta):
+    """({'00': {...meta, 'groups': {code: page}}, ..., '99': ...}, {code: reason}) for the groups of the current notices. `lists` is the medicine page lists as
+    published in p/NN.json. A group whose page differs from its sources in any field is not published: it is in the second part with a reason code."""
     shards = {f'{n:02d}': dict({k: meta[k] for k in META_KEYS}, groups={}) for n in range(100)}
+    withheld = {}
     for code, events in sorted(by_group(current).items()):
-        shards[shard_name(code)]['groups'][code] = group_page(events, lists.get(code, {}).get('available', []), has_page)
-    return shards
-
-
-def assert_consistent(current, shards, lists):
-    """Fail the build when a group page differs from its sources: the listed rows are the current notices of the group, the alternative rows are the entries
-    of the medicine page list (VNR, name, company), and the alternatives count is the `other_packages_count` of every notice and the number of rows."""
-    pages = {c: page for shard in shards.values() for c, page in shard['groups'].items()}
-    groups = by_group(current)
-    problems = []
-    for code, events in sorted(groups.items()):
-        page = pages.get(code)
-        if page is None:
-            problems.append(f'{code}: no group page')
-            continue
-        listed = [p['vnr'] for p in page['packages'] if p['listed']]
-        alt = [p for p in page['packages'] if p['alt']]
-        entries = {(i['vnr'], i['name'], i['company']) for i in lists.get(code, {}).get('available', [])}
-        if sorted(listed) != sorted(e['NordicArticleNumber'] for e in events):
-            problems.append(f'{code}: listed rows differ from the current notices')
-        if {a['vnr'] for a in alt} != {v for v, _, _ in entries} or any((a['vnr'], a['name'], a['company']) not in entries for a in alt):
-            problems.append(f'{code}: alternative rows differ from the medicine page list')
-        counts = {e['other_packages_count'] for e in events}
-        if counts != {page['counts']['alternatives']} or len(alt) != page['counts']['alternatives']:
-            problems.append(f'{code}: page alternatives {page["counts"]["alternatives"]} ({len(alt)} rows), current.json {sorted(counts)}')
-    problems += [f'{c}: group page without a current notice' for c in sorted(set(pages) - set(groups))]
-    if problems:
-        raise ValueError('Group pages disagree with their sources: ' + '; '.join(problems[:10]))
+        entries = lists.get(code, {'available': [], 'short': []})
+        page = group_page(events, entries['available'], links)
+        why = differences(events, entries, json.loads(json.dumps(page)))
+        if why:
+            withheld[code] = ','.join(why)
+        else:
+            shards[shard_name(code)]['groups'][code] = page
+    return shards, withheld

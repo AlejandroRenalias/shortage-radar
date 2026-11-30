@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 import critical as eu_list
 from changes import _shift, feeds, week_summary
 from gaps import MAX_GAP_DAYS, add_capture, days_between, gaps_of, is_gap
-from group_pages import assert_consistent, group_shards
+from group_pages import group_shards, package_links
 from medicine_pages import build_pages
 from packs import pack_label
 from pages import render_pages
@@ -424,15 +424,20 @@ def build():
     shard_dir.mkdir(exist_ok=True)
     for name, shard in package_shards(es, meta, group_lists(current, members, current_vnrs)).items():
         (shard_dir / f'{name}.json').write_text(json.dumps(shard, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
-    # The group pages (group.html?g=<code>): main's own notices and medicine page lists, re-published (group_pages.py); the check fails the build if they differ.
+    # The group pages (group.html?g=<code>): main's own notices and the medicine page lists as just published in p/NN.json (group_pages.py). A group whose page
+    # differs from them in any field is not published; it is listed in g/withheld.json and the build goes on.
     group_dir = ROOT / 'site/g'
     group_dir.mkdir(exist_ok=True)
-    lists = group_lists(current, members, current_vnrs)
-    group_data = group_shards(current, lists, {e['NordicArticleNumber'] for e in es}, meta)
-    if members:   # tests that replace `register` give no members, so there is nothing to compare
-        assert_consistent(current, group_data, lists)
+    published = {}
+    for shard_file in sorted(shard_dir.glob('[0-9][0-9].json')):
+        published.update(json.loads(shard_file.read_text(encoding='utf-8'))['groups'])
+    group_data, withheld = group_shards(current, published, package_links(es), meta)
     for name, shard in group_data.items():
         (group_dir / f'{name}.json').write_text(json.dumps(shard, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    (group_dir / 'withheld.json').write_text(json.dumps({'withheld': withheld}, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    for code, why in withheld.items():
+        print(f'::warning::Group page {code} withheld ({why})')
+    print(f'group pages withheld: {len(withheld)}')
     (ROOT / 'site/removed.json').write_text(json.dumps(dict(meta, events=[dict(r, substance_fi=search_words[r['NordicArticleNumber']]) if search_words.get(r['NordicArticleNumber']) else r for r in removed_index(es)]), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     home = summary(current, meta)
     (ROOT / 'site/summary.json').write_text(json.dumps(home, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')

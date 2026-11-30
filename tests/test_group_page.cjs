@@ -159,6 +159,21 @@ test('a well-formed code that is not in the data gets a dated answer; an invalid
   for (const [search, valid] of [['?g=', false], ['?g=0052' + '1'.repeat(500), false], ['?g=%3Cscript%3E', false], ['?g=0052', true], ['', false]]) assert.equal(run(`validCode(codeFromSearch(${JSON.stringify(search)}))`), valid, search);
 });
 
+test('a group the build withheld, or whose withheld list cannot be read, gets a neutral answer with no shortage claim', () => {
+  for (const w of ["['0733']", 'undefined']) {
+    for (const lang of ['en', 'fi']) {
+      run(`withheld=${w}`);
+      const html = page(null, lang, '0733').html;
+      assert.match(text(html), lang === 'en' ? /We cannot show this group page now\. Search the shortage list or ask your pharmacy\./ : /Tätä ryhmäsivua ei voi nyt näyttää\. Hae saatavuushäiriölistalta tai kysy apteekista\./);
+      assert.doesNotMatch(text(html), /no package of this group|ei ole yhtään|is listed/i);
+      assert.doesNotMatch(html, /grp-row|grp-alt/);
+    }
+  }
+  run("withheld=['0001']");     // another group is withheld: this code is simply absent from the data, with the dated answer
+  assert.match(text(page(null, 'en', '9999').html), /In Fimea’s shortage list of 25 Nov 2026 no package of this group is listed\./);
+  run('withheld=null');
+});
+
 test('every text the rendered page shows passes the banned-word check in both languages', () => {
   const packages = [pack('1', 'A', true), pack('2', 'B', false)];
   for (const [lang, banned, stock] of [['en', BANNED_EN, STOCK_EN], ['fi', BANNED_FI, STOCK_FI]]) {

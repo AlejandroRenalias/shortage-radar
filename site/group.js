@@ -2,7 +2,7 @@
 // The data comes from one small file for the last two digits of the code (g/NN.json), not from the whole archive. The shortage list of its capture date: no history.
 function codeFromSearch(search) { try { return (new URLSearchParams(search).get('g') || '').trim().slice(0, 8); } catch (_) { return ''; } }
 function validCode(c) { return /^\d{4}$/.test(c); }
-let code = '', shard = null;
+let code = '', shard = null, withheld = null;   // withheld: the codes of groups whose page the build did not publish (g/withheld.json), or null when not asked
 const ROWS_SHOWN = 8;
 // The title of a group in words: active substance, strength and form of the register.
 function groupTitle(h) {
@@ -44,9 +44,10 @@ function foundMarkup(g, d) {
 }
 // A well-formed code that is not in the data: a short dated answer, with no data of the group. Not a code at all (empty, too long, other characters):
 // check the link, with no claim about shortages.
+// A group the build did not publish (it could not show that the page agrees with its sources), or whose list of withheld groups could not be read: no claim either way.
 function unknownMarkup(d) {
-  const t = copy[language], ok = validCode(code);
-  return `${back()}<div class="grp-page"><h1 class="grp-title">${esc(ok ? t.grpCode(code) : t.grpPackages)}</h1><p class="grp-summary">${esc(ok ? t.grpUnknown(dateText(d.snapshot_date)) : t.grpInvalid)}</p>`
+  const t = copy[language], ok = validCode(code), held = ok && (withheld === undefined || (withheld || []).includes(code));
+  return `${back()}<div class="grp-page"><h1 class="grp-title">${esc(ok ? t.grpCode(code) : t.grpPackages)}</h1><p class="grp-summary">${esc(!ok ? t.grpInvalid : held ? t.grpWithheld : t.grpUnknown(dateText(d.snapshot_date)))}</p>`
     + `<p><a href="shortages.html">${esc(t.nfSearch)}</a></p>${footMarkup(d)}</div>`;
 }
 function render() {
@@ -60,5 +61,10 @@ if (typeof document !== 'undefined' && document.documentElement.dataset && docum
   code = codeFromSearch(location.search);
   start(render);
   // The page's own small file; a code that cannot be a group code loads the small source file only, for the dates.
-  fetchJson(validCode(code) ? `g/${code.slice(-2)}.json` : 'source.json').then(d => { shard = d; renderChrome(d); render(); }).catch(showLoadError);
+  fetchJson(validCode(code) ? `g/${code.slice(-2)}.json` : 'source.json').then(d => {
+    shard = d; renderChrome(d);
+    if (!validCode(code) || (d.groups || {})[code]) { render(); return; }
+    // Not in its file: asked once whether the build withheld it (undefined: the answer could not be read).
+    fetchJson('g/withheld.json').then(w => { withheld = Object.keys(w.withheld || {}); }, () => { withheld = undefined; }).then(render);
+  }).catch(showLoadError);
 }
