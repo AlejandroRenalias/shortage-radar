@@ -163,10 +163,10 @@ def strip_href(query, as_of):
     return 'shortages.html?' + query + (f'&asof={as_of}' if as_of else '')
 
 
-def patient_home(count=0, soon=0):
+def patient_home():
     """The home page for everyone: one question, one search box and the answer cards (site/patient.js).
-    Under the search sit one status line, three shortcuts and the week facts (site/patient.js fills them from summary.json and week.json); a search hides them."""
-    line = f'Fimea’s list: {count:,} {"package" if count == 1 else "packages"} in shortage now{f", {soon:,} more expected to start within 2 weeks" if soon else ""}.'
+    Under the search sit the status card and three shortcuts. The card's numbers are not in this HTML: site/patient.js fills them from summary.json and week.json,
+    and hides the card when summary.json does not load, so a stale build count is never shown as current. A search hides them."""
     cards = ''.join(
         f'<li><a class="pt-go" href="{href}">{icon(ic)}<span class="pt-go-text"><strong data-i18n="{nav}">{label}</strong><span data-i18n="{text_key}">{text}</span></span>'
         '<svg class="uicon pt-go-arrow" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6"/></svg></a></li>'
@@ -188,9 +188,10 @@ def patient_home(count=0, soon=0):
 <p class="pt-more" id="pt-more-row" hidden><button type="button" class="btn-quiet" id="pt-more" data-i18n="more">Show more</button></p>
 </div>
 <div class="pt-extra" id="pt-extra">
-<section class="pt-status" aria-labelledby="pt-status-title">
+<noscript><style>.pt-status{{display:none}}</style></noscript>
+<section class="pt-status" id="pt-status" aria-labelledby="pt-status-title">
 <h2 class="sr-only" id="pt-status-title" data-i18n="ptStatusLabel">Fimea’s list today</h2>
-<div class="pt-status-main"><p class="pt-count" id="pt-count" data-count="{count}" data-soon="{soon}">{line}</p>
+<div class="pt-status-main"><p class="pt-count" id="pt-count"></p>
 <p class="pt-fresh" id="hero-fresh" hidden><span id="hero-file"></span><span id="hero-checked"></span></p></div>
 <div class="pt-week" id="pt-week" hidden><p class="pt-week-head"><strong id="pt-week-title"></strong> <span id="pt-week-since"></span></p><dl class="pt-week-facts" id="pt-week-facts"></dl></div>
 </section>
@@ -371,7 +372,7 @@ def render_pages(count, impact=None, critical=None, soon=0, as_of=''):
     for key, meta in PAGES.items():
         if meta.get('own'):
             continue
-        body = {'index': lambda: patient_home(count, soon), 'professionals': lambda: home(count, impact, soon, as_of), 'shortages': shortages, 'trends': trends, 'about': about, 'medicine': medicine, 'group': group, 'medicines': medicines}[key]()
+        body = {'index': patient_home, 'professionals': lambda: home(count, impact, soon, as_of), 'shortages': shortages, 'trends': trends, 'about': about, 'medicine': medicine, 'group': group, 'medicines': medicines}[key]()
         meta = dict(meta, script={'index': 'patient.js', 'professionals': 'home.js'}.get(key, f'{key}.js'))
         out[meta['file']] = document(key, body, meta=meta)
     prefix = '/shortage-radar/'

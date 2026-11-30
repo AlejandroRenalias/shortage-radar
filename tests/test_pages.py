@@ -277,6 +277,11 @@ def new_strings():
     return out
 
 
+def banned_words_in(text):
+    """The banned words that appear in `text` as whole words, in any case."""
+    return [word for word in BANNED if re.search(rf'\b{re.escape(word)}\b', text, re.I)]
+
+
 def test_new_home_strings_have_no_banned_words_in_english_or_finnish():
     strings = new_strings()
     html = render_pages(749)['index.html']
@@ -284,8 +289,7 @@ def test_new_home_strings_have_no_banned_words_in_english_or_finnish():
     en_template = re.findall(r'data-i18n="(?:ptStatusLabel|ptGo\w+)">([^<]+)<', extra)
     assert len(en_template) == 4 and en_template == strings['en']
     for text in strings['en'] + en_template:
-        for word in BANNED:
-            assert not re.search(rf'{re.escape(word)}', text, re.I), (word, text)
+        assert banned_words_in(text) == [], (banned_words_in(text), text)
     # The Finnish draft text must not promise stock or pharmacy supply either.
     for text in strings['fi']:
         for word in ('saatavilla', 'varastossa', 'turvallinen', 'korvaava', 'apteekissa'):
@@ -293,7 +297,18 @@ def test_new_home_strings_have_no_banned_words_in_english_or_finnish():
     assert all(strings['fi'])
 
 
-def test_home_status_line_text_comes_from_the_build_numbers():
+def test_the_banned_word_guard_fails_on_a_sentence_with_available():
+    assert banned_words_in('The medicine is available at your pharmacy.') == ['available']
+    assert banned_words_in('Medicines that are not in stock.') == ['in stock']
+    assert banned_words_in('Fimea lists this package with its dates.') == []
+
+
+def test_static_home_carries_no_status_count_and_no_digits_in_the_card():
     html = render_pages(736, None, None, 36, '2026-11-30')['index.html']
-    assert 'id="pt-count" data-count="736" data-soon="36">Fimea’s list: 736 packages in shortage now, 36 more expected to start within 2 weeks.' in html
-    assert 'id="hero-fresh" hidden' in html and 'id="stale" hidden' in html
+    assert '<p class="pt-count" id="pt-count"></p>' in html
+    extra = html[html.index('id="pt-extra"'):html.index('<details')]
+    assert 'in shortage now' not in html and 'expected to start' not in html and 'data-count' not in extra
+    # The card and the shortcuts have no digits in their text, so no build number can appear before JavaScript fills the card.
+    assert re.search(r'\d', re.sub(r'<[^>]+>', '', extra)) is None
+    # With JavaScript off, the card is hidden (no empty box).
+    assert '<noscript><style>.pt-status{display:none}</style></noscript>' in extra

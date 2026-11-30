@@ -129,13 +129,13 @@ function ensureNames() {
     render();
   }).catch(() => { namesStarted = false; namesFailed = true; render(); });
 }
-// The part under the search: one status line, the week facts and the shortcuts. Numbers come from summary.json and week.json, the same files the other pages use.
+// The part under the search: the status card (one status line and the week facts) and the shortcuts. Numbers come only from summary.json and week.json, the same files the other pages use.
+// The static HTML has no count: until summary.json has loaded the line is empty, and if it fails the card is hidden (loadSummary below), so no build count is ever shown as current.
 // A search hides it (see .pt-searching in style.css), so an answer is never pushed down.
 function renderExtra() {
   const t = copy[language], count = $('pt-count');
   if (!count) return;
-  const n = summary ? summary.short_now : Number(count.dataset.count), soon = summary ? summary.expected_soon : Number(count.dataset.soon);
-  if (Number.isFinite(n)) count.textContent = t.heroLine(n, soon || 0);
+  if (summary && Number.isFinite(summary.short_now)) count.textContent = t.heroLine(summary.short_now, summary.expected_soon || 0);
   const box = $('pt-week');
   box.hidden = !week;
   if (!week) return;
@@ -179,7 +179,7 @@ if (typeof document !== 'undefined' && document.documentElement.dataset && docum
   start(render);
   if (query) ensureNames();
   loadCurrent().then(d => { currentRows = relevant(d.events); snapshotDate = d.snapshot_date; renderChrome(d); render(); }).catch(showLoadError);
-  loadSummary().then(d => { summary = d; if (!chromeData) renderChrome(d); renderExtra(); }).catch(() => {});
+  loadSummary().then(d => { summary = d; if (!chromeData) renderChrome(d); renderExtra(); }).catch(() => { $('pt-status').hidden = true; });
   fetchJson('week.json').then(w => { week = w; renderExtra(); }).catch(() => {});
   loadRemoved().then(d => { pastRows = d.events || []; render(); }).catch(() => { pastRows = []; render(); });
 }

@@ -1803,9 +1803,41 @@ test('home status numbers equal summary.json when it is built', { skip: !fs.exis
   vm.runInContext(`summary=${JSON.stringify(s)}; renderExtra();`, env);
   assert.ok(get('pt-count').textContent.includes(numberOf(s.short_now)) && (!s.expected_soon || get('pt-count').textContent.includes(numberOf(s.expected_soon))));
   const html = fs.readFileSync('site/index.html', 'utf8');
-  assert.ok(html.includes(`data-count="${s.short_now}" data-soon="${s.expected_soon}"`));
+  assert.ok(html.includes('<p class="pt-count" id="pt-count"></p>'), 'the built home page carries no count');
 });
 function numberOf(n) { return new Intl.NumberFormat('en-GB').format(n); }
+// The home page's own start-up (patient.js with data-page="index"), with the JSON files answered by `fetchImpl`.
+function indexEnv(fetchImpl) {
+  const elements = {};
+  const get = id => elements[id] ||= {textContent:'', innerHTML:'', hidden:true, href:'', value:'', clientWidth:400, dataset:{}, addEventListener(){}, setAttribute(){}, scrollIntoView(){}, classList:{toggle(){}}};
+  const document = {getElementById:get, documentElement:{dataset:{page:'index'}, classList:{remove(){}, add(){}}}, querySelector:()=>({}), querySelectorAll:()=>[]};
+  const env = vm.createContext({Intl, Date, URLSearchParams, matchMedia: () => ({matches: false}), document, navigator:{language:'en'}, localStorage:{getItem:()=>null,setItem(){}}, fetch:(url)=>fetchImpl(url), location:{search:'', href:'https://example.test/index.html'}, history:{replaceState(){}}});
+  get('pt-status').hidden = false; // as the static HTML has it
+  vm.runInContext(shared + '\n' + read('patient.js'), env);
+  return [env, get];
+}
+const settle = async () => { for (let i = 0; i < 50; i++) await new Promise(resolve => setImmediate(resolve)); };
+const reply = (body, ok = true) => Promise.resolve({ok, json: () => Promise.resolve(body)});
+
+test('the home status card is filled from summary.json, and the numbers equal the file', { skip: !fs.existsSync('site/summary.json') }, async () => {
+  const fromSite = url => fs.existsSync('site/' + url) ? reply(JSON.parse(fs.readFileSync('site/' + url, 'utf8'))) : reply(null, false);
+  const [env, get] = indexEnv(fromSite);
+  assert.equal(get('pt-count').textContent, '', 'the card is empty before the data loads');
+  await settle();
+  const s = JSON.parse(fs.readFileSync('site/summary.json', 'utf8'));
+  const expected = `Fimea’s list: ${numberOf(s.short_now)} ${s.short_now === 1 ? 'package' : 'packages'} in shortage now${s.expected_soon ? `, ${numberOf(s.expected_soon)} more expected to start within 2 weeks` : ''}.`;
+  assert.equal(get('pt-count').textContent, expected);
+  assert.equal(get('pt-status').hidden, false);
+});
+
+test('with current.json and summary.json both failing, the status card shows no count and is hidden', async () => {
+  const failing = url => url === 'current.json' || url === 'summary.json' ? reply(null, false) : reply({events: [], snapshot_date: '2026-11-30', last_checked: '2026-11-30', source_metadata: {}, names: [], substances: []});
+  const [env, get] = indexEnv(failing);
+  await settle();
+  assert.equal(get('pt-count').textContent, '');
+  assert.equal(get('pt-status').hidden, true);
+  assert.equal(get('load-error').hidden, false);
+});
 
 test('a search hides the extra home content and the answer cards still draw', async () => {
   const [env, get] = pageEnv(['patient.js']);
