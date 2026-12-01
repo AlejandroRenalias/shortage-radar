@@ -39,6 +39,7 @@ function makePage({page, storage, files = {}, today = null}) {
     requests.push(url);
     const f = typeof files === 'function' ? files(url) : files[url];
     if (f === 'network') return Promise.reject(new TypeError('network'));
+    if (f && f.later) return f.later.then(body => ({ok: true, status: 200, json: () => Promise.resolve(JSON.parse(JSON.stringify(body)))}));
     if (!f) return Promise.resolve({ok: false, status: 404, json: () => Promise.reject(new Error('404'))});
     return Promise.resolve({ok: true, status: 200, json: () => Promise.resolve(JSON.parse(JSON.stringify(f)))});
   };
@@ -69,7 +70,7 @@ const buttonsWith = (page, text) => page.doc.roots.my.all(e => e.tagName === 'BU
 // ---- data
 
 const DAY1 = '2026-12-01';
-const ev = (vnr, over = {}) => ({NordicArticleNumber: vnr, name: 'Medicine ' + vnr, strength: '10 mg', Company: 'Company ' + vnr, pack_label: {en: '30 tablets', fi: '30 tablettia'}, UnavailableFrom: '2026-01-01', EndingDate: '2027-01-31', removed_on: null, last_seen: DAY1, ...over});
+const ev = (vnr, over = {}) => ({NordicArticleNumber: vnr, Valid: 'K', name: 'Medicine ' + vnr, strength: '10 mg', Company: 'Company ' + vnr, pack_label: {en: '30 tablets', fi: '30 tablettia'}, UnavailableFrom: '2026-01-01', EndingDate: '2027-01-31', removed_on: null, last_seen: DAY1, ...over});
 const shardOf = (events, date = DAY1) => ({snapshot_date: date, generated_at: 'B1', source_metadata: {}, events, groups: {}});
 const item = (vnr, over = {}) => ({vnr, listed: true, end: '2027-01-31', seen: '2026-11-20', since: '2026-11-20', ...over});
 const stored = (items, pending = []) => JSON.stringify({v: 1, items, pending});
@@ -228,7 +229,7 @@ test('storeChanges stores the comparison and leaves the saved state; markSeen up
 // ---- the My medicines page
 
 const SHARD_FILES = shardOf([ev('111111', {name: 'Alpha'}), ev('222222', {name: 'Beta', removed_on: '2026-11-30', last_seen: '2026-11-29'}), ev('333333', {name: 'Gamma', EndingDate: '2027-03-01'}), ev('444444', {name: 'Delta'})]);
-const filesOf = (extra = {}) => ({'p/11.json': SHARD_FILES, 'p/22.json': SHARD_FILES, 'p/33.json': SHARD_FILES, 'p/44.json': SHARD_FILES, 'source.json': {snapshot_date: DAY1, source_metadata: {}}, ...extra});
+const filesOf = (extra = {}) => ({'p/11.json': SHARD_FILES, 'p/22.json': SHARD_FILES, 'p/33.json': SHARD_FILES, 'p/44.json': SHARD_FILES, 'source.json': {snapshot_date: DAY1, source_metadata: {}}, 'current.json': {snapshot_date: DAY1, generated_at: 'B1', events: []}, ...extra});
 const SEED = [item('111111', {listed: false, end: null}), item('222222'), item('333333', {end: '2027-01-31'}), item('444444'), item('555555')];
 
 test('the page shows what changed and the status of each package, with the exact words', async () => {
@@ -328,7 +329,7 @@ test('a data file that is missing (404), has the wrong shape, or fails (network)
   for (const [label, files] of wrong) {
     const storage = withStorage([item('111111', {listed: false, end: null})], [{vnr: '111111', kind: 'estimate', date: '2026-11-25', from: '2026-12-01', to: '2026-12-15'}].map(p => ({...p, vnr: '111111'})));
     const before = storage.map.get(KEY);
-    const page = await myPage({storage, files: {'source.json': {snapshot_date: DAY1, source_metadata: {}}, ...files}});
+    const page = await myPage({storage, files: {'source.json': {snapshot_date: DAY1, source_metadata: {}}, 'current.json': {snapshot_date: DAY1, generated_at: 'B1', events: []}, ...files}});
     assert.match(textOf(page), /Could not check now/, label);
     assert.doesNotMatch(textOf(page), /On Fimea’s shortage list|Not on Fimea’s shortage list/, label);
     assert.equal(storage.map.get(KEY), before, `${label}: nothing written, the saved state and the earlier change are kept`);
@@ -356,7 +357,7 @@ test('one request for each distinct data file, and nothing but the own data file
   const storage = withStorage([item('111111'), item('222211'), item('333311'), item('444422'), item('555522')], []);
   const page = await myPage({storage, files: filesOf()});
   assert.deepEqual(page.requests.filter(u => u.startsWith('p/')).sort(), ['p/11.json', 'p/22.json']);
-  assert.ok(page.requests.every(u => /^(p\/\d\d|source)\.json$/.test(u)), page.requests.join());
+  assert.ok(page.requests.every(u => /^(p\/\d\d|source|current)\.json$/.test(u)), page.requests.join());
   const home = makePage({page: 'x', storage, files: filesOf()});
   home.add('pt-my-badge', {hidden: true});
   load(home, ['i18n.js', 'lib.js', 'patient.js']);
@@ -413,7 +414,7 @@ test('names and companies from a data file are inserted as text: no element is c
   const hostile = '<img src=x onerror=alert(1)>';
   const shard = shardOf([ev('111111', {name: hostile, strength: '<b>5 mg</b>', Company: '<script>alert(2)</script>', pack_label: {en: '<svg onload=alert(3)>', fi: 'x'}}), ev('333333', {name: hostile, EndingDate: '2027-03-01'})]);
   const storage = withStorage([item('111111', {listed: false, end: null}), item('333333', {end: '2027-01-31'})], []);
-  const page = await myPage({storage, files: {'p/11.json': shard, 'p/33.json': shard, 'source.json': {snapshot_date: DAY1, source_metadata: {}}}});
+  const page = await myPage({storage, files: {'p/11.json': shard, 'p/33.json': shard, 'source.json': {snapshot_date: DAY1, source_metadata: {}}, 'current.json': {snapshot_date: DAY1, generated_at: 'B1', events: []}}});
   const root = page.doc.roots.my;
   assert.ok(textOf(page).includes(hostile), 'the text is shown as text');
   assert.ok(textOf(page).includes('<script>alert(2)</script>'));
@@ -665,4 +666,217 @@ test('the page has the one h1, is not in the main menu, and the built text equal
   assert.match(html, new RegExp(`<title>${en.title_my.replace(/\|/g, '\\|')}</title>`));
   for (const key of ['myTitle', 'myLead', 'myLoading']) assert.ok(html.includes(`data-i18n="${key}">${en[key]}<`), key);
   assert.ok(pages['index.html'].includes(`data-i18n="ptGoMyText">${en.ptGoMyText}<`));
+});
+
+// ======== Review of PR 50 (four blockers): every reproduction is a test ========
+
+const CURRENT = {snapshot_date: DAY1, generated_at: 'B1', events: []};
+const oneShard = (events, over = {}) => ({...shardOf(events), ...over});
+const base = (extra = {}) => ({'source.json': {snapshot_date: DAY1, source_metadata: {}}, 'current.json': CURRENT, ...extra});
+
+// ---- 1. stale or mixed responses must not make false changes
+
+test('1a. a 27 Nov file against a 30 Nov baseline is "could not check": no comparison, nothing written', async () => {
+  const old = oneShard([ev('111111', {name: 'Alpha'})], {snapshot_date: '2026-11-27'});
+  const storage = withStorage([item('111111', {listed: false, end: null, seen: '2026-11-30', since: '2026-11-25'})], []);
+  const before = storage.map.get(KEY);
+  const page = await myPage({storage, files: base({'p/11.json': old})});
+  assert.match(textOf(page), /Could not check now/);
+  assert.doesNotMatch(textOf(page), /Now on Fimea’s list|What changed|On Fimea’s shortage list/);
+  assert.equal(storage.map.get(KEY), before);
+  // The same file with a date that is not older than the baseline is compared (control).
+  const same = oneShard([ev('111111', {name: 'Alpha'})], {snapshot_date: '2026-11-30'});
+  const ok = await myPage({storage: withStorage([item('111111', {listed: false, end: null, seen: '2026-11-30'})], []), files: base({'p/11.json': same})});
+  assert.match(textOf(ok), /Now on Fimea’s list \(capture of 30 Nov 2026\)/);
+});
+
+test('1b. two tabs: a delayed older response arriving after a newer one was marked seen writes nothing', async () => {
+  const storage = withStorage([item('111111', {listed: true, end: '2027-01-31', seen: '2026-11-20'})], []);
+  let release;
+  const later = new Promise(r => { release = r; });
+  const home = homePage(storage, base({'p/11.json': {later}}));
+  home.run('checkFollowed()'); await settle();
+  // Meanwhile another tab saw the 1 Dec file and marked it as seen.
+  storage.map.set(KEY, stored([item('111111', {listed: true, end: '2027-01-31', seen: '2026-12-01'})], []));
+  // The old (27 Nov) answer, in which the package was not listed, arrives now.
+  release(oneShard([ev('111111', {removed_on: '2026-11-26', last_seen: '2026-11-25'})], {snapshot_date: '2026-11-27'}));
+  await settle();
+  assert.deepEqual(saved(storage), {v: 1, items: [item('111111', {seen: '2026-12-01'})], pending: []});
+  assert.equal(home.doc.roots['pt-my-badge'].hidden, true);
+  // The same through storeChanges directly: an older view never writes, and a stale pending entry is dropped.
+  const page = makePage({page: 'x', storage: withStorage([item('111111', {seen: '2026-12-01'})], [{vnr: '111111', kind: 'left', date: '2026-11-27', from: '2027-01-31', to: null}])});
+  load(page, ['i18n.js', 'lib.js']);
+  const views = page.run(`new Map([['111111', followView('111111', ${JSON.stringify(oneShard([ev('111111', {removed_on: '2026-11-26', last_seen: '2026-11-25'})], {snapshot_date: '2026-11-27'}))})]])`);
+  page.run('storeChanges').call(null, views);
+  assert.deepEqual(saved(page.ctx.localStorage).pending, []);
+  assert.deepEqual(saved(page.ctx.localStorage).items.map(x => x.seen), ['2026-12-01']);
+  // Mark as seen never moves a baseline back in time.
+  const m = makePage({page: 'x', storage: withStorage([item('111111', {listed: true, seen: '2026-12-01'})], [{vnr: '111111', kind: 'left', date: '2026-11-27', from: '2027-01-31', to: null}])});
+  load(m, ['i18n.js', 'lib.js']);
+  m.run('markSeen()');
+  assert.deepEqual(saved(m.ctx.localStorage), {v: 1, items: [item('111111', {listed: true, seen: '2026-12-01'})], pending: []});
+});
+
+test('1c. a file of another build (generated_at differs) or no build at all gives "could not check", with no write', async () => {
+  const noStamp = shardOf([ev('111111')]); delete noStamp.generated_at;
+  const cases = [
+    ['another build', base({'p/11.json': oneShard([ev('111111')], {generated_at: 'B0'})})],
+    ['file without generated_at', base({'p/11.json': noStamp})],
+    ['current.json missing', {'source.json': base()['source.json'], 'p/11.json': shardOf([ev('111111')])}],
+    ['current.json without generated_at', base({'current.json': {snapshot_date: DAY1, events: []}, 'p/11.json': shardOf([ev('111111')])})],
+    ['current.json empty generated_at', base({'current.json': {generated_at: '', events: []}, 'p/11.json': oneShard([ev('111111')], {generated_at: ''})})]];
+  for (const [label, files] of cases) {
+    const storage = withStorage([item('111111', {listed: false, end: null})], []);
+    const before = storage.map.get(KEY);
+    const page = await myPage({storage, files});
+    assert.match(textOf(page), /Could not check now/, label);
+    assert.doesNotMatch(textOf(page), /What changed|Now on Fimea/, label);
+    assert.equal(storage.map.get(KEY), before, label);
+  }
+  // The home badge uses the same rule.
+  const storage = withStorage([item('111111', {listed: false, end: null})], []);
+  const before = storage.map.get(KEY);
+  const home = homePage(storage, base({'p/11.json': oneShard([ev('111111')], {generated_at: 'B0'})}));
+  home.run('checkFollowed()'); await settle();
+  assert.equal(storage.map.get(KEY), before); assert.equal(home.doc.roots['pt-my-badge'].hidden, true);
+  // Control: the matching build is compared.
+  const ok = await myPage({storage: withStorage([item('111111', {listed: false, end: null})], []), files: base({'p/11.json': shardOf([ev('111111')])})});
+  assert.match(textOf(ok), /Now on Fimea’s list/);
+});
+
+// ---- 2. malformed notice rows
+
+test('2. a notice row is read only when every field used is present and valid', async () => {
+  const without = key => { const e = ev('111111'); delete e[key]; return e; };
+  const bad = [
+    ['only the number', {NordicArticleNumber: '111111'}],
+    ['removed_on invalid', ev('111111', {removed_on: 'invalid'})],
+    ['removed_on missing', without('removed_on')],
+    ['removed_on a number', ev('111111', {removed_on: 20261201})],
+    ['state missing', without('Valid')],
+    ['state unknown', ev('111111', {Valid: 'X'})],
+    ['state a number', ev('111111', {Valid: 1})],
+    ['last_seen invalid', ev('111111', {last_seen: '2026-02-30'})],
+    ['last_seen missing', without('last_seen')],
+    ['start invalid', ev('111111', {UnavailableFrom: 'soon'})],
+    ['start a number', ev('111111', {UnavailableFrom: 5})],
+    ['estimate invalid', ev('111111', {EndingDate: '31.1.2027'})],
+    ['estimate a number', ev('111111', {EndingDate: 7})],
+    ['number is not a string', {...ev('111111'), NordicArticleNumber: 111111}]];
+  for (const [label, row] of bad) {
+    const storage = withStorage([item('111111', {listed: false, end: null})], []);
+    const before = storage.map.get(KEY);
+    const page = await myPage({storage, files: base({'p/11.json': shardOf([row])})});
+    assert.match(textOf(page), /Could not check now/, label);
+    assert.doesNotMatch(textOf(page), /Now on Fimea’s list|No longer on Fimea’s|On Fimea’s shortage list|Not on Fimea’s shortage list|What changed/, label);
+    assert.equal(storage.map.get(KEY), before, label);
+  }
+  // A complete row that left, with removed_on "invalid", must not read as "No longer on the list".
+  const page = await myPage({storage: withStorage([item('111111')], []), files: base({'p/11.json': shardOf([ev('111111', {removed_on: 'invalid'})])})});
+  assert.doesNotMatch(textOf(page), /No longer on Fimea’s/);
+  // One bad row of the package makes the whole answer unknown, even next to a good one.
+  const page2 = await myPage({storage: withStorage([item('111111', {listed: false, end: null})], []), files: base({'p/11.json': shardOf([ev('111111'), ev('111111', {Valid: 'X'})])})});
+  assert.match(textOf(page2), /Could not check now/);
+  // Allowed: unknown extra fields, a missing or empty start or estimate, the two states K and E.
+  for (const row of [ev('111111', {extra: {a: 1}, Whatever: 'x'}), ev('111111', {EndingDate: null}), ev('111111', {EndingDate: ''}), ev('111111', {UnavailableFrom: ''}), ev('111111', {Valid: 'E'})]) {
+    const ok = await myPage({storage: withStorage([item('111111', {listed: false, end: null})], []), files: base({'p/11.json': shardOf([row])})});
+    assert.match(textOf(ok), /Now on Fimea’s list/, JSON.stringify(row));
+  }
+  // A bad row of another package does not stop this one.
+  const other = await myPage({storage: withStorage([item('111111', {listed: false, end: null})], []), files: base({'p/11.json': shardOf([ev('111111'), ev('222222', {Valid: 'X'})])})});
+  assert.match(textOf(other), /Now on Fimea’s list/);
+});
+
+// ---- 3. a follow that cannot work says so
+
+test('3. the Follow button is disabled with a reason when the package state cannot be verified, and a click never fails silently', () => {
+  const storage = storageOf();
+  const bad = shardOf([ev('111111', {EndingDate: 'soon'})]);
+  const page = medicinePage(storage, bad);
+  page.run('syncFollow()');
+  const btn = page.doc.roots['follow-btn'], note = page.doc.roots['follow-note'];
+  assert.equal(btn.disabled, true);
+  assert.equal(note.textContent, 'We cannot follow this package right now: its data could not be checked.');
+  btn.click();
+  assert.equal(storage.map.has(KEY), false);
+  // Called anyway (a click that cannot save): the existing save-failed message shows and the button stays disabled.
+  const forced = medicinePage(storageOf(), shardOf([ev('111111', {removed_on: 'invalid'})]));
+  forced.run('toggleFollow()');
+  assert.match(forced.doc.roots['follow-note'].textContent, /Could not save on this device/);
+  assert.equal(forced.doc.roots['follow-btn'].disabled, true);
+  assert.equal(forced.ctx.localStorage.map.has(KEY), false);
+  const fi = medicinePage(storageOf(), bad);
+  fi.run("language = 'fi'; syncFollow()");
+  assert.equal(fi.doc.roots['follow-note'].textContent, 'Tämän pakkauksen seuraamista ei voi nyt aloittaa: sen tietoja ei voitu tarkistaa.');
+  // Several kinds of bad row.
+  for (const row of [{NordicArticleNumber: '111111'}, ev('111111', {Valid: 'X'}), ev('111111', {last_seen: 'x'})]) {
+    const p = medicinePage(storageOf(), shardOf([row]));
+    p.run('syncFollow()'); assert.equal(p.doc.roots['follow-btn'].disabled, true);
+  }
+  // A package that is already followed can still be unfollowed, even if its data cannot be verified now.
+  const following = medicinePage(withStorage([item('111111')], []), bad);
+  following.run('syncFollow()');
+  assert.equal(following.doc.roots['follow-btn'].disabled, false);
+  following.run('toggleFollow()');
+  assert.deepEqual(saved(following.ctx.localStorage).items, []);
+  // A good package is unchanged.
+  const good = medicinePage(storageOf());
+  good.run('syncFollow()'); assert.equal(good.doc.roots['follow-btn'].disabled, false);
+  assert.equal(good.doc.roots['follow-note'].textContent, 'Saved on this device only. No account.');
+});
+
+// ---- 4. a full storage must not hide a real change
+
+test('4a. my.html shows the change for this visit, and says it could not be saved, when the write fails', async () => {
+  const storage = withStorage([item('111111', {listed: false, end: null})], [], {full: true});
+  const before = storage.map.get(KEY);
+  const page = await myPage({storage, files: base({'p/11.json': shardOf([ev('111111', {name: 'Alpha'})])})});
+  const text = textOf(page);
+  assert.match(text, /What changed/);
+  assert.match(text, /Alpha 10.mg.*Now on Fimea’s list \(capture of 1 Dec 2026\)/);
+  assert.match(text, /We could not save this on your device\. Open this page again to see it\./);
+  assert.equal(buttonsWith(page, 'Mark as seen').length, 1);
+  assert.equal(storage.map.get(KEY), before, 'nothing on disk changed');
+  page.run("language = 'fi'; render()");
+  assert.match(textOf(page), /Tätä ei voitu tallentaa laitteellesi\. Avaa tämä sivu uudelleen nähdäksesi sen\./);
+  page.run("language = 'en'; render()");
+  // Control: a working storage shows no such line.
+  const ok = await myPage({storage: withStorage([item('111111', {listed: false, end: null})], []), files: base({'p/11.json': shardOf([ev('111111')])})});
+  assert.doesNotMatch(textOf(ok), /could not save this/);
+  // Marking as seen from memory cannot save either: the change stays and the save-failed message shows.
+  button(page, 'my-seen').click();
+  assert.match(textOf(page), /Now on Fimea’s list/);
+  assert.match(textOf(page), /Could not save on this device/);
+  assert.equal(storage.map.get(KEY), before);
+});
+
+test('4b. the home badge counts a change that could not be saved', async () => {
+  const storage = withStorage([item('111111', {listed: false, end: null})], [], {full: true});
+  const home = homePage(storage, base({'p/11.json': shardOf([ev('111111')])}));
+  home.run('checkFollowed()'); await settle();
+  assert.equal(home.doc.roots['pt-my-badge'].hidden, false);
+  assert.equal(home.doc.roots['pt-my-badge'].textContent, '1 change');
+});
+
+test('4c. an earlier pending entry is not dropped when its replacement cannot be saved (on disk and in memory)', async () => {
+  const old = {vnr: '111111', kind: 'estimate', date: '2026-11-25', from: '2027-01-31', to: '2027-02-15'};
+  // (i) the new comparison replaces it: disk keeps the old entry, the page shows the new one.
+  const storage = withStorage([item('111111', {end: '2027-01-31', seen: '2026-11-20'})], [old], {full: true});
+  const before = storage.map.get(KEY);
+  const page = await myPage({storage, files: base({'p/11.json': shardOf([ev('111111', {name: 'Alpha', EndingDate: '2027-03-01'})])})});
+  assert.equal(storage.map.get(KEY), before);
+  assert.match(textOf(page), /Estimate changed from 31 Jan 2027 to 1 Mar 2027/);
+  assert.match(textOf(page), /could not save this/);
+  // (ii) the data went back to the baseline, so the old entry should go, but that cannot be saved: the old entry stays visible and on disk.
+  const storage2 = withStorage([item('111111', {end: '2027-01-31', seen: '2026-11-20'})], [old], {full: true});
+  const before2 = storage2.map.get(KEY);
+  const page2 = await myPage({storage: storage2, files: base({'p/11.json': shardOf([ev('111111', {name: 'Alpha', EndingDate: '2027-01-31'})])})});
+  assert.equal(storage2.map.get(KEY), before2);
+  assert.match(textOf(page2), /Estimate changed from 31 Jan 2027 to 15 Feb 2027/);
+  assert.doesNotMatch(textOf(page2), /could not save this/, 'nothing new was lost');
+  // storeChanges says it directly.
+  const direct = makePage({page: 'x', storage: withStorage([item('111111', {end: '2027-01-31'})], [old], {full: true})});
+  load(direct, ['i18n.js', 'lib.js']);
+  const r = plain(direct.run(`(() => { const x = storeChanges(new Map([['111111', followView('111111', ${JSON.stringify(shardOf([ev('111111', {EndingDate: '2027-01-31'})]))})]])); return {ok: x.ok, unsaved: x.unsaved, shown: x.shown}; })()`));
+  assert.equal(r.ok, false); assert.equal(r.unsaved, false); assert.deepEqual(r.shown, [old]);
 });

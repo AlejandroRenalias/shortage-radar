@@ -4,6 +4,7 @@
 let saved = {status: 'ok', items: [], pending: []};   // what is saved on this device: {status: 'ok' | 'corrupt' | 'blocked', items, pending}
 let views = new Map();                                // vnr -> what its data file says now (view), or null (could not check); a vnr that is not in the map is still loading
 let asking = false, failed = false, focusId = '', shownKey = '', run = 0;
+let memory = null, unsaved = false;                  // changes found in this visit that could not be saved: shown anyway (memory), with a line saying so
 const viewCache = new Map();
 
 function node(tag, cls, ...kids) {
@@ -24,7 +25,9 @@ function heading(tag, id, text) { const h = node(tag, '', text); h.setAttribute(
 function link(href, text, cls) { const a = node('a', cls, text); a.setAttribute('href', href); return a; }
 
 // What the visitor sees for one package: its name and facts from the data file when it could be read, else its number.
-const viewOf = vnr => views.has(vnr) ? views.get(vnr) : undefined;
+// An answer older than the saved `seen` date of the package is not used (see fwFresh in lib.js): "could not check".
+const viewOf = vnr => { if (!views.has(vnr)) return undefined; const item = saved.items.find(x => x.vnr === vnr), v = views.get(vnr); return item ? fwFresh(item, v) : v; };
+const shownPending = () => memory || saved.pending;
 const eventOf = vnr => { const v = viewOf(vnr); return v && v.found ? v.event : null; };
 const nameOf = vnr => { const e = eventOf(vnr); return (e && nameWithStrength(e)) || (e && e.name) || copy[language].myPackage(vnr); };
 const endText = d => d ? dateText(d) : copy[language].myNoEstimate;
@@ -34,7 +37,7 @@ function changeText(p) {
   return p.kind === 'entered' ? t.myChEntered(dateText(p.date)) : p.kind === 'left' ? t.myChLeft(dateText(p.date)) : t.myChEstimate(endText(p.from), endText(p.to));
 }
 function changesSection() {
-  const t = copy[language], list = saved.pending;
+  const t = copy[language], list = shownPending();
   if (!list.length) return null;
   const items = list.map(p => { const li = node('li', 'my-change'); li.appendChild(node('strong', '', nameOf(p.vnr))); li.appendChild(node('span', '', changeText(p))); return li; });
   const ul = node('ul', 'my-changes'); items.forEach(li => ul.appendChild(li));
@@ -43,6 +46,7 @@ function changesSection() {
   section.appendChild(heading('h2', 'my-changed-title', t.myChangedTitle));
   section.appendChild(ul);
   if (list.some(p => p.kind === 'estimate')) section.appendChild(node('p', 'note', t.myChNote));
+  if (unsaved) { const p = node('p', 'note my-unsaved', t.myUnsaved); p.setAttribute('role', 'status'); section.appendChild(p); }
   section.appendChild(control(t.mySeen, 'btn', 'my-seen', onSeen));
   return section;
 }
@@ -137,9 +141,10 @@ function render() {
 function sync() { saved = readFollow(); shownKey = followText(saved.items, saved.pending) + saved.status; render(); }
 function afterWrite(result, focus) {
   failed = !result.ok && result.status !== 'blocked';
+  if (result.ok) { memory = null; unsaved = false; }
   focusId = focus || ''; sync();
 }
-function onSeen() { afterWrite(markSeen(), 'my-changed-title'); }
+function onSeen() { afterWrite(markSeen(memory), 'my-changed-title'); }
 function onUnfollow(vnr) {
   const result = updateFollow(({items, pending}) => ({items: items.filter(x => x.vnr !== vnr), pending: pending.filter(x => x.vnr !== vnr)}));
   afterWrite(result, result.items.length > 0 ? 'my-list-title' : 'my-empty-title');
@@ -148,7 +153,8 @@ function onRemoveAll() {
   asking = false;
   let ok = true;
   try { localStorage.removeItem(FOLLOW_KEY); } catch (_) { ok = false; }
-  failed = !ok; focusId = 'my-empty-title'; sync();
+  failed = !ok; if (ok) { memory = null; unsaved = false; }
+  focusId = 'my-empty-title'; sync();
 }
 
 // ---- Loading and keeping up with other tabs. One request for each distinct data file. A file that cannot be used gives "Could not check now" and no change.
@@ -158,7 +164,8 @@ function check() {
   return loadFollowViews(vnrs, viewCache).then(map => {
     if (mine !== run) return;
     views = map;
-    storeChanges(map);
+    const r = storeChanges(map);
+    memory = r.unsaved ? r.shown : null; unsaved = r.unsaved;
     sync();
   });
 }
@@ -166,6 +173,7 @@ function check() {
 function refresh() {
   const next = readFollow();
   if (followText(next.items, next.pending) + next.status === shownKey) return;
+  memory = null; unsaved = false;
   sync(); check();
 }
 if (typeof document !== 'undefined' && document.documentElement.dataset && document.documentElement.dataset.page === 'my') {

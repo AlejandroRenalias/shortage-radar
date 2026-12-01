@@ -121,18 +121,20 @@ function syncFollow() {
   if (!button || !shard) return;
   const saved = readFollow(), following = saved.items.some(x => x.vnr === vnr);
   const blocked = saved.status === 'blocked';
+  // A package whose state cannot be verified (a notice row that is incomplete or not valid) cannot be followed: say so, never leave a button that does nothing.
+  const view = followView(vnr, shard), unverified = !following && (!view || !view.found);
   button.setAttribute('aria-pressed', String(following));
   button.textContent = following ? t.followingButton : t.followButton;
-  button.disabled = blocked || followMessage === 'full';
+  button.disabled = blocked || followMessage === 'full' || unverified;
   $('follow-link').hidden = !following;
-  $('follow-note').textContent = blocked ? t.followBlocked : followMessage === 'full' ? t.followFull : followMessage === 'limit' ? t.followLimit : t.followNote;
+  $('follow-note').textContent = blocked ? t.followBlocked : followMessage === 'full' ? t.followFull : unverified ? t.followUnverified : followMessage === 'limit' ? t.followLimit : t.followNote;
 }
 function toggleFollow() {
   const view = followView(vnr, shard);
   followMessage = '';
   const result = updateFollow(({items, pending}) => {
     if (items.some(x => x.vnr === vnr)) return {items: items.filter(x => x.vnr !== vnr), pending: pending.filter(x => x.vnr !== vnr)};
-    if (!view || !view.found) return null;
+    if (!view || !view.found) { followMessage = 'full'; return null; }
     if (items.length >= FOLLOW_MAX) { followMessage = 'limit'; return null; }
     return {items: items.concat({vnr, listed: view.listed, end: view.end, seen: view.date, since: followToday()}), pending};
   });

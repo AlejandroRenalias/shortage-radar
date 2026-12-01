@@ -145,17 +145,18 @@ function renderExtra() {
   $('pt-week-facts').innerHTML = facts.map(([label, value, note]) => `<div class="pt-fact"><dd class="pt-fact-num">${esc(numberText(value))}</dd><dt>${esc(label)}</dt><dd class="pt-fact-note">${esc(note)}</dd></div>`).join('');
 }
 // The "My medicines" card: a badge with the number of changes waiting to be seen. It comes from what this device saved (and is checked again once per visit), and shows only when there is something.
+let unsavedChanges = null;   // changes found in this visit that could not be saved (storage full): the badge still counts them
 function followBadge() {
   const badge = $('pt-my-badge');
   if (!badge) return;
-  const saved = readFollow(), n = saved.status === 'ok' ? saved.pending.length : 0;
+  const saved = readFollow(), n = saved.status === 'ok' ? (unsavedChanges ? unsavedChanges.length : saved.pending.length) : 0;
   badge.hidden = !n;
   badge.textContent = n ? copy[language].myBadge(n) : '';
 }
 function checkFollowed() {
   const saved = readFollow();
   if (saved.status !== 'ok' || !saved.items.length) return;
-  loadFollowViews(saved.items.map(x => x.vnr)).then(views => { storeChanges(views); followBadge(); }).catch(() => {});
+  loadFollowViews(saved.items.map(x => x.vnr)).then(views => { const r = storeChanges(views); unsavedChanges = r.unsaved ? r.shown : null; followBadge(); }).catch(() => {});
 }
 function render() {
   renderExtra();
@@ -192,7 +193,7 @@ if (typeof document !== 'undefined' && document.documentElement.dataset && docum
   });
   start(render);
   checkFollowed();
-  window.addEventListener('storage', e => { if (e.key === null || e.key === FOLLOW_KEY) followBadge(); });
+  window.addEventListener('storage', e => { if (e.key === null || e.key === FOLLOW_KEY) { unsavedChanges = null; followBadge(); } });
   window.addEventListener('focus', followBadge);
   if (query) ensureNames();
   loadCurrent().then(d => { currentRows = relevant(d.events); snapshotDate = d.snapshot_date; renderChrome(d); render(); }).catch(showLoadError);
