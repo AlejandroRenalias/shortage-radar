@@ -16,7 +16,7 @@ import history_cards as H
 from build import HEADER, end_date_changes, events, read_snapshot
 
 ROOT = Path(__file__).resolve().parents[1]
-META = {'archive_start': '2026-01-01', 'snapshot_date': '2026-03-01', 'generated_at': '2026-03-01T04:00:00+00:00'}
+META = {'archive_start': '2026-01-01', 'snapshot_date': '2026-01-13', 'generated_at': '2026-03-01T04:00:00+00:00'}
 
 
 def row(vnr='111111', ending='2027-01-01', start='2026-01-01'):
@@ -52,21 +52,20 @@ def test_a_gap_longer_than_the_limit_is_not_a_repeat_and_is_not_listed_time(tmp_
     c, es, _ = cards_of(tmp_path, [(a, [row()]), (b, [row()])])
     assert c['times'] == 1 and len(c['episodes']) == 1 and c['episodes'][0]['captures'] == 2
     assert c['gaps'] == [{'from': a, 'to': b, 'days': 15}]
-    assert c['longest'] == 0                              # each side of the gap is one capture; the gap is not counted as listed
     assert len(es) == 1 and len(es[0]['spans']) == 2
 
 
 def test_exactly_the_limit_is_joined(tmp_path):
     a, b = '2026-01-01', '2026-01-15'
     c, _, _ = cards_of(tmp_path, [(a, [row()]), (b, [row()])])
-    assert c['times'] == 1 and c['gaps'] == [] and c['longest'] == 14
+    assert c['times'] == 1 and c['gaps'] == []
 
 
 def test_one_capture_without_the_package_is_a_repeat(tmp_path):
     c, _, _ = cards_of(tmp_path, [('2026-01-01', [row()]), ('2026-01-05', [row()]), ('2026-01-09', [row('222222')]), ('2026-01-12', [row()])])
     assert c['times'] == 2
     assert [(e['first_seen'], e['last_seen'], e['captures']) for e in c['episodes']] == [('2026-01-01', '2026-01-05', 2), ('2026-01-12', '2026-01-12', 1)]
-    assert c['longest'] == 4 and c['gaps'] == [] and c['left'] is None
+    assert c['gaps'] == [] and c['left'] is None
 
 
 def test_an_absence_across_a_long_gap_is_still_a_repeat_but_never_a_repeat_made_by_the_gap_alone(tmp_path):
@@ -102,8 +101,8 @@ def test_an_estimate_change_across_a_gap_is_not_counted_and_the_limit_is_the_bui
 
 def test_first_capture_only_and_first_capture_kinds(tmp_path):
     c, _, _ = cards_of(tmp_path, [('2026-01-01', [row()]), ('2026-01-05', [row('222222')])])
-    assert (c['first_capture'], c['times'], c['longest'], c['first_seen']) == ('archive', 1, 0, '2026-01-01')
-    assert c['left'] == {'on': '2026-01-05', 'last_seen': '2026-01-01', 'after_gap': False}
+    assert (c['first_capture'], c['times'], c['first_seen']) == ('archive', 1, '2026-01-01')
+    assert c['left'] == {'last_seen': '2026-01-01'}
     # first capture after a long gap
     c, _, _ = cards_of(tmp_path, [('2026-01-01', [row('222222')]), ('2026-03-01', [row()]), ('2026-03-05', [row()])])
     assert c['first_capture'] == 'series' and c['first_seen'] == '2026-03-01'
@@ -113,9 +112,9 @@ def test_first_capture_only_and_first_capture_kinds(tmp_path):
 
 def test_a_package_that_left_the_list(tmp_path):
     c, _, _ = cards_of(tmp_path, [('2026-01-01', [row()]), ('2026-01-05', [row()]), ('2026-01-09', [row('222222')]), ('2026-01-13', [row('222222')])])
-    assert c['left'] == {'on': '2026-01-09', 'last_seen': '2026-01-05', 'after_gap': False} and c['end']['current'] is False
+    assert c['left'] == {'last_seen': '2026-01-05'} and c['end']['current'] is False
     c, _, _ = cards_of(tmp_path, [('2026-01-01', [row()]), ('2026-02-10', [row('222222')])])      # removal seen across a long gap: the day it left is unknown
-    assert c['left'] == {'on': '2026-02-10', 'last_seen': '2026-01-01', 'after_gap': True}
+    assert c['left'] == {'last_seen': '2026-01-01'}
 
 
 def test_two_notices_of_one_package_in_a_row_are_one_time(tmp_path):
@@ -143,7 +142,7 @@ def published_of(es, history, tmp_path, tamper=None):
         tamper(shards)
     for name, shard in shards.items():
         (site / 'p' / f'{name}.json').write_text(json.dumps(shard), encoding='utf-8')
-    (site / 'history.json').write_text(json.dumps({'end_changes': end_date_changes(es, history)}), encoding='utf-8')
+    (site / 'history.json').write_text(json.dumps({'end_changes': end_date_changes(es, history), 'history': history}), encoding='utf-8')
     return site
 
 
@@ -173,7 +172,7 @@ def test_a_card_that_differs_from_p_json_is_withheld_alone(tmp_path):
     site = published_of(es, history, tmp_path, move_first_seen)
     result = H.publish_cards(site, es, history, META, end_date_changes)
     assert result == {'cards': 1, 'withheld': 1}
-    assert json.loads((site / 'h' / '11.json').read_text(encoding='utf-8'))['packages']['111111'] == {'withheld': 'dates'}
+    assert json.loads((site / 'h' / '11.json').read_text(encoding='utf-8'))['packages']['111111'] ['withheld'].split(',')[0] == 'dates'
     assert 'times' in json.loads((site / 'h' / '22.json').read_text(encoding='utf-8'))['packages']['222222']
 
 
@@ -206,7 +205,7 @@ def test_a_notice_missing_from_p_json_publishes_no_card_at_all(tmp_path):
 def test_a_total_that_differs_from_history_json_publishes_nothing_and_warns_in_ascii(tmp_path, capsys):
     es, history = fixture(tmp_path)
     site = published_of(es, history, tmp_path)
-    (site / 'history.json').write_text(json.dumps({'end_changes': dict(end_date_changes(es, history), changed=5)}), encoding='utf-8')
+    (site / 'history.json').write_text(json.dumps({'end_changes': dict(end_date_changes(es, history), changed=5), 'history': history}), encoding='utf-8')
     (site / 'h').mkdir()
     (site / 'h' / '11.json').write_text('{"old": true}', encoding='utf-8')       # an old file must not survive
     assert H.publish_cards(site, es, history, META, end_date_changes) == {'cards': 0, 'withheld': '*'}
@@ -364,3 +363,109 @@ def test_the_published_cards_equal_p_json_and_history_json_for_every_package():
     assert changed == history['end_changes']['changed']
     sizes = [(ROOT / f'site/h/{n:02d}.json').stat().st_size for n in range(100)]
     assert max(sizes) < 40_000
+
+
+# ---- every value of a card is counted again from p/NN.json and history.json; a plausible but wrong number is withheld
+
+def sources(tmp_path):
+    """(card, events as published, capture list, history entries) of package 111111 of the fixture, the way the guard reads them."""
+    es, history = fixture(tmp_path)
+    found, _, _ = H.cards(es, history, end_date_changes)
+    published = json.loads(json.dumps(es))
+    return json.loads(json.dumps(found['111111'])), [e for e in published if e['NordicArticleNumber'] == '111111'], H.capture_days(history), json.loads(json.dumps(history))
+
+
+def reasons(card, mine, days, history):
+    return H.differences('111111', card, mine, days, history, end_date_changes)
+
+
+def test_the_untouched_card_has_no_difference(tmp_path):
+    card, mine, days, history = sources(tmp_path)
+    assert card['left'] is None and 'longest' not in card
+    assert reasons(card, mine, days, history) == []
+
+
+@pytest.mark.parametrize('name,change,reason', [
+    ('directional counts 3/0/100 for 1/1/28', lambda c: c['end'].update(changes=3, later=3, earlier=0, max_later=100), 'end_changes'),
+    ('later and earlier do not add up', lambda c: c['end'].update(earlier=c['end']['earlier'] + 1), 'end_changes'),
+    ('999 changes', lambda c: c['end'].update(changes=999, later=999), 'end_changes'),
+    ('largest move beyond the estimates seen', lambda c: c['end'].update(max_later=400), 'end_changes'),
+    ('negative move', lambda c: c['end'].update(max_later=-1), 'end_changes'),
+    ('last listing of an episode shifted by a day', lambda c: c['episodes'][-1].update(last_seen='2026-01-14'), 'dates'),
+    ('captures of an episode', lambda c: c['episodes'][0].update(captures=99), 'episodes'),
+    ('times reported', lambda c: c.update(times=5), 'episodes'),
+    ('a gap that is not there', lambda c: c.update(gaps=[{'from': '2026-01-01', 'to': '2026-03-01', 'days': 59}]), 'episodes'),
+    ('estimate', lambda c: c['end'].update(estimate='2030-01-01'), 'estimate'),
+    ('current flag', lambda c: c['end'].update(current=False), 'estimate'),
+    ('made-up left', lambda c: c.update(left={'last_seen': '2026-01-05'}), 'left'),
+])
+def test_a_mutated_card_value_is_withheld(tmp_path, name, change, reason):
+    card, mine, days, history = sources(tmp_path)
+    change(card)
+    assert reason in reasons(card, mine, days, history), name
+
+
+def test_the_last_listing_of_a_package_that_left_is_checked_to_the_day(tmp_path):
+    es, history = events(parsed(tmp_path, [('2026-01-01', [row()]), ('2026-01-05', [row()]), ('2026-01-09', [row('222222')])]))
+    found, _, _ = H.cards(es, history, end_date_changes)
+    card = json.loads(json.dumps(found['111111']))
+    mine, days, hist = json.loads(json.dumps(es)), H.capture_days(history), json.loads(json.dumps(history))
+    assert card['left'] == {'last_seen': '2026-01-05'} and H.differences('111111', card, [e for e in mine if e['NordicArticleNumber'] == '111111'], days, hist, end_date_changes) == []
+    for shifted in ('2026-01-04', '2026-01-06', '2026-01-01'):
+        wrong = json.loads(json.dumps(card))
+        wrong['left'] = {'last_seen': shifted}
+        assert 'left' in H.differences('111111', wrong, [e for e in mine if e['NordicArticleNumber'] == '111111'], days, hist, end_date_changes)
+    wrong = json.loads(json.dumps(card))
+    wrong['left'] = None
+    assert 'left' in H.differences('111111', wrong, [e for e in mine if e['NordicArticleNumber'] == '111111'], days, hist, end_date_changes)
+
+
+def test_a_capture_list_that_differs_from_history_json_publishes_nothing(tmp_path):
+    es, history = fixture(tmp_path)
+    cases = {'one_capture_fewer': lambda h: h.pop(1), 'latest_capture_a_day_later': lambda h: h[-1].update(date='2026-01-14'),
+             'an_extra_capture': lambda h: h.append(dict(h[-1], date='2026-01-17'))}
+    for name, change in cases.items():
+        site = published_of(es, history, tmp_path / name)
+        edited = json.loads(json.dumps(history))
+        change(edited)
+        (site / 'history.json').write_text(json.dumps({'end_changes': end_date_changes(es, history), 'history': edited}), encoding='utf-8')
+        assert H.publish_cards(site, es, history, META, end_date_changes) == {'cards': 0, 'withheld': '*'}, name
+        assert not list((site / 'h').glob('*.json')), name
+
+
+def test_build_survives_a_folder_that_cannot_be_read_at_all(tmp_path, monkeypatch, capsys):
+    import errno
+    import build
+    (tmp_path / 'site' / 'h').mkdir(parents=True)
+    (tmp_path / 'site' / 'h' / '00.json').write_text('{"old": true}', encoding='utf-8')
+    monkeypatch.setattr(build, 'ROOT', tmp_path)
+    monkeypatch.setattr(build, 'load_snapshots', lambda: ([('2026-11-01', [row('012345')])], set()))
+    monkeypatch.setattr(build, 'read_rss_counts', lambda: [])
+    monkeypatch.setattr(build, 'register', lambda *args: {'012345': {'name': 'Example', 'current_vnr': '012345', 'atc': 'N02'}})
+    monkeypatch.setenv('LAST_CHECKED', '2026-11-02')
+    real_stat = Path.stat
+    def denied(self, *args, **kwargs):
+        if self.parts[-2:] == ('site', 'h'):
+            raise PermissionError(errno.EACCES, 'zugriff verweigert ä')
+        return real_stat(self, *args, **kwargs)
+    monkeypatch.setattr(Path, 'stat', denied)
+    build.build()                                        # completes through the summary
+    monkeypatch.setattr(Path, 'stat', real_stat)
+    assert (tmp_path / 'site/summary.json').exists() and (tmp_path / 'site/week.json').exists()
+    out = capsys.readouterr().out
+    assert '::warning::History cards' in out and out.isascii()
+    # Whatever stayed in the folder is an old shard: it carries another build time, so the page refuses it (node tests); no new card was written.
+    assert [p.name for p in (tmp_path / 'site' / 'h').glob('*')] == ['00.json']
+
+
+def test_clear_folder_never_raises_when_the_folder_cannot_be_listed(tmp_path, monkeypatch):
+    import errno
+    real_stat = Path.stat
+    def denied(self, *args, **kwargs):
+        if self.name == 'h':
+            raise PermissionError(errno.EACCES, 'no ä')
+        return real_stat(self, *args, **kwargs)
+    (tmp_path / 'h').mkdir()
+    monkeypatch.setattr(Path, 'stat', denied)
+    errors = H.clear_folder(tmp_path / 'h')
+    assert len(errors) == 1 and errors[0].isascii() and 'PermissionError' in errors[0]

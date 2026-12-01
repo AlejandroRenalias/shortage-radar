@@ -25,7 +25,7 @@ function realDate(x) {
 }
 const dayDiff = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
 function validCard(c, h) {
-  if (!sameKeys(c, ['notices', 'first_seen', 'first_capture', 'episodes', 'times', 'gaps', 'longest', 'left', 'end'])) return false;
+  if (!sameKeys(c, ['notices', 'first_seen', 'first_capture', 'episodes', 'times', 'gaps', 'left', 'end'])) return false;
   if (!isCount(c.notices) || c.notices < 1 || !realDate(c.first_seen) || !['', 'archive', 'series'].includes(c.first_capture)) return false;
   const eps = c.episodes;
   if (!Array.isArray(eps) || !eps.length || c.times !== eps.length || !isObject(eps[0]) || c.first_seen !== eps[0].first_seen) return false;
@@ -47,10 +47,8 @@ function validCard(c, h) {
     if (!eps.some(e => e.first_seen <= g.from && g.to <= e.last_seen)) return false;
   }
   const lastSeen = eps[eps.length - 1].last_seen;
-  if (!isCount(c.longest) || c.longest > Math.max(...eps.map(e => dayDiff(e.first_seen, e.last_seen))) || c.longest > dayDiff(c.first_seen, lastSeen)) return false;
   if (c.left === null) { if (lastSeen !== h.snapshot_date) return false; }
-  else if (!sameKeys(c.left, ['on', 'last_seen', 'after_gap']) || !realDate(c.left.on) || c.left.last_seen !== lastSeen || c.left.on <= lastSeen || c.left.on > h.snapshot_date
-    || typeof c.left.after_gap !== 'boolean' || c.left.after_gap !== (dayDiff(lastSeen, c.left.on) > h.max_gap_days)) return false;
+  else if (!sameKeys(c.left, ['last_seen']) || c.left.last_seen !== lastSeen || lastSeen >= h.snapshot_date) return false;
   const n = c.end;
   return sameKeys(n, ['changes', 'later', 'earlier', 'max_later', 'estimate', 'current']) && ['changes', 'later', 'earlier', 'max_later'].every(k => isCount(n[k])) && n.later + n.earlier === n.changes
     && (n.later === 0) === (n.max_later === 0) && (n.estimate === null || realDate(n.estimate)) && n.current === (c.left === null);
@@ -82,10 +80,9 @@ function historyMarkup(c, d) {
   const rows = [
     [t.histLFirst, dt(c.first_seen), firstNote],
     [t.histLTimes, t.histTimes(c.times), [t.histTimesNote].concat(gaps).join(' ')],
-    [t.histLLongest, c.longest ? t.histLongest(c.longest) : t.histLongest0, t.histLongestNote],
     [t.histLEnd, estimate, e.changes ? t.histEndChanged(e.changes, e.later, e.earlier, e.max_later, limit) : t.histEndNone(limit)]
   ];
-  if (c.left) rows.push([t.histLLeft, t.histLeft(dt(c.left.on), c.left.after_gap, dt(c.left.last_seen)), t.histLeftNote]);
+  if (c.left) rows.push([t.histLLeft, t.histLeft(dt(c.left.last_seen)), [t.histLeftLatest(dt(d.snapshot_date)), t.histLeftNote].join(' ')]);
   const earlier = cv.earlier ? (cv.earlier.captures === 1 ? t.histEarlier1(dt(cv.earlier.first)) : t.histEarlierN(cv.earlier.captures, dt(cv.earlier.first), dt(cv.earlier.last))) : '';
   const cover = [t.histCover(cv.captures, dt(cv.first), dt(cv.last)), earlier, t.histUnknown].filter(Boolean).join(' ');
   return `<section class="panel history" aria-labelledby="hist-title"><h2 id="hist-title">${esc(t.histTitle)}</h2><dl class="details hist-rows">`

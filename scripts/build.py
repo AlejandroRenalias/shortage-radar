@@ -432,11 +432,14 @@ def build():
     # The history card of each package (h/NN.json) (history_cards.py): checked against the p/NN.json and history.json just written; whatever happens there, the build goes on.
     # Old shards go first, before the optional module is even imported, so that no failure can leave an old card published; every file is tried, then one warning.
     left_over = []
-    for old in list((ROOT / 'site/h').glob('*')):
-        try:
-            old.is_file() and old.unlink()
-        except OSError as error:
-            left_over.append(f'{ascii(old.name)}: {type(error).__name__}: {ascii(str(error))}')
+    try:
+        for old in list((ROOT / 'site/h').glob('*')):
+            try:
+                old.is_file() and old.unlink()
+            except OSError as error:
+                left_over.append(f'{ascii(old.name)}: {type(error).__name__}: {ascii(str(error))}')
+    except OSError as error:
+        left_over.append(f'{type(error).__name__}: {ascii(str(error))}')
     left_over and print(f'::warning::History cards: files not removed: {left_over[:5]}')
     try:
         from history_cards import publish_cards
