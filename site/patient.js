@@ -144,8 +144,22 @@ function renderExtra() {
   const facts = [[t.factNew, week.new, t.factNewNote], [t.factLeft, week.left, t.factLeftNote]];
   $('pt-week-facts').innerHTML = facts.map(([label, value, note]) => `<div class="pt-fact"><dd class="pt-fact-num">${esc(numberText(value))}</dd><dt>${esc(label)}</dt><dd class="pt-fact-note">${esc(note)}</dd></div>`).join('');
 }
+// The "My medicines" card: a badge with the number of changes waiting to be seen. It comes from what this device saved (and is checked again once per visit), and shows only when there is something.
+function followBadge() {
+  const badge = $('pt-my-badge');
+  if (!badge) return;
+  const saved = readFollow(), n = saved.status === 'ok' ? saved.pending.length : 0;
+  badge.hidden = !n;
+  badge.textContent = n ? copy[language].myBadge(n) : '';
+}
+function checkFollowed() {
+  const saved = readFollow();
+  if (saved.status !== 'ok' || !saved.items.length) return;
+  loadFollowViews(saved.items.map(x => x.vnr)).then(views => { storeChanges(views); followBadge(); }).catch(() => {});
+}
 function render() {
   renderExtra();
+  followBadge();
   const section = $('pt-page');
   if (section && section.classList) section.classList.toggle('pt-searching', Boolean(query));
   const box = $('pt-results'), ready = Boolean(currentRows && pastRows && (registerNames || namesFailed));
@@ -177,6 +191,9 @@ if (typeof document !== 'undefined' && document.documentElement.dataset && docum
     if (button) { input.value = button.dataset.ptQuery; clearTimeout(typing); readQuery(input.value, true); }
   });
   start(render);
+  checkFollowed();
+  window.addEventListener('storage', e => { if (e.key === null || e.key === FOLLOW_KEY) followBadge(); });
+  window.addEventListener('focus', followBadge);
   if (query) ensureNames();
   loadCurrent().then(d => { currentRows = relevant(d.events); snapshotDate = d.snapshot_date; renderChrome(d); render(); }).catch(showLoadError);
   loadSummary().then(d => { summary = d; if (!chromeData) renderChrome(d); renderExtra(); }).catch(() => {});

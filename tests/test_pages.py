@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from pages import PAGES, SITE_URL, footer, header, render_pages
 
 ROOT = Path(__file__).resolve().parents[1]
-PAGE_FILES = ['index.html', 'professionals.html', 'shortages.html', 'medicine.html', 'group.html', 'medicines.html', 'trends.html', 'about.html']
+PAGE_FILES = ['index.html', 'professionals.html', 'shortages.html', 'medicine.html', 'group.html', 'my.html', 'medicines.html', 'trends.html', 'about.html']
 
 
 def between(html, start, end):
@@ -205,7 +205,7 @@ def test_home_is_the_patient_page_and_the_old_home_is_the_professional_page():
     for gone in ('class="strip"', 'id="triage"', 'id="hero-line"', 'id="facts"', 'id="shelf"'):
         assert gone not in main
     assert main.index('id="pt-results"') < main.index('id="pt-extra"') < main.index('<details')
-    assert main.count('class="pt-go"') == 3 and all(f'href="{h}"' in main for h in ('shortages.html', 'critical.html', 'trends.html'))
+    assert main.count('class="pt-go"') == 4 and all(f'href="{h}"' in main for h in ('shortages.html', 'critical.html', 'trends.html', 'my.html'))
     assert 'eu-hero-art' not in main[:main.index('<details')]
     # The dropdown links to the professional page and the About page; the footer links to the professional page on every page.
     box = main[main.index('<details'):]
@@ -261,7 +261,7 @@ def test_no_page_script_or_stored_state_for_the_tab_mark():
         assert 'tabbar.js' not in out[meta['file']] and 'referrerpolicy' not in out[meta['file']]
 
 
-NEW_KEYS = ['ptStatusLabel', 'ptGoShortagesText', 'ptGoEuText', 'ptGoTrendsText']
+NEW_KEYS = ['ptStatusLabel', 'ptGoShortagesText', 'ptGoEuText', 'ptGoTrendsText', 'ptGoMy', 'ptGoMyText']
 BANNED = ['available', 'availability', 'in stock', 'out of stock', 'supply', 'supplied', 'shortage-free', 'safe', 'substitute']
 
 
@@ -287,7 +287,7 @@ def test_new_home_strings_have_no_banned_words_in_english_or_finnish():
     html = render_pages(749)['index.html']
     extra = html[html.index('id="pt-extra"'):html.index('<details')]
     en_template = re.findall(r'data-i18n="(?:ptStatusLabel|ptGo\w+)">([^<]+)<', extra)
-    assert len(en_template) == 4 and en_template == strings['en']
+    assert len(en_template) == 6 and en_template == strings['en']
     for text in strings['en'] + en_template:
         assert banned_words_in(text) == [], (banned_words_in(text), text)
     # The Finnish draft text must not promise stock or pharmacy supply either.

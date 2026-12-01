@@ -1811,7 +1811,7 @@ function indexEnv(fetchImpl) {
   const elements = {};
   const get = id => elements[id] ||= {textContent:'', innerHTML:'', hidden:true, href:'', value:'', clientWidth:400, dataset:{}, addEventListener(){}, setAttribute(){}, scrollIntoView(){}, classList:{toggle(){}}};
   const document = {getElementById:get, documentElement:{dataset:{page:'index'}, classList:{remove(){}, add(){}}}, querySelector:()=>({}), querySelectorAll:()=>[]};
-  const env = vm.createContext({Intl, Date, URLSearchParams, matchMedia: () => ({matches: false}), document, navigator:{language:'en'}, localStorage:{getItem:()=>null,setItem(){}}, fetch:(url)=>fetchImpl(url), location:{search:'', href:'https://example.test/index.html'}, history:{replaceState(){}}});
+  const env = vm.createContext({Intl, Date, URLSearchParams, matchMedia: () => ({matches: false}), window: {addEventListener() {}}, document, navigator:{language:'en'}, localStorage:{getItem:()=>null,setItem(){}}, fetch:(url)=>fetchImpl(url), location:{search:'', href:'https://example.test/index.html'}, history:{replaceState(){}}});
   vm.runInContext(shared + '\n' + read('patient.js'), env);
   return [env, get];
 }
