@@ -43,7 +43,7 @@ def site_of(tmp_path, events=EVENTS, days=DAYS, meta=META):
 
 def counts_folder(tmp_path, rows, day='2026-11-20'):
     folder = tmp_path / 'counts'
-    folder.mkdir()
+    folder.mkdir(exist_ok=True)
     (folder / f'{day}.jsonl').write_text(''.join(json.dumps(dict({'type': 'company', 'date': day}, **r)) + '\n' for r in rows), encoding='utf-8')
     return folder
 
@@ -85,21 +85,94 @@ def test_the_document_has_no_verdict_and_no_medicine_name(tmp_path):
     assert 'name' not in set(re.findall(r'"(\w+)":', text))
 
 
-def test_denominators_only_when_the_counts_file_of_the_day_agrees(tmp_path):
-    ev = [event(str(i), 'N', 'Alfa Oy', '2026-11-20', '2026-11-20') for i in range(3)] + [event('9', 'N', 'Beta Oy', '2026-11-20', '2026-11-20'), event('10', 'N', 'Gamma Oy', '2026-11-20', '2026-11-20')]
-    rows = {'Alfa Oy': {'company': 'Alfa Oy', 'listed': 3, 'on_market': 40}, 'Beta Oy': {'company': 'Beta Oy', 'listed': 2, 'on_market': 9},
-            'Gamma Oy': {'company': 'Gamma Oy', 'listed': 1, 'on_market': 0}}
-    folder = counts_folder(tmp_path, list(rows.values()))
-    top = {r['company']: r['register_total'] for r in now_parts(ev, read_company_counts('2026-11-20', folder))['companies']['top']}
+HASH, REGISTER = 'a' * 64, '2026-11-19'
+
+
+def ledger_folder(tmp_path, hashes=(HASH,), day='2026-11-20'):
+    folder = tmp_path / 'ledger'
+    folder.mkdir()
+    (folder / f'{day[:7]}.jsonl').write_text(''.join(json.dumps({'date': day, 'vnr': str(i), 'shortages_sha256': h}) + '\n' for i, h in enumerate(hashes)), encoding='utf-8')
+    return folder
+
+
+def read(folder, ledger, day='2026-11-20', sha=HASH, register=REGISTER):
+    return read_company_counts(day, folder, ledger, sha, register)
+
+
+EV = [event(str(i), 'N', 'Alfa Oy', '2026-11-20', '2026-11-20') for i in range(3)] + [event('9', 'N', 'Beta Oy', '2026-11-20', '2026-11-20'), event('10', 'N', 'Gamma Oy', '2026-11-20', '2026-11-20')]
+ROWS = [{'company': 'Alfa Oy', 'listed': 3, 'on_market': 40, 'register_date': REGISTER}, {'company': 'Beta Oy', 'listed': 2, 'on_market': 9, 'register_date': REGISTER},
+        {'company': 'Gamma Oy', 'listed': 1, 'on_market': 0, 'register_date': REGISTER}]
+
+
+def test_denominators_only_when_the_counts_provably_describe_the_capture_of_the_page(tmp_path):
+    folder, ledger = counts_folder(tmp_path, ROWS), ledger_folder(tmp_path)
+    top = {r['company']: r['register_total'] for r in now_parts(EV, read(folder, ledger))['companies']['top']}
     assert top == {'Alfa Oy': 40, 'Beta Oy': None, 'Gamma Oy': None}     # Beta: the counts say 2 listed, the list says 1; Gamma: a total below the listed count
-    # No file for the day, a file of another day, a broken file, a missing company: no denominator at all.
-    assert read_company_counts('2026-11-21', folder) == {}
+    # No file for the day, a broken file, no ledger rows, no way to say what the page used: no denominator at all.
+    assert read(folder, ledger, day='2026-11-21') == {}
     (folder / '2026-11-22.jsonl').write_text('{not json', encoding='utf-8')
-    assert read_company_counts('2026-11-22', folder) == {} and read_company_counts('', folder) == {} and read_company_counts('../x', folder) == {}
-    assert all(r['register_total'] is None for r in now_parts(ev, {})['companies']['top'])
-    site, current, history = site_of(tmp_path, ev, ['2026-11-20'])
-    assert build_research(ev, history, META, current)['counts_day'] is None
-    assert build_research(ev, history, META, current, read_company_counts('2026-11-20', folder))['counts_day'] == '2026-11-20'
+    assert read(folder, ledger, day='2026-11-22') == {} and read(folder, ledger, day='') == {} and read(folder, ledger, day='../x') == {}
+    assert read(folder, tmp_path / 'no-ledger') == {} and read(folder, ledger, sha=None) == {} and read(folder, ledger, register=None) == {}
+    assert all(r['register_total'] is None for r in now_parts(EV, {})['companies']['top'])
+    site, current, history = site_of(tmp_path, EV, ['2026-11-20'])
+    assert build_research(EV, history, META, current)['counts_day'] is None
+    assert build_research(EV, history, META, current, read(folder, ledger))['counts_day'] == '2026-11-20'
+
+
+def test_counts_of_another_capture_give_the_count_only_for_every_company(tmp_path):
+    """Today's case: the counts file of 1 Dec carries the hash of the 30 Nov shortage file; the page was built from the 1 Dec file (another hash)."""
+    folder = counts_folder(tmp_path, ROWS)
+    cases = [((HASH,), 'b' * 64, REGISTER), ((HASH, 'b' * 64), HASH, REGISTER), ((), HASH, REGISTER), ((HASH,), HASH, '2026-11-30'), (('b' * 64,), HASH, REGISTER)]
+    for n, (ledger_hashes, sha, register) in enumerate(cases):
+        base = tmp_path / f'case{n}'
+        base.mkdir()
+        ledger = ledger_folder(base, ledger_hashes)
+        assert read(folder, ledger, sha=sha, register=register) == {}, n
+        site, current, history = site_of(base, EV, ['2026-11-20'])
+        assert publish_research(site, EV, history, META, current, folder, ledger, sha, register) == []
+        doc = json.loads((site / 'r' / 'summary.json').read_text(encoding='utf-8'))
+        assert [r['register_total'] for r in doc['companies']['top']] == [None, None, None] and doc['counts_day'] is None, n
+    ok = tmp_path / 'ok'
+    ok.mkdir()
+    site, current, history = site_of(ok, EV, ['2026-11-20'])
+    assert publish_research(site, EV, history, META, current, folder, ledger_folder(ok), HASH, REGISTER) == []
+    assert [r['register_total'] for r in json.loads((site / 'r' / 'summary.json').read_text(encoding='utf-8'))['companies']['top']] == [40, None, None]
+
+
+def test_a_package_is_a_vnr_two_notices_of_one_vnr_count_once(tmp_path):
+    late = dict(event('1', 'N05', 'Beta Oy', '2026-11-01', '2026-11-20', '0001'), DateOfTheNotification='2026-11-01')
+    ev = [dict(event('1', 'N05', 'Alfa Oy', '2026-11-01', '2026-11-20', '0001'), DateOfTheNotification='2026-10-01'), late, event('2', 'C09', 'Beta Oy', '2026-11-20', '2026-11-20', '0001')]
+    doc = build_research(ev, [{'date': '2026-11-01', 'count': 1}, {'date': '2026-11-20', 'count': 2}], META, ev)
+    assert [d['count'] for d in doc['trend']['days']] == [1, 2]
+    assert {c['code']: (c['now'], c['series']) for c in doc['categories']} == {'N': (1, [1, 1]), 'C': (1, [0, 1])}
+    # The company of the package is the one of its latest notice.
+    assert doc['companies']['count'] == 1 and [(r['company'], r['listed']) for r in doc['companies']['top']] == [('Beta Oy', 2)]
+    assert doc['groups'] == {'in_groups': 2, 'no_group': 0, 'count': 1, 'top_packages': 2, 'single': 0}
+    # Main's history counts notices: where that differs from packages, the file is withheld, and so it is when current.json holds two notices of one VNR.
+    with pytest.raises(ValueError):
+        build_research(ev, [{'date': '2026-11-01', 'count': 2}, {'date': '2026-11-20', 'count': 3}], META, ev)
+    site, current, history = site_of(tmp_path, ev, ['2026-11-01', '2026-11-20'])
+    assert publish_research(site, ev, history, META, current, tmp_path / 'none') == ['error']
+    assert not (site / 'r' / 'summary.json').exists()
+    doc['trend']['days'] = [{'date': '2026-11-01', 'count': 2}, {'date': '2026-11-20', 'count': 3}]
+    assert 'latest_total' in differences(doc, site)
+
+
+def test_every_historical_category_value_is_bounded_by_its_day_in_the_guard(tmp_path):
+    site, current, history = site_of(tmp_path)
+    doc = json.loads(json.dumps(build_research(EVENTS, history, META, current)))
+    assert differences(doc, site) == []
+    code = next(c['code'] for c in doc['categories'] if c['series'] is not None)
+    for change in (lambda c: c['series'].__setitem__(0, 9999), lambda c: c['series'].__setitem__(1, -1), lambda c: c['series'].__setitem__(1, 1.5)):
+        bad = json.loads(json.dumps(doc))
+        change(next(c for c in bad['categories'] if c['code'] == code))
+        assert 'series' in differences(bad, site)
+    # Each value is within its day, but together the shown categories are more than the day (the first day has a total of 2).
+    bad = json.loads(json.dumps(doc))
+    for c in bad['categories']:
+        if c['series'] is not None:
+            c['series'][0] = 1
+    assert 'series' in differences(bad, site)
 
 
 def test_publish_writes_one_file_and_the_guard_withholds_on_any_disagreement(tmp_path, capsys):
@@ -155,9 +228,9 @@ def test_research_is_a_page_outside_the_menu_and_the_home_page_does_not_link_to_
 
 
 # --- The words of the new strings, EN and FI, with real word boundaries.
-BANNED_EN = [r'available', r'unavailable', r'availability', r'supply', r'supplied', r'in stock', r'out of stock', r'shortage ended', r'resolved', r'back on the market',
+BANNED_EN = [r'same day', r'available', r'unavailable', r'availability', r'supply', r'supplied', r'in stock', r'out of stock', r'shortage ended', r'resolved', r'back on the market',
              r'safe', r'safer', r'substitute', r'worsening', r'improving', r'getting worse', r'getting better', r'worse', r'better', r'removed on', r'left the list on']
-BANNED_FI = [r'saatavilla', r'saatavuus', r'varastossa', r'turvallinen', r'korvaava', r'parantunut', r'huonontunut', r'ratkennut', r'loppunut', r'paranemassa', r'pahenemassa', r'markkinoille']
+BANNED_FI = [r'saman päivän', r'saatavilla', r'saatavuus', r'varastossa', r'turvallinen', r'korvaava', r'parantunut', r'huonontunut', r'ratkennut', r'loppunut', r'paranemassa', r'pahenemassa', r'markkinoille']
 
 
 def banned_in(text, words):

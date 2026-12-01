@@ -28,11 +28,13 @@ function runsOf(days, maxGap) {
   });
   return {runs, gaps};
 }
-function validCategories(list, last) {
+function validCategories(list, last, totals) {
   if (!isArrayOf(list, c => sameKeys(c, ['code', 'now', 'series']) && isString(c.code) && /^[A-Z-]$/.test(c.code) && Number.isInteger(c.now) && c.now >= 1)) return false;
   if (new Set(list.map(c => c.code)).size !== list.length || sum(list.map(c => c.now)) !== last.count) return false;
   return list.every((c, i) => (i === 0 || list[i - 1].now > c.now || (list[i - 1].now === c.now && list[i - 1].code < c.code))
-    && (i < TOP_SERIES ? Array.isArray(c.series) && c.series.length === last.length && c.series.every(isCount) && c.series[c.series.length - 1] === c.now : c.series === null));
+    && (i < TOP_SERIES ? Array.isArray(c.series) && c.series.length === last.length && c.series.every((v, k) => isCount(v) && v <= totals[k]) && c.series[c.series.length - 1] === c.now : c.series === null))
+    // On every capture day the shown categories add up to at most the total of that day.
+    && totals.every((t, k) => sum(list.slice(0, TOP_SERIES).map(c => c.series[k])) <= t);
 }
 function validCompanies(c, last) {
   if (!sameKeys(c, ['count', 'top', 'top_packages']) || !isCount(c.count) || !isCount(c.top_packages) || !Array.isArray(c.top) || c.top.length > 10 || c.count < c.top.length) return false;
@@ -57,7 +59,7 @@ function validData(d) {
   if (JSON.stringify(t.gaps) !== JSON.stringify(found.gaps) || !sameKeys(t.run, ['first', 'last', 'days', 'captures'])) return false;
   if (t.run.first !== lastRun[0] || t.run.last !== lastRun[lastRun.length - 1] || t.run.captures !== lastRun.length || t.run.days !== dayNumber(t.run.last) - dayNumber(t.run.first)) return false;
   const last = {count: t.days[t.days.length - 1].count, length: t.days.length};
-  if (!validCategories(d.categories, last) || !validCompanies(d.companies, last) || !validGroups(d.groups, last)) return false;
+  if (!validCategories(d.categories, last, t.days.map(x => x.count)) || !validCompanies(d.companies, last) || !validGroups(d.groups, last)) return false;
   const anyTotal = d.companies.top.some(r => r.register_total !== null);
   return d.counts_day === (anyTotal ? d.snapshot_date : null);
 }
@@ -149,8 +151,9 @@ function concentrationCard(d) {
   const t = copy[language], n = numberText, last = d.trend.days[d.trend.days.length - 1].count, co = d.companies, g = d.groups;
   const c = card('rs-con-title', t.rsConTitle), list = el('ol', 'rs-companies');
   co.top.forEach(r => add(list, add(el('li'), el('span', 'rs-co-name', r.company), el('span', 'rs-co-n', r.register_total === null ? t.rsConOnly(n(r.listed)) : t.rsConOf(n(r.listed), n(r.register_total))))));
+  // The largest groups: at most ten, and never more than there are. With no group the sentence is left out.
   add(c, el('h3', null, t.rsConCompanies), list, el('p', null, t.rsConShare(n(co.top.length), n(co.top_packages), n(last), n(co.count))), el('p', 'note', t.rsConNote),
-    el('h3', null, t.rsGroupsTitle), el('p', null, t.rsGroupsText(n(g.in_groups), n(g.count), n(TOP_GROUPS), n(g.top_packages), n(g.single), n(g.no_group))),
+    el('h3', null, t.rsGroupsTitle), g.count > 0 ? el('p', null, t.rsGroupsText(n(g.in_groups), n(g.count), n(Math.min(g.count, TOP_GROUPS)), n(g.top_packages), n(g.single), n(g.no_group))) : null,
     el('p', 'note', t.rsNotListed), archiveLine(d));
   return c;
 }

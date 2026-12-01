@@ -3,12 +3,13 @@
 - Categories: how many packages on Fimea's list now have each ATC main group (first letter of `atc`; `-` when the register gives none), and the count on each capture day for the largest ones.
 - Trend: the number of packages on the list on each capture day (the `count` of `history`), with the stretches between captures that are more than MAX_GAP_DAYS apart (`gaps.py`).
   A gap is unknown time: the page draws no line across it. No verdict is written anywhere; only counts.
-- Concentration: the companies with most packages on the list now, with the total of the daily counts file (`data/ledger/counts/YYYY-MM-DD.jsonl`) as denominator when that file is for the data
-  date and says the same number of listed packages for the company; otherwise the count only. For groups only numbers, no names (no ranking of single medicines).
+- Concentration: the companies with most packages on the list now, with the total of the daily counts file (`data/ledger/counts/YYYY-MM-DD.jsonl`) as denominator only when the ledger rows of that day carry the SHA-256 of the shortage file this build used, the file's
+  register date is the page's and it says the same number of listed packages for the company; otherwise the count only. A package is a VNR: every tally counts one notice for each VNR. For groups only numbers, no names (no ranking of single medicines).
 
 The numbers are those of current.json and history.json. Before the file is written it is checked against the published current.json, summary.json and history.json (read back from disk);
 any difference withholds the file (no site/r/summary.json, the page says "Not available now"), a `::warning::` is printed and the build goes on. The build never fails because of this module.
 """
+import hashlib
 import json
 import re
 from collections import Counter
@@ -19,6 +20,7 @@ from gaps import MAX_GAP_DAYS, add_capture, days_between, is_gap
 V = 1
 META_KEYS = ('archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked')
 COUNTS = Path(__file__).resolve().parents[1] / 'data/ledger/counts'
+LEDGER = COUNTS.parent
 TOP_SERIES = 6        # categories with a count for each capture day
 TOP_COMPANIES = 10
 TOP_GROUPS = 10
@@ -31,15 +33,25 @@ def category(atc):
     return letter if 'A' <= letter <= 'Z' and len(letter) == 1 else '-'
 
 
-def listed_counts(events, days):
-    """{category: [packages listed on each capture day]} from the events: an event is listed on every capture from `first_seen` to `last_seen` (as history_cards.listed_days)."""
-    out = {}
+def one_per_vnr(events):
+    """One notice for each VNR (a package is a VNR): the one with the latest notification date, then start date, then company, the rule of ledger.rows_for."""
+    chosen = {}
     for e in events:
-        series = out.setdefault(category(e.get('atc')), [0] * len(days))
+        key = (e.get('DateOfTheNotification', ''), e.get('UnavailableFrom', ''), e.get('Company', ''))
+        if e['NordicArticleNumber'] not in chosen or key > chosen[e['NordicArticleNumber']][0]:
+            chosen[e['NordicArticleNumber']] = (key, e)
+    return [e for _, e in chosen.values()]
+
+
+def listed_counts(events, days):
+    """{category: [packages listed on each capture day]}, one package for each VNR. An event is listed on every capture from `first_seen` to `last_seen` (as history_cards.listed_days)."""
+    seen = {}
+    for e in events:
+        sets = seen.setdefault(category(e.get('atc')), [set() for _ in days])
         for i, day in enumerate(days):
             if e['first_seen'] <= day <= e['last_seen']:
-                series[i] += 1
-    return out
+                sets[i].add(e['NordicArticleNumber'])
+    return {code: [len(x) for x in sets] for code, sets in seen.items()}
 
 
 def archive_runs(days):
@@ -50,23 +62,36 @@ def archive_runs(days):
     return runs
 
 
-def read_company_counts(day, folder=COUNTS):
-    """{company: (listed, on_market)} of the counts file of exactly `day`; {} when there is no usable file (then no denominator is known)."""
+def sha256(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def read_company_counts(day, folder=COUNTS, ledger=LEDGER, shortages_sha256=None, register_date=None):
+    """{company: (listed, on_market)} of the counts file of exactly `day`, only when the file provably describes the capture this build uses: the ledger rows of that day carry the
+    SHA-256 of the shortage file (`shortages_sha256`, the snapshot of the page) and the company rows carry the register date of the page. Anything else, or a missing or broken
+    file: {} (then no denominator is known). The file name is the run day of the archive, so the name alone proves nothing."""
     try:
-        if not DAY.fullmatch(day or ''):
+        if not DAY.fullmatch(day or '') or not shortages_sha256 or not register_date:
             return {}
-        out = {}
+        hashes = set()
+        for line in (Path(ledger) / f'{day[:7]}.jsonl').read_text(encoding='utf-8').splitlines():
+            row = json.loads(line) if line.strip() else {}
+            if row.get('date') == day:
+                hashes.add(row.get('shortages_sha256'))
+        out, dates = {}, set()
         for line in (Path(folder) / f'{day}.jsonl').read_text(encoding='utf-8').splitlines():
             row = json.loads(line) if line.strip() else {}
             if row.get('type') == 'company' and isinstance(row.get('company'), str) and all(type(row.get(k)) is int for k in ('listed', 'on_market')):
                 out[row['company']] = (row['listed'], row['on_market'])
-        return out
+                dates.add(row.get('register_date'))
+        return out if out and hashes == {shortages_sha256} and dates == {register_date} else {}
     except Exception:
         return {}
 
 
 def now_parts(current, counts):
     """The three answers about the packages on the list now, from the notices of current.json (a list of dicts with `atc`, `Company`, `substitution_group`)."""
+    current = one_per_vnr(current)
     cats = Counter(category(e.get('atc')) for e in current)
     items = sorted(cats.items(), key=lambda kv: (-kv[1], kv[0]))
     by_company = Counter(e['Company'] for e in current)
@@ -113,7 +138,8 @@ def differences(doc, site):
     notices = cur['events']
     if [(d['date'], d['count']) for d in doc['trend']['days']] != [(h['date'], h['count']) for h in hist['history']]:
         why.append('days')
-    if doc['trend']['days'][-1]['count'] != len(notices) or len(notices) != summary['total']:
+    # A package is a VNR: when the notices of main's totals are not one for each VNR, the counts of a package and of a notice differ, so nothing is published.
+    if doc['trend']['days'][-1]['count'] != len(notices) or len(notices) != summary['total'] or len({e['NordicArticleNumber'] for e in notices}) != len(notices):
         why.append('latest_total')
     if doc['archive'] != {'captures': len(hist['history']), 'first': hist['history'][0]['date'], 'last': cur['snapshot_date']} or {doc['snapshot_date'], summary['snapshot_date']} != {cur['snapshot_date']}:
         why.append('archive')
@@ -124,10 +150,16 @@ def differences(doc, site):
     again = now_parts(notices, {})
     if [(c['code'], c['now']) for c in doc['categories']] != again['categories'] or sum(c['now'] for c in doc['categories']) != len(notices):
         why.append('categories')
+    totals = [d['count'] for d in doc['trend']['days']]
+    shown = [c['series'] for c in doc['categories'] if c['series'] is not None]
     for c in doc['categories']:
-        if c['series'] is not None and (len(c['series']) != len(doc['trend']['days']) or c['series'][-1] != c['now']):
+        if c['series'] is not None and (len(c['series']) != len(totals) or c['series'][-1] != c['now'] or any(type(v) is not int or v < 0 or v > t for v, t in zip(c['series'], totals))):
             why.append('series')
             break
+    else:
+        # On every day the shown categories add up to at most the total of the day (the others are not shown).
+        if any(sum(x[i] for x in shown) > t for i, t in enumerate(totals)):
+            why.append('series')
     if [(r['company'], r['listed']) for r in doc['companies']['top']] != [(r['company'], r['listed']) for r in again['companies']['top']] or doc['companies']['count'] != again['companies']['count']:
         why.append('companies')
     if any(r['register_total'] is not None and r['register_total'] < r['listed'] for r in doc['companies']['top']):
@@ -137,7 +169,7 @@ def differences(doc, site):
     return sorted(set(why))
 
 
-def publish_research(site, events, history, meta, current, counts_folder=COUNTS):
+def publish_research(site, events, history, meta, current, counts_folder=COUNTS, ledger_folder=LEDGER, shortages_sha256=None, register_date=None):
     """Write site/r/summary.json, or nothing when the document differs from the published files (reason codes returned, a warning printed). Never raises; an old file is removed first."""
     out = Path(site) / 'r'
     try:
@@ -147,7 +179,7 @@ def publish_research(site, events, history, meta, current, counts_folder=COUNTS)
     except Exception as error:
         print(f'::warning::Research page: old file not removed: {type(error).__name__}: {ascii(str(error))}')
     try:
-        doc = json.loads(json.dumps(build_research(events, history, meta, current, read_company_counts(meta['snapshot_date'], counts_folder))))
+        doc = json.loads(json.dumps(build_research(events, history, meta, current, read_company_counts(meta['snapshot_date'], counts_folder, ledger_folder, shortages_sha256, register_date))))
         why = differences(doc, site)
         if not why:
             temp = out / 'summary.json.tmp'

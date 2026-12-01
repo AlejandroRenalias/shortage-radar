@@ -29,7 +29,7 @@ function sample() {
     v: 1, archive_start: DAYS[0], snapshot_date: DAYS[3], source_metadata: {}, generated_at: '2026-09-17T05:00:00+00:00', last_checked: null,
     archive: {captures: 4, first: DAYS[0], last: DAYS[3]},
     trend: {max_gap_days: 14, days: DAYS.map((date, i) => ({date, count: COUNTS[i]})), gaps: [{from: DAYS[0], to: DAYS[1], days: 666}], run: {first: DAYS[1], last: DAYS[3], days: 2, captures: 3}},
-    categories: TOP.map(([code, now], i) => ({code, now, series: i < 6 ? [now - 5, now - 3, now - 1, now] : null})),
+    categories: TOP.map(([code, now], i) => ({code, now, series: i < 6 ? COUNTS.map(total => Math.floor(now * total / 720)) : null})),
     companies: {count: 30, top: [{company: 'Acme Oy', listed: 50, register_total: 200}, {company: 'Beta Oy', listed: 40, register_total: null}], top_packages: 90},
     groups: {in_groups: 600, no_group: 120, count: 400, top_packages: 80, single: 250}, counts_day: DAYS[3],
   };
@@ -81,6 +81,8 @@ test('a bad shape, a number that disagrees with another, or a failed request sho
     gap_missing: d => { d.trend.gaps = []; }, gap_wrong_days: d => { d.trend.gaps[0].days = 665; }, run_wrong: d => { d.trend.run.days = 3; },
     limit_changed: d => { d.trend.max_gap_days = 1000; }, cat_sum: d => { d.categories[0].now += 1; }, cat_order: d => { d.categories.reverse(); },
     cat_series_len: d => { d.categories[0].series.pop(); }, cat_series_last: d => { d.categories[1].series[3] += 1; }, cat_lower: d => { d.categories[0].code = 'n'; },
+    cat_hist_big: d => { d.categories[0].series[0] = 9999; }, cat_hist_negative: d => { d.categories[0].series[1] = -1; }, cat_hist_float: d => { d.categories[0].series[1] = 1.5; },
+    cat_day_sum: d => { d.categories[0].series[0] = 400; d.categories[1].series[0] = 400; },
     cat_series_late: d => { d.categories[7].series = [1, 1, 1, 4]; },
     co_total_low: d => { d.companies.top[0].register_total = 10; }, co_sum: d => { d.companies.top_packages = 91; }, co_empty_name: d => { d.companies.top[0].company = ''; },
     co_unsorted: d => { d.companies.top.reverse(); }, gr_sum: d => { d.groups.no_group += 1; }, gr_more: d => { d.groups.count = 601; },
@@ -121,7 +123,7 @@ test('the trend chart is drawn in pieces: no line crosses a gap; the review line
   assert.equal(svg.find('rect').length, 1);                        // the gap, drawn as a band
   assert.equal(svg.getAttribute('role'), 'img');
   assert.match(svg.getAttribute('aria-label'), /Gaps are not drawn\./);
-  assert.match(f.text, /No captures between 18 Nov 2024 and 15 Sep 2026 \(666 days\)\./);
+  assert.match(f.text, /No captures between the days 18 Nov 2024 and 15 Sep 2026 \(666 days\)\./);
   assert.match(f.text, /Too few weeks of data to call a trend\. Earliest useful review: about 1 Apr 2027\./);
   assert.equal(f.root.find('details').length, 2);                  // a table for the categories and one for the trend
   assert.ok(f.root.find('table').every(t => t.find('th').every(h => h.getAttribute('scope') === 'col')));
@@ -169,6 +171,25 @@ test('concentration: a company ratio only with a total; otherwise the count and 
   assert.equal((g.text.match(/total not known/g) || []).length, 2);
 });
 
+test('the sentence about the largest groups never says more groups than there are, and is left out with no group', async () => {
+  const one = sample(); one.groups = {in_groups: 9, no_group: 711, count: 1, top_packages: 9, single: 0};
+  const f = await flow(one);
+  assert.match(f.text, /9 packages on the list belong to 1 substitution groups\. The 1 largest groups hold 9 of them\./);
+  assert.doesNotMatch(f.text, /The 10 largest/);
+  assert.match((await flow(sample())).text, /The 10 largest groups hold 80 of them\./);
+  const none = sample(); none.groups = {in_groups: 0, no_group: 720, count: 0, top_packages: 0, single: 0};
+  const g = await flow(none);
+  assert.doesNotMatch(g.text, /largest groups|substitution groups/);
+  assert.match(g.text, /Spread over groups/);
+  assert.equal(g.root.find('section').length, 3);
+});
+
+test('Finnish gap text names the two capture days and does not claim the days themselves are empty', async () => {
+  const fi = await flow(sample(), 'fi');
+  assert.match(fi.text, /Ei tallennuksia päivien 18\.11\.2024 ja 15\.9\.2026 välissä \(666 päivää\)\./);
+  assert.doesNotMatch(fi.text, /Ei tallennuksia ajalta/);
+});
+
 test('heading levels: h2 for each answer, h3 only inside the last one, nothing deeper; the page title h1 is in the static page', async () => {
   const f = await flow(sample());
   assert.deepEqual(f.root.find('h2').map(h => h.textContent), ['Which categories have the most packages on the list?', 'How many packages were on the list on each capture day?', 'How are the packages on the list spread over companies and groups?']);
@@ -180,8 +201,8 @@ test('heading levels: h2 for each answer, h3 only inside the last one, nothing d
 
 // Words the page may never use (whole words, any case); a negative test shows the list catches them.
 const BANNED = [/\bavailable\b/i, /\bunavailable\b/i, /\bavailability\b/i, /\bsupply\b/i, /\bin stock\b/i, /\bshortage ended\b/i, /\bresolved\b/i, /\bback on the market\b/i, /\bsafe\b/i, /\bsubstitute\b/i,
-  /\bworsening\b/i, /\bimproving\b/i, /\bgetting (worse|better)\b/i, /\bworse\b/i, /\bbetter\b/i, /\bremoved on\b/i, /\bleft the list on\b/i];
-const BANNED_FI = [/\bsaatavilla\b/i, /\bsaatavuus\b/i, /\bvarastossa\b/i, /\bturvallinen\b/i, /\bkorvaava\b/i, /\bparantunut\b/i, /\bhuonontunut\b/i, /\bparanemassa\b/i, /\bpahenemassa\b/i, /\bratkennut\b/i];
+  /\bworsening\b/i, /\bimproving\b/i, /\bgetting (worse|better)\b/i, /\bworse\b/i, /\bbetter\b/i, /\bsame day\b/i, /\bremoved on\b/i, /\bleft the list on\b/i];
+const BANNED_FI = [/\bsaatavilla\b/i, /\bsaatavuus\b/i, /\bvarastossa\b/i, /\bturvallinen\b/i, /\bkorvaava\b/i, /\bparantunut\b/i, /\bhuonontunut\b/i, /\bparanemassa\b/i, /\bsaman päivän\b/i, /\bpahenemassa\b/i, /\bratkennut\b/i];
 test('the rendered page has no banned word in English or Finnish, and no ranking of medicines', async () => {
   for (const [lang, words] of [['en', BANNED], ['fi', BANNED_FI]]) {
     const f = await flow(sample(), lang);
