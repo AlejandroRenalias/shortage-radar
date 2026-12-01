@@ -240,7 +240,7 @@ select{font:inherit;min-height:44px;width:100%;border:1.5px solid var(--line-str
 /* History card on the medicine page: three short facts (label, large value, one short line), the statements that stay visible, and one closed disclosure. Two text sizes besides the heading; the green is the site's link green. */
 .hist-slot:empty{display:none}
 .history .hist-facts{margin:0;display:grid;gap:0}
-.hist-fact{display:grid;gap:2px;padding:var(--s3) 0;border-top:1px solid var(--line)}
+.hist-fact{display:grid;align-content:start;gap:2px;padding:var(--s3) 0;border-top:1px solid var(--line)}
 .hist-facts:first-of-type .hist-fact:first-child{border-top:0;padding-top:0}
 .hist-k{font-size:.9375rem;color:var(--muted)}
 .hist-v{margin:0;font-size:1.375rem;line-height:1.25;font-weight:700;color:var(--ink);overflow-wrap:anywhere}
