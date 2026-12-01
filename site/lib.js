@@ -574,7 +574,8 @@ const fetchJson = url => fetch(url).then(r => { if (!r.ok) throw Error(url); ret
 let currentPromise;
 const loadCurrent = () => currentPromise || (currentPromise = fetchJson('current.json'));
 // The small file with the source dates of this build, for pages that load no other data (the EU list pages).
-const loadSource = () => fetchJson('source.json');
+let sourcePromise;
+const loadSource = () => sourcePromise || (sourcePromise = fetchJson('source.json'));
 let summaryPromise;
 const loadSummary = () => summaryPromise || (summaryPromise = fetchJson('summary.json'));
 function showLoadError() {
@@ -595,3 +596,144 @@ function wireCitation() {
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText($('citation').textContent).then(done, select); else select();
   });
 }
+
+// ---- Packages in a data file (p/NN.json): the one rule for "is it on the list now" and "what is the company's estimate".
+// Used by the medicine page and by My medicines (my.js, patient.js), so there is no second definition.
+// Finds the package for a number in its data file: the current notice first, else the most recent one that left the list.
+function lookup(vnr, shard) {
+  if (!/^\d{6}$/.test(vnr)) return {state: 'missing', events: []};
+  const mine = shard.events.filter(e => e.NordicArticleNumber === vnr);
+  const current = mine.filter(e => !e.removed_on).sort(defaultCompare(todayUTC()));
+  if (current.length) return {state: statusOf(current[0]), events: current};
+  const gone = mine.sort((a, b) => (b.last_seen || '').localeCompare(a.last_seen || '')).slice(0, 1);
+  return gone.length ? {state: 'left', events: gone} : {state: 'missing', events: []};
+}
+
+// ---- Follow: exact packages (by VNR) followed on this device. One localStorage key; only VNR and state are stored, never a name or a text.
+// Every read and write is in try/catch. A value that cannot be read is "corrupt": it counts as empty and is not overwritten until the visitor acts.
+const FOLLOW_KEY = 'sr-follow-v1', FOLLOW_MAX = 50, FOLLOW_KINDS = ['entered', 'left', 'estimate'];
+const fwObject = x => !!x && typeof x === 'object' && !Array.isArray(x);
+const fwDate = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && parsedDate(x) !== null && parsedDate(x).toISOString().slice(0, 10) === x;
+const fwEnd = x => x === null || fwDate(x);
+const fwVnr = x => typeof x === 'string' && /^\d{6}$/.test(x);
+function fwItem(x) {
+  return fwObject(x) && fwVnr(x.vnr) && typeof x.listed === 'boolean' && fwEnd(x.end) && fwDate(x.seen) && fwDate(x.since) && (x.listed || x.end === null)
+    ? {vnr: x.vnr, listed: x.listed, end: x.end, seen: x.seen, since: x.since} : null;
+}
+function fwPending(x) {
+  return fwObject(x) && fwVnr(x.vnr) && FOLLOW_KINDS.includes(x.kind) && fwDate(x.date) && fwEnd(x.from) && fwEnd(x.to) && (x.kind !== 'estimate' || x.from !== x.to)
+    ? {vnr: x.vnr, kind: x.kind, date: x.date, from: x.from, to: x.to} : null;
+}
+// Strict parse of the stored text: {status: 'ok' | 'corrupt', items, pending}. Unknown fields are dropped, invalid entries are ignored, nothing is thrown.
+function parseFollow(text) {
+  const empty = {status: 'ok', items: [], pending: []};
+  if (text === null || text === undefined) return empty;
+  let d;
+  try { d = JSON.parse(text); } catch (_) { return {status: 'corrupt', items: [], pending: []}; }
+  if (!fwObject(d) || d.v !== 1 || !Array.isArray(d.items) || !Array.isArray(d.pending)) return {status: 'corrupt', items: [], pending: []};
+  const items = [], seen = new Set();
+  for (const raw of d.items) {
+    const item = fwItem(raw);
+    if (item && !seen.has(item.vnr) && items.length < FOLLOW_MAX) { seen.add(item.vnr); items.push(item); }
+  }
+  const pending = [], marked = new Set();
+  for (const raw of d.pending) {
+    const entry = fwPending(raw);
+    if (entry && seen.has(entry.vnr) && !marked.has(entry.vnr)) { marked.add(entry.vnr); pending.push(entry); }
+  }
+  return {status: 'ok', items, pending};
+}
+// {status: 'ok' | 'corrupt' | 'blocked', items, pending}. 'blocked': the browser does not let the page use its storage.
+function readFollow() {
+  let text;
+  try { text = localStorage.getItem(FOLLOW_KEY); } catch (_) { return {status: 'blocked', items: [], pending: []}; }
+  return parseFollow(text);
+}
+const followText = (items, pending) => JSON.stringify({v: 1, items: items.map(fwItem).filter(Boolean), pending: pending.map(fwPending).filter(Boolean)});
+function writeFollow(items, pending) {
+  try { localStorage.setItem(FOLLOW_KEY, followText(items, pending)); return true; } catch (_) { return false; }
+}
+// Read, change and write again, so a change made in another tab in the meantime is not lost. `change({items, pending})` returns the new {items, pending}, or null for no change.
+// Returns {ok, changed, status, items, pending}; ok is false when storage is blocked or the write failed (status 'blocked' or 'full').
+function updateFollow(change) {
+  const now = readFollow();
+  if (now.status === 'blocked') return {ok: false, changed: false, status: 'blocked', items: [], pending: []};
+  const next = change({items: now.items.map(x => ({...x})), pending: now.pending.map(x => ({...x}))});
+  if (!next) return {ok: true, changed: false, status: now.status, items: now.items, pending: now.pending};
+  const items = next.items.map(fwItem).filter(Boolean).slice(0, FOLLOW_MAX), vnrs = new Set(items.map(x => x.vnr));
+  const pending = next.pending.map(fwPending).filter(x => x && vnrs.has(x.vnr));
+  if (!writeFollow(items, pending)) return {ok: false, changed: false, status: 'full', items: now.items, pending: now.pending};
+  return {ok: true, changed: true, status: 'ok', items, pending};
+}
+
+// What a data file says about one package: {found: false} when the archive has no such package, null when the file cannot be trusted, else {found, listed, end, date, event}.
+// listed: on Fimea's list in that file (a current notice, started or starting soon). end: the company's estimated end date of that notice, or null.
+// A notice row of the requested package is read only when every field used is there and valid: the state (Valid: K ongoing, E not started yet), removed_on (null or a real date),
+// last_seen (a real date) and, when present, UnavailableFrom and EndingDate (real dates). Anything else makes the whole answer "unknown" (null): no status, no change, no write.
+const FW_STATES = ['K', 'E'];
+const fwOptDate = x => x === undefined || x === null || x === '' || fwDate(x);
+const fwRow = e => FW_STATES.includes(e.Valid) && (e.removed_on === null || fwDate(e.removed_on)) && fwDate(e.last_seen) && fwOptDate(e.UnavailableFrom) && fwOptDate(e.EndingDate);
+// `build`, when given, is the generated_at of the current.json of this visit: a file of another build is not used (mixed caches, a deployment in between).
+function usableShard(d, vnr, build) {
+  if (!fwObject(d) || !Array.isArray(d.events) || !fwDate(d.snapshot_date)) return false;
+  if (build !== undefined && !(typeof build === 'string' && build !== '' && d.generated_at === build)) return false;
+  return d.events.every(e => fwObject(e) && typeof e.NordicArticleNumber === 'string') && d.events.filter(e => e.NordicArticleNumber === vnr).every(fwRow);
+}
+function followView(vnr, shard, build) {
+  if (!usableShard(shard, vnr, build)) return null;
+  const found = lookup(vnr, shard);
+  if (found.state === 'missing') return {found: false, listed: false, end: null, date: shard.snapshot_date, event: null};
+  const listed = found.state !== 'left', event = found.events[0];
+  return {found: true, listed, end: listed && event.EndingDate ? event.EndingDate : null, date: shard.snapshot_date, event};
+}
+// The change between the saved state of a followed package and what the file says now, or null.
+function followChange(item, view) {
+  if (!view || !view.found) return null;
+  if (item.listed !== view.listed) return view.listed ? {vnr: item.vnr, kind: 'entered', date: view.date, from: null, to: view.end} : {vnr: item.vnr, kind: 'left', date: view.date, from: item.end, to: null};
+  return view.listed && item.end !== view.end ? {vnr: item.vnr, kind: 'estimate', date: view.date, from: item.end, to: view.end} : null;
+}
+// Loads the data files of the followed packages, one request for each distinct file (last two digits), and returns Map(vnr -> view or null).
+// A file that cannot be loaded or is not usable gives null for its packages: "could not check", no change. `cache` keeps the answers of a visit.
+// The files are bound to the build of this visit: a file counts only when its generated_at equals the one of source.json (981 bytes, loaded once and shared). A page that already loads
+// current.json for its own use (the home page) shares that load instead of making a second request; both carry the same generated_at. No build, no check.
+const followBuild = () => (currentPromise ? loadCurrent() : loadSource()).then(d => fwObject(d) && typeof d.generated_at === 'string' && d.generated_at !== '' ? d.generated_at : null, () => null);
+function loadFollowViews(vnrs, cache = new Map()) {
+  const shards = [...new Set(vnrs.map(v => v.slice(-2)))];
+  return Promise.all([followBuild()].concat(shards.map(s => {
+    if (!cache.has(s)) cache.set(s, fetchJson(`p/${s}.json`).then(d => ({d}), () => ({d: null})));
+    return cache.get(s);
+  }))).then(([build, ...answers]) => {
+    const byShard = new Map(shards.map((s, i) => [s, answers[i].d]));
+    return new Map(vnrs.map(v => { let view = null; try { if (build) view = followView(v, byShard.get(v.slice(-2)), build); } catch (_) {} return [v, view]; }));
+  });
+}
+// An answer older than what the visitor already saw (the saved `seen` date) is not compared and not written: it counts as "could not check".
+const fwFresh = (item, view) => view && view.date >= item.seen ? view : null;
+// Stores what the comparison found, as the pending changes of each package that could be checked. A package that could not be checked keeps its pending change.
+// The saved state is not touched here: it changes only when changes are marked as seen (markSeen) or on first follow. The list is read again first, so an answer that is older than
+// what another tab saved (seen) writes nothing. When the write fails the change is still returned in `shown` (and `unsaved` is true) so the page can show it for this visit;
+// an earlier pending entry that could not be replaced stays, on disk and in `shown`.
+function storeChanges(views) {
+  let intended = [], disk = [];
+  const one = p => [p.vnr, p.kind, p.date, p.from, p.to].join('|');
+  const result = updateFollow(({items, pending}) => {
+    disk = pending;
+    const next = pending.filter(p => { const item = items.find(i => i.vnr === p.vnr), v = item && fwFresh(item, views.get(p.vnr)); return item && p.date >= item.seen && !(v && v.found); });
+    for (const item of items) { const entry = followChange(item, fwFresh(item, views.get(item.vnr))); if (entry) next.push(entry); }
+    intended = next;
+    const key = list => JSON.stringify(list.map(one).sort());
+    return key(next) === key(pending) ? null : {items, pending: next};
+  });
+  const failed = !result.ok && result.status === 'full';
+  const shown = failed ? disk.filter(p => !intended.some(n => n.vnr === p.vnr)).concat(intended) : result.pending;
+  return {...result, shown, unsaved: failed && intended.some(n => !disk.some(p => one(p) === one(n)))};
+}
+// Marks every pending change as seen: the saved state of those packages becomes what the change says (never an older one than what was saved).
+// `shown` (optional) is the list of changes the visitor sees when they could not be saved: they are acknowledged from memory.
+function markSeen(shown) {
+  return updateFollow(({items, pending}) => (shown || pending).length ? {items: items.map(item => {
+    const p = (shown || pending).find(x => x.vnr === item.vnr);
+    return p && p.date >= item.seen ? {...item, listed: p.kind !== 'left', end: p.kind === 'left' ? null : p.to, seen: p.date} : item;
+  }), pending: []} : null);
+}
+const followToday = () => new Date(todayUTC()).toISOString().slice(0, 10);

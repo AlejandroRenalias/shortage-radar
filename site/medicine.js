@@ -2,15 +2,6 @@
 // The data comes from one small file for the VNR's last two digits (p/NN.json), not from the whole archive.
 function vnrFromSearch(search) { return (new URLSearchParams(search).get('vnr') || '').trim().slice(0, 12); }
 function validVnr(v) { return /^\d{6}$/.test(v); }
-// Finds the package for a number in its data file: the current notice first, else the most recent one that left the list.
-function lookup(vnr, shard) {
-  if (!validVnr(vnr)) return {state: 'missing', events: []};
-  const mine = shard.events.filter(e => e.NordicArticleNumber === vnr);
-  const current = mine.filter(e => !e.removed_on).sort(defaultCompare(todayUTC()));
-  if (current.length) return {state: statusOf(current[0]), events: current};
-  const gone = mine.sort((a, b) => (b.last_seen || '').localeCompare(a.last_seen || '')).slice(0, 1);
-  return gone.length ? {state: 'left', events: gone} : {state: 'missing', events: []};
-}
 let vnr = '', shard = null;
 // History card ("History on Fimea's list"): one small file for the VNR's last two digits (h/NN.json), checked strictly. Anything but a whole, consistent answer for this VNR
 // shows no card, never a number. Nothing is shown before the request has settled, and only a checked answer is kept.
@@ -115,7 +106,43 @@ function labelMarkup(e, status) {
   return `<article class="pkg pkg-${status === 'left' ? 'ended' : status} label"><p class="pkg-tab">${uiIcon(tab[1], 18)}<span>${esc(tab[0])}</span></p><div class="pkg-main"><span class="pkg-icon label-icon" title="${esc(kindLabel(kind))}">${formIcon(kind, 64)}</span><div class="pkg-id"><h1 class="pkg-name">${esc(e.name || t.unavailable)}</h1>`
     + (spec.length ? `<p class="form pkg-spec">${spec.map(x => `<span>${esc(x)}</span>`).join(' ')}</p>` : '')
     + `<p class="pkg-kind">${[formText(e.form), groupName(e.atc)].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}${isVet(e) ? `<span class="vet">${esc(t.veterinary)}</span>` : ''}</p></div></div>`
-    + `<p class="status-line">${esc(line)}</p></article>`;
+    + `<p class="status-line">${esc(line)}</p>${followMarkup()}</article>`;
+}
+// Follow this package: the visitor's own list on this device (see "Follow" in lib.js). Only the VNR and the state are saved.
+function followMarkup() {
+  const t = copy[language];
+  return `<div class="follow"><button type="button" class="btn-quiet follow-btn" id="follow-btn" aria-pressed="false">${esc(t.followButton)}</button>`
+    + `<p class="follow-note" id="follow-note">${esc(t.followNote)}</p><a class="follow-link" id="follow-link" href="my.html" hidden>${esc(t.followMyLink)}</a></div>`;
+}
+let followMessage = '';
+let followBuildId;   // the build time of this visit (source.json): undefined while loading, null when it could not be read
+
+// Sets the button from what is saved on this device. Called after every draw, when another tab changes the list and when the window gets focus.
+function syncFollow() {
+  const button = $('follow-btn'), t = copy[language];
+  if (!button || !shard) return;
+  const saved = readFollow(), following = saved.items.some(x => x.vnr === vnr);
+  const blocked = saved.status === 'blocked';
+  // A package whose state cannot be verified (a notice row that is incomplete or not valid) cannot be followed: say so, never leave a button that does nothing.
+  const view = followBuildId === undefined ? undefined : followView(vnr, shard, followBuildId || ''), unverified = !following && view !== undefined && (!view || !view.found);
+  const waiting = !following && view === undefined;
+  button.setAttribute('aria-pressed', String(following));
+  button.textContent = following ? t.followingButton : t.followButton;
+  button.disabled = blocked || followMessage === 'full' || unverified || waiting;
+  $('follow-link').hidden = !following;
+  $('follow-note').textContent = blocked ? t.followBlocked : followMessage === 'full' ? t.followFull : unverified ? t.followUnverified : followMessage === 'limit' ? t.followLimit : t.followNote;
+}
+function toggleFollow() {
+  const view = followBuildId === undefined ? null : followView(vnr, shard, followBuildId || '');
+  followMessage = '';
+  const result = updateFollow(({items, pending}) => {
+    if (items.some(x => x.vnr === vnr)) return {items: items.filter(x => x.vnr !== vnr), pending: pending.filter(x => x.vnr !== vnr)};
+    if (!view || !view.found) { followMessage = 'full'; return null; }
+    if (items.length >= FOLLOW_MAX) { followMessage = 'limit'; return null; }
+    return {items: items.concat({vnr, listed: view.listed, end: view.end, seen: view.date, since: followToday()}), pending};
+  });
+  if (!result.ok) followMessage = 'full';
+  syncFollow();
 }
 // The other packages of the group, from the register: name and strength, pack and company.
 function altList(items, limit) {
@@ -165,6 +192,8 @@ function render() {
     + `</div><aside class="med-side">${detailsMarkup(e)}<section class="panel share" aria-labelledby="share-title"><h2 id="share-title">${esc(t.shareTitle)}</h2><button type="button" class="btn" id="copy-page">${uiIcon('copy', 18)}<span>${esc(t.copyPage)}</span></button> <span id="copy-status" role="status"></span></section>`
     + `<p class="source-note">${esc(sourceLine(e, left, shard.snapshot_date))} <a href="https://fimea.fi/en/about_us/open-data">${esc(t.sourceLink)}</a></p></aside></div>`;
   fillHistory();
+  $('follow-btn').addEventListener('click', toggleFollow);
+  syncFollow();
   $('copy-page').addEventListener('click', () => {
     const done = () => { $('copy-status').textContent = copy[language].linkCopied; setTimeout(() => { $('copy-status').textContent = ''; }, 2500); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(`${location.origin}${location.pathname}?vnr=${encodeURIComponent(vnr)}`).then(done, () => {});
@@ -173,6 +202,10 @@ function render() {
 if (typeof document !== 'undefined' && document.documentElement.dataset && document.documentElement.dataset.page === 'medicine') {
   vnr = vnrFromSearch(location.search);
   start(render);
+  // Another tab changed the list, or the visitor came back to this one: show what is saved now.
+  window.addEventListener('storage', e => { if (e.key === null || e.key === FOLLOW_KEY) syncFollow(); });
+  window.addEventListener('focus', syncFollow);
+  followBuild().then(b => { followBuildId = b; syncFollow(); });
   if (validVnr(vnr)) loadHistory(vnr);
   fetchJson(validVnr(vnr) ? `p/${vnr.slice(-2)}.json` : 'summary.json').then(d => { shard = validVnr(vnr) ? d : {events: [], snapshot_date: d.snapshot_date}; renderChrome(d); render(); }).catch(showLoadError);
 }

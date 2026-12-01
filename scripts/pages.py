@@ -30,6 +30,8 @@ PAGES = {
                  'description': 'One medicine package on Fimea’s shortage list: status, timeline and what to do.', 'form_action': "'self'"},
     'group': {'file': 'group.html', 'nav': None, 'icon': None, 'title': 'Packages of one group | Shortage Radar',
               'description': 'One group of interchangeable packages and which of them are on Fimea’s shortage list.', 'form_action': "'none'"},
+    'my': {'file': 'my.html', 'nav': None, 'icon': None, 'title': 'My medicines | Shortage Radar',
+           'description': 'Medicine packages you follow on this device, and what changed on Fimea’s shortage list since you last looked.', 'form_action': "'none'"},
     'medicines': {'file': 'medicines.html', 'nav': None, 'icon': None, 'title': 'Medicine and its packages | Shortage Radar',
                   'description': 'One medicine on Fimea’s shortage list, with the notices and history of each package.', 'form_action': "'self'"},
 }
@@ -39,6 +41,7 @@ NAV_ICONS = {
     'list': '<rect x="3.500" y="4.500" width="3.500" height="3.500" rx="1.200"/><rect x="9" y="5" width="11.500" height="2.600" rx="1.300"/><rect x="3.500" y="10.200" width="3.500" height="3.500" rx="1.200"/><rect x="9" y="10.700" width="11.500" height="2.600" rx="1.300"/><rect x="3.500" y="15.900" width="3.500" height="3.500" rx="1.200"/><rect x="9" y="16.400" width="11.500" height="2.600" rx="1.300"/>',
     'chart': '<rect x="4" y="12" width="4" height="8" rx="1.500"/><rect x="10" y="7" width="4" height="13" rx="1.500"/><rect x="16" y="3" width="4" height="17" rx="1.500"/>',
     'shield': '<path d="M12 3 5 6v5.500c0 4.200 3 7.400 7 9.500 4-2.100 7-5.300 7-9.500V6z"/><path class="c" d="M12 8.500v6M9 11.500h6"/>',
+    'follow': '<path d="M7 3.500h10a1 1 0 0 1 1 1V21l-6-4.200L6 21V4.500a1 1 0 0 1 1-1z"/>',
     'info': '<circle cx="12" cy="12" r="9.500"/><path class="c" d="M12 11v5.500"/><circle class="k" cx="12" cy="7.700" r="1.400"/>',
 }
 MARK = '<svg class="mark" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="9" fill="#00875a"/><path d="M16 8v16M8 16h16" stroke="#fff" stroke-width="3.500" stroke-linecap="round"/></svg>'
@@ -169,11 +172,13 @@ def patient_home():
     and hides the card when summary.json does not load, so a stale build count is never shown as current. A search hides them."""
     cards = ''.join(
         f'<li><a class="pt-go" href="{href}">{icon(ic)}<span class="pt-go-text"><strong data-i18n="{nav}">{label}</strong><span data-i18n="{text_key}">{text}</span></span>'
-        '<svg class="uicon pt-go-arrow" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6"/></svg></a></li>'
+        + ('<span class="pt-badge" id="pt-my-badge" hidden></span>' if href == 'my.html' else '')
+        + '<svg class="uicon pt-go-arrow" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6"/></svg></a></li>'
         for href, ic, nav, label, text_key, text in (
             ('shortages.html', 'list', 'navShortages', 'Shortages', 'ptGoShortagesText', 'See every package on Fimea’s list, with its dates.'),
             ('critical.html', 'shield', 'navEuList', 'EU list', 'ptGoEuText', 'Medicines the EU lists as critical, and which of them are on Fimea’s list.'),
-            ('trends.html', 'chart', 'navTrends', 'Trends', 'ptGoTrendsText', 'How the number of shortages changes over time.')))
+            ('trends.html', 'chart', 'navTrends', 'Trends', 'ptGoTrendsText', 'How the number of shortages changes over time.'),
+            ('my.html', 'follow', 'ptGoMy', 'My medicines', 'ptGoMyText', 'Follow packages on this device and see what changed.')))
     return f'''<section class="pt wrap" id="pt-page">
 <div class="pt-first">
 <h1 id="pt-question" data-i18n="ptQuestion">Is your medicine on the shortage list?</h1>
@@ -302,6 +307,11 @@ def group():
 <div class="wrap">{load_error()}</div>'''
 
 
+def my():
+    return '''<div class="wrap page-head"><h1 data-i18n="myTitle">My medicines</h1><p class="lead" data-i18n="myLead">Packages you follow on this device, and what changed.</p></div>
+<div class="wrap needs-js my" id="my"><p class="state" id="loading" data-i18n="myLoading">Loading your packages…</p></div>'''
+
+
 def medicines():
     return f'''<div class="wrap needs-js" id="medicines"><p class="state" id="loading">Loading…</p></div>
 <div class="wrap">{load_error()}</div>'''
@@ -371,7 +381,7 @@ def render_pages(count, impact=None, critical=None, soon=0, as_of=''):
     for key, meta in PAGES.items():
         if meta.get('own'):
             continue
-        body = {'index': patient_home, 'professionals': lambda: home(count, impact, soon, as_of), 'shortages': shortages, 'trends': trends, 'about': about, 'medicine': medicine, 'group': group, 'medicines': medicines}[key]()
+        body = {'index': patient_home, 'professionals': lambda: home(count, impact, soon, as_of), 'shortages': shortages, 'trends': trends, 'about': about, 'medicine': medicine, 'group': group, 'my': my, 'medicines': medicines}[key]()
         meta = dict(meta, script={'index': 'patient.js', 'professionals': 'home.js'}.get(key, f'{key}.js'))
         out[meta['file']] = document(key, body, meta=meta)
     prefix = '/shortage-radar/'
