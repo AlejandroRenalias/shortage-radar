@@ -72,22 +72,25 @@ function agrees(c, page, h) {
   const latest = mine.reduce((x, e) => key(e) > key(x) ? e : x);
   return c.first_seen === first && c.episodes[c.episodes.length - 1].last_seen === last && (c.left === null) === mine.some(e => !e.removed_on) && c.end.estimate === (latest.EndingDate || null);
 }
+// The card: three short facts (and the estimate when it has something to say), the two statements that always stay visible, and one closed disclosure with every explanation.
 function historyMarkup(c, d) {
   const t = copy[language], dt = dateText, cv = d.coverage, e = c.end, limit = numberText(d.max_gap_days);
+  const last = c.episodes[c.episodes.length - 1].last_seen;
   const firstNote = {archive: t.histFirstArchive, series: t.histFirstSeries, '': ''}[c.first_capture];
   const gaps = c.gaps.map(g => t.tlGap(dt(g.from), dt(g.to)));
-  const estimate = e.estimate ? (e.current ? t.histEndNow : t.histEndLast)(dt(e.estimate)) : t.tlNoEnd;
-  const rows = [
-    [t.histLFirst, dt(c.first_seen), firstNote],
-    [t.histLTimes, t.histTimes(c.times), [t.histTimesNote].concat(gaps).join(' ')],
-    [t.histLEnd, estimate, e.changes ? t.histEndChanged(e.changes, e.later, e.earlier, e.max_later, limit) : t.histEndNone(limit)]
-  ];
-  if (c.left) rows.push([t.histLLeft, t.histLeft(dt(c.left.last_seen)), [t.histLeftLatest(dt(d.snapshot_date)), t.histLeftNote].join(' ')]);
+  const fact = (k, v, note) => `<div class="hist-fact"><dt class="hist-k">${esc(k)}</dt><dd class="hist-v">${esc(v)}</dd>${note ? `<dd class="hist-n">${esc(note)}</dd>` : ''}</div>`;
+  const facts = [fact(t.histLFirst, dt(c.first_seen)), fact(t.histLTimes, t.histTimes(c.times)), fact(t.histLLeft, dt(last), c.left ? t.histLeftLatest(dt(d.snapshot_date)) : '')];
+  const estimate = e.estimate ? (e.current ? t.histEndNow : t.histEndLast)(dt(e.estimate)) : '';
+  const estimateRow = estimate || e.changes ? `<dl class="hist-facts hist-est">${fact(t.histLEnd, estimate || t.tlNoEnd, e.changes ? t.histEndShort(e.changes, e.later, e.earlier) : t.histEndNoneShort)}</dl>` : '';
+  // The range of the archive, short: the year of the first date is left out when both dates share it.
+  const short = (iso) => iso.slice(0, 4) === cv.last.slice(0, 4) ? dt(iso).replace(language === 'fi' ? /\.\d{4}$/ : / \d{4}$/, language === 'fi' ? '.' : '') : dt(iso);
   const earlier = cv.earlier ? (cv.earlier.captures === 1 ? t.histEarlier1(dt(cv.earlier.first)) : t.histEarlierN(cv.earlier.captures, dt(cv.earlier.first), dt(cv.earlier.last))) : '';
-  const cover = [t.histCover(cv.captures, dt(cv.first), dt(cv.last)), earlier, t.histUnknown].filter(Boolean).join(' ');
-  return `<section class="panel history" aria-labelledby="hist-title"><h2 id="hist-title">${esc(t.histTitle)}</h2><dl class="details hist-rows">`
-    + rows.map(([k, v, note]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}${note ? `<small>${esc(note)}</small>` : ''}</dd></div>`).join('')
-    + `</dl><p class="note hist-cover">${esc(cover)}</p></section>`;
+  const more = [firstNote, t.histTimesNote].concat(gaps, [e.changes ? t.histEndChanged(e.changes, e.later, e.earlier, e.max_later, limit) : t.histEndNone(limit),
+    [t.histCover(cv.captures, dt(cv.first), dt(cv.last)), earlier, t.histUnknown].filter(Boolean).join(' ')]).filter(Boolean);
+  return `<section class="panel history" aria-labelledby="hist-title"><h2 id="hist-title">${esc(t.histTitle)}</h2><dl class="hist-facts">${facts.join('')}</dl>${estimateRow}`
+    + (c.left ? `<p class="hist-pharm">${esc(t.histLeftNote)}</p>` : '')
+    + `<p class="hist-cover">${esc(t.histCoverShort(cv.captures, short(cv.first), dt(cv.last)))}</p>`
+    + `<details class="hist-more"><summary>${esc(t.histMore)}</summary><div>${more.map(x => `<p>${esc(x)}</p>`).join('')}</div></details></section>`;
 }
 // The card's one request. Any failure (404, not JSON, wrong shape, another package) leaves historyShard empty; only a checked answer is kept.
 function loadHistory(v) {
