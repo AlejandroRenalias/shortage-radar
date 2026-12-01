@@ -89,7 +89,7 @@ test('the fixed sentences say what they must', () => {
   assert.equal(en.histCover(32, '15 Sep 2026', '30 Nov 2026'), 'Archive: 32 captures from 15 Sep 2026 to 30 Nov 2026.');
   assert.equal(en.histLeft('2 Oct 2026'), 'Last seen on the list in the capture of 2 Oct 2026.');
   assert.equal(en.histLeftLatest('3 Oct 2026'), 'Not on the list in the latest capture (3 Oct 2026).');
-  assert.match(en.histEndChanged(3, 2, 1, 31, '14'), /^The company’s estimate changed 3 times: 2 later, 1 earlier\. Largest move to a later date: 31 days\./);
+  assert.match(en.histEndChanged(3, 2, 1, 31, '14'), /^The company’s estimate changed 3 times in the same notice: 2 later, 1 earlier\. Largest move to a later date: 31 days\. Only changes between captures at most 14 days apart are counted\. If a notice’s start or notification date is edited, it counts as a new notice\.$/);
   for (const [, text] of histTexts(ctx, 'en')) assert.doesNotMatch(text, /\b(will|promise|guarantee|expect(ed)? to)\b/i);
 });
 
@@ -213,7 +213,7 @@ test('a whole answer shows the card once, in the page language; a language chang
   assert.match(html, /<h2 id="hist-title">History on Fimea’s list<\/h2>/);
   assert.match(html, /<dt>First seen on the list<\/dt><dd>18 Nov 2024<small>Already on the list in the first capture of the archive\. When that listing began is unknown\.<\/small>/);
   assert.match(html, /<dt>Times reported<\/dt><dd>At least 2 times<small>A new time is counted only when a capture shows the package off the list between two captures that list it\. Not observed between 18 Nov 2024 and 15 Sep 2026\.<\/small>/);
-  assert.match(html, /<dt>Company’s estimated end date<\/dt><dd>Estimate now: 12 Jan 2027<small>The company’s estimate changed 3 times: 2 later, 1 earlier\. Largest move to a later date: 31 days\. Only changes between captures at most 14 days apart are counted\./);
+  assert.match(html, /<dt>Company’s estimated end date<\/dt><dd>Estimate now: 12 Jan 2027<small>The company’s estimate changed 3 times in the same notice: 2 later, 1 earlier\. Largest move to a later date: 31 days\. Only changes between captures at most 14 days apart are counted\./);
   assert.match(html, /<p class="note hist-cover">Archive: 32 captures from 15 Sep 2026 to 30 Nov 2026\. Earlier: one capture on 18 Nov 2024\. Days between captures are unknown time\.<\/p>/);
   assert.doesNotMatch(html, /Left the list/);
   assert.equal((html.match(/<h[1-6]/g) || []).length, 1, 'one heading, level 2');
@@ -255,7 +255,7 @@ test('one capture, no end date change and no gap: short lines, no invented numbe
   ready(ctx, {shard: pageOf([{NordicArticleNumber: '437717', first_seen: '2026-11-30', last_seen: '2026-11-30', removed_on: null, EndingDate: '2027-01-01'}])});
   await run(ctx, "loadHistory('437717')");
   const html = get('history-slot').innerHTML;
-  assert.match(html, /At least 1 time/); assert.doesNotMatch(html, /one capture only|Longest|spanning/); assert.match(html, /No change seen between captures at most 14 days apart\./);
+  assert.match(html, /At least 1 time/); assert.doesNotMatch(html, /one capture only|Longest|spanning/); assert.match(html, /No change seen in the same notice between captures at most 14 days apart\./);
   assert.doesNotMatch(html, /This is the first capture|Not observed|Left the list/);
 });
 
@@ -310,6 +310,11 @@ test('the card has no stretch line, no removal day and no first-absence wording 
   }
   assert.equal(run(ctx, "copy.fi.histLeft('11.11.2026')"), 'Viimeksi listalla kaappauksessa 11.11.2026.');
   assert.equal(run(ctx, "copy.fi.histLeftLatest('30.11.2026')"), 'Ei listalla viimeisimmässä kaappauksessa (30.11.2026).');
+  const note = 'If a notice’s start or notification date is edited, it counts as a new notice.', noteFi = 'Jos ilmoituksen alkamis- tai ilmoituspäivää muutetaan, se lasketaan uudeksi ilmoitukseksi.';
+  assert.equal(run(ctx, "copy.en.histEndNone('14')"), `No change seen in the same notice between captures at most 14 days apart. ${note}`);
+  assert.equal(run(ctx, "copy.fi.histEndNone('14')"), `Samassa ilmoituksessa ei havaittu muutosta enintään 14 päivän välein otettujen tallenteiden välillä. ${noteFi}`);
+  assert.equal(run(ctx, "copy.fi.histEndChanged(3, 2, 1, 31, '14')"), `Yrityksen arvio muuttui 3 kertaa samassa ilmoituksessa: 2 myöhemmäksi, 1 aikaisemmaksi. Suurin siirto myöhempään päivään: 31 päivää. Vain enintään 14 päivän välein otettujen tallenteiden väliset muutokset lasketaan. ${noteFi}`);
+  assert.ok(run(ctx, "copy.en.histEndChanged(1, 1, 0, 5, '14')").endsWith(note) && run(ctx, "copy.en.histEndChanged(2, 0, 2, 0, '14')").endsWith(note));
   assert.equal(run(ctx, 'copy.en.histFirstArchive'), 'Already on the list in the first capture of the archive. When that listing began is unknown.');
   assert.equal(run(ctx, 'copy.fi.histFirstArchive'), 'Jo listalla arkiston ensimmäisessä kaappauksessa. Listauksen alkamisajankohta ei ole tiedossa.');
 });
