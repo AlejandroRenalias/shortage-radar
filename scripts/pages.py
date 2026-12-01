@@ -336,6 +336,7 @@ def trends():
 <section class="panel panel-wide" id="end-changes" aria-labelledby="end-changes-title"><h2 id="end-changes-title" data-i18n="endChangesTitle">End dates that changed</h2><p id="end-changes-text" class="big-note"></p><p id="end-changes-note" class="note"></p></section>
 <section class="panel panel-wide cite" id="cite-box" aria-labelledby="cite-title" hidden><h2 id="cite-title" data-i18n="citeTitle">Cite this site</h2><p class="note" data-i18n="citeIntro">Use the data date and the source when you cite these figures.</p><p id="citation" class="citation"></p><button type="button" class="btn" id="copy-cite" data-i18n="copyCite">Copy citation</button> <span id="copy-status" role="status"></span></section>
 </div>
+<div class="wrap"><a class="path" href="research.html"><span><strong data-i18n="trendsResearchTitle">Research</strong><span data-i18n="trendsResearchText">Categories, long-term counts and how packages spread over companies.</span></span></a></div>
 <div class="wrap">{load_error()}</div>'''
 
 
