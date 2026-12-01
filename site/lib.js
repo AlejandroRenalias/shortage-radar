@@ -574,7 +574,8 @@ const fetchJson = url => fetch(url).then(r => { if (!r.ok) throw Error(url); ret
 let currentPromise;
 const loadCurrent = () => currentPromise || (currentPromise = fetchJson('current.json'));
 // The small file with the source dates of this build, for pages that load no other data (the EU list pages).
-const loadSource = () => fetchJson('source.json');
+let sourcePromise;
+const loadSource = () => sourcePromise || (sourcePromise = fetchJson('source.json'));
 let summaryPromise;
 const loadSummary = () => summaryPromise || (summaryPromise = fetchJson('summary.json'));
 function showLoadError() {
@@ -693,8 +694,9 @@ function followChange(item, view) {
 }
 // Loads the data files of the followed packages, one request for each distinct file (last two digits), and returns Map(vnr -> view or null).
 // A file that cannot be loaded or is not usable gives null for its packages: "could not check", no change. `cache` keeps the answers of a visit.
-// The files are bound to the build of this visit: a file counts only when its generated_at equals the one of current.json (loaded once, shared with the page). No build, no check.
-const followBuild = () => loadCurrent().then(d => fwObject(d) && typeof d.generated_at === 'string' && d.generated_at !== '' ? d.generated_at : null, () => null);
+// The files are bound to the build of this visit: a file counts only when its generated_at equals the one of source.json (981 bytes, loaded once and shared). A page that already loads
+// current.json for its own use (the home page) shares that load instead of making a second request; both carry the same generated_at. No build, no check.
+const followBuild = () => (currentPromise ? loadCurrent() : loadSource()).then(d => fwObject(d) && typeof d.generated_at === 'string' && d.generated_at !== '' ? d.generated_at : null, () => null);
 function loadFollowViews(vnrs, cache = new Map()) {
   const shards = [...new Set(vnrs.map(v => v.slice(-2)))];
   return Promise.all([followBuild()].concat(shards.map(s => {

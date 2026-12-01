@@ -229,7 +229,7 @@ test('storeChanges stores the comparison and leaves the saved state; markSeen up
 // ---- the My medicines page
 
 const SHARD_FILES = shardOf([ev('111111', {name: 'Alpha'}), ev('222222', {name: 'Beta', removed_on: '2026-11-30', last_seen: '2026-11-29'}), ev('333333', {name: 'Gamma', EndingDate: '2027-03-01'}), ev('444444', {name: 'Delta'})]);
-const filesOf = (extra = {}) => ({'p/11.json': SHARD_FILES, 'p/22.json': SHARD_FILES, 'p/33.json': SHARD_FILES, 'p/44.json': SHARD_FILES, 'source.json': {snapshot_date: DAY1, source_metadata: {}}, 'current.json': {snapshot_date: DAY1, generated_at: 'B1', events: []}, ...extra});
+const filesOf = (extra = {}) => ({'p/11.json': SHARD_FILES, 'p/22.json': SHARD_FILES, 'p/33.json': SHARD_FILES, 'p/44.json': SHARD_FILES, 'source.json': {snapshot_date: DAY1, generated_at: 'B1', source_metadata: {}}, ...extra});
 const SEED = [item('111111', {listed: false, end: null}), item('222222'), item('333333', {end: '2027-01-31'}), item('444444'), item('555555')];
 
 test('the page shows what changed and the status of each package, with the exact words', async () => {
@@ -329,7 +329,7 @@ test('a data file that is missing (404), has the wrong shape, or fails (network)
   for (const [label, files] of wrong) {
     const storage = withStorage([item('111111', {listed: false, end: null})], [{vnr: '111111', kind: 'estimate', date: '2026-11-25', from: '2026-12-01', to: '2026-12-15'}].map(p => ({...p, vnr: '111111'})));
     const before = storage.map.get(KEY);
-    const page = await myPage({storage, files: {'source.json': {snapshot_date: DAY1, source_metadata: {}}, 'current.json': {snapshot_date: DAY1, generated_at: 'B1', events: []}, ...files}});
+    const page = await myPage({storage, files: {'source.json': {snapshot_date: DAY1, generated_at: 'B1', source_metadata: {}}, ...files}});
     assert.match(textOf(page), /Could not check now/, label);
     assert.doesNotMatch(textOf(page), /On Fimea’s shortage list|Not on Fimea’s shortage list/, label);
     assert.equal(storage.map.get(KEY), before, `${label}: nothing written, the saved state and the earlier change are kept`);
@@ -414,7 +414,7 @@ test('names and companies from a data file are inserted as text: no element is c
   const hostile = '<img src=x onerror=alert(1)>';
   const shard = shardOf([ev('111111', {name: hostile, strength: '<b>5 mg</b>', Company: '<script>alert(2)</script>', pack_label: {en: '<svg onload=alert(3)>', fi: 'x'}}), ev('333333', {name: hostile, EndingDate: '2027-03-01'})]);
   const storage = withStorage([item('111111', {listed: false, end: null}), item('333333', {end: '2027-01-31'})], []);
-  const page = await myPage({storage, files: {'p/11.json': shard, 'p/33.json': shard, 'source.json': {snapshot_date: DAY1, source_metadata: {}}, 'current.json': {snapshot_date: DAY1, generated_at: 'B1', events: []}}});
+  const page = await myPage({storage, files: {'p/11.json': shard, 'p/33.json': shard, 'source.json': {snapshot_date: DAY1, generated_at: 'B1', source_metadata: {}}}});
   const root = page.doc.roots.my;
   assert.ok(textOf(page).includes(hostile), 'the text is shown as text');
   assert.ok(textOf(page).includes('<script>alert(2)</script>'));
@@ -478,12 +478,12 @@ test('a write made while another tab changed the list does not lose that change 
 
 // ---- the Follow button on the medicine page
 
-function medicinePage(storage, snapshot = shardOf([ev('111111', {name: 'Alpha'})])) {
+function medicinePage(storage, snapshot = shardOf([ev('111111', {name: 'Alpha'})]), build = 'B1') {
   const page = makePage({page: 'x', storage});
   for (const id of ['follow-btn', 'follow-note', 'follow-link']) page.add(id);
   page.doc.roots['follow-link'].hidden = true;
   load(page, ['i18n.js', 'lib.js', 'medicine.js']);
-  page.run(`vnr = '111111'; shard = ${JSON.stringify(snapshot)}`);
+  page.run(`vnr = '111111'; shard = ${JSON.stringify(snapshot)}; followBuildId = ${JSON.stringify(build)}`);
   return page;
 }
 
@@ -670,9 +670,8 @@ test('the page has the one h1, is not in the main menu, and the built text equal
 
 // ======== Review of PR 50 (four blockers): every reproduction is a test ========
 
-const CURRENT = {snapshot_date: DAY1, generated_at: 'B1', events: []};
 const oneShard = (events, over = {}) => ({...shardOf(events), ...over});
-const base = (extra = {}) => ({'source.json': {snapshot_date: DAY1, source_metadata: {}}, 'current.json': CURRENT, ...extra});
+const base = (extra = {}) => ({'source.json': {snapshot_date: DAY1, generated_at: 'B1', source_metadata: {}}, ...extra});
 
 // ---- 1. stale or mixed responses must not make false changes
 
@@ -722,9 +721,12 @@ test('1c. a file of another build (generated_at differs) or no build at all give
   const cases = [
     ['another build', base({'p/11.json': oneShard([ev('111111')], {generated_at: 'B0'})})],
     ['file without generated_at', base({'p/11.json': noStamp})],
-    ['current.json missing', {'source.json': base()['source.json'], 'p/11.json': shardOf([ev('111111')])}],
-    ['current.json without generated_at', base({'current.json': {snapshot_date: DAY1, events: []}, 'p/11.json': shardOf([ev('111111')])})],
-    ['current.json empty generated_at', base({'current.json': {generated_at: '', events: []}, 'p/11.json': oneShard([ev('111111')], {generated_at: ''})})]];
+    ['source.json missing (404)', {'p/11.json': shardOf([ev('111111')])}],
+    ['source.json network error', {'source.json': 'network', 'p/11.json': shardOf([ev('111111')])}],
+    ['source.json not an object', {'source.json': [1, 2], 'p/11.json': shardOf([ev('111111')])}],
+    ['source.json without generated_at', {'source.json': {snapshot_date: DAY1}, 'p/11.json': shardOf([ev('111111')])}],
+    ['source.json empty generated_at', {'source.json': {generated_at: ''}, 'p/11.json': oneShard([ev('111111')], {generated_at: ''})}],
+    ['source.json generated_at not text', {'source.json': {generated_at: 5}, 'p/11.json': oneShard([ev('111111')], {generated_at: 5})}]];
   for (const [label, files] of cases) {
     const storage = withStorage([item('111111', {listed: false, end: null})], []);
     const before = storage.map.get(KEY);
@@ -879,4 +881,39 @@ test('4c. an earlier pending entry is not dropped when its replacement cannot be
   load(direct, ['i18n.js', 'lib.js']);
   const r = plain(direct.run(`(() => { const x = storeChanges(new Map([['111111', followView('111111', ${JSON.stringify(shardOf([ev('111111', {EndingDate: '2027-01-31'})]))})]])); return {ok: x.ok, unsaved: x.unsaved, shown: x.shown}; })()`));
   assert.equal(r.ok, false); assert.equal(r.unsaved, false); assert.deepEqual(r.shown, [old]);
+});
+
+// ---- the build time comes from source.json (small), never from a second download of current.json
+
+test('which requests each page makes for the build binding: source.json only (my page, medicine page), and the home page shares its own current.json load', async () => {
+  const storage = withStorage([item('111111')], []);
+  const my = await myPage({storage, files: base({'p/11.json': shardOf([ev('111111')])})});
+  assert.deepEqual(my.requests.slice().sort(), ['p/11.json', 'source.json'], 'one source.json request, shared with the page chrome');
+  // Home page (data-page index): the badge check shares the page's current.json load and makes no source.json request.
+  const home = makePage({page: 'index', storage, files: {'current.json': {snapshot_date: DAY1, generated_at: 'B1', events: [], source_metadata: {}}, 'removed.json': {events: []}, 'p/11.json': shardOf([ev('111111', {EndingDate: '2027-03-01'})]), 'source.json': {generated_at: 'B1'}}});
+  for (const id of ['q', 'pt-form', 'pt-results', 'pt-more', 'pt-more-row', 'pt-page', 'loading', 'load-error', 'pt-count', 'pt-status', 'pt-week']) home.add(id);
+  home.add('pt-my-badge', {hidden: true});
+  load(home, ['i18n.js', 'lib.js', 'patient.js']); await settle();
+  assert.equal(home.requests.filter(u => u === 'current.json').length, 1);
+  assert.equal(home.requests.filter(u => u === 'source.json').length, 0);
+  assert.equal(home.requests.filter(u => u === 'p/11.json').length, 1);
+  assert.equal(saved(storage).pending.length, 1, 'the check ran with the build time of current.json');
+});
+
+test('the Follow button on the medicine page uses the same build binding', () => {
+  const mismatch = medicinePage(storageOf(), shardOf([ev('111111')]), 'B0');
+  mismatch.run('syncFollow()');
+  assert.equal(mismatch.doc.roots['follow-btn'].disabled, true);
+  assert.match(mismatch.doc.roots['follow-note'].textContent, /We cannot follow this package right now/);
+  const none = medicinePage(storageOf(), shardOf([ev('111111')]), null);
+  none.run('syncFollow()'); assert.equal(none.doc.roots['follow-btn'].disabled, true);
+  none.run('toggleFollow()'); assert.equal(none.ctx.localStorage.map.has(KEY), false);
+  // While the build time is still loading the button waits (disabled, no reason shown).
+  const loading = medicinePage(storageOf(), shardOf([ev('111111')]), undefined);
+  loading.run('followBuildId = undefined; syncFollow()');
+  assert.equal(loading.doc.roots['follow-btn'].disabled, true);
+  assert.equal(loading.doc.roots['follow-note'].textContent, 'Saved on this device only. No account.');
+  // Once it has loaded and matches, following works.
+  loading.run("followBuildId = 'B1'; syncFollow()");
+  assert.equal(loading.doc.roots['follow-btn'].disabled, false);
 });

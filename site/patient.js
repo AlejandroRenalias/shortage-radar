@@ -192,11 +192,11 @@ if (typeof document !== 'undefined' && document.documentElement.dataset && docum
     if (button) { input.value = button.dataset.ptQuery; clearTimeout(typing); readQuery(input.value, true); }
   });
   start(render);
-  checkFollowed();
   window.addEventListener('storage', e => { if (e.key === null || e.key === FOLLOW_KEY) { unsavedChanges = null; followBadge(); } });
   window.addEventListener('focus', followBadge);
   if (query) ensureNames();
   loadCurrent().then(d => { currentRows = relevant(d.events); snapshotDate = d.snapshot_date; renderChrome(d); render(); }).catch(showLoadError);
+  checkFollowed();   // after loadCurrent() has started: the check shares that request for the build time and makes none of its own
   loadSummary().then(d => { summary = d; if (!chromeData) renderChrome(d); renderExtra(); }).catch(() => {});
   fetchJson('week.json').then(w => { week = w; renderExtra(); }).catch(() => {});
   loadRemoved().then(d => { pastRows = d.events || []; render(); }).catch(() => { pastRows = []; render(); });

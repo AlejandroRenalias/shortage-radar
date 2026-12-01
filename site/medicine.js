@@ -115,6 +115,8 @@ function followMarkup() {
     + `<p class="follow-note" id="follow-note">${esc(t.followNote)}</p><a class="follow-link" id="follow-link" href="my.html" hidden>${esc(t.followMyLink)}</a></div>`;
 }
 let followMessage = '';
+let followBuildId;   // the build time of this visit (source.json): undefined while loading, null when it could not be read
+
 // Sets the button from what is saved on this device. Called after every draw, when another tab changes the list and when the window gets focus.
 function syncFollow() {
   const button = $('follow-btn'), t = copy[language];
@@ -122,15 +124,16 @@ function syncFollow() {
   const saved = readFollow(), following = saved.items.some(x => x.vnr === vnr);
   const blocked = saved.status === 'blocked';
   // A package whose state cannot be verified (a notice row that is incomplete or not valid) cannot be followed: say so, never leave a button that does nothing.
-  const view = followView(vnr, shard), unverified = !following && (!view || !view.found);
+  const view = followBuildId === undefined ? undefined : followView(vnr, shard, followBuildId || ''), unverified = !following && view !== undefined && (!view || !view.found);
+  const waiting = !following && view === undefined;
   button.setAttribute('aria-pressed', String(following));
   button.textContent = following ? t.followingButton : t.followButton;
-  button.disabled = blocked || followMessage === 'full' || unverified;
+  button.disabled = blocked || followMessage === 'full' || unverified || waiting;
   $('follow-link').hidden = !following;
   $('follow-note').textContent = blocked ? t.followBlocked : followMessage === 'full' ? t.followFull : unverified ? t.followUnverified : followMessage === 'limit' ? t.followLimit : t.followNote;
 }
 function toggleFollow() {
-  const view = followView(vnr, shard);
+  const view = followBuildId === undefined ? null : followView(vnr, shard, followBuildId || '');
   followMessage = '';
   const result = updateFollow(({items, pending}) => {
     if (items.some(x => x.vnr === vnr)) return {items: items.filter(x => x.vnr !== vnr), pending: pending.filter(x => x.vnr !== vnr)};
@@ -202,6 +205,7 @@ if (typeof document !== 'undefined' && document.documentElement.dataset && docum
   // Another tab changed the list, or the visitor came back to this one: show what is saved now.
   window.addEventListener('storage', e => { if (e.key === null || e.key === FOLLOW_KEY) syncFollow(); });
   window.addEventListener('focus', syncFollow);
+  followBuild().then(b => { followBuildId = b; syncFollow(); });
   if (validVnr(vnr)) loadHistory(vnr);
   fetchJson(validVnr(vnr) ? `p/${vnr.slice(-2)}.json` : 'summary.json').then(d => { shard = validVnr(vnr) ? d : {events: [], snapshot_date: d.snapshot_date}; renderChrome(d); render(); }).catch(showLoadError);
 }
