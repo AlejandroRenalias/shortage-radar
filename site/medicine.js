@@ -12,6 +12,97 @@ function lookup(vnr, shard) {
   return gone.length ? {state: 'left', events: gone} : {state: 'missing', events: []};
 }
 let vnr = '', shard = null;
+// History card ("History on Fimea's list"): one small file for the VNR's last two digits (h/NN.json), checked strictly. Anything but a whole, consistent answer for this VNR
+// shows no card, never a number. Nothing is shown before the request has settled, and only a checked answer is kept.
+let historyShard = null, historySettled = false;
+const isObject = x => !!x && typeof x === 'object' && !Array.isArray(x);
+const sameKeys = (o, keys) => isObject(o) && Object.keys(o).length === keys.length && keys.every(k => k in o);
+const isCount = x => Number.isInteger(x) && x >= 0;
+function realDate(x) {
+  if (typeof x !== 'string' || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(x)) return false;
+  const t = new Date(x + 'T00:00:00Z');
+  return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === x;
+}
+const dayDiff = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
+function validCard(c, h) {
+  if (!sameKeys(c, ['notices', 'first_seen', 'first_capture', 'episodes', 'times', 'gaps', 'left', 'end'])) return false;
+  if (!isCount(c.notices) || c.notices < 1 || !realDate(c.first_seen) || !['', 'archive', 'series'].includes(c.first_capture)) return false;
+  const eps = c.episodes;
+  if (!Array.isArray(eps) || !eps.length || c.times !== eps.length || !isObject(eps[0]) || c.first_seen !== eps[0].first_seen) return false;
+  for (let i = 0; i < eps.length; i++) {
+    const e = eps[i];
+    if (!sameKeys(e, ['first_seen', 'last_seen', 'captures']) || !realDate(e.first_seen) || !realDate(e.last_seen) || !isCount(e.captures) || e.captures < 1) return false;
+    if (e.captures === 1 ? e.first_seen !== e.last_seen : e.first_seen >= e.last_seen) return false;
+    if (i && e.first_seen <= eps[i - 1].last_seen) return false;
+  }
+  if (c.first_seen < h.archive_start || eps[eps.length - 1].last_seen > h.snapshot_date) return false;
+  // Counts the archive can hold: no episode has more captures than days (first to last), and all of them together no more than the archive's captures.
+  const cv = h.coverage, held = cv.captures + (cv.earlier ? cv.earlier.captures : 0);
+  if (eps.some(e => e.captures > dayDiff(e.first_seen, e.last_seen) + 1) || eps.reduce((n, e) => n + e.captures, 0) > held || c.times > held) return false;
+  const kind = c.first_seen === h.archive_start ? 'archive' : (cv.earlier !== null && c.first_seen === cv.first) ? 'series' : '';
+  if (c.first_capture !== kind) return false;
+  if (!Array.isArray(c.gaps)) return false;
+  for (const g of c.gaps) {
+    if (!sameKeys(g, ['from', 'to', 'days']) || !realDate(g.from) || !realDate(g.to) || g.from >= g.to || g.days !== dayDiff(g.from, g.to) || g.days <= h.max_gap_days) return false;
+    if (!eps.some(e => e.first_seen <= g.from && g.to <= e.last_seen)) return false;
+  }
+  const lastSeen = eps[eps.length - 1].last_seen;
+  if (c.left === null) { if (lastSeen !== h.snapshot_date) return false; }
+  else if (!sameKeys(c.left, ['last_seen']) || c.left.last_seen !== lastSeen || lastSeen >= h.snapshot_date) return false;
+  const n = c.end;
+  return sameKeys(n, ['changes', 'later', 'earlier', 'max_later', 'estimate', 'current']) && ['changes', 'later', 'earlier', 'max_later'].every(k => isCount(n[k])) && n.later + n.earlier === n.changes
+    && (n.later === 0) === (n.max_later === 0) && (n.estimate === null || realDate(n.estimate)) && n.current === (c.left === null);
+}
+function validHistoryShard(d, v) {
+  if (!sameKeys(d, ['v', 'archive_start', 'snapshot_date', 'built', 'max_gap_days', 'coverage', 'packages']) || d.v !== 1 || typeof d.built !== 'string' || d.built === '' || !realDate(d.archive_start) || !realDate(d.snapshot_date) || d.archive_start > d.snapshot_date) return false;
+  if (!Number.isInteger(d.max_gap_days) || d.max_gap_days < 1) return false;
+  const cv = d.coverage, run = r => sameKeys(r, ['captures', 'first', 'last']) && isCount(r.captures) && r.captures >= 1 && realDate(r.first) && realDate(r.last) && r.first <= r.last;
+  if (!sameKeys(cv, ['captures', 'first', 'last', 'earlier']) || !run({captures: cv.captures, first: cv.first, last: cv.last}) || (cv.earlier !== null && (!run(cv.earlier) || cv.earlier.last >= cv.first || cv.earlier.first !== d.archive_start)) || cv.last !== d.snapshot_date || (cv.earlier === null && cv.first !== d.archive_start)) return false;
+  if (!isObject(d.packages) || !Object.keys(d.packages).every(k => validVnr(k) && k.slice(-2) === v.slice(-2))) return false;
+  const c = d.packages[v];
+  return isObject(c) && !('withheld' in c) && validCard(c, d);
+}
+// The card must come from the same build as the page's own data file (same build time and data date) and describe the same notices, with the same last estimate.
+function agrees(c, page, h) {
+  if (!isObject(page) || !Array.isArray(page.events) || typeof page.generated_at !== 'string' || page.generated_at === '' || h.built !== page.generated_at || h.snapshot_date !== page.snapshot_date) return false;
+  const mine = page.events.filter(e => e.NordicArticleNumber === vnr);
+  if (!mine.length || mine.length !== c.notices) return false;
+  const first = mine.map(e => e.first_seen).sort()[0], last = mine.map(e => e.last_seen).sort().pop();
+  const key = e => [e.last_seen || '', e.first_seen || '', e.DateOfTheNotification || ''].join('|');
+  const latest = mine.reduce((x, e) => key(e) > key(x) ? e : x);
+  return c.first_seen === first && c.episodes[c.episodes.length - 1].last_seen === last && (c.left === null) === mine.some(e => !e.removed_on) && c.end.estimate === (latest.EndingDate || null);
+}
+// The card: three short facts (and the estimate when it has something to say), the two statements that always stay visible, and one closed disclosure with every explanation.
+function historyMarkup(c, d) {
+  const t = copy[language], dt = dateText, cv = d.coverage, e = c.end, limit = numberText(d.max_gap_days);
+  const last = c.episodes[c.episodes.length - 1].last_seen;
+  const firstNote = {archive: t.histFirstArchive, series: t.histFirstSeries, '': ''}[c.first_capture];
+  const gaps = c.gaps.map(g => t.tlGap(dt(g.from), dt(g.to)));
+  const fact = (k, v, note) => `<div class="hist-fact"><dt class="hist-k">${esc(k)}</dt><dd class="hist-v">${esc(v)}</dd>${note ? `<dd class="hist-n">${esc(note)}</dd>` : ''}</div>`;
+  const facts = [fact(t.histLFirst, dt(c.first_seen)), fact(t.histLTimes, t.histTimes(c.times)), fact(t.histLLeft, dt(last), c.left ? t.histLeftLatest(dt(d.snapshot_date)) : '')];
+  const estimate = e.estimate ? (e.current ? t.histEndNow : t.histEndLast)(dt(e.estimate)) : '';
+  const estimateRow = estimate || e.changes ? `<dl class="hist-facts hist-est">${fact(t.histLEnd, estimate || t.tlNoEnd, e.changes ? t.histEndShort(e.changes, e.later, e.earlier) : t.histEndNoneShort)}</dl>` : '';
+  // The range of the archive, short: the year of the first date is left out when both dates share it.
+  const short = (iso) => iso.slice(0, 4) === cv.last.slice(0, 4) ? dt(iso).replace(language === 'fi' ? /\.\d{4}$/ : / \d{4}$/, language === 'fi' ? '.' : '') : dt(iso);
+  const earlier = cv.earlier ? (cv.earlier.captures === 1 ? t.histEarlier1(dt(cv.earlier.first)) : t.histEarlierN(cv.earlier.captures, dt(cv.earlier.first), dt(cv.earlier.last))) : '';
+  const more = [firstNote, t.histTimesNote].concat(gaps, [e.changes ? t.histEndChanged(e.changes, e.later, e.earlier, e.max_later, limit) : t.histEndNone(limit),
+    [t.histCover(cv.captures, dt(cv.first), dt(cv.last)), earlier, t.histUnknown].filter(Boolean).join(' ')]).filter(Boolean);
+  return `<section class="panel history" aria-labelledby="hist-title"><h2 id="hist-title">${esc(t.histTitle)}</h2><dl class="hist-facts">${facts.join('')}</dl>${estimateRow}`
+    + (c.left ? `<p class="hist-pharm">${esc(t.histLeftNote)}</p>` : '')
+    + `<p class="hist-cover">${esc(t.histCoverShort(cv.captures, short(cv.first), dt(cv.last)))}</p>`
+    + `<details class="hist-more"><summary>${esc(t.histMore)}</summary><div>${more.map(x => `<p>${esc(x)}</p>`).join('')}</div></details></section>`;
+}
+// The card's one request. Any failure (404, not JSON, wrong shape, another package) leaves historyShard empty; only a checked answer is kept.
+function loadHistory(v) {
+  return fetchJson(`h/${v.slice(-2)}.json`).then(d => { if (validHistoryShard(d, v)) historyShard = d; }, () => {}).then(() => { historySettled = true; fillHistory(); });
+}
+// Fills the slot under the timeline. It does nothing until the page's data and the card's request have both settled, and leaves it empty unless the answer is whole and agrees.
+function fillHistory() {
+  const slot = $('history-slot');
+  if (!slot || !shard || !historySettled) return;
+  const c = historyShard && validVnr(vnr) ? historyShard.packages[vnr] : null;
+  slot.innerHTML = c && agrees(c, shard, historyShard) ? historyMarkup(c, historyShard) : '';
+}
 function detailsMarkup(e) {
   const t = copy[language];
   const rows = [[t.substance, e.substances], [t.strength, strengthText(e)], [t.pack, packText(e)], [t.form, formText(e.form)], [t.formRaw, e.form], [t.group, groupName(e.atc)], ['ATC', e.atc], [t.company, e.Company], [t.vnr, e.NordicArticleNumber], [t.reported, e.DateOfTheNotification ? dateText(e.DateOfTheNotification) : '']];
@@ -69,10 +160,11 @@ function render() {
   if (found.state === 'missing') return notFound(root);
   const events = found.events, e = events[0], left = found.state === 'left', status = found.state, now = todayUTC();
   document.title = `${e.name || t.unavailable} | ${t.brand}`;
-  root.innerHTML = `<a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(t.medBack)}</span></a><div class="med-layout"><div class="med-main">${labelMarkup(e, status)}${left ? '' : impactMarkup(e, shard.groups)}${timelineMarkup(e, left)}${whatMarkup(e, status)}`
+  root.innerHTML = `<a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(t.medBack)}</span></a><div class="med-layout"><div class="med-main">${labelMarkup(e, status)}${left ? '' : impactMarkup(e, shard.groups)}${timelineMarkup(e, left)}<div id="history-slot" class="hist-slot"></div>${whatMarkup(e, status)}`
     + (events.length > 1 ? `<section class="panel"><h2>${esc(t.otherNotice)}</h2><div class="pkg-list">${events.slice(1).map(x => pkgCard(x, now)).join('')}</div></section>` : '')
     + `</div><aside class="med-side">${detailsMarkup(e)}<section class="panel share" aria-labelledby="share-title"><h2 id="share-title">${esc(t.shareTitle)}</h2><button type="button" class="btn" id="copy-page">${uiIcon('copy', 18)}<span>${esc(t.copyPage)}</span></button> <span id="copy-status" role="status"></span></section>`
     + `<p class="source-note">${esc(sourceLine(e, left, shard.snapshot_date))} <a href="https://fimea.fi/en/about_us/open-data">${esc(t.sourceLink)}</a></p></aside></div>`;
+  fillHistory();
   $('copy-page').addEventListener('click', () => {
     const done = () => { $('copy-status').textContent = copy[language].linkCopied; setTimeout(() => { $('copy-status').textContent = ''; }, 2500); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(`${location.origin}${location.pathname}?vnr=${encodeURIComponent(vnr)}`).then(done, () => {});
@@ -81,5 +173,6 @@ function render() {
 if (typeof document !== 'undefined' && document.documentElement.dataset && document.documentElement.dataset.page === 'medicine') {
   vnr = vnrFromSearch(location.search);
   start(render);
+  if (validVnr(vnr)) loadHistory(vnr);
   fetchJson(validVnr(vnr) ? `p/${vnr.slice(-2)}.json` : 'summary.json').then(d => { shard = validVnr(vnr) ? d : {events: [], snapshot_date: d.snapshot_date}; renderChrome(d); render(); }).catch(showLoadError);
 }

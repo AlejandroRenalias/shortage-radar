@@ -237,6 +237,26 @@ select{font:inherit;min-height:44px;width:100%;border:1.5px solid var(--line-str
 .details div{display:grid;gap:0}
 .details dt{font-size:.875rem;font-weight:400;color:var(--muted)}
 .details dd{margin:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+/* History card on the medicine page: three short facts (label, large value, one short line), the statements that stay visible, and one closed disclosure. Two text sizes besides the heading; the green is the site's link green. */
+.hist-slot:empty{display:none}
+.history .hist-facts{margin:0;display:grid;gap:0}
+.hist-fact{display:grid;align-content:start;gap:2px;padding:var(--s3) 0;border-top:1px solid var(--line)}
+.hist-facts:first-of-type .hist-fact:first-child{border-top:0;padding-top:0}
+.hist-k{font-size:.9375rem;color:var(--muted)}
+.hist-v{margin:0;font-size:1.375rem;line-height:1.25;font-weight:700;color:var(--ink);overflow-wrap:anywhere}
+.hist-n{margin:0;font-size:.9375rem;line-height:1.4;color:var(--muted)}
+.hist-pharm,.hist-cover{margin:var(--s3) 0 0;font-size:.9375rem;line-height:1.4;color:var(--text)}
+.hist-cover{color:var(--muted);margin-top:var(--s2)}
+.hist-more{margin-top:var(--s3);border-top:1px solid var(--line)}
+.hist-more>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:.9375rem;font-weight:500;color:var(--green-ink);border-radius:var(--r-sm)}
+.hist-more>summary:focus-visible{outline:3px solid var(--green-ink);outline-offset:2px}
+.hist-more>div{padding-bottom:var(--s2)}
+.hist-more p{margin:0 0 var(--s2);font-size:.9375rem;line-height:1.45;color:var(--muted)}
+@media (min-width:720px){
+  .history .hist-facts:not(.hist-est){grid-template-columns:repeat(3,minmax(0,1fr));gap:0 var(--s5)}
+  .history .hist-facts:not(.hist-est) .hist-fact{border-top:0;padding:0}
+  .hist-est .hist-fact{margin-top:var(--s4)}
+}
 .source-note{font-size:.9375rem;color:var(--muted);padding:0 4px}
 .not-found{max-width:640px;padding-bottom:32px}
 .not-found .bigsearch{margin:20px 0}
