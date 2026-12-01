@@ -32,6 +32,8 @@ PAGES = {
               'description': 'One group of interchangeable packages and which of them are on Fimea’s shortage list.', 'form_action': "'none'"},
     'my': {'file': 'my.html', 'nav': None, 'icon': None, 'title': 'My medicines | Shortage Radar',
            'description': 'Medicine packages you follow on this device, and what changed on Fimea’s shortage list since you last looked.', 'form_action': "'none'"},
+    'research': {'file': 'research.html', 'nav': None, 'icon': None, 'title': 'Research: counts from Fimea’s list | Shortage Radar',
+                 'description': 'Counts found in the archive of Fimea’s shortage list: categories, the number of packages over time, and companies.', 'form_action': "'none'"},
     'medicines': {'file': 'medicines.html', 'nav': None, 'icon': None, 'title': 'Medicine and its packages | Shortage Radar',
                   'description': 'One medicine on Fimea’s shortage list, with the notices and history of each package.', 'form_action': "'self'"},
 }
@@ -312,6 +314,11 @@ def my():
 <div class="wrap needs-js my" id="my"><p class="state" id="loading" data-i18n="myLoading">Loading your packages…</p></div>'''
 
 
+def research():
+    return '''<div class="wrap page-head"><h1 data-i18n="rsTitle">Research</h1><p class="lead" data-i18n="rsLead">Three questions, answered with counts of reported packages found in the data. This page does not show pharmacy stock.</p></div>
+<div class="wrap needs-js rs" id="research"><p class="state" id="loading" data-i18n="rsLoading">Loading…</p></div>'''
+
+
 def medicines():
     return f'''<div class="wrap needs-js" id="medicines"><p class="state" id="loading">Loading…</p></div>
 <div class="wrap">{load_error()}</div>'''
@@ -381,7 +388,7 @@ def render_pages(count, impact=None, critical=None, soon=0, as_of=''):
     for key, meta in PAGES.items():
         if meta.get('own'):
             continue
-        body = {'index': patient_home, 'professionals': lambda: home(count, impact, soon, as_of), 'shortages': shortages, 'trends': trends, 'about': about, 'medicine': medicine, 'group': group, 'my': my, 'medicines': medicines}[key]()
+        body = {'index': patient_home, 'professionals': lambda: home(count, impact, soon, as_of), 'shortages': shortages, 'trends': trends, 'about': about, 'medicine': medicine, 'group': group, 'my': my, 'research': research, 'medicines': medicines}[key]()
         meta = dict(meta, script={'index': 'patient.js', 'professionals': 'home.js'}.get(key, f'{key}.js'))
         out[meta['file']] = document(key, body, meta=meta)
     prefix = '/shortage-radar/'

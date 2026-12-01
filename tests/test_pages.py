@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from pages import PAGES, SITE_URL, footer, header, render_pages
 
 ROOT = Path(__file__).resolve().parents[1]
-PAGE_FILES = ['index.html', 'professionals.html', 'shortages.html', 'medicine.html', 'group.html', 'my.html', 'medicines.html', 'trends.html', 'about.html']
+PAGE_FILES = ['index.html', 'professionals.html', 'shortages.html', 'medicine.html', 'group.html', 'my.html', 'research.html', 'medicines.html', 'trends.html', 'about.html']
 
 
 def between(html, start, end):

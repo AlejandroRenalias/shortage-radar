@@ -449,6 +449,15 @@ def build():
     (ROOT / 'site/removed.json').write_text(json.dumps(dict(meta, events=[dict(r, substance_fi=search_words[r['NordicArticleNumber']]) if search_words.get(r['NordicArticleNumber']) else r for r in removed_index(es)]), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     home = summary(current, meta)
     (ROOT / 'site/summary.json').write_text(json.dumps(home, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    # The research page (r/summary.json) (research.py): checked against the files just written; whatever happens there, the build goes on.
+    try:
+        import hashlib
+        from research import publish_research
+        latest = snapshots[-1][0]
+        publish_research(ROOT / 'site', es, history, meta, current, shortages_sha256=hashlib.sha256((ROOT / 'data/snapshots' / ('imported' if latest in imported else '') / f'{latest}.txt').read_bytes()).hexdigest(),
+                         register_date=metadata.get('register_date') or register_date(register_path))
+    except Exception as error:
+        print(f'::warning::Research page not built: {type(error).__name__}: {ascii(str(error))}')
     (ROOT / 'site/week.json').write_text(json.dumps(week_file(week_summary(es, snapshots, history), metadata), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     for name, text in feeds(es, snapshots, history, critical).items():
         (ROOT / 'site' / name).write_text(text, encoding='utf-8', newline='\n')
