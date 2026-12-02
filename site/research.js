@@ -175,4 +175,5 @@ function loadResearch() {
 if (typeof document !== 'undefined' && document.documentElement.dataset && document.documentElement.dataset.page === 'research') {
   start(render);
   loadResearch();
+  markReady();
 }

@@ -4,3 +4,4 @@ function render() { if (data) renderCitation(data); }
 start(render);
 wireCitation();
 loadSummary().then(d => { data = d; renderChrome(d); render(); }).catch(() => {});
+markReady();

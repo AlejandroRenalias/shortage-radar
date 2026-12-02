@@ -417,6 +417,7 @@ def build():
     current_data['events'] = [dict(e, substance_fi=search_words[e['NordicArticleNumber']]) if search_words.get(e['NordicArticleNumber']) else e for e in current]
     history_data = {k: output[k] for k in ('history', 'end_changes', 'rss_counts', 'max_gap_days', 'newly_critical', 'triage_counts')}
     history_data['source_metadata'] = metadata
+    history_data['generated_at'] = output['generated_at']  # the page compares it with summary.json before it draws them together
     history_data['first_capture_count'] = sum(bool(e.get('listed_at_first_capture')) for e in es)
     for name, value in [('current.json', current_data), ('history.json', history_data)]:
         (ROOT / 'site' / name).write_text(json.dumps(value, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
@@ -464,7 +465,9 @@ def build():
                          register_sha256=hashlib.sha256(register_path.read_bytes()).hexdigest())
     except Exception as error:
         print(f'::warning::Research page not built: {type(error).__name__}: {ascii(str(error))}')
-    (ROOT / 'site/week.json').write_text(json.dumps(week_file(week_summary(es, snapshots, history), metadata), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    week = week_file(week_summary(es, snapshots, history), metadata)
+    week and week.update(generated_at=shard_meta['generated_at'])  # the same build time, for the same comparison
+    (ROOT / 'site/week.json').write_text(json.dumps(week, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     for name, text in feeds(es, snapshots, history, critical).items():
         (ROOT / 'site' / name).write_text(text, encoding='utf-8', newline='\n')
     eu = eu_list.load_eu_list()

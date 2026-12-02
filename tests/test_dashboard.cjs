@@ -524,7 +524,7 @@ test('the stale warning also shows on the EU list page, a code page and the meth
   assert.ok(names.includes('critical.html') && names.includes('critical-methods.html') && names.some(n => /^critical-[A-Z0-9]+\.html$/.test(n)));
   for (const name of names) {
     assert.match(out[name], /id="stale"/, name);
-    assert.match(out[name], /src="critical\.js"/, name);
+    assert.match(out[name], /src="critical\.js\?v=[0-9a-f]{10}"/, name);
   }
 });
 
@@ -714,7 +714,7 @@ test('the timeline model places the start, today and the estimate, and reports a
 test('this week summary and how-we-count note state their window and counts', () => {
   const [env, get] = pageEnv();
   const week = {from:'2026-11-13', to:'2026-11-21', days:8, new:77, left:70, count_from:751, count_to:758};
-  env.drawWeek(week, 758);
+  env.drawWeek(week);
   assert.equal(get('week').hidden, false);
   const facts = get('week-facts').innerHTML;
   assert.match(facts, /<dt>New on the list<\/dt><dd class="fact-num">77<\/dd>/);
@@ -723,10 +723,10 @@ test('this week summary and how-we-count note state their window and counts', ()
   assert.match(facts, /New records listed since 13 Nov 2026, including any that left again\./);
   assert.match(get('week-window').textContent, /capture of 13 Nov 2026, 8 days earlier/);
   assert.equal(get('feed-link').href, 'feed.xml');
-  env.drawWeek(null, 758);
+  env.drawWeek(null);
   assert.equal(get('week').hidden, true);
   vm.runInContext("language='fi'", env);
-  env.drawWeek(week, 758);
+  env.drawWeek(week);
   assert.equal(get('feed-link').href, 'feed-fi.xml');
   assert.match(get('week-facts').innerHTML, /Uudet listalla/);
   assert.match(get('week-facts').innerHTML, /myös ne, jotka ehtivät poistua uudelleen/);

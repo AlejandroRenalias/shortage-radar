@@ -3,12 +3,15 @@
 The English text here is the no-script text. site/i18n.js holds the same text for English and Finnish,
 and tests/test_pages.py checks that the two agree, so a string is only ever changed in one idea.
 """
+import hashlib
 from html import escape
+from pathlib import Path
 
 from critical_charts import hero_art
 
 
 SITE_URL = 'https://alejandrorenalias.github.io/shortage-radar/'
+ASSETS = Path(__file__).resolve().parents[1] / 'site'
 PREVIEW = SITE_URL + 'preview.png'
 PREVIEW_ALT = 'Shortage Radar / Saatavuustutka: medicine shortages in Finland'
 ARCHIVE_NOTE = 'Daily archive since 21 Nov 2026, with earlier captures from the Internet Archive.'
@@ -54,13 +57,20 @@ def icon(name):
     return f'<svg class="uicon ic-b" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">{NAV_ICONS[name]}</svg>'
 
 
+def asset(prefix, name):
+    """The address of a script or style sheet with a hash of its content. GitHub Pages lets a browser keep a file for 10 minutes; a changed file gets a new
+    address, so a new page never runs with a kept old copy."""
+    digest = hashlib.sha256((ASSETS / name).read_bytes()).hexdigest()[:10]
+    return f'{prefix}{name}?v={digest}'
+
+
 def head(page, prefix, meta):
     url = SITE_URL + ('' if page == 'index' else meta['file'])
     csp = f"default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action {meta['form_action']}"
     title, desc = escape(meta['title'], quote=True), escape(meta['description'], quote=True)
-    scripts = f'<script src="{prefix}language.js"></script><script src="{prefix}i18n.js" defer></script><script src="{prefix}lib.js" defer></script>'
+    scripts = f'<script src="{asset(prefix, "language.js")}"></script><script src="{asset(prefix, "i18n.js")}" defer></script><script src="{asset(prefix, "lib.js")}" defer></script>'
     if meta.get('script'):
-        scripts += f'<script src="{prefix}{meta["script"]}" defer></script>'
+        scripts += f'<script src="{asset(prefix, meta["script"])}" defer></script>'
     canonical = f'<link rel="canonical" href="{url}">' if page != '404' else ''
     og = (f'<meta property="og:title" content="{title}"><meta property="og:description" content="{desc}"><meta property="og:type" content="website"><meta property="og:url" content="{url}">'
           f'<meta property="og:image" content="{PREVIEW}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="{PREVIEW_ALT}">'
@@ -71,7 +81,7 @@ def head(page, prefix, meta):
             f'<link rel="alternate" type="application/atom+xml" title="Shortage Radar: changes (English)" href="{prefix}feed.xml"><link rel="alternate" type="application/atom+xml" title="Saatavuustutka: muutokset (suomi)" href="{prefix}feed-fi.xml">\n'
             f'<link rel="icon" href="{prefix}favicon.svg" type="image/svg+xml"><link rel="icon" href="{prefix}favicon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="{prefix}apple-touch-icon.png">\n'
             f'<link rel="preload" href="{prefix}fonts/atkinson-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="{prefix}fonts/public-sans-digits.woff2" as="font" type="font/woff2" crossorigin>\n'
-            f'<title>{escape(meta["title"])}</title><link rel="stylesheet" href="{prefix}style.css">{scripts}</head>')
+            f'<title>{escape(meta["title"])}</title><link rel="stylesheet" href="{asset(prefix, "style.css")}">{scripts}</head>')
 
 
 def header(current, prefix):
@@ -115,8 +125,9 @@ def document(page, body, prefix='', meta=None):
             f'<main id="main" tabindex="-1">\n{body}\n</main>\n{footer(prefix)}\n</body></html>\n')
 
 
-def load_error(extra=''):
-    return f'<p class="state" id="load-error" hidden>Data could not be loaded. Try again later. / Tietoja ei voitu ladata. Yritä myöhemmin uudelleen. <a href="https://fimea.fi/en/about_us/open-data">Fimea</a></p>{extra}'
+def load_error(link=True):
+    fimea = ' <a href="https://fimea.fi/en/about_us/open-data">Fimea</a>' if link else ''
+    return f'<p class="state" id="load-error" hidden>Data could not be loaded. Try again later. / Tietoja ei voitu ladata. Yritä myöhemmin uudelleen.{fimea}</p>'
 
 
 def search_icon():
@@ -311,12 +322,14 @@ def group():
 
 def my():
     return '''<div class="wrap page-head"><h1 data-i18n="myTitle">My medicines</h1><p class="lead" data-i18n="myLead">Packages you follow on this device, and what changed.</p></div>
-<div class="wrap needs-js my" id="my"><p class="state" id="loading" data-i18n="myLoading">Loading your packages…</p></div>'''
+<div class="wrap needs-js my" id="my"><p class="state" id="loading" data-i18n="myLoading">Loading your packages…</p></div>
+<div class="wrap">''' + load_error() + '</div>'
 
 
 def research():
     return '''<div class="wrap page-head"><h1 data-i18n="rsTitle">Research</h1><p class="lead" data-i18n="rsLead">Three questions, answered with counts of reported packages found in the data. This page does not show pharmacy stock.</p></div>
-<div class="wrap needs-js rs" id="research"><p class="state" id="loading" data-i18n="rsLoading">Loading…</p></div>'''
+<div class="wrap needs-js rs" id="research"><p class="state" id="loading" data-i18n="rsLoading">Loading…</p></div>
+<div class="wrap">''' + load_error(link=False) + '</div>'   # the research page has no links in its main part
 
 
 def medicines():

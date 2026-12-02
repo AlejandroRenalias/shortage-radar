@@ -273,6 +273,6 @@ test('the medicine page and the shortage list link to the group page, and the pa
   const nav = pages['group.html'].match(/<nav class="nav"[\s\S]*?<\/nav>/)[0];
   assert.equal((nav.match(/<a /g) || []).length, 5);
   assert.doesNotMatch(nav, /group\.html/);
-  assert.match(pages['group.html'], /<script src="group\.js" defer><\/script>/);
+  assert.match(pages['group.html'], /<script src="group\.js\?v=[0-9a-f]{10}" defer><\/script>/);
   assert.doesNotMatch(pages['index.html'] + pages['shortages.html'], /href="group\.html/);
 });

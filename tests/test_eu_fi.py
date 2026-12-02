@@ -77,7 +77,7 @@ def test_a_built_page_names_its_title_and_description_in_both_languages():
     for name, page in W.eu_pages().items():
         head = re.search(r'data-title-en="([^"]+)" data-title-fi="([^"]+)" data-desc-en="([^"]+)" data-desc-fi="([^"]+)"', page)
         assert head and head.group(1) != head.group(2) and head.group(3) != head.group(4), name
-        assert '<script src="critical.js" defer></script>' in page, name      # every EU page loads the one script that swaps them
+        assert '<script src="critical.js?v=' in page, name      # every EU page loads the one script that swaps them
 
 
 def test_options_placeholders_and_aria_labels_carry_both_languages():

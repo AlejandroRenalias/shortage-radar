@@ -84,3 +84,4 @@ if (input) {
 start(() => { applyEuLanguage(); if (listReady) redrawList(); });
 loadSource().then(renderChrome).catch(() => {});
 if (input) { runFilter(); listReady = true; }
+markReady();

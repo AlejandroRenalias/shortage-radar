@@ -3,6 +3,7 @@
 // "Not on Fimea's list now" covers a package that left the list and a name that the register has but that was never on the list (names.json, built from the register).
 // The page says nothing about stock, other packages or what to do with a medicine; each card ends with one next step.
 const SHOWN = 5;
+let currentBuild = null, pastBuild = null;   // the two lists a search combines, for their build times
 let currentRows = null, pastRows = null, summary = null, week = null, registerNames = null, snapshotDate = '', query = '', shown = SHOWN, typing;
 
 const byName = (a, b) => (a.name || '').localeCompare(b.name || '', language) || (a.strength || '').localeCompare(b.strength || '', language, {numeric: true}) || (a.NordicArticleNumber || '').localeCompare(b.NordicArticleNumber || '');
@@ -144,9 +145,11 @@ function renderExtra() {
   if (!count) return;
   if (summary && Number.isFinite(summary.short_now)) { count.textContent = t.heroLine(summary.short_now, summary.expected_soon || 0); $('pt-status').hidden = false; }
   const box = $('pt-week');
-  box.hidden = !week;
-  if (!week) return;
+  // The week's counts are shown only beside the summary of the same build; this box is inside the card that needs the summary.
+  box.hidden = !week || !summary;
+  if (box.hidden) return;
   $('pt-week-title').textContent = t.factsTitle;
+  if (!sameBuild(week, summary)) { $('pt-week-since').textContent = t.mixedBuild; $('pt-week-facts').innerHTML = ''; return; }
   $('pt-week-since').textContent = t.factsSince(dateText(week.from));
   const facts = [[t.factNew, week.new, t.factNewNote], [t.factLeft, week.left, t.factLeftNote]];
   $('pt-week-facts').innerHTML = facts.map(([label, value, note]) => `<div class="pt-fact"><dd class="pt-fact-num">${esc(numberText(value))}</dd><dt>${esc(label)}</dt><dd class="pt-fact-note">${esc(note)}</dd></div>`).join('');
@@ -166,6 +169,8 @@ function checkFollowed() {
   loadFollowViews(saved.items.map(x => x.vnr)).then(views => { const r = storeChanges(views); unsavedChanges = r.unsaved ? r.shown : null; followBadge(); }).catch(() => {});
 }
 function render() {
+  // At the first deployment of versioned addresses a browser can run this script with the older lib.js it kept: say that the data did not load (a reload fixes it).
+  if (typeof sameBuild !== 'function') { showLoadError(); return; }
   renderExtra();
   followBadge();
   const section = $('pt-page');
@@ -173,6 +178,12 @@ function render() {
   const box = $('pt-results'), ready = Boolean(currentRows && pastRows && (registerNames || namesFailed));
   $('loading').hidden = !query || ready || !$('load-error').hidden;
   if (!query || !ready) { box.innerHTML = ''; $('pt-more-row').hidden = true; return; }
+  // A card says what the current list and the earlier list say together, and the count above it comes from the summary: from different builds, no card.
+  if ([pastBuild, summary].some(other => other && !sameBuild(currentBuild, other))) {
+    box.innerHTML = `<article class="pt-card pt-notfound">${stateLine('unknown', copy[language].mixedBuild)}<p class="pt-next">${esc(copy[language].ptNotFoundNext)}</p></article>`;
+    $('pt-more-row').hidden = true;
+    return;
+  }
   const items = answerFor(query, currentRows, pastRows, registerNames, pastFailed);
   const note = namesFailed && !registerNames ? `<p class="pt-note">${esc(copy[language].ptNamesLimited)}</p>` : '';
   box.innerHTML = note + items.slice(0, shown).map(cardMarkup).join('');
@@ -202,9 +213,10 @@ if (typeof document !== 'undefined' && document.documentElement.dataset && docum
   window.addEventListener('storage', e => { if (e.key === null || e.key === FOLLOW_KEY) { unsavedChanges = null; followBadge(); } });
   window.addEventListener('focus', followBadge);
   if (query) ensureNames();
-  loadCurrent().then(d => { currentRows = relevant(d.events); snapshotDate = d.snapshot_date; renderChrome(d); render(); }).catch(showLoadError);
+  loadCurrent().then(d => { currentBuild = d; currentRows = relevant(d.events); snapshotDate = d.snapshot_date; renderChrome(d); render(); }).catch(showLoadError);
   checkFollowed();   // after loadCurrent() has started: the check shares that request for the build time and makes none of its own
-  loadSummary().then(d => { summary = d; if (!chromeData) renderChrome(d); renderExtra(); }).catch(() => {});
+  loadSummary().then(d => { summary = d; if (!chromeData) renderChrome(d); render(); }).catch(() => {});
   fetchJson('week.json').then(w => { week = w; renderExtra(); }).catch(() => {});
-  loadRemoved().then(d => { pastRows = d.events || []; render(); }).catch(() => { pastRows = []; pastFailed = true; render(); });
+  loadRemoved().then(d => { pastBuild = d; pastRows = d.events || []; render(); }).catch(() => { pastRows = []; pastFailed = true; render(); });
+  markReady();
 }

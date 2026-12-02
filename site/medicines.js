@@ -80,11 +80,12 @@ function packageUrlWhenAbsent(data, vnr) {
   return validVnr(vnr) && (!data || data.missing || !(data.packages || []).some(p => p.vnr === vnr)) ? `medicine.html?vnr=${vnr}` : '';
 }
 // A missing file is an unknown address, not a load error.
-const loadPage = id => fetch(`m/${id}.json`).then(r => r.status === 404 ? null : r.ok ? r.json() : Promise.reject(Error(id)));
+const loadPage = id => fetch(`m/${id}.json`, {cache: 'no-cache'}).then(r => r.status === 404 ? null : r.ok ? r.json() : Promise.reject(Error(id)));
 if (typeof document !== 'undefined' && document.documentElement.dataset && document.documentElement.dataset.page === 'medicines') {
   medicineId = idFromSearch(location.search);
   selectedVnr = vnrFromSearch(location.search);
   start(render);
   (validId(medicineId) ? loadPage(medicineId) : Promise.resolve(null)).then(d => d || fetchJson('summary.json').then(s => ({missing: true, snapshot_date: s.snapshot_date, source_metadata: s.source_metadata, generated_at: s.generated_at, last_checked: s.last_checked})))
     .then(d => { const away = packageUrlWhenAbsent(d, selectedVnr); if (away) return location.replace(away); page = d; renderChrome(d); render(); }).catch(showLoadError);
+  markReady();
 }

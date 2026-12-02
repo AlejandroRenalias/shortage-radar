@@ -31,12 +31,14 @@ function drawTable(history) {
   const t = copy[language];
   $('chart-table').innerHTML = `<table><thead><tr><th scope="col">${esc(t.thDate)}</th><th scope="col">${esc(t.thCount)}</th><th scope="col">${esc(t.thSource)}</th></tr></thead><tbody>${history.slice().reverse().map(h => `<tr><td>${esc(dateText(h.date))}</td><td>${numberText(h.count)}</td><td>${esc(h.imported ? t.importedSource : t.savedSource)}</td></tr>`).join('')}</tbody></table>`;
 }
-function drawWeek(w, total) {
+// `mixed`: the week file is from another build than the page's counts, so none of its numbers are shown.
+function drawWeek(w, mixed) {
   const t = copy[language], n = numberText; $('feed-link').href = language === 'fi' ? 'feed-fi.xml' : 'feed.xml';
   if (!w) { $('week').hidden = true; return; }
+  if (mixed) { $('week').hidden = false; $('week-window').textContent = t.mixedBuild; $('week-facts').innerHTML = ''; return; }
   const from = dateText(w.from); $('week').hidden = false;
   $('week-window').textContent = t.weekWindow(from, n(w.days));
-  $('week-facts').innerHTML = [[t.weekNew, n(w.new), t.weekNewNote(from)], [t.weekLeft, n(w.left), t.weekLeftNote(from)], [t.weekTotal, n(total), t.weekTotalNote(n(total), n(w.count_from), from)]].map(([label, value, note]) => `<div class="fact"><dt>${esc(label)}</dt><dd class="fact-num">${esc(value)}</dd><dd class="fact-note">${esc(note)}</dd></div>`).join('');
+  $('week-facts').innerHTML = [[t.weekNew, n(w.new), t.weekNewNote(from)], [t.weekLeft, n(w.left), t.weekLeftNote(from)], [t.weekTotal, n(w.count_to), t.weekTotalNote(n(w.count_to), n(w.count_from), from)]].map(([label, value, note]) => `<div class="fact"><dt>${esc(label)}</dt><dd class="fact-num">${esc(value)}</dd><dd class="fact-note">${esc(note)}</dd></div>`).join('');
 }
 // One dated fact: how many current notices changed their end date in our captures (build.py end_date_changes).
 function drawEndChanges(c) {
@@ -61,6 +63,8 @@ function drawDates(d) {
   $('data-date').textContent = copy[language].dataDate(dateText(d.snapshot_date));
   renderCitation(d);
   if (!historyData) { if (historyFailed) { $('history-note').textContent = copy[language].historyError; $('end-changes-note').textContent = copy[language].historyError; } return; }
+  // History from another build than the page's counts: the chart and the lists made from it stay empty.
+  if (!sameBuild(d, historyData)) { for (const id of ['history-note', 'end-changes-note', 'new-crit-method']) $(id).textContent = copy[language].mixedBuild; return; }
   const h = historyData, t = copy[language], own = h.history.filter(x => !x.imported).length, imported = h.history.length - own;
   const gaps = h.history.filter(x => x.gap_days > h.max_gap_days).map(x => t.gapBefore(numberText(x.gap_days), dateText(x.date)));
   $('history-note').textContent = t.historySummary(numberText(h.history.length), dateText(d.archive_start), numberText(imported), numberText(own), gaps.join('; '), numberText(h.first_capture_count));
@@ -76,7 +80,7 @@ function renderData() {
   drawDates(d);
   const now = todayUTC(), longest = d.longest.filter(e => parsedDate(e.UnavailableFrom) && parsedDate(e.UnavailableFrom).valueOf() <= now).slice(0, 5);
   $('longest-list').innerHTML = longest.map(e => `<li><div><strong><a href="medicine.html?vnr=${esc(e.NordicArticleNumber)}">${esc(nameWithStrength(e) || t.unavailable)}</a></strong><small>${esc(packText(e))}</small><small>${esc(e.Company)}</small><small>${esc(t.since)} ${esc(dateText(e.UnavailableFrom))}</small></div><span class="duration">${esc(t.days(daysBetween(parsedDate(e.UnavailableFrom).valueOf(), now)).replace(/ /g, ' '))}</span></li>`).join('');
-  drawWeek(weekData, d.total); bars('atc', atc, 30);
+  drawWeek(weekData, !!weekData && !sameBuild(d, weekData)); bars('atc', atc, 30);
 }
 if (typeof document !== 'undefined' && document.documentElement.dataset && document.documentElement.dataset.page === 'trends') {
   start(renderData); wireCitation();
@@ -85,4 +89,5 @@ if (typeof document !== 'undefined' && document.documentElement.dataset && docum
     fetchJson('week.json').then(w => { weekData = w; renderData(); }).catch(() => {});
   }); }).catch(showLoadError);
   let resizeTimer; addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (historyData && Math.abs(($('chart').clientWidth || 0) - chartWidth) > 40) renderData(); }, 200); });
+  markReady();
 }

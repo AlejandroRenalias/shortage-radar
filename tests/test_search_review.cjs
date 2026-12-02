@@ -75,7 +75,7 @@ async function home(search, files) {
 }
 
 test('D3: a package-number miss says nothing about the register', async () => {
-  const [env, html, t] = await home('?q=033118', {...PAGE_FILES, 'removed.json': {events: []}});
+  const [env, html, t] = await home('?q=033118', {...PAGE_FILES, 'removed.json': {events: [], generated_at: 'x'}});
   assert.ok(!html.includes(t.ptNotFound), html);
   assert.ok(t.ptVnrNotFound && html.includes(t.ptVnrNotFound), html);
   for (const lang of ['en', 'fi']) for (const key of ['ptVnrNotFound', 'ptVnrUnchecked', 'ptVnrNext']) assert.ok(vm.runInContext(`copy.${lang}.${key}`, env), `${lang} ${key}`);
