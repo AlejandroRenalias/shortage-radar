@@ -47,22 +47,13 @@ jobs:
           ALLOW_LARGE_DROP: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_large_drop }}
           TZ: Europe/Helsinki
           REJECTED_DOWNLOAD: ${{ runner.temp }}/rejected-shortages.txt
-          CHECKED_FILE: ${{ runner.temp }}/source-checked.txt
         run: |
           if [ "$ALLOW_LARGE_DROP" = true ]; then
             python scripts/archive.py --allow-large-drop
           else
             python scripts/archive.py
           fi
-      - name: Keep the time of the successful check
-        # The artifact's name holds the time archive.py read once for this check. Later runs read it (scripts/latest_check.py); without it the time is unknown.
-        continue-on-error: true
-        timeout-minutes: 5
-        uses: actions/upload-artifact@v7
-        with:
-          name: source-checked-${{ steps.check.outputs.checked_at }}
-          path: ${{ runner.temp }}/source-checked.txt
-          retention-days: 90
+          echo "date=$(date +%F)" >> "$GITHUB_OUTPUT"
       - name: Record impact triage counts
         # The register has no history, so the counts are kept with the register of the day. A failure here does not stop the archive,
         # and does not stay quiet: the alert job opens the pipeline issue for it (register-source).
@@ -75,7 +66,7 @@ jobs:
           python scripts/fetch_register.py
           python scripts/record_triage.py
       - name: Record daily ledger
-        # LEDGER_DAY (this step and the two after it) is the day of the successful check above (output `date` of archive.py), chosen once for the run.
+        # LEDGER_DAY (this step and the two after it) is the day of the successful check above (its output `date`), chosen once for the run.
         # Appends the day's rows once; a second run on the same day adds nothing. A failure here does not stop the archive.
         continue-on-error: true
         timeout-minutes: 5

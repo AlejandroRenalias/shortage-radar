@@ -15,7 +15,6 @@ from zoneinfo import ZoneInfo
 from build import ROOT, read_snapshot
 
 URL = 'https://data.pilvi.fimea.fi/avoin-data/Shortages.txt'
-STAMP = '%Y%m%dT%H%M%SZ'
 
 
 def save_rejected(content):
@@ -50,8 +49,7 @@ def download(url):
 
 
 def main(day=None, allow_large_drop=False, now=None):
-    """Download the shortage file and save it as the snapshot of `day` when the content changed. Returns `now`, the time of this successful
-    check (read once, after the download). Its Helsinki date is the default `day`; see record_check for how the workflow keeps it.
+    """Download the shortage file and save it as the snapshot of `day` when the content changed.
 
     The job runs four times a day. A later run of the same day that finds changed content does not fail: the day's snapshot
     becomes the newer content (the list the site shows must be the latest), and the content it replaces is kept in
@@ -99,21 +97,9 @@ def main(day=None, allow_large_drop=False, now=None):
         raise
     finally:
         temporary.unlink(missing_ok=True)
-    return now
-
-
-def record_check(checked):
-    """Hand the one time of a successful check to the workflow: `date` (its Helsinki day: the ledger day and the date the run publishes) and
-    `checked_at` (the same instant in UTC). The workflow stores `checked_at` as the name of a run artifact, where scripts/latest_check.py reads it."""
-    stamp = checked.astimezone(ZoneInfo('UTC')).strftime(STAMP)
-    if os.environ.get('CHECKED_FILE'):
-        Path(os.environ['CHECKED_FILE']).write_text(stamp + '\n', encoding='utf-8')
-    if os.environ.get('GITHUB_OUTPUT'):
-        with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as f:
-            f.write(f"date={checked.astimezone(ZoneInfo('Europe/Helsinki')).date().isoformat()}\nchecked_at={stamp}\n")
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--allow-large-drop', action='store_true')
-    record_check(main(allow_large_drop=parser.parse_args().allow_large_drop))
+    main(allow_large_drop=parser.parse_args().allow_large_drop)
