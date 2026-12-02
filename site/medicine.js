@@ -98,14 +98,119 @@ function detailsMarkup(e) {
   const rows = [[t.substance, e.substances], [t.strength, strengthText(e)], [t.pack, packText(e)], [t.form, formText(e.form)], [t.formRaw, e.form], [t.group, groupName(e.atc)], ['ATC', e.atc], [t.company, e.Company], [t.vnr, e.NordicArticleNumber], [t.reported, e.DateOfTheNotification ? dateText(e.DateOfTheNotification) : '']];
   return `<section class="panel" aria-labelledby="det-title"><h2 id="det-title">${esc(t.detailsTitle)}</h2><dl class="details">${rows.filter(([, v]) => v).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></section>`;
 }
-function labelMarkup(e, status) {
+// The one wording of a package's status: the label on the page and the pharmacy view show the same sentence.
+function statusText(e, status) {
+  const t = copy[language];
+  return {now: t.medNow, soon: startPassed(e) ? `${t.medSoon} ${t.startPassed}` : t.medSoon, unknown: t.medUnknown, left: t.medLeftText(dateText(e.last_seen))}[status];
+}
+function labelMarkup(e, status, pharmacyOk) {
   const t = copy[language], spec = [strengthShown(e), packText(e)].filter(Boolean), kind = formKind(e.form);
   const tab = status === 'left' ? [t.medLeft, 'ended'] : [statusLabel(status), status === 'soon' ? 'soon' : status === 'unknown' ? 'unknown' : 'now'];
-  const line = {now: t.medNow, soon: startPassed(e) ? `${t.medSoon} ${t.startPassed}` : t.medSoon, unknown: t.medUnknown, left: t.medLeftText(dateText(e.last_seen))}[status];
+  const line = statusText(e, status);
   return `<article class="pkg pkg-${status === 'left' ? 'ended' : status} label"><p class="pkg-tab">${uiIcon(tab[1], 18)}<span>${esc(tab[0])}</span></p><div class="pkg-main"><span class="pkg-icon label-icon" title="${esc(kindLabel(kind))}">${formIcon(kind, 64)}</span><div class="pkg-id"><h1 class="pkg-name">${esc(e.name || t.unavailable)}</h1>`
     + (spec.length ? `<p class="form pkg-spec">${spec.map(x => `<span>${esc(x)}</span>`).join(' ')}</p>` : '')
     + `<p class="pkg-kind">${[formText(e.form), groupName(e.atc)].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}${isVet(e) ? `<span class="vet">${esc(t.veterinary)}</span>` : ''}</p></div></div>`
+    + (pharmacyOk ? `<div class="pharm-open-row"><button type="button" class="btn pharm-btn" id="pharm-btn" aria-haspopup="dialog">${uiIcon('pharmacy', 20)}<span>${esc(t.pharmButton)}</span></button></div>` : '')
     + `<p class="status-line">${esc(line)}</p>${followMarkup()}</article>`;
+}
+// "Show at the pharmacy": a white full-screen view of what the page already has, for the person behind the counter. No request, no new data.
+// A data file that the page's own rules call old (the banner of renderChrome) gets no button; a mixed or unreadable one never gets this far.
+function staleData(d) {
+  const checked = parsedDate(d.last_checked), newer = checked && parsedDate(d.snapshot_date) && d.snapshot_date > d.last_checked;
+  return staleSources(d.source_metadata || {}).length > 0 || (!newer && freshnessInfo(d).stale);
+}
+// The shared formatting functions read the page's language, so it is set for one call and put back.
+function inLanguage(lang, fn) {
+  const before = language;
+  language = lang;
+  try { return fn(); } finally { language = before; }
+}
+// Finnish first, always (the pharmacist reads it); the visitor's language under it when the text differs. A field the data does not have is left out.
+function pharmacyModel(e, status, snapshotDate) {
+  const own = language;
+  const pair = fn => {
+    const fi = inLanguage('fi', fn), other = own === 'fi' ? '' : inLanguage(own, fn);
+    return [{lang: 'fi', text: fi}].concat(other && other !== fi ? [{lang: own, text: other}] : []);
+  };
+  const word = key => pair(() => copy[language][key]);
+  const field = (id, key, has, value) => has ? {id, label: word(key), value: pair(value)} : null;
+  return {
+    title: word('pharmButton'),
+    close: word('pharmClose'),
+    fields: [
+      field('name', 'pharmName', e.name, () => e.name),
+      field('strength', 'strength', e.strength, () => strengthText(e)),
+      // Fimea's own Finnish form wording; in another language the page's name of the form.
+      field('form', 'form', e.form, () => language === 'fi' ? e.form : formText(e.form)),
+      field('pack', 'pack', packText(e), () => packText(e)),
+      field('substance', 'substance', e.substances, () => e.substances),
+      field('vnr', 'pharmVnr', e.NordicArticleNumber, () => e.NordicArticleNumber),
+      field('company', 'company', e.Company, () => e.Company)
+    ].filter(Boolean),
+    status: pair(() => `${statusText(e, status)} ${copy[language].pharmDate(dateText(snapshotDate))}`),
+    note: word('pharmNotShown')
+  };
+}
+// Every text goes in with textContent.
+function pharmacyNode(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function pharmacyLines(parent, className, lines) {
+  const box = pharmacyNode('div', className);
+  lines.forEach((line, i) => { const node = pharmacyNode('span', i ? 'pharm-other' : 'pharm-fi', line.text); node.lang = line.lang; box.append(node); });
+  parent.append(box);
+}
+let pharmacyView = null;   // the open dialog, else null
+let pharmacyLeaving = false;   // history.back() was asked for and has not arrived: a second tap must not leave the page
+function openPharmacy(model) {
+  if (pharmacyView || pharmacyLeaving) return;
+  const dialog = pharmacyNode('dialog', 'pharm');
+  dialog.setAttribute('aria-label', model.title.map(x => x.text).join(' / '));
+  const bar = pharmacyNode('div', 'pharm-bar'), close = pharmacyNode('button', 'pharm-close');
+  close.type = 'button';
+  pharmacyLines(close, 'pharm-close-text', model.close);
+  close.addEventListener('click', closePharmacy);
+  bar.append(close);
+  const body = pharmacyNode('div', 'pharm-body');
+  for (const f of model.fields) {
+    const row = pharmacyNode('div', `pharm-row pharm-${f.id}`);
+    pharmacyLines(row, 'pharm-label', f.label);
+    pharmacyLines(row, 'pharm-value', f.value);
+    body.append(row);
+  }
+  pharmacyLines(body, 'pharm-status', model.status);
+  pharmacyLines(body, 'pharm-note', model.note);
+  dialog.append(bar, body);
+  dialog.addEventListener('keydown', ev => { if (ev.key === 'Escape') { ev.preventDefault(); closePharmacy(); } });
+  dialog.addEventListener('cancel', ev => { ev.preventDefault(); closePharmacy(); });
+  // A browser may close a dialog on its own (a second Escape): the history entry is then taken back too.
+  dialog.addEventListener('close', () => { if (pharmacyView === dialog) closePharmacy(); });
+  document.body.append(dialog);
+  pharmacyView = dialog;
+  history.pushState({pharmacy: true}, '');
+  document.documentElement.classList.add('pharm-open');
+  dialog.showModal();
+  close.focus();
+}
+// Close and Escape go back in the browser history, so the button, the key and Back all end in removePharmacy.
+function closePharmacy() {
+  if (!pharmacyView || pharmacyLeaving) return;
+  pharmacyLeaving = true;
+  history.back();
+}
+function removePharmacy() {
+  pharmacyLeaving = false;
+  const dialog = pharmacyView;
+  if (!dialog) return;
+  pharmacyView = null;
+  if (dialog.open) dialog.close();
+  dialog.remove();
+  document.documentElement.classList.remove('pharm-open');
+  const opener = $('pharm-btn');
+  if (opener) opener.focus();
 }
 // Follow this package: the visitor's own list on this device (see "Follow" in lib.js). Only the VNR and the state are saved.
 function followMarkup() {
@@ -195,11 +300,13 @@ function render() {
   if (found.state === 'missing') return notFound(root);
   const events = found.events, e = events[0], left = found.state === 'left', status = found.state, now = todayUTC();
   document.title = `${e.name || t.unavailable} | ${t.brand}`;
-  root.innerHTML = `<a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(t.medBack)}</span></a><div class="med-layout"><div class="med-main">${labelMarkup(e, status)}${left ? '' : impactMarkup(e, shard.groups)}${timelineMarkup(e, left)}<div id="history-slot" class="hist-slot"></div>${whatMarkup(e, status)}`
+  const pharmacyOk = !staleData(shard);
+  root.innerHTML = `<a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(t.medBack)}</span></a><div class="med-layout"><div class="med-main">${labelMarkup(e, status, pharmacyOk)}${left ? '' : impactMarkup(e, shard.groups)}${timelineMarkup(e, left)}<div id="history-slot" class="hist-slot"></div>${whatMarkup(e, status)}`
     + (events.length > 1 ? `<section class="panel"><h2>${esc(t.otherNotice)}</h2><div class="pkg-list">${events.slice(1).map(x => pkgCard(x, now)).join('')}</div></section>` : '')
     + `</div><aside class="med-side">${detailsMarkup(e)}<section class="panel share" aria-labelledby="share-title"><h2 id="share-title">${esc(t.shareTitle)}</h2><button type="button" class="btn" id="copy-page">${uiIcon('copy', 18)}<span>${esc(t.copyPage)}</span></button> <span id="copy-status" role="status"></span></section>`
     + `<p class="source-note">${esc(sourceLine(e, left, shard.snapshot_date))} <a href="https://fimea.fi/en/about_us/open-data">${esc(t.sourceLink)}</a></p></aside></div>`;
   fillHistory();
+  if (pharmacyOk) $('pharm-btn').addEventListener('click', () => openPharmacy(pharmacyModel(e, status, shard.snapshot_date)));
   $('follow-btn').addEventListener('click', toggleFollow);
   syncFollow();
   $('copy-page').addEventListener('click', () => {
@@ -213,6 +320,7 @@ if (typeof document !== 'undefined' && document.documentElement.dataset && docum
   // Another tab changed the list, or the visitor came back to this one: show what is saved now.
   window.addEventListener('storage', e => { if (e.key === null || e.key === FOLLOW_KEY) syncFollow(); });
   window.addEventListener('focus', syncFollow);
+  window.addEventListener('popstate', removePharmacy);
   const build = followBuild();
   build.then(b => { followBuildId = b; syncFollow(); });
   if (validVnr(vnr)) loadHistory(vnr);
