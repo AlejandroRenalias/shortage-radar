@@ -80,7 +80,7 @@ function answerFor(text, now, past, names, pastFailed = false) {
   const parsed = parseLabel(q), listed = new Set(now.map(e => e.NordicArticleNumber)), ended = latestPast(past, listed);
   // Cards come only from an exact label (see above), or from a typed package number (VNR). A word from the middle of a name ("asmin" in "Yasmin") or a typing mistake gets no card.
   const vnr = /^\d{6}$/.test(q), exact = vnr ? e => e.NordicArticleNumber === q : e => labelMatches(e, parsed);
-  const a = now.filter(exact).sort(byName), b = ended.filter(exact).sort(byName);
+  const a = onePerVnr(now).filter(exact).sort(byName), b = ended.filter(exact).sort(byName);
   const taken = new Set([...a, ...b].map(e => fold(e.name)));
   const entries = names ? registerEntries(names) : {trade: {all: [], groups: new Map()}, substances: {all: [], groups: new Map()}};
   const match = e => ({e, m: labelMatch(e, parsed)});

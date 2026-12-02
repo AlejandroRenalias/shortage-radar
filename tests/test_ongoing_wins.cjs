@@ -52,3 +52,14 @@ test('the package page and the history card check use the ongoing notice; the ot
   assert.equal(medicine.agrees(card, page, {built: 'x', snapshot_date: '2026-12-03'}), true);
   assert.equal(medicine.agrees({...card, end: {estimate: '2026-12-31'}}, page, {built: 'x', snapshot_date: '2026-12-03'}), false);
 });
+
+test('the home search gives one card for the package, with the ongoing status and estimate, in either notice order', () => {
+  for (const events of [notices(), notices().reverse()]) {
+    const [env] = load(['patient.js'], '', events);
+    for (const query of [VNR, 'Galantamin Orion']) {
+      const items = env.answerFor(query, events, [], null);
+      assert.deepEqual(Array.from(items, i => [i.state, i.e.NordicArticleNumber, i.e.EndingDate]), [['shortage', VNR, '2027-02-15']], query);
+      assert.doesNotMatch(items.map((item, i) => env.cardMarkup(item, i)).join(''), /31 Dec 2026/);
+    }
+  }
+});
