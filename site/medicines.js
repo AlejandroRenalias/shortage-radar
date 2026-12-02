@@ -24,7 +24,7 @@ function noticeSource(e, snapshotDate) {
 }
 function readingMarkup(e) {
   const t = copy[language], status = noticeStatus(e);
-  const line = {now: t.medNow, soon: t.medSoon, unknown: t.medUnknown, left: t.mdLeftText(dateText(e.last_seen))}[status];
+  const line = {now: t.medNow, soon: startPassed(e) ? `${t.medSoon} ${t.startPassed}` : t.medSoon, unknown: t.medUnknown, left: t.mdLeftText(dateText(e.last_seen))}[status];
   return `<p class="status-line">${esc(line)}</p>${timelineMarkup(e, status === 'left', {bare: true, level: 5, notice: true})}<p class="note md-notice-source">${esc(noticeSource(e, page ? page.snapshot_date : ''))}</p>`;
 }
 function factsMarkup(e, vnr, withPack) {

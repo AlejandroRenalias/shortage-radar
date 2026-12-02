@@ -86,8 +86,8 @@ test('the fixed sentences say what they must', () => {
   assert.equal(en.histTitle, 'History on Fimea’s list');
   assert.equal(en.histLeftNote, 'This does not show if the pharmacy has it.');
   assert.equal(en.histUnknown, 'Days between captures are unknown time.');
-  assert.equal(en.histTimes(1), 'At least 1 time');
-  assert.equal(en.histTimes(3), 'At least 3 times');
+  assert.equal(en.histTimes(1), 'At least 1');
+  assert.equal(en.histTimes(3), 'At least 3');
   assert.equal(en.histEarlier1('18 Nov 2024'), 'Earlier: one capture on 18 Nov 2024.');
   assert.equal(en.histCover(32, '15 Sep 2026', '30 Nov 2026'), 'Archive: 32 captures from 15 Sep 2026 to 30 Nov 2026.');
   assert.equal(en.histCoverShort(32, '15 Sep', '30 Nov 2026'), '32 captures, 15 Sep to 30 Nov 2026');
@@ -221,7 +221,7 @@ test('a whole answer shows the card once, in the page language; a language chang
   assert.match(html, /<h2 id="hist-title">History on Fimea’s list<\/h2>/);
   const seen = visible(html), more = disclosure(html);
   assert.match(seen, /<dt class="hist-k">First seen on the list<\/dt><dd class="hist-v">18 Nov 2024<\/dd>/);
-  assert.match(seen, /<dt class="hist-k">Times reported<\/dt><dd class="hist-v">At least 2 times<\/dd>/);
+  assert.match(seen, /<dt class="hist-k">Observed listing periods<\/dt><dd class="hist-v">At least 2<\/dd>/);
   assert.match(seen, /<dt class="hist-k">Last listing<\/dt><dd class="hist-v">30 Nov 2026<\/dd>/);
   assert.doesNotMatch(seen, /Not on the list in the latest capture|pharmacy/, 'a package that is on the list says nothing about leaving');
   assert.match(seen, /<dt class="hist-k">Company’s estimated end date<\/dt><dd class="hist-v">Estimate now: 12 Jan 2027<\/dd><dd class="hist-n">Changed 3 times \(2 later, 1 earlier\)<\/dd>/);
@@ -230,7 +230,7 @@ test('a whole answer shows the card once, in the page language; a language chang
   assert.doesNotMatch(seen, /counted only when|Already on the list|Only changes|Earlier: one capture|unknown time/, 'every explanation is in the disclosure');
   assert.match(more, /^<details class="hist-more"><summary>About these numbers<\/summary>/);
   assert.doesNotMatch(more, /<details[^>]* open/, 'closed by default');
-  for (const part of ['Already on the list in the first capture of the archive. When that listing began is unknown.', 'A new time is counted only when a capture shows the package off the list between two captures that list it.', 'Not observed between 18 Nov 2024 and 15 Sep 2026.',
+  for (const part of ['Already on the list in the first capture of the archive. When that listing began is unknown.', 'A new period is counted only when the package is listed again after a capture without it. This is not a count of company reports.', 'Not observed between 18 Nov 2024 and 15 Sep 2026.',
     'The company’s estimate changed 3 times in the same notice: 2 later, 1 earlier. Largest move to a later date: 31 days. Only changes between captures at most 14 days apart are counted. If a notice’s start or notification date is edited, it counts as a new notice.',
     'Archive: 32 captures from 15 Sep 2026 to 30 Nov 2026. Earlier: one capture on 18 Nov 2024. Days between captures are unknown time.']) assert.ok(more.includes(part), part);
   assert.equal((html.match(/<h[1-6]/g) || []).length, 1, 'one heading, level 2');
@@ -239,7 +239,7 @@ test('a whole answer shows the card once, in the page language; a language chang
   run(ctx, "language = 'fi'; fillHistory()");
   html = get('history-slot').innerHTML;
   assert.match(html, /<h2 id="hist-title">Historia Fimean listalla<\/h2>/);
-  assert.match(visible(html), /Vähintään 2 kertaa/); assert.match(visible(html), /32 tallennetta, 15\.9\.–30\.11\.2026/); assert.match(html, /<summary>Tietoa luvuista<\/summary>/);
+  assert.match(visible(html), /Havaitut listausjaksot<\/dt><dd class="hist-v">Vähintään 2</); assert.match(visible(html), /32 tallennetta, 15\.9\.–30\.11\.2026/); assert.match(html, /<summary>Tietoa luvuista<\/summary>/);
   assert.match(disclosure(html), /Arkisto: 32 tallennetta ajalta 15\.9\.2026–30\.11\.2026\. Aiemmin: yksi tallenne 18\.11\.2024\./);
   assert.doesNotMatch(html, /undefined|NaN|\[object/);
 });
@@ -277,7 +277,7 @@ test('one capture, no end date change and no gap: short lines, no invented numbe
   ready(ctx, {shard: pageOf([{NordicArticleNumber: '437717', first_seen: '2026-11-30', last_seen: '2026-11-30', removed_on: null, EndingDate: '2027-01-01'}])});
   await run(ctx, "loadHistory('437717')");
   const html = get('history-slot').innerHTML;
-  assert.match(visible(html), /At least 1 time/); assert.doesNotMatch(html, /one capture only|Longest|spanning/); assert.match(visible(html), /<dd class="hist-n">No change seen<\/dd>/);
+  assert.match(visible(html), /At least 1/); assert.doesNotMatch(html, /one capture only|Longest|spanning/); assert.match(visible(html), /<dd class="hist-n">No change seen<\/dd>/);
   assert.match(disclosure(html), /No change seen in the same notice between captures at most 14 days apart\./);
   assert.doesNotMatch(html, /This is the first capture|Not observed|Left the list/);
   assert.doesNotMatch(visible(html), /pharmacy/, 'still on the list');

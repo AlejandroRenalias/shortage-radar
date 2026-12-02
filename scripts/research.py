@@ -3,7 +3,7 @@
 - Categories: how many packages on Fimea's list now have each ATC main group (first letter of `atc`; `-` when the register gives none), and the count on each capture day for the largest ones.
 - Trend: the number of packages on the list on each capture day (the `count` of `history`), with the stretches between captures that are more than MAX_GAP_DAYS apart (`gaps.py`).
   A gap is unknown time: the page draws no line across it. No verdict is written anywhere; only counts.
-- Concentration: the companies with most packages on the list now, with the total of the daily counts file (`data/ledger/counts/YYYY-MM-DD.jsonl`) as denominator only when the ledger rows of that day carry the SHA-256 of the shortage file this build used, the file's
+- Concentration: the companies with most packages on the list now, with the company's marketed packages from the daily counts file (`data/ledger/counts/YYYY-MM-DD.jsonl`) as a separate count (not a denominator: a listed package need not be marked as marketed), only when the ledger rows of that day carry the SHA-256 of the shortage file this build used, the file's
   register date is the page's and it says the same number of listed packages for the company; otherwise the count only. A package is a VNR: every tally counts one notice for each VNR. For groups only numbers, no names (no ranking of single medicines).
 
 The numbers are those of current.json and history.json. Before the file is written it is checked against the published current.json, summary.json and history.json (read back from disk);

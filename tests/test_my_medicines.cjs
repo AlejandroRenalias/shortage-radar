@@ -493,7 +493,7 @@ test('Follow button: follow, following, unfollow; saves only the number and the 
   const btn = page.doc.roots['follow-btn'], note = page.doc.roots['follow-note'], link = page.doc.roots['follow-link'];
   page.run('syncFollow()');
   assert.equal(btn.textContent, 'Follow this package'); assert.equal(btn.attrs['aria-pressed'], 'false'); assert.equal(btn.disabled, false);
-  assert.equal(note.textContent, 'Saved on this device only. No account.'); assert.equal(link.hidden, true);
+  assert.equal(note.textContent, 'Saved in this browser, no account. If you follow, the browser asks the site host for public package data files based on your list.'); assert.equal(link.hidden, true);
   page.run('toggleFollow()');
   assert.equal(btn.textContent, 'Following'); assert.equal(btn.attrs['aria-pressed'], 'true'); assert.equal(link.hidden, false);
   const s = saved(storage);
@@ -549,7 +549,7 @@ test('the markup of the button is in the label card, with the one short line and
   const page = medicinePage(storageOf());
   const html = page.run(`labelMarkup(${JSON.stringify(ev('111111'))}, 'now')`);
   assert.match(html, /<button type="button" class="btn-quiet follow-btn" id="follow-btn" aria-pressed="false">Follow this package<\/button>/);
-  assert.match(html, /Saved on this device only\. No account\./);
+  assert.match(html, /Saved in this browser, no account\. If you follow/);
   assert.match(html, /<a class="follow-link" id="follow-link" href="my\.html" hidden>My medicines<\/a>/);
   assert.ok(html.indexOf('pkg-name') < html.indexOf('follow-btn'), 'after the title');
 });
@@ -824,7 +824,7 @@ test('3. the Follow button is disabled with a reason when the package state cann
   // A good package is unchanged.
   const good = medicinePage(storageOf());
   good.run('syncFollow()'); assert.equal(good.doc.roots['follow-btn'].disabled, false);
-  assert.equal(good.doc.roots['follow-note'].textContent, 'Saved on this device only. No account.');
+  assert.equal(good.doc.roots['follow-note'].textContent, 'Saved in this browser, no account. If you follow, the browser asks the site host for public package data files based on your list.');
 });
 
 // ---- 4. a full storage must not hide a real change
@@ -912,7 +912,7 @@ test('the Follow button on the medicine page uses the same build binding', () =>
   const loading = medicinePage(storageOf(), shardOf([ev('111111')]), undefined);
   loading.run('followBuildId = undefined; syncFollow()');
   assert.equal(loading.doc.roots['follow-btn'].disabled, true);
-  assert.equal(loading.doc.roots['follow-note'].textContent, 'Saved on this device only. No account.');
+  assert.equal(loading.doc.roots['follow-note'].textContent, 'Saved in this browser, no account. If you follow, the browser asks the site host for public package data files based on your list.');
   // Once it has loaded and matches, following works.
   loading.run("followBuildId = 'B1'; syncFollow()");
   assert.equal(loading.doc.roots['follow-btn'].disabled, false);
