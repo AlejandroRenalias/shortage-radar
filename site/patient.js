@@ -72,13 +72,14 @@ function suggestionsFor(parsed, rows, entries) {
 // What to show for a typed name: the packages on the list now, then the packages that left it, then the register names that were never on the list.
 // A typed label is exact when each word starts a word of a name or substance and the strength, if typed, is exactly one the entry has (normalizeStrength in lib.js).
 // When it is not (a typing mistake, a word from the middle of another name, a strength that does not exist), the answer is "Did you mean" with near names, and no statement about the typed text.
+// A typed package number (VNR) with no card gets its own answer; `pastFailed` (removed.json did not load) makes it "could not check".
 // `names` is the name index ({names, substances}); without it (it could not load) a name that is not on the lists is neither "not on the list" nor "not in the register": the card says it could not be checked.
-function answerFor(text, now, past, names) {
+function answerFor(text, now, past, names, pastFailed = false) {
   const q = String(text || '').trim();
   if (!q) return [];
   const parsed = parseLabel(q), listed = new Set(now.map(e => e.NordicArticleNumber)), ended = latestPast(past, listed);
   // Cards come only from an exact label (see above), or from a typed package number (VNR). A word from the middle of a name ("asmin" in "Yasmin") or a typing mistake gets no card.
-  const exact = /^\d{6}$/.test(q) ? e => e.NordicArticleNumber === q : e => labelMatches(e, parsed);
+  const vnr = /^\d{6}$/.test(q), exact = vnr ? e => e.NordicArticleNumber === q : e => labelMatches(e, parsed);
   const a = now.filter(exact).sort(byName), b = ended.filter(exact).sort(byName);
   const taken = new Set([...a, ...b].map(e => fold(e.name)));
   const entries = names ? registerEntries(names) : {trade: {all: [], groups: new Map()}, substances: {all: [], groups: new Map()}};
@@ -88,6 +89,8 @@ function answerFor(text, now, past, names) {
   const substances = a.length || b.length || trade.length ? [] : candidates(entries.substances, parsed).map(match).filter(x => x.m);
   const registered = [...trade, ...substances].map(({e, m}) => ({state: 'registered', e: {name: m.strength ? `${e.name} ${strengthText({strength: m.strength})}`.trim() : e.name, base: e.name, matched: m.strength}}));
   const items = [...a.map(e => ({state: 'shortage', e})), ...b.map(e => ({state: 'notlisted', e})), ...registered];
+  // A package number is looked up in the list and the earlier lists only. The name index has no numbers, so a miss says nothing about the register.
+  if (!items.length && vnr) return [{state: pastFailed ? 'vnrunchecked' : 'vnrnotfound'}];
   if (!items.length) {
     const labels = suggestionsFor(parsed, [...now, ...ended], [...entries.trade.all, ...entries.substances.all]);
     if (labels.length) items.push({state: 'suggest', labels});
@@ -105,6 +108,8 @@ function cardMarkup(item, i) {
   const t = copy[language], id = `pt-card-${i}`;
   if (item.state === 'suggest') return `<article class="pt-card pt-suggest">${stateLine('unknown', t.ptDidYouMean)}<ul class="pt-suggest-list">${item.labels.map(label => `<li><button type="button" class="btn-quiet" data-pt-query="${esc(label)}">${esc(label)}</button></li>`).join('')}</ul>${sourceLine()}</article>`;
   if (item.state === 'unchecked') return `<article class="pt-card pt-notfound">${stateLine('unknown', t.ptUnchecked)}<p class="pt-next">${esc(t.ptNotFoundNext)}</p>${sourceLine()}</article>`;
+  if (item.state === 'vnrunchecked') return `<article class="pt-card pt-notfound">${stateLine('unknown', t.ptVnrUnchecked)}<p class="pt-next">${esc(t.ptVnrNext)}</p>${sourceLine()}</article>`;
+  if (item.state === 'vnrnotfound') return `<article class="pt-card pt-notfound">${stateLine('unknown', t.ptVnrNotFound)}<p class="pt-earlier">${esc(t.ptNotFoundNote)}</p><p class="pt-next">${esc(t.ptVnrNext)}</p>${sourceLine()}</article>`;
   if (item.state === 'notfound') return `<article class="pt-card pt-notfound">${stateLine('unknown', t.ptNotFound)}<p class="pt-earlier">${esc(t.ptNotFoundNote)}</p><p class="pt-next">${esc(t.ptNotFoundNext)}</p>${sourceLine()}</article>`;
   const e = item.e;
   if (item.state === 'registered') return `<article class="pt-card pt-notlisted" aria-labelledby="${id}">${stateLine('info', t.ptNotListed)}<h3 class="pt-name" id="${id}">${esc(e.name)}</h3><p class="pt-next">${esc(t.ptNotListedNote)}</p>${sourceLine()}</article>`;
@@ -120,7 +125,7 @@ function cardMarkup(item, i) {
 }
 // The name index loads on the first search, so a visit without a search does not pay for it. It is retried when the visitor searches again.
 // Without it the cards of the shortage list still show, with a note that the name search is limited; the page never says "not in the register" without it.
-let namesStarted = false, namesFailed = false;
+let namesStarted = false, namesFailed = false, pastFailed = false;
 function ensureNames() {
   if (namesStarted) return;
   namesStarted = true;
@@ -168,7 +173,7 @@ function render() {
   const box = $('pt-results'), ready = Boolean(currentRows && pastRows && (registerNames || namesFailed));
   $('loading').hidden = !query || ready || !$('load-error').hidden;
   if (!query || !ready) { box.innerHTML = ''; $('pt-more-row').hidden = true; return; }
-  const items = answerFor(query, currentRows, pastRows, registerNames);
+  const items = answerFor(query, currentRows, pastRows, registerNames, pastFailed);
   const note = namesFailed && !registerNames ? `<p class="pt-note">${esc(copy[language].ptNamesLimited)}</p>` : '';
   box.innerHTML = note + items.slice(0, shown).map(cardMarkup).join('');
   $('pt-more-row').hidden = shown >= items.length;
@@ -201,5 +206,5 @@ if (typeof document !== 'undefined' && document.documentElement.dataset && docum
   checkFollowed();   // after loadCurrent() has started: the check shares that request for the build time and makes none of its own
   loadSummary().then(d => { summary = d; if (!chromeData) renderChrome(d); renderExtra(); }).catch(() => {});
   fetchJson('week.json').then(w => { week = w; renderExtra(); }).catch(() => {});
-  loadRemoved().then(d => { pastRows = d.events || []; render(); }).catch(() => { pastRows = []; render(); });
+  loadRemoved().then(d => { pastRows = d.events || []; render(); }).catch(() => { pastRows = []; pastFailed = true; render(); });
 }

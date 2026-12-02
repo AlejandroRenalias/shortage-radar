@@ -82,6 +82,20 @@ The site is static and has five pages in the main menu (the medicine and group p
 
 The pages are built by `scripts/pages.py`, which writes the shared header and footer once into every page, and `scripts/build.py` runs it with the data. The generated pages are not committed. Browser code is in `site/`: `i18n.js` holds all text, `lib.js` the shared code (search, dates, the package card, filters, the timeline model, page set-up) and one script for each page. Form pictograms are drawn in `lib.js`. The font is Atkinson Hyperlegible Next, hosted in `site/fonts`; its digits are replaced by Public Sans digits (a 3 KB subset under the same family name) because Atkinson's zero is slashed and reads as a letter in dates and doses.
 
+## Search
+
+**Numbers in the list search** (`searchMatches` in `site/lib.js`). The list uses the general text search over name, strength, substances, ATC, company and VNR. Spacing differences are ignored on both sides: a number and its unit ("5 mg", "5mg"), spaced thousands ("100 000", "100000") and the decimal comma ("2,5", "2.5"). A number in the query never starts inside a longer number: "5 mg" does not find "25 mg" or "2.5 mg". A number with a unit finds that unit only ("1 g" is not "1 mg"), including a number that shares it ("5 / 160 mg"); "4500 IU" also finds "4500 anti-Xa IU". Nothing else is exact: "100 mg" also finds "100 mg/ml", and "5 mikrog" finds "5 mikrog/tunti".
+
+**Unit words.** The English pages show some of Fimea's unit words translated ("microg/dose", "24 hours"). On the home page `UNIT_SPELLINGS` reads both spellings as the same unit, so a strength copied from the page finds its package. The list search reads Fimea's words only.
+
+**Known limits of the list search.**
+- A substance with a strength does not say which ingredient has that strength: "naloxone 10 mg" finds a "10 mg / 5 mg" package where 10 mg is the other ingredient.
+- The English labels "Allergan-units" and "Speywood-units" are not found by the list search; the Finnish spelling and the name are.
+
+**A package number on the home page.** A six-digit search is looked up in the current list and in `removed.json`. `names.json` has no package numbers, so a miss says only that the number was not found in the shortage list or the earlier lists saved here, never that the register does not have it. When `removed.json` did not load, the card says the number could not be checked.
+
+**Order of the grouped view** (`impact=no_alternative`). "Earliest reported start" and "Earliest estimated end" place each medicine by the earliest such date among the packages it shows; a medicine with no date comes last. "Current first" puts medicines with a current shortage before those with only upcoming ones, each in alphabetical order. "Name" is alphabetical.
+
 ## Group page
 
 `group.html?g=<code>` shows one substitution group: which of its packages are on Fimea's shortage list today. It exists only for groups with at least one package on the list; a well-formed code (four digits) that is not in the data gets a short dated answer ("In Fimea's shortage list of <date> no package of this group is listed. This does not show if the pharmacy has it.") with no data of the group; an address that is not a code (empty, too long, other characters) gets "check the link or search" and no claim about shortages. Packages without a group (`nogroup`) never get a page. There is no history. Every claim is qualified by its date: the list by the capture date of the shortage list, the other interchangeable packages by the register date, and "This is not a stock check. Ask your pharmacy." is under the summary and at the end. The page never says "now" or "today only".
