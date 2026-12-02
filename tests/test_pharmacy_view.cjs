@@ -46,10 +46,16 @@ const model = (page, e) => plain(page.run(modelCode(e)));
 
 test('the view has the fields the page has, in order, and the VNR', () => {
   const m = model(env());
-  assert.deepEqual(m.fields.map(f => f.id), ['name', 'strength', 'form', 'pack', 'substance', 'vnr', 'company']);
+  assert.deepEqual(m.fields.map(f => f.id), ['name', 'vnr', 'strength', 'form', 'pack', 'substance', 'company']);
   const values = Object.fromEntries(m.fields.map(f => [f.id, f.value.map(x => x.text.replace(/ /g, ' '))]));
-  assert.deepEqual(values, {name: [LONG], strength: ['2,5 mg', '2.5 mg'], form: ['tabletti, kalvopäällysteinen', 'Tablet'], pack: ['98 tablettia', '98 tablets'],
+  assert.deepEqual(values, {name: [LONG], strength: ['2,5 mg'], form: ['tabletti, kalvopäällysteinen', 'Tablet'], pack: ['98 tablettia', '98 tablets'],
     substance: ['Amoxicillin'], vnr: ['437717'], company: ['Oy Yritys Ab']});
+});
+
+test('a second line is shown when more than the decimal mark differs', () => {
+  const values = strength => model(env(), {...NOTICE, strength}).fields.find(f => f.id === 'strength').value.map(x => x.text.replace(/ /g, ' '));
+  assert.deepEqual(values('10 mg / 12.5 mg'), ['10 mg / 12,5 mg']);
+  assert.deepEqual(values('2.5 mikrog/annos'), ['2,5 mikrog/annos', '2.5 microg/dose']);
 });
 
 test('a field the data does not have is left out', () => {

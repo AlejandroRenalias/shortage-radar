@@ -125,12 +125,13 @@ function inLanguage(lang, fn) {
   language = lang;
   try { return fn(); } finally { language = before; }
 }
-// Finnish first, always (the pharmacist reads it); the visitor's language under it when the text differs. A field the data does not have is left out.
+// Finnish first, always (the pharmacist reads it); the visitor's language under it when the text differs by more than the decimal mark. A field the data does not have is left out.
 function pharmacyModel(e, status, snapshotDate) {
   const own = language;
+  const point = text => String(text).replace(/(\d),(?=\d)/g, '$1.');
   const pair = fn => {
     const fi = inLanguage('fi', fn), other = own === 'fi' ? '' : inLanguage(own, fn);
-    return [{lang: 'fi', text: fi}].concat(other && other !== fi ? [{lang: own, text: other}] : []);
+    return [{lang: 'fi', text: fi}].concat(other && point(other) !== point(fi) ? [{lang: own, text: other}] : []);
   };
   const word = key => pair(() => copy[language][key]);
   const field = (id, key, has, value) => has ? {id, label: word(key), value: pair(value)} : null;
@@ -139,12 +140,12 @@ function pharmacyModel(e, status, snapshotDate) {
     close: word('pharmClose'),
     fields: [
       field('name', 'pharmName', e.name, () => e.name),
+      field('vnr', 'pharmVnr', e.NordicArticleNumber, () => e.NordicArticleNumber),
       field('strength', 'strength', e.strength, () => strengthText(e)),
       // Fimea's own Finnish form wording; in another language the page's name of the form.
       field('form', 'form', e.form, () => language === 'fi' ? e.form : formText(e.form)),
       field('pack', 'pack', packText(e), () => packText(e)),
       field('substance', 'substance', e.substances, () => e.substances),
-      field('vnr', 'pharmVnr', e.NordicArticleNumber, () => e.NordicArticleNumber),
       field('company', 'company', e.Company, () => e.Company)
     ].filter(Boolean),
     status: pair(() => `${statusText(e, status)} ${copy[language].pharmDate(dateText(snapshotDate))}`),
