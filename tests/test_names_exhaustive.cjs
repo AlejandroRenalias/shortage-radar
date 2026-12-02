@@ -69,3 +69,25 @@ test('every package on the shortage list shows its shortage card when searched b
   console.log(`current.json: ${rows.length} packages, ${tested} strings tested, ${bad.length} failures`);
   assert.deepEqual(bad.slice(0, 20), [], `${bad.length} of ${tested} strings did not show their shortage card`);
 });
+
+// The page shows a strength with translated unit words and a decimal comma; every distinct strength of the data, typed back as shown, is the same strength and never loops on "Did you mean".
+test('every distinct strength of the data, typed as the page shows it in English or Finnish, resolves', {skip: !have && 'site/names.json is not built'}, () => {
+  const env = load();
+  env.index = JSON.parse(read('names.json'));
+  const canon = vm.runInContext('normalizeStrength', env), labels = new Map();
+  for (const file of ['current.json', 'removed.json']) if (fs.existsSync('site/' + file)) for (const e of JSON.parse(read(file)).events) if (e.strength && e.name) labels.set(e.strength, e.name);
+  for (const row of env.index.names) { const [name, ...strengths] = row.split('|'); for (const s of strengths) if (!labels.has(s)) labels.set(s, name); }
+  const bad = [];
+  for (const lang of ['en', 'fi']) {
+    vm.runInContext(`language='${lang}'`, env);
+    for (const [strength, name] of labels) {
+      const shown = env.strengthText({strength});
+      env.rows = [{NordicArticleNumber: '000001', name, strength}];
+      env.q = `${name} ${shown}`.slice(0, 100);
+      const states = vm.runInContext('answerFor(q, rows, [], index).map(i => i.state)', env);
+      if (canon(shown) !== canon(strength) || (`${name} ${shown}`.length <= 100 && !states.includes('shortage'))) bad.push(`${lang} ${JSON.stringify(env.q)} -> ${states.join(',')}`);
+    }
+  }
+  console.log(`strengths: ${labels.size} distinct, ${bad.length} failures`);
+  assert.deepEqual(bad.slice(0, 20), [], `${bad.length} shown strengths did not resolve`);
+});
