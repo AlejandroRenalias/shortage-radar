@@ -1590,7 +1590,7 @@ test('Home and Trends read the old count key in files saved before the rename, a
 test('the About page and the footer feedback link exist in English and Finnish', () => {
   const copy = vm.runInContext('copy', context);
   for (const lang of ['en', 'fi']) for (const key of ['aboutShortTitle', 'aboutNot1', 'aboutNot2', 'aboutNot3', 'aboutSrcFimea', 'aboutSrcEma', 'aboutSrcChanged', 'aboutLimTitle', 'feedbackTitle', 'feedbackLink', 'footerFeedback']) assert.ok(copy[lang][key], lang + ' ' + key);
-  assert.match(copy.en.aboutNot1, /unavailable everywhere/); assert.match(copy.fi.aboutNot1, /Apteekissa voi olla lääkettä myös saatavuushäiriön aikana/);
+  assert.match(copy.en.aboutNot1, /unavailable everywhere/); assert.match(copy.fi.aboutNot1, /ei tarkoita, ettei lääke ole saatavilla missään/);
   assert.match(copy.en.aboutNot2, /not necessarily available/); assert.match(copy.fi.aboutNot2, /ei tarkoita, että se on saatavilla/);
   assert.match(copy.en.aboutNot3, /not medical advice/); assert.match(copy.fi.aboutNot3, /ei lääketieteellinen neuvo/);
   for (const html of Object.values(pages)) assert.match(html, /href="(?:\/shortage-radar\/)?about\.html#feedback" data-i18n="footerFeedback"/);
