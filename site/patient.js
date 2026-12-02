@@ -101,7 +101,7 @@ function answerFor(text, now, past, names, pastFailed = false) {
 const stateLine = (icon, text) => `<p class="pt-state">${uiIcon(icon, 26)}<span>${esc(text)}</span></p>`;
 function packageHead(e, id) {
   const t = copy[language], pack = packText(e);
-  return `<h3 class="pt-name" id="${id}">${esc(nameWithStrength(e) || t.unavailable)}</h3>` + (pack ? `<p class="pt-pack">${esc(pack)}</p>` : '');
+  return `<h2 class="pt-name" id="${id}">${esc(nameWithStrength(e) || t.unavailable)}</h2>` + (pack ? `<p class="pt-pack">${esc(pack)}</p>` : '');
 }
 // The source line of every card carries the data date of the list, not the date of the visit.
 const sourceLine = () => `<p class="pt-source">${esc(copy[language].ptSource(dateText(snapshotDate)))}</p>`;
@@ -113,7 +113,7 @@ function cardMarkup(item, i) {
   if (item.state === 'vnrnotfound') return `<article class="pt-card pt-notfound">${stateLine('unknown', t.ptVnrNotFound)}<p class="pt-earlier">${esc(t.ptNotFoundNote)}</p><p class="pt-next">${esc(t.ptVnrNext)}</p>${sourceLine()}</article>`;
   if (item.state === 'notfound') return `<article class="pt-card pt-notfound">${stateLine('unknown', t.ptNotFound)}<p class="pt-earlier">${esc(t.ptNotFoundNote)}</p><p class="pt-next">${esc(t.ptNotFoundNext)}</p>${sourceLine()}</article>`;
   const e = item.e;
-  if (item.state === 'registered') return `<article class="pt-card pt-notlisted" aria-labelledby="${id}">${stateLine('info', t.ptNotListed)}<h3 class="pt-name" id="${id}">${esc(e.name)}</h3><p class="pt-next">${esc(t.ptNotListedNote)}</p>${sourceLine()}</article>`;
+  if (item.state === 'registered') return `<article class="pt-card pt-notlisted" aria-labelledby="${id}">${stateLine('info', t.ptNotListed)}<h2 class="pt-name" id="${id}">${esc(e.name)}</h2><p class="pt-next">${esc(t.ptNotListedNote)}</p>${sourceLine()}</article>`;
   if (item.state === 'shortage') {
     const soon = statusOf(e) === 'soon';
     return `<article class="pt-card pt-shortage" aria-labelledby="${id}">${stateLine(soon ? 'soon' : 'now', soon ? t.ptShortageSoon : t.ptShortage)}${packageHead(e, id)}`
