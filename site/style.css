@@ -179,7 +179,7 @@ select{font:inherit;min-height:44px;width:100%;border:1.5px solid var(--line-str
 /* In a grid of cards the rows are shared, so dates and impact lines line up from card to card */
 @supports (grid-template-rows:subgrid){
   .pkg-list{row-gap:0}
-  .pkg-list>.pkg{grid-template-rows:subgrid;grid-row:span 4;row-gap:0;margin-bottom:var(--s3)}
+  .pkg-list>.pkg{grid-template-rows:subgrid;grid-row:span 5;row-gap:0;margin-bottom:var(--s3)}
 }
 
 /* Shortages page */
@@ -493,7 +493,7 @@ html:not(.js) .needs-js{display:none}
   .shelf-grid{grid-template-columns:repeat(4,minmax(0,1fr));min-height:150px}
   .home-section{padding-block:var(--s6)}
   .rail{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible;margin-inline:0;padding-inline:0;min-height:260px;row-gap:0}
-  .rail .pkg{flex:none;grid-template-rows:subgrid;grid-row:span 4;row-gap:0}
+  .rail .pkg{flex:none;grid-template-rows:subgrid;grid-row:span 5;row-gap:0}
   .med-layout{grid-template-columns:minmax(0,1.7fr) minmax(280px,1fr);gap:24px}
   .about-layout{grid-template-columns:260px minmax(0,1fr);gap:48px}
   .toc{position:sticky;top:calc(var(--header-stick) + 16px);align-self:start}
