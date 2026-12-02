@@ -93,7 +93,7 @@ def test_home_top_keeps_headline_strip_search_and_one_closed_dropdown_for_the_re
 
 def test_404_page_uses_absolute_paths_for_the_project_site():
     html = render_pages(749)['404.html']
-    assert 'href="/shortage-radar/style.css"' in html and 'src="/shortage-radar/lib.js"' in html
+    assert 'href="/shortage-radar/style.css?v=' in html and 'src="/shortage-radar/lib.js?v=' in html
     assert 'href="/shortage-radar/shortages.html"' in html
     assert 'rel="canonical"' not in html
 
@@ -197,7 +197,7 @@ def test_tab_bar_blends_in_clears_content_and_respects_motion_and_safe_area():
 def test_home_is_the_patient_page_and_the_old_home_is_the_professional_page():
     out = render_pages(749, {'substitute': 5, 'no_alternative': 1, 'nogroup': 1, 'vet': 1}, None, 3, '2026-11-24')
     home, pros = out['index.html'], out['professionals.html']
-    assert 'data-page="index"' in home and 'src="patient.js"' in home and 'data-page="professionals"' in pros and 'src="home.js"' in pros
+    assert 'data-page="index"' in home and 'src="patient.js?v=' in home and 'data-page="professionals"' in pros and 'src="home.js?v=' in pros
     # First screen: the question, the search and the hint, then a status line, the week facts and three shortcuts, then the one closed dropdown; no strip, triage or charts.
     main = home[home.index('<main'):home.index('</main>')]
     assert main.index('data-i18n="ptQuestion"') < main.index('role="search"') < main.index('data-i18n="ptHint"') < main.index('<details')

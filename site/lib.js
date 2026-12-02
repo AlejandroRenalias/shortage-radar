@@ -628,9 +628,13 @@ function start(render) {
   document.querySelectorAll('[data-lang-btn]').forEach(b => b.addEventListener('click', () => setLanguage(b.dataset.langBtn, render)));
   applyStatic(); if (render) render();
   document.documentElement.classList.remove('i18n-pending');
-  document.documentElement.dataset.appReady = 'true';
 }
-const fetchJson = url => fetch(url).then(r => { if (!r.ok) throw Error(url); return r.json(); });
+// The last statement of every page script. Without it (a script that threw, or did not load) language.js shows the load error.
+function markReady() { document.documentElement.dataset.appReady = 'true'; }
+// Two data files are shown together only when they carry the same build time. A file with a build time never matches one without.
+const sameBuild = (a, b) => (a && a.generated_at) === (b && b.generated_at);
+// 'no-cache': the browser asks the host whether its copy is still current, so a copy kept from before a deployment is not read beside new files.
+const fetchJson = url => fetch(url, {cache: 'no-cache'}).then(r => { if (!r.ok) throw Error(url); return r.json(); });
 let currentPromise;
 const loadCurrent = () => currentPromise || (currentPromise = fetchJson('current.json'));
 // The small file with the source dates of this build, for pages that load no other data (the EU list pages).

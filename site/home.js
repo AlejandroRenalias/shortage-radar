@@ -11,10 +11,12 @@ function shelfMarkup(forms) {
   const t = copy[language], counts = shelfCounts(forms);
   return KINDS.filter(k => counts[k] > 0).map(k => `<li><a class="shelf-tile" href="shortages.html?form=${k}">${formIcon(k, 48)}<span class="shelf-name">${esc(t['shelf_' + k])}</span><span class="shelf-count">${numberText(counts[k])}</span></a></li>`).join('');
 }
+// The week's counts are shown only beside the summary of the same build.
+function weekShown() { return week && data && sameBuild(week, data) ? week : null; }
 function factsMarkup() {
-  const t = copy[language], now = todayUTC(), oldest = started(data.longest, now)[0];
-  const facts = week
-    ? [[t.factNew, numberText(week.new), t.factNewNote], [t.factLeft, numberText(week.left), t.factLeftNote]]
+  const t = copy[language], now = todayUTC(), oldest = started(data.longest, now)[0], shown = weekShown();
+  const facts = shown
+    ? [[t.factNew, numberText(shown.new), t.factNewNote], [t.factLeft, numberText(shown.left), t.factLeftNote]]
     : [[t.factTotal, numberText(data.total), t.factTotalNote], [t.factCompanies, numberText(data.company_count), t.factCompaniesNote]];
   if (oldest) facts.push([t.factLongest, t.days(daysBetween(parsedDate(oldest.UnavailableFrom).valueOf(), now)), t.factLongestNote(nameWithStrength(oldest), dateText(oldest.UnavailableFrom))]);
   return facts.map(([label, value, note]) => `<div class="fact"><dt>${esc(label)}</dt><dd class="fact-num">${esc(value)}</dd><dd class="fact-note">${esc(note)}</dd></div>`).join('');
@@ -58,11 +60,13 @@ function renderHome() {
   $('shelf').innerHTML = data ? shelfMarkup(data.forms) : '';
   $('newest').innerHTML = data ? sortPackages(data.newest, '', now).slice(0, 3).map(e => pkgCard(e, now)).join('') : '';
   $('facts').innerHTML = data ? factsMarkup() : '';
-  $('facts-since').textContent = data && week ? t.factsSince(dateText(week.from)) : '';
-  $('facts-title').textContent = week ? t.factsTitle : t.factsToday;
+  const shown = weekShown();
+  $('facts-since').textContent = shown ? t.factsSince(dateText(shown.from)) : data && week ? t.mixedBuild : '';
+  $('facts-title').textContent = shown ? t.factsTitle : t.factsToday;
 }
 if (typeof document !== 'undefined' && document.documentElement.dataset && document.documentElement.dataset.page === 'professionals') {
   start(renderHome);
   loadSummary().then(d => { data = d; renderChrome(d); renderHome(); }).catch(showLoadError);
   fetchJson('week.json').then(w => { week = w; renderHome(); }).catch(() => {});
+  markReady();
 }

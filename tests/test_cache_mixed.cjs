@@ -1,0 +1,180 @@
+// A browser keeps a file for 10 minutes. A page must not show files of two builds together, and a script that fails must not leave "Loading".
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+const read = name => fs.readFileSync('site/' + name, 'utf8');
+function load(scripts, {search = '', page = '', files = {}, shared = s => s} = {}) {
+  const elements = {};
+  const get = id => elements[id] ||= {textContent: '', innerHTML: '', hidden: true, href: '', value: '', checked: false, open: false, clientWidth: 400, dataset: {}, parentElement: {},
+    addEventListener() {}, setAttribute() {}, blur() {}, querySelectorAll: () => [], scrollIntoView() {}, appendChild() {}, replaceChildren() {}};
+  const document = {getElementById: get, documentElement: {dataset: page ? {page} : {}, classList: {add() {}, remove() {}, toggle() {}}}, querySelector: () => ({}), querySelectorAll: () => []};
+  const node = () => get("new" + Object.keys(elements).length);
+  Object.assign(document, {createElement: node, createElementNS: node, createTextNode: node, addEventListener() {}});
+  const fetch = url => url in files ? Promise.resolve({ok: true, json: () => Promise.resolve(structuredClone(files[url]))}) : Promise.reject(Error(url));
+  const env = vm.createContext({Intl, Date, URLSearchParams, URL, setTimeout, clearTimeout, requestAnimationFrame: f => f(), addEventListener() {}, matchMedia: () => ({matches: false}), document,
+    navigator: {language: 'en'}, localStorage: {getItem: () => null, setItem() {}}, fetch, location: {search, href: 'https://example.test/page' + search}, history: {replaceState() {}}, window: {addEventListener() {}}});
+  vm.runInContext([read('i18n.js'), shared(read('lib.js'))].join('\n'), env);
+  const run = () => vm.runInContext(scripts.map(read).join('\n'), env);
+  return {env, get, document, run};
+}
+const settle = () => new Promise(resolve => setTimeout(resolve, 30));
+async function open(script, options) {
+  const page = load([script], options);
+  page.run();
+  await settle();
+  return page;
+}
+const en = vm.runInContext('copy.en', load([]).env);
+const fi = vm.runInContext('copy.fi', load([]).env);
+
+// Two builds a day apart.
+const NEW = '2026-12-02T05:00:00+00:00', OLD = '2026-12-01T05:00:00+00:00';
+const meta = (stamp, day) => ({generated_at: stamp, snapshot_date: day, archive_start: '2026-11-01', last_checked: day, source_metadata: {}});
+const notice = more => ({NordicArticleNumber: '408102', name: 'Lixiana', strength: '60 mg', Valid: 'K', removed_on: null, first_seen: '2026-11-01', last_seen: '2026-12-02',
+  UnavailableFrom: '2026-11-01', EndingDate: '2027-01-01', DateOfTheNotification: '2026-10-01', Company: 'Co', impact: 'nogroup', ...more});
+const summary = (stamp, day, total) => ({...meta(stamp, day), total, short_now: total, expected_soon: 0, company_count: 1, atc: {}, forms: {}, longest: [], newest: [], impact: {}});
+const week = (stamp, to, count, fresh) => ({generated_at: stamp, from: '2026-11-23', to, days: 7, new: fresh, left: 41, count_from: 757, count_to: count});
+const history = (stamp, day, count) => ({generated_at: stamp, history: [{date: '2026-11-25', count: 700, gap_days: 0}, {date: day, count, gap_days: 7}], max_gap_days: 14, end_changes: null, rss_counts: [], newly_critical: [], triage_counts: [], first_capture_count: 1});
+const fresh = {summary: summary(NEW, '2026-12-02', 756), week: week(NEW, '2026-12-02', 756, 31), history: history(NEW, '2026-12-02', 756)};
+const old = {summary: summary(OLD, '2026-11-30', 772), week: week(OLD, '2026-11-30', 772, 32), history: history(OLD, '2026-11-30', 772)};
+const trendsFiles = (s, w, h) => ({'summary.json': s, 'week.json': w, 'history.json': h});
+
+test('D6: a page script that fails to start does not mark the page ready, so the load error can show', () => {
+  // An older shared script without a function that the page script calls.
+  const page = load(['medicine.js'], {page: 'medicine', search: '?vnr=408102', shared: s => s.replace('const followBuild =', 'const olderName =')});
+  assert.throws(page.run, /followBuild is not defined/);
+  assert.equal(page.document.documentElement.dataset.appReady, undefined);
+});
+
+test('D6: shared set-up alone does not mark a page ready', () => {
+  const page = load([]);
+  vm.runInContext('start()', page.env);
+  assert.equal(page.document.documentElement.dataset.appReady, undefined);
+});
+
+test('D6: every page script marks its page ready when it starts', async () => {
+  for (const [script, name] of [['patient.js', 'index'], ['home.js', 'professionals'], ['shortages.js', 'shortages'], ['trends.js', 'trends'], ['medicine.js', 'medicine'], ['medicines.js', 'medicines'],
+    ['group.js', 'group'], ['my.js', 'my'], ['research.js', 'research'], ['about.js', 'about'], ['critical.js', 'critical'], ['common.js', '404']]) {
+    const page = load([script], {page: name});
+    const get = page.document.getElementById;
+    if (script === 'critical.js') page.document.getElementById = id => id === 'eu-q' ? null : get(id);
+    page.run(); await settle();
+    assert.equal(page.document.documentElement.dataset.appReady, 'true', script);
+  }
+});
+
+test('D5: data files are asked from the host again, not only from the browser cache', () => {
+  const calls = [];
+  const page = load([]);
+  page.env.fetch = (...args) => { calls.push(args); return new Promise(() => {}); };
+  vm.runInContext("fetchJson('week.json')", page.env);
+  assert.equal(calls[0][1].cache, 'no-cache');
+});
+
+test('D5: trends with an older week.json shows no count of it', async () => {
+  const {get} = await open('trends.js', {page: 'trends', files: trendsFiles(fresh.summary, old.week, fresh.history)});
+  assert.equal(get('week-facts').innerHTML, '');
+  assert.equal(get('week-window').textContent, en.mixedBuild);
+  assert.match(get('chart').innerHTML, /<svg/);
+});
+
+test('D5: trends with an older summary.json shows neither the newer week nor the newer chart beside it', async () => {
+  const {get} = await open('trends.js', {page: 'trends', files: trendsFiles(old.summary, fresh.week, fresh.history)});
+  assert.equal(get('week-facts').innerHTML, '');
+  assert.equal(get('chart').innerHTML, '');
+  for (const id of ['week-window', 'history-note', 'end-changes-note', 'new-crit-method']) assert.equal(get(id).textContent, en.mixedBuild, id);
+});
+
+test('D5: a week.json or history.json saved before they had a build time is not combined either', async () => {
+  const bare = ({generated_at, ...rest}) => rest;
+  const {get} = await open('trends.js', {page: 'trends', files: trendsFiles(fresh.summary, bare(fresh.week), bare(fresh.history))});
+  assert.equal(get('week-facts').innerHTML, '');
+  assert.equal(get('chart').innerHTML, '');
+});
+
+test('D5: the week panel closes with the count of week.json itself, and files of one build show everything', async () => {
+  const {get} = await open('trends.js', {page: 'trends', files: trendsFiles({...fresh.summary, total: 999}, fresh.week, fresh.history)});
+  assert.ok(get('week-facts').innerHTML.includes(en.weekTotalNote('756', '757', '23 Nov 2026')), get('week-facts').innerHTML);
+  assert.ok(!get('week-facts').innerHTML.includes('999'));
+  assert.match(get('chart').innerHTML, /<svg/);
+  for (const id of ['week-window', 'history-note', 'new-crit-method']) assert.notEqual(get(id).textContent, en.mixedBuild, id);
+});
+
+test('D5: the home page and the professional page show no week counts of another build', async () => {
+  for (const w of [old.week, fresh.week]) {
+    const mixed = w === old.week;
+    const home = await open('patient.js', {page: 'index', files: {'summary.json': fresh.summary, 'week.json': w, 'current.json': {...meta(NEW, '2026-12-02'), events: []}, 'removed.json': {...meta(NEW, '2026-12-02'), events: []}}});
+    assert.equal(home.get('pt-week-facts').innerHTML.includes('31'), !mixed);
+    assert.equal(home.get('pt-week-facts').innerHTML.includes('32'), false);
+    assert.equal(home.get('pt-week-since').textContent === en.mixedBuild, mixed);
+    const pros = load(['home.js'], {page: 'professionals', files: {'summary.json': fresh.summary, 'week.json': w}});
+    pros.get('hero-line').dataset = {count: '1', soon: '0'};
+    pros.run(); await settle();
+    assert.equal(pros.get('facts').innerHTML.includes('31'), !mixed);
+    assert.equal(pros.get('facts').innerHTML.includes('32'), false);
+    assert.equal(pros.get('facts-since').textContent === en.mixedBuild, mixed);
+  }
+});
+
+const shard = (stamp, day, events) => ({...meta(stamp, day), events, groups: {}});
+const left = notice({removed_on: '2026-11-09', last_seen: '2026-11-08'});
+const medicine = (p, source) => open('medicine.js', {page: 'medicine', search: '?vnr=408102', files: {'p/02.json': p, ...(source ? {'source.json': source} : {})}});
+
+test('D5: the medicine page shows no status from a p/NN.json of another build', async () => {
+  const {get} = await medicine(shard(OLD, '2026-11-30', [left]), meta(NEW, '2026-12-02'));
+  const html = get('medicine').innerHTML;
+  assert.ok(html.includes(en.mixedBuild) && html.includes(en.myUnchecked), html);
+  for (const text of ['Lixiana', en.medLeft, en.medNow, 'status-line', 'follow-btn']) assert.ok(!html.includes(text), text);
+});
+
+test('D5: the medicine page of one build shows its status; without source.json there is nothing to compare with', async () => {
+  for (const source of [meta(NEW, '2026-12-02'), null]) {
+    const {get} = await medicine(shard(NEW, '2026-12-02', [notice()]), source);
+    const html = get('medicine').innerHTML;
+    assert.ok(html.includes(en.medNow) && !html.includes(en.mixedBuild), html);
+  }
+});
+
+const listFile = (stamp, events) => ({...meta(stamp, '2026-12-02'), events});
+
+test('D5: the home search answers with no card when its lists are from different builds', async () => {
+  const gone = notice({NordicArticleNumber: '111111', name: 'Goneby', removed_on: '2026-11-09', last_seen: '2026-11-08'});
+  const search = async (current, removed, q) => (await open('patient.js', {page: 'index', search: '?q=' + q,
+    files: {'summary.json': fresh.summary, 'week.json': fresh.week, 'current.json': current, 'removed.json': removed, 'names.json': {names: [], substances: []}}})).get('pt-results').innerHTML;
+  for (const [current, removed] of [[listFile(OLD, [notice()]), listFile(NEW, [gone])], [listFile(NEW, [notice()]), listFile(OLD, [gone])], [listFile(OLD, [notice()]), listFile(OLD, [gone])]]) {
+    const html = await search(current, removed, 'lixiana');
+    assert.ok(html.includes(en.mixedBuild) && !html.includes(en.ptShortage), html);
+  }
+  const same = await search(listFile(NEW, [notice()]), listFile(NEW, [gone]), 'lixiana');
+  assert.ok(same.includes(en.ptShortage) && !same.includes(en.mixedBuild), same);
+});
+
+test('D5: the shortage list shows no "earlier on the list" row from another build', async () => {
+  const gone = notice({NordicArticleNumber: '111111', name: 'Goneby', removed_on: '2026-11-09', last_seen: '2026-11-08'});
+  for (const stamp of [OLD, NEW]) {
+    const page = load(['shortages.js'], {search: '?q=goneby', files: {'current.json': listFile(NEW, []), 'removed.json': listFile(stamp, [gone])}});
+    page.env.document.querySelector = () => ({checked: false});
+    page.run(); await settle();
+    const html = page.get('list').innerHTML;
+    assert.equal(html.includes('Goneby'), stamp === NEW, html);
+    assert.equal(html.includes(en.mixedBuild), stamp === OLD, html);
+  }
+});
+
+test('D6: with an older lib.js kept by the browser, the home search shows the load error and not "Loading"', async () => {
+  const older = s => s.replace('const sameBuild =', 'const notYet =').replace('function markReady()', 'function notYetReady()');
+  const page = load(['patient.js'], {page: 'index', search: '?q=lixiana', shared: older,
+    files: {'summary.json': fresh.summary, 'week.json': fresh.week, 'current.json': listFile(NEW, [notice()]), 'removed.json': listFile(NEW, []), 'names.json': {names: [], substances: []}}});
+  assert.throws(page.run, /markReady is not defined/);
+  page.get('loading').hidden = false;
+  await settle();
+  assert.equal(page.get('load-error').hidden, false);
+  assert.equal(page.get('loading').hidden, true);
+  assert.equal(page.get('pt-results').innerHTML, '');
+});
+
+test('the new text is in English and Finnish', () => {
+  assert.ok(en.mixedBuild && fi.mixedBuild && en.mixedBuild !== fi.mixedBuild);
+});

@@ -183,4 +183,5 @@ if (typeof document !== 'undefined' && document.documentElement.dataset && docum
   loadSource().then(renderChrome).catch(() => {});
   window.addEventListener('storage', e => { if (e.key === null || e.key === FOLLOW_KEY) refresh(); });
   window.addEventListener('focus', refresh);
+  markReady();
 }

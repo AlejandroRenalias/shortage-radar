@@ -1,8 +1,9 @@
 // Shortages: the full list with search, filters and sort. Everything is kept in the address, so a search can be shared.
 // With the impact filter set to no_alternative, the list shows one row for each medicine, which opens to its packages.
 const PAGE_SIZE = 30;
+let listBuild = null;   // current.json, for its build time
 let rows = [], filters = parseFilters(location.search), visible = PAGE_SIZE, loaded = false, urlTimer;
-// Earlier packages for a search the current list cannot answer: 'idle' until needed, then 'loading', 'ready' or 'error'.
+// Earlier packages for a search the current list cannot answer: 'idle' until needed, then 'loading', 'ready', 'mixed' (another build) or 'error'.
 let past = {state: 'idle', rows: []};
 // The date a saved tile link was counted at, when the loaded capture has another date.
 let savedAsof = '';
@@ -39,7 +40,7 @@ function critRow(g, now) {
 function loadPast() {
   if (past.state !== 'idle') return;
   past = {state: 'loading', rows: []};
-  loadRemoved().then(d => { past = {state: 'ready', rows: d.events || []}; draw(); }).catch(() => { past = {state: 'error', rows: []}; draw(); });
+  loadRemoved().then(d => { past = sameBuild(listBuild, d) ? {state: 'ready', rows: d.events || []} : {state: 'mixed', rows: []}; draw(); }).catch(() => { past = {state: 'error', rows: []}; draw(); });
 }
 function draw() {
   // Nothing is answered before current.json is here: a miss now could be a package that is still loading.
@@ -57,7 +58,7 @@ function draw() {
   if (filters.q) root.searching = 'true'; else delete root.searching;
   $('result-count').textContent = earlier.length ? t.pastCount(earlier.length) : grouped ? t.critCount(found.length, items.length) : t.count(found.length);
   $('list').className = grouped && !earlier.length ? 'crit-list' : 'pkg-list';
-  const status = fallback && past.state === 'loading' ? `<p class="state" role="status">${esc(t.pastLoading)}</p>` : fallback && past.state === 'error' ? `<p class="state">${esc(t.pastError)}</p>` : '';
+  const status = fallback && past.state === 'loading' ? `<p class="state" role="status">${esc(t.pastLoading)}</p>` : fallback && (past.state === 'error' || past.state === 'mixed') ? `<p class="state">${esc(past.state === 'mixed' ? t.mixedBuild : t.pastError)}</p>` : '';
   // With a filter on, the search may match packages the filter hides: say so and offer to clear the filters, keeping the query.
   const limited = Boolean(filters.q) && activeFilters() > 0;
   const none = limited ? `<p class="state">${esc(t.emptyFilteredSearch)} <button type="button" class="btn-quiet" id="clear-inline">${esc(t.clearFilters)}</button></p>`
@@ -101,4 +102,5 @@ $('copy-link').addEventListener('click', () => {
 // stay in view; the summary shows how many filters are on, and the panel opens on tap.
 $('filters').open = matchMedia('(min-width: 760px)').matches || (!filters.q && (FILTER_KEYS.some(k => filters[k]) || Boolean(filters.sort)));
 start(render);
-loadCurrent().then(d => { rows = onePerVnr(relevant(d.events)); loaded = true; savedAsof = reconcileAsof(filters, d.snapshot_date); if (savedAsof) syncUrl(); renderChrome(d); render(); }).catch(showLoadError);
+loadCurrent().then(d => { listBuild = d; rows = onePerVnr(relevant(d.events)); loaded = true; savedAsof = reconcileAsof(filters, d.snapshot_date); if (savedAsof) syncUrl(); renderChrome(d); render(); }).catch(showLoadError);
+markReady();

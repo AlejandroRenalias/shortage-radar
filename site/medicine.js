@@ -2,7 +2,7 @@
 // The data comes from one small file for the VNR's last two digits (p/NN.json), not from the whole archive.
 function vnrFromSearch(search) { return (new URLSearchParams(search).get('vnr') || '').trim().slice(0, 12); }
 function validVnr(v) { return /^\d{6}$/.test(v); }
-let vnr = '', shard = null;
+let vnr = '', shard = null, mixed = false;   // mixed: the data file is from another build than source.json, so nothing of it is shown
 // History card ("History on Fimea's list"): one small file for the VNR's last two digits (h/NN.json), checked strictly. Anything but a whole, consistent answer for this VNR
 // shows no card, never a number. Nothing is shown before the request has settled, and only a checked answer is kept.
 let historyShard = null, historySettled = false;
@@ -181,8 +181,15 @@ function notFound(root) {
     + `<form class="bigsearch" action="shortages.html" method="get" role="search"><label for="q">${esc(t.homeSearchLabel)}</label><div class="searchrow">${uiIcon('search', 22)}<input id="q" name="q" type="search" autocomplete="off" maxlength="100" placeholder="${esc(t.placeholder)}"><button type="submit" class="btn">${esc(t.searchButton)}</button></div><p class="hint">${esc(t.hint)}</p></form>`
     + `<p><a href="shortages.html">${esc(t.nfSearch)}</a></p></section>`;
 }
+// Neither file is known to be the newer one, so no status, name or date is shown from the package's file.
+function mixedMarkup() {
+  const t = copy[language];
+  return `<section class="not-found"><a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(t.medBack)}</span></a><h1>${esc(t.myUnchecked)}</h1><p class="lead">${esc(t.mixedBuild)}</p>`
+    + `<p><a href="shortages.html">${esc(t.nfSearch)}</a></p><p><a href="https://fimea.fi/en/about_us/open-data">Fimea</a></p></section>`;
+}
 function render() {
   const t = copy[language], root = $('medicine');
+  if (mixed) { document.title = `${t.myUnchecked} | ${t.brand}`; root.innerHTML = mixedMarkup(); return; }
   if (!shard) return;
   const found = lookup(vnr, shard);
   if (found.state === 'missing') return notFound(root);
@@ -206,7 +213,13 @@ if (typeof document !== 'undefined' && document.documentElement.dataset && docum
   // Another tab changed the list, or the visitor came back to this one: show what is saved now.
   window.addEventListener('storage', e => { if (e.key === null || e.key === FOLLOW_KEY) syncFollow(); });
   window.addEventListener('focus', syncFollow);
-  followBuild().then(b => { followBuildId = b; syncFollow(); });
+  const build = followBuild();
+  build.then(b => { followBuildId = b; syncFollow(); });
   if (validVnr(vnr)) loadHistory(vnr);
-  fetchJson(validVnr(vnr) ? `p/${vnr.slice(-2)}.json` : 'summary.json').then(d => { shard = validVnr(vnr) ? d : {events: [], snapshot_date: d.snapshot_date}; renderChrome(d); render(); }).catch(showLoadError);
+  // The package's file is compared with source.json before anything of it is shown. When source.json cannot be read, there is nothing to compare with.
+  Promise.all([fetchJson(validVnr(vnr) ? `p/${vnr.slice(-2)}.json` : 'summary.json'), build]).then(([d, b]) => {
+    if (validVnr(vnr) && b && d.generated_at !== b) { mixed = true; loadSource().then(renderChrome).catch(() => {}); render(); return; }
+    shard = validVnr(vnr) ? d : {events: [], snapshot_date: d.snapshot_date}; renderChrome(d); render();
+  }).catch(showLoadError);
+  markReady();
 }

@@ -99,4 +99,5 @@ if (typeof document !== 'undefined' && document.documentElement.dataset && docum
   code = codeFromSearch(location.search);
   start(render);
   loadGroup();
+  markReady();
 }
