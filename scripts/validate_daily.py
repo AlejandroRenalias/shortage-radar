@@ -30,7 +30,7 @@ from zoneinfo import ZoneInfo
 
 import counts as daily_counts
 from build import ROOT, group_key, read_snapshot, register
-from ledger import LEDGER, read_rows, sha256, snapshot_candidates
+from ledger import LEDGER, read_rows, run_day, sha256, snapshot_candidates
 from source_age import STALE_DAYS, iso_day
 from triage import LEVELS
 
@@ -210,13 +210,15 @@ def run(day, ledger_folder=LEDGER, register_path=ROOT / 'data/source/register.xm
 
 def main(argv=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument('--day', default=None, help='ledger date to check (default: the newest ledger day)')
+    parser.add_argument('--day', default=None, help='ledger date to check (default: LEDGER_DAY, else the newest ledger day)')
     parser.add_argument('--register', default=str(ROOT / 'data/source/register.xml'))
     parser.add_argument('--force-register', action='store_true', help='run checks 1 and 5 even when the register is not the one the rows were made with')
     args = parser.parse_args(argv)
-    # The newest ledger day is the day the ledger and counts steps of this run just finished, even when the clock passed midnight since.
-    day = args.day or max((r['date'] for r in read_rows(LEDGER, canonical=False)), default=helsinki_today())
+    day = args.day
     try:
+        # The workflow passes the day of this run (LEDGER_DAY), so a day the ledger step did not write fails check 0. Without it (a run by hand)
+        # the day is the newest ledger day. This is inside the error handling: a damaged ledger is reported as status=error.
+        day = day or run_day() or max((r['date'] for r in read_rows(LEDGER, canonical=False)), default=helsinki_today())
         results = run(day, ledger_folder=LEDGER, register_path=Path(args.register), snapshot_folder=ROOT / 'data/snapshots', force_register=args.force_register)
     except Exception as error:  # a validation that cannot run is reported, not hidden
         print(f'::error::Daily validation could not run: {error!r}')

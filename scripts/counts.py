@@ -27,7 +27,7 @@ from collections import Counter
 from pathlib import Path
 
 from build import ROOT, group_key, read_snapshot, register
-from ledger import LEDGER, read_rows, sha256, snapshot_candidates
+from ledger import LEDGER, read_rows, run_day, sha256, snapshot_candidates
 from source_age import register_date
 from triage import on_market
 
@@ -208,7 +208,7 @@ def main(argv=None):
                 bad = 1
         return bad
     try:
-        print(record())
+        print(record(run_day()))
     except CountsInputError as error:
         print(f'::error::Daily counts not written: {error}')
         return 1

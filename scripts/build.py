@@ -64,7 +64,7 @@ def read_snapshot(path):
         raise ValueError(f'{path}: no rows')
     seen = set()
     for row in rows:
-        if None in row or any(row[k] is None for k in HEADER) or not row['NordicArticleNumber'].isdigit() or len(row['NordicArticleNumber']) != 6:
+        if None in row or any(row[k] is None for k in HEADER) or not re.fullmatch(r'[0-9]{6}', row['NordicArticleNumber']):
             raise ValueError(f'{path}: malformed row {row}')
         if any(not row[k].strip() for k in HEADER):
             raise ValueError(f'{path}: empty required field')

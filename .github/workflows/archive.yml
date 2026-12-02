@@ -66,18 +66,21 @@ jobs:
           python scripts/fetch_register.py
           python scripts/record_triage.py
       - name: Record daily ledger
+        # LEDGER_DAY (this step and the two after it) is the day of the successful check above (its output `date`), chosen once for the run.
         # Appends the day's rows once; a second run on the same day adds nothing. A failure here does not stop the archive.
         continue-on-error: true
         timeout-minutes: 5
         env:
           TZ: Europe/Helsinki
+          LEDGER_DAY: ${{ steps.check.outputs.date }}
         run: python scripts/ledger.py
       - name: Record daily counts
-        # Writes the day's company and group counts once, as the whole file data/ledger/counts/YYYY-MM-DD.jsonl (temporary file, then rename); an existing day file is not touched. The day is the newest ledger day. A failure here does not stop the archive; check 9 of the validation reports a missing file.
+        # Writes the day's company and group counts once, as the whole file data/ledger/counts/YYYY-MM-DD.jsonl (temporary file, then rename); an existing day file is not touched. The day is LEDGER_DAY. A failure here does not stop the archive; check 9 of the validation reports a missing file.
         continue-on-error: true
         timeout-minutes: 5
         env:
           TZ: Europe/Helsinki
+          LEDGER_DAY: ${{ steps.check.outputs.date }}
         run: python scripts/counts.py
       - name: Validate the daily ledger
         # Nine checks on the day's ledger rows and counts (scripts/validate_daily.py). It only reads: a failed check changes and deletes no data, writes the message in this log and
@@ -87,6 +90,7 @@ jobs:
         timeout-minutes: 5
         env:
           TZ: Europe/Helsinki
+          LEDGER_DAY: ${{ steps.check.outputs.date }}
         run: python scripts/validate_daily.py
       - name: Check age of the source files
         # Fails when the shortage file's Last-Modified or the register's run date is more than 2 days old. It does not stop the archive; the alert job opens the pipeline issue (source-stale).
@@ -109,6 +113,17 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add data/snapshots data/source/metadata.json data/triage-counts.json
           # The ledger is optional output: it does not exist when its step failed before writing the first file.
+          # ledger guard start
+          # A month file that is not complete is never committed: the committed version is restored, a new file is removed. Temporary files are never staged.
+          rm -f data/ledger/.tmp-*
+          for f in data/ledger/????-??.jsonl; do
+            [ -e "$f" ] || continue
+            if ! python scripts/ledger.py --check "$f"; then
+              echo "::error::$f is not a complete ledger month and is not committed"
+              if git ls-files --error-unmatch "$f" >/dev/null 2>&1; then git checkout -- "$f"; else rm -f "$f"; fi
+            fi
+          done
+          # ledger guard end
           # counts guard start
           # A committed counts day is never changed or deleted: whatever happened to it in this run is undone. A new day file that is not a complete
           # UTF-8 day is removed, never staged. Temporary files are never staged.
