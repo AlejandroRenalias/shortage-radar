@@ -374,6 +374,13 @@ function statusOf(e, now = todayUTC()) {
 // The reported start of a not-yet-started notice is before today: say so, never that the shortage began.
 const startPassed = (e, now = todayUTC()) => statusOf(e, now) === 'soon' && Boolean(parsedDate(e.UnavailableFrom)) && parsedDate(e.UnavailableFrom).valueOf() < now;
 function statusLabel(status) { return {now: copy[language].out, soon: copy[language].soon, unknown: copy[language].startUnknown}[status]; }
+// A package is a VNR. Of several notices of one VNR the one that stands for the package: an ongoing notice (Valid K) always wins over one that has not
+// started; among notices of the same status the latest notification date, then the latest start date, then the company name. scripts/triage.py one_per_vnr is the same.
+function onePerVnr(notices) {
+  const chosen = new Map(), rank = e => [e.Valid === 'K' ? '1' : '0', e.DateOfTheNotification || '', e.UnavailableFrom || '', e.Company || ''].join('\u0000');
+  for (const e of notices) { const old = chosen.get(e.NordicArticleNumber); if (!old || rank(e) > rank(old)) chosen.set(e.NordicArticleNumber, e); }
+  return [...chosen.values()];
+}
 // Current shortages first (newest reported start first), then those starting soon (soonest first).
 function defaultCompare(now) {
   const rank = e => ({now: 0, unknown: 0, soon: 1}[statusOf(e, now)]);
@@ -652,13 +659,14 @@ function wireCitation() {
 
 // ---- Packages in a data file (p/NN.json): the one rule for "is it on the list now" and "what is the company's estimate".
 // Used by the medicine page and by My medicines (my.js, patient.js), so there is no second definition.
-// Finds the package for a number in its data file: the current notice first, else the most recent one that left the list.
+// Finds the package for a number in its data file: the current notices, the one that stands for the package (onePerVnr) first, else the most recent one that left the list.
 function lookup(vnr, shard) {
   if (!/^\d{6}$/.test(vnr)) return {state: 'missing', events: []};
   const mine = shard.events.filter(e => e.NordicArticleNumber === vnr);
   const current = mine.filter(e => !e.removed_on).sort(defaultCompare(todayUTC()));
-  if (current.length) return {state: statusOf(current[0]), events: current};
-  const gone = mine.sort((a, b) => (b.last_seen || '').localeCompare(a.last_seen || '')).slice(0, 1);
+  if (current.length) { const [first] = onePerVnr(current); return {state: statusOf(first), events: [first, ...current.filter(e => e !== first)]}; }
+  const last = mine.map(e => e.last_seen || '').sort().pop();
+  const gone = onePerVnr(mine.filter(e => (e.last_seen || '') === last));
   return gone.length ? {state: 'left', events: gone} : {state: 'missing', events: []};
 }
 

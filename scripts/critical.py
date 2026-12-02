@@ -19,6 +19,7 @@ from xml.sax.saxutils import escape
 
 from changes import date_text
 from gaps import MAX_GAP_DAYS, days_between as _days, is_gap
+from triage import one_per_vnr
 
 ROOT = Path(__file__).resolve().parents[1]
 FOLDER = ROOT / 'data/critical'
@@ -178,15 +179,10 @@ def match_all(events, products, details, eu, table, forms, rules=None):
 
 
 def current_rows(events, matches):
-    """One row per current shortage VNR that has a match record; the latest notice of the VNR supplies the dates."""
-    latest = {}
-    for e in events:
-        if e['removed_on'] is None and e['NordicArticleNumber'] in matches:
-            old = latest.get(e['NordicArticleNumber'])
-            if old is None or (e['DateOfTheNotification'], e['UnavailableFrom']) > (old['DateOfTheNotification'], old['UnavailableFrom']):
-                latest[e['NordicArticleNumber']] = e
+    """One row per current shortage VNR that has a match record; the representative notice of the VNR (triage.one_per_vnr) supplies status and dates."""
     rows = []
-    for vnr, e in latest.items():
+    for e in one_per_vnr(e for e in events if e['removed_on'] is None and e['NordicArticleNumber'] in matches):
+        vnr = e['NordicArticleNumber']
         # Fimea's Voimassa: K = ongoing (Kyllä), E = not started yet (Ei). Upcoming notices are not counted as current shortages.
         rows.append(dict(matches[vnr], company=e['Company'], start=e['UnavailableFrom'], end=e['EndingDate'], notified=e['DateOfTheNotification'], first_seen=e['first_seen'],
                          status='ongoing' if e['Valid'] == 'K' else 'upcoming'))

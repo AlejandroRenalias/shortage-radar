@@ -34,12 +34,13 @@ SALT_WORDS = {
 
 
 def one_per_vnr(notices):
-    """The representative notice of each package. A package is a VNR, so every package count counts one notice for each VNR: the one with the
-    latest notification date, then the latest start date, then the company name (the rule of ledger.rows_for). Its status, estimate and company
-    stand for the package; the other notices stay in the data. The order of first appearance is kept."""
+    """The representative notice of each package. A package is a VNR, so every package count counts one notice for each VNR. An ongoing notice
+    (`Valid` K) always wins over one that has not started; among notices of the same status the latest notification date wins, then the latest
+    start date, then the company name. Its status, estimate and company stand for the package; the other notices stay in the data, each with its
+    own dates. The order of first appearance is kept. site/lib.js onePerVnr is the same rule."""
     chosen = {}
     for e in notices:
-        key = (e.get('DateOfTheNotification', ''), e.get('UnavailableFrom', ''), e.get('Company', ''))
+        key = (e.get('Valid') == 'K', e.get('DateOfTheNotification', ''), e.get('UnavailableFrom', ''), e.get('Company', ''))
         if e['NordicArticleNumber'] not in chosen or key > chosen[e['NordicArticleNumber']][0]:
             chosen[e['NordicArticleNumber']] = (key, e)
     return [e for _, e in chosen.values()]

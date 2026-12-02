@@ -13,6 +13,7 @@ A notice joined to the register only by an old VNR is not placed: the page lists
 import json
 
 from audit_groups import group_lookup, group_packages, read_register
+from triage import one_per_vnr
 
 # Event fields that belong to the package page, not to a medicine page: Fimea's substitution code and our impact label built on it.
 NOT_FOR_MEDICINE_PAGE = ('substitution_group', 'other_packages_count', 'impact')
@@ -55,6 +56,11 @@ def page_data(group, events, meta):
     for vnr in sorted(by_vnr, key=lambda v: (by_vnr[v][0].get('pack_label', {}).get('en', ''), v)):
         # Current notices first, then ended ones, the most recently seen first.
         notices = sorted(sorted(sorted(by_vnr[vnr], key=lambda e: e['first_seen']), key=lambda e: e['last_seen'], reverse=True), key=lambda e: e.get('removed_on') is not None)
+        # The notice that stands for a listed package goes first (triage.one_per_vnr): the page reads the package's status from the first one.
+        current = [e for e in notices if e.get('removed_on') is None]
+        if current:
+            first_notice = one_per_vnr(current)[0]
+            notices = [first_notice] + [e for e in notices if e is not first_notice]
         packages.append({'vnr': vnr, 'events': notices})
     return dict({k: meta[k] for k in META_KEYS}, id=group['id'], medicine={
         'name': first.get('name', ''), 'strength': first.get('strength', ''), 'substances': [s[1] for s in inputs['substances']],

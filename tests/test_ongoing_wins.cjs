@@ -1,0 +1,54 @@
+// An ongoing notice stands for its package even when a newer upcoming notice of the same VNR exists (review of the two-notices fix, fixture VNR 068937).
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+const read = name => fs.readFileSync('site/' + name, 'utf8');
+const VNR = '068937';
+// The real notice of the capture of 2 Dec 2026, and the reviewer's newer upcoming one.
+function notices() {
+  const [head, ...lines] = fs.readFileSync('data/snapshots/2026-12-02.txt', 'utf8').replace(/^﻿/, '').trim().split(/\r?\n/);
+  const cells = line => line.replace(/^"|"$/g, '').split(/"?;"?/);
+  const row = cells(lines.find(line => line.replace(/^"/, '').startsWith(VNR)));
+  const ongoing = {...Object.fromEntries(cells(head).map((k, i) => [k, row[i]])), name: 'Galantamin Orion', atc: 'N06DA04', first_seen: '2026-12-02', last_seen: '2026-12-03'};
+  const upcoming = {...ongoing, Valid: 'E', UnavailableFrom: '2026-12-10', EndingDate: '2026-12-31', DateOfTheNotification: '2026-12-02', Company: 'Review Fixture Oy', first_seen: '2026-12-03'};
+  assert.equal(ongoing.Valid, 'K'); assert.equal(ongoing.EndingDate, '2027-02-15');
+  return [ongoing, upcoming];
+}
+function load(scripts, search = '', events = []) {
+  const elements = {};
+  const get = id => elements[id] ||= {textContent: '', innerHTML: '', hidden: true, href: '', value: '', checked: false, open: false, dataset: {}, parentElement: {}, addEventListener() {}, setAttribute() {}, blur() {}};
+  const document = {getElementById: get, documentElement: {dataset: {}, classList: {add() {}, remove() {}, toggle() {}}}, querySelector: () => ({}), querySelectorAll: () => []};
+  const env = vm.createContext({Intl, Date, URLSearchParams, URL, setTimeout, clearTimeout, matchMedia: () => ({matches: false}), document, navigator: {language: 'en'}, localStorage: {getItem: () => null, setItem() {}},
+    fetch: () => Promise.resolve({ok: true, json: () => Promise.resolve({events, snapshot_date: '2026-12-03'})}), location: {search, href: 'https://example.test/page' + search}, history: {replaceState() {}}, window: {addEventListener() {}}});
+  vm.runInContext(['i18n.js', 'lib.js', ...scripts].map(read).join('\n'), env);
+  return [env, get];
+}
+
+test('the current list keeps the package, with the ongoing estimate; the upcoming filter does not take it', async () => {
+  for (const events of [notices(), notices().reverse()]) {
+    for (const [status, count] of [['', '1 package'], ['now', '1 package'], ['soon', '0 packages']]) {
+      const [, get] = load(['shortages.js'], `?q=${VNR}&asof=2026-12-03${status ? '&status=' + status : ''}`, events);
+      await new Promise(resolve => setTimeout(resolve, 20));
+      assert.equal(get('result-count').textContent, count, status);
+      if (count === '1 package') { assert.match(get('list').innerHTML, /15 Feb 2027/); assert.doesNotMatch(get('list').innerHTML, /31 Dec 2026/); }
+    }
+  }
+});
+
+test('the package page and the history card check use the ongoing notice; the other keeps its estimate', () => {
+  const [env] = load([]);
+  for (const events of [notices(), notices().reverse()]) {
+    const found = env.lookup(VNR, {events});
+    assert.equal(found.state, 'now');
+    assert.deepEqual(Array.from(found.events, e => e.EndingDate), ['2027-02-15', '2026-12-31']);
+    assert.equal(env.onePerVnr(events)[0].EndingDate, '2027-02-15');
+  }
+  const page = {events: notices(), generated_at: 'x', snapshot_date: '2026-12-03'};
+  const card = {notices: 2, first_seen: '2026-12-02', episodes: [{last_seen: '2026-12-03'}], left: null, end: {estimate: '2027-02-15'}};
+  const [medicine] = load(['medicine.js']);
+  vm.runInContext(`vnr = '${VNR}'`, medicine);
+  assert.equal(medicine.agrees(card, page, {built: 'x', snapshot_date: '2026-12-03'}), true);
+  assert.equal(medicine.agrees({...card, end: {estimate: '2026-12-31'}}, page, {built: 'x', snapshot_date: '2026-12-03'}), false);
+});
