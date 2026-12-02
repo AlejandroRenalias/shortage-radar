@@ -109,8 +109,10 @@ function cardMarkup(item, i) {
   const e = item.e;
   if (item.state === 'registered') return `<article class="pt-card pt-notlisted" aria-labelledby="${id}">${stateLine('info', t.ptNotListed)}<h3 class="pt-name" id="${id}">${esc(e.name)}</h3><p class="pt-next">${esc(t.ptNotListedNote)}</p>${sourceLine()}</article>`;
   if (item.state === 'shortage') {
-    return `<article class="pt-card pt-shortage" aria-labelledby="${id}">${stateLine('now', t.ptShortage)}${packageHead(e, id)}`
-      + `<dl class="pt-dates"><div><dt>${esc(t.ptStartLabel)}</dt><dd>${esc(dateText(e.UnavailableFrom))}</dd></div><div><dt>${esc(t.ptEndLabel)}</dt><dd>${e.EndingDate ? esc(dateText(e.EndingDate)) : esc(t.notKnown)}</dd></div></dl>`
+    const soon = statusOf(e) === 'soon';
+    return `<article class="pt-card pt-shortage" aria-labelledby="${id}">${stateLine(soon ? 'soon' : 'now', soon ? t.ptShortageSoon : t.ptShortage)}${packageHead(e, id)}`
+      + `<dl class="pt-dates"><div><dt>${esc(soon ? t.startsLabel : t.ptStartLabel)}</dt><dd>${esc(dateText(e.UnavailableFrom))}</dd></div><div><dt>${esc(t.ptEndLabel)}</dt><dd>${e.EndingDate ? esc(dateText(e.EndingDate)) : esc(t.notKnown)}</dd></div></dl>`
+      + (startPassed(e) ? `<p class="pt-earlier">${esc(t.startPassed)}</p>` : '')
       + `<p class="pt-next">${esc(t.ptShortageNext)}</p>${sourceLine()}</article>`;
   }
   return `<article class="pt-card pt-notlisted" aria-labelledby="${id}">${stateLine('info', t.ptNotListed)}${packageHead(e, id)}`

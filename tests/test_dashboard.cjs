@@ -251,9 +251,9 @@ test('cards have exactly three states with the agreed sentences, the data date a
   const card = (q, lang) => { setLanguage(env, lang); return vm.runInContext(`answerFor(${JSON.stringify(q)}, ${JSON.stringify(names)}, ${JSON.stringify(gone)}, ${JSON.stringify(index)}).map(cardMarkup).join('')`, env); };
   const text = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
   const short = text(card('galantamiini', 'en')), shortFi = text(card('galantamiini', 'fi'));
-  for (const piece of ['Fimea lists a shortage.', 'Galantamin Orion 16 mg', '28 capsules', 'Start date 20 Jun 2024', 'End date (estimate) Not known', 'Ask your pharmacy.', 'Source: Fimea, updated 25 Nov 2026']) assert.ok(short.includes(piece), piece);
-  for (const piece of ['Fimea listaa saatavuushäiriön.', 'Alkamispäivä 20.6.2024', 'Päättymispäivä (arvio)', 'Kysy apteekista.', 'Lähde: Fimea, päivitetty 25.11.2026']) assert.ok(shortFi.includes(piece), piece);
-  assert.ok(text(card('buranagel', 'en')).includes('End date (estimate) 1 Feb 2027'));
+  for (const piece of ['Fimea lists a shortage.', 'Galantamin Orion 16 mg', '28 capsules', 'Reported start 20 Jun 2024', 'Company’s estimated end Not known', 'Ask your pharmacy.', 'Source: Fimea, updated 25 Nov 2026']) assert.ok(short.includes(piece), piece);
+  for (const piece of ['Fimea listaa saatavuushäiriön.', 'Ilmoitettu alkamispäivä 20.6.2024', 'Yrityksen arvioima päättymispäivä', 'Kysy apteekista.', 'Lähde: Fimea, päivitetty 25.11.2026']) assert.ok(shortFi.includes(piece), piece);
+  assert.ok(text(card('buranagel', 'en')).includes('Company’s estimated end 1 Feb 2027'));
   const past = text(card('elvanse', 'en')), pastFi = text(card('elvanse', 'fi'));
   for (const piece of ['Not on Fimea’s list now.', 'Elvanse 40 mg', '30 capsules', 'Earlier on the list. Last seen on 15 Sep 2026.', 'This does not show if the pharmacy has it.', 'Source: Fimea, updated 25 Nov 2026']) assert.ok(past.includes(piece), piece);
   for (const piece of ['Ei Fimean listalla nyt.', 'Tämä ei kerro, onko lääkettä apteekissa.', 'Lähde: Fimea, päivitetty 25.11.2026']) assert.ok(pastFi.includes(piece), piece);
@@ -360,14 +360,14 @@ test('cards link to the medicine page, with labelled dates and a structured name
   assert.equal(context.groupName('B01', 'fi'), 'Veren ja verenkierron lääkkeet');
   const html = context.pkgCard({name:'Test', NordicArticleNumber:'123456', UnavailableFrom:'2026-11-06', EndingDate:'2026-12-01', atc:'B01', form:'tabletti', strength:'5 mg', pack_label:{en:'30 tablets', fi:'30 tablettia'}}, NOW);
   assert.match(html, /<a href="medicine\.html\?vnr=123456">Test<\/a>/);
-  assert.match(html, /Saatavuushäiriö nyt/);
+  assert.match(html, /Ilmoitettu häiriö/);
   assert.match(html, /<dt>Ilmoitettu alkamispäivä<\/dt><dd>6\.11\.2026<small>15 päivää sitten<\/small>/);
-  assert.match(html, /<dt>Arvioitu paluu<\/dt><dd>1\.12\.2026<\/dd>/);
+  assert.match(html, /<dt>Yrityksen arvioima päättymispäivä<\/dt><dd>1\.12\.2026<\/dd>/);
   assert.match(nb(html), /<p class="form pkg-spec"><span>5 mg<\/span> <span>30 tablettia<\/span><\/p>/);
   assert.match(html, /<span>Tabletti<\/span><span>Veren ja verenkierron lääkkeet<\/span>/);
   assert.doesNotMatch(html, / · /);
   setLanguage(context, 'en');
-  assert.match(context.pkgCard({name:'Test', UnavailableFrom:'2026-12-01', atc:'B01'}, NOW), /Starting soon[\s\S]*<dt>Starts<\/dt><dd>1 Dec 2026<small>in 10 days<\/small>/);
+  assert.match(context.pkgCard({name:'Test', UnavailableFrom:'2026-12-01', atc:'B01'}, NOW), /Reported as upcoming[\s\S]*<dt>Expected start<\/dt><dd>1 Dec 2026<\/dd>/);
   assert.match(context.pkgCard({name:'Test', UnavailableFrom:'2026-10-01', EndingDate:'2026-11-01', last_seen:'2026-11-20', atc:'B01'}, NOW), /<small class="late">Still listed after the company’s estimate<\/small>/);
   // No capture after the estimate: the badge says only that the date has passed, in both languages.
   const unseen = {name:'Test', UnavailableFrom:'2026-10-01', EndingDate:'2026-11-25', last_seen:'2026-11-24', atc:'B01'}, laterNow = Date.UTC(2026, 10, 29);
@@ -705,7 +705,7 @@ test('the timeline model places the start, today and the estimate, and reports a
   assert.equal(late.late, true); assert.equal(late.daysPastEstimate, 10); assert.equal(late.daysToEstimate, null);
   assert.deepEqual(Array.from(late.order), ['start', 'end', 'today']);
   const soon = context.timelineModel({UnavailableFrom:'2026-11-25', EndingDate:'2026-12-25'}, NOW);
-  assert.equal(soon.status, 'soon'); assert.equal(soon.daysUntilStart, 4); assert.deepEqual(Array.from(soon.order), ['today', 'start', 'end']);
+  assert.equal(soon.status, 'soon'); assert.equal(soon.startPassed, false); assert.deepEqual(Array.from(soon.order), ['today', 'start', 'end']);
   const open = context.timelineModel({UnavailableFrom:'2026-11-01'}, NOW);
   assert.equal(open.hasEnd, false); assert.deepEqual(Array.from(open.order), ['start', 'today']);
 });
@@ -921,7 +921,7 @@ test('home leads with the triage: words and numbers, each part one tap from the 
   assert.ok(html.indexOf('id="q"') < html.indexOf('id="triage"'), 'the search is on the first screen of a phone, ahead of the triage');
   for (const [level, n] of [['substitute', '531'], ['no_alternative', '60'], ['nogroup', '119']]) assert.match(html, new RegExp(`href="shortages\\.html\\?impact=${level}"[^>]*>.*?<span class="tri-num">${n}</span>`));
   assert.match(html, /for 531, the check found another package of the group that the register marks as on the market and not short, and that is not on the shortage list\./);
-  assert.match(html, /href="shortages\.html\?impact=vet" id="triage-vet">Also on the list: 39 veterinary medicines/);
+  assert.match(html, /href="shortages\.html\?impact=vet" id="triage-vet">Also on the list: 39 veterinary medicine packages/);
   // Each row carries its share of the human packages as a bar; the widths follow the human counts only.
   assert.match(html, /<svg class="tri-bar"[^>]*aria-hidden="true"/);
   assert.match(html, /class="part" width="8\.45"/);
@@ -976,8 +976,8 @@ test('the medicine page shows the impact label with the other packages of the gr
     '0381': {available: [{vnr:'567362', name:'Seronil', strength:'20 mg', pack_label:{en:'30 capsules', fi:'30 kapselia'}, company:'Orion Corporation'}, {vnr:'138828', name:'Self', strength:'20 mg', pack_label:{en:'30', fi:'30'}, company:'X'}], short: []}};
   const critical = env.impactMarkup({NordicArticleNumber:'147881', atc:'N05AH04', substitution_group:'1299', other_packages_count:0, impact:'no_alternative'}, groups);
   assert.match(critical, /No interchangeable package found in the data: no other package in its substitution group meets the check \(on the market and not short in the register, and not on the shortage list\)\. This does not mean there is no treatment\. Talk to your pharmacist or doctor before your medicine runs out\./);
-  assert.match(critical, /The other packages in its substitution group are short too\./);
-  assert.match(critical, /<strong>Ketipinor 200&nbsp;mg|<strong>Ketipinor 200\u00a0mg/); assert.match(critical, /Orion Corporation/); assert.doesNotMatch(critical, /class="alt-flag"/, 'packages under "Short too" need no flag of their own');
+  assert.match(critical, /No other package of its substitution group meets the check\. The packages below are on the list or flagged in the register, each with its reason\./);
+  assert.match(critical, /<strong>Ketipinor 200&nbsp;mg|<strong>Ketipinor 200\u00a0mg/); assert.match(critical, /Orion Corporation/); assert.match(critical, /<span class="alt-flag">On Fimea’s shortage list<\/span>/, 'each row states its own reason');
   assert.doesNotMatch(critical, /Quetiapin Hexal/, 'the package itself is not its own alternative');
   assert.match(critical, /Substitution group 1299\./); assert.match(critical, /href="about\.html#impact"/);
   const substitute = env.impactMarkup({NordicArticleNumber:'138828', atc:'N06AB03', substitution_group:'0381', other_packages_count:1, impact:'substitute'}, groups);
@@ -1398,7 +1398,7 @@ test('the safety wording: one label for an interchangeable package, no "usually"
     assert.match(html, lang === 'en' ? /no other package in its substitution group meets the check \(on the market and not short in the register, and not on the shortage list\)/ : /mikään ryhmän muu pakkaus ei täytä tarkistusta/, lang);
     assert.match(html, lang === 'en' ? /<h2 id="impact-title">Interchangeable packages in the data<\/h2>/ : /<h2 id="impact-title">Vaihtokelpoiset pakkaukset aineistossa<\/h2>/, lang);
     assert.match(html, /Atrovent Eco/);
-    assert.match(html, lang === 'en' ? /The other packages in its substitution group are short too/ : /Myös ryhmän muiden pakkausten saatavuudessa on häiriö/, lang);
+    assert.match(html, lang === 'en' ? /Also listed or flagged in the register/ : /Myös listalla tai merkitty rekisterissä/, lang);
   }
   vm.runInContext("language='en'", atro);
   assert.match(pages['professionals.html'], /<h2 id="triage-title" data-i18n="impactQuestion">Interchangeable packages in the data<\/h2>/);

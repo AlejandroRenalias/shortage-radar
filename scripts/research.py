@@ -3,7 +3,7 @@
 - Categories: how many packages on Fimea's list now have each ATC main group (first letter of `atc`; `-` when the register gives none), and the count on each capture day for the largest ones.
 - Trend: the number of packages on the list on each capture day (the `count` of `history`), with the stretches between captures that are more than MAX_GAP_DAYS apart (`gaps.py`).
   A gap is unknown time: the page draws no line across it. No verdict is written anywhere; only counts.
-- Concentration: the companies with most packages on the list now, with the total of the daily counts file (`data/ledger/counts/YYYY-MM-DD.jsonl`) as denominator only when the ledger rows of that day carry the SHA-256 of the shortage file this build used, the file's
+- Concentration: the companies with most packages on the list now, with the company's marketed packages from the daily counts file (`data/ledger/counts/YYYY-MM-DD.jsonl`) as a separate count (not a denominator: a listed package need not be marked as marketed), only when the ledger rows of that day carry the SHA-256 of the shortage file and of the register file this build used, the file's
   register date is the page's and it says the same number of listed packages for the company; otherwise the count only. A package is a VNR: every tally counts one notice for each VNR. For groups only numbers, no names (no ranking of single medicines).
 
 The numbers are those of current.json and history.json. Before the file is written it is checked against the published current.json, summary.json and history.json (read back from disk);
@@ -66,25 +66,26 @@ def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def read_company_counts(day, folder=COUNTS, ledger=LEDGER, shortages_sha256=None, register_date=None):
+def read_company_counts(day, folder=COUNTS, ledger=LEDGER, shortages_sha256=None, register_date=None, register_sha256=None):
     """{company: (listed, on_market)} of the counts file of exactly `day`, only when the file provably describes the capture this build uses: the ledger rows of that day carry the
-    SHA-256 of the shortage file (`shortages_sha256`, the snapshot of the page) and the company rows carry the register date of the page. Anything else, or a missing or broken
+    SHA-256 of the shortage file (`shortages_sha256`, the snapshot of the page) and of the register file (`register_sha256`, the register the build read; a row without it does not
+    count) and the company rows carry the register date of the page. Anything else, or a missing or broken
     file: {} (then no denominator is known). The file name is the run day of the archive, so the name alone proves nothing."""
     try:
-        if not DAY.fullmatch(day or '') or not shortages_sha256 or not register_date:
+        if not DAY.fullmatch(day or '') or not shortages_sha256 or not register_date or not register_sha256:
             return {}
         hashes = set()
         for line in (Path(ledger) / f'{day[:7]}.jsonl').read_text(encoding='utf-8').splitlines():
             row = json.loads(line) if line.strip() else {}
             if row.get('date') == day:
-                hashes.add(row.get('shortages_sha256'))
+                hashes.add((row.get('shortages_sha256'), row.get('register_sha256')))
         out, dates = {}, set()
         for line in (Path(folder) / f'{day}.jsonl').read_text(encoding='utf-8').splitlines():
             row = json.loads(line) if line.strip() else {}
             if row.get('type') == 'company' and isinstance(row.get('company'), str) and all(type(row.get(k)) is int for k in ('listed', 'on_market')):
                 out[row['company']] = (row['listed'], row['on_market'])
                 dates.add(row.get('register_date'))
-        return out if out and hashes == {shortages_sha256} and dates == {register_date} else {}
+        return out if out and hashes == {(shortages_sha256, register_sha256)} and dates == {register_date} else {}
     except Exception:
         return {}
 
@@ -169,7 +170,7 @@ def differences(doc, site):
     return sorted(set(why))
 
 
-def publish_research(site, events, history, meta, current, counts_folder=COUNTS, ledger_folder=LEDGER, shortages_sha256=None, register_date=None):
+def publish_research(site, events, history, meta, current, counts_folder=COUNTS, ledger_folder=LEDGER, shortages_sha256=None, register_date=None, register_sha256=None):
     """Write site/r/summary.json, or nothing when the document differs from the published files (reason codes returned, a warning printed). Never raises; an old file is removed first."""
     out = Path(site) / 'r'
     try:
@@ -179,7 +180,7 @@ def publish_research(site, events, history, meta, current, counts_folder=COUNTS,
     except Exception as error:
         print(f'::warning::Research page: old file not removed: {type(error).__name__}: {ascii(str(error))}')
     try:
-        doc = json.loads(json.dumps(build_research(events, history, meta, current, read_company_counts(meta['snapshot_date'], counts_folder, ledger_folder, shortages_sha256, register_date))))
+        doc = json.loads(json.dumps(build_research(events, history, meta, current, read_company_counts(meta['snapshot_date'], counts_folder, ledger_folder, shortages_sha256, register_date, register_sha256))))
         why = differences(doc, site)
         if not why:
             temp = out / 'summary.json.tmp'

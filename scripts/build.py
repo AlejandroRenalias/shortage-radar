@@ -323,18 +323,23 @@ def read_triage_counts():
 
 def group_lists(current, members, current_vnrs, day=None):
     """{group: {'available': [...], 'short': [...]}} for the groups of current shortages: the other packages on the market,
-    split into those a pharmacy can usually give (triage.is_available_alternative, the rule that sets the impact level) and those that are short too.
+    split into those that meet the check (triage.is_available_alternative, the rule that sets the impact level) and `short`: those on the list or flagged in the register.
     Small, so it goes with the medicine pages."""
     day = day or helsinki_today()
     def item(p):
         return {k: p[k] for k in ('vnr', 'name', 'strength', 'pack_label', 'company')}
     def listed(p):
         return bool(({p['vnr']} | p['old']) & current_vnrs)
+    def reason(p):
+        # `upcoming_start`: every notice of the package is one that had not started (Valid E); the page names its reported start.
+        mine = [e for e in current if e.get('NordicArticleNumber') in {p['vnr']} | p['old']]
+        upcoming = mine and all(e.get('Valid') == 'E' and e.get('UnavailableFrom') for e in mine)
+        return dict(item(p), listed=listed(p), **({'upcoming_start': min(e['UnavailableFrom'] for e in mine)} if upcoming else {}))
     out = {}
     for g in sorted({e['substitution_group'] for e in current if e.get('substitution_group')}):
         packs = sorted((p for p in members.get(g, []) if p['market'] == '1'), key=lambda p: (p['name'].casefold(), p['strength'], p['pack']))
         out[g] = {'available': [item(p) for p in packs if is_available_alternative(p, current_vnrs, day, True)],
-                  'short': [dict(item(p), listed=listed(p)) for p in packs if listed(p) or p['short']]}
+                  'short': [reason(p) for p in packs if listed(p) or p['short']]}
     return out
 
 
@@ -455,7 +460,8 @@ def build():
         from research import publish_research
         latest = snapshots[-1][0]
         publish_research(ROOT / 'site', es, history, meta, current, shortages_sha256=hashlib.sha256((ROOT / 'data/snapshots' / ('imported' if latest in imported else '') / f'{latest}.txt').read_bytes()).hexdigest(),
-                         register_date=metadata.get('register_date') or register_date(register_path))
+                         register_date=metadata.get('register_date') or register_date(register_path),
+                         register_sha256=hashlib.sha256(register_path.read_bytes()).hexdigest())
     except Exception as error:
         print(f'::warning::Research page not built: {type(error).__name__}: {ascii(str(error))}')
     (ROOT / 'site/week.json').write_text(json.dumps(week_file(week_summary(es, snapshots, history), metadata), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')

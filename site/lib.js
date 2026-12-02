@@ -327,10 +327,13 @@ function uiIcon(name, size = 20) { return `<svg class="uicon" viewBox="0 0 24 24
 const DAY = 86400000;
 // 'Starting within 2 weeks': the start is after the data date and at most 14 days after it. scripts/slices.py SOON_DAYS is the same.
 const SOON_DAYS = 14;
+// A notice that the capture marks as not started (Valid E) stays 'soon' after its reported start passes: no later capture says that it began.
 function statusOf(e, now = todayUTC()) {
   const start = parsedDate(e.UnavailableFrom);
-  return !start ? 'unknown' : start.valueOf() > now ? 'soon' : 'now';
+  return !start ? 'unknown' : start.valueOf() > now || e.Valid === 'E' ? 'soon' : 'now';
 }
+// The reported start of a not-yet-started notice is before today: say so, never that the shortage began.
+const startPassed = (e, now = todayUTC()) => statusOf(e, now) === 'soon' && Boolean(parsedDate(e.UnavailableFrom)) && parsedDate(e.UnavailableFrom).valueOf() < now;
 function statusLabel(status) { return {now: copy[language].out, soon: copy[language].soon, unknown: copy[language].startUnknown}[status]; }
 // Current shortages first (newest reported start first), then those starting soon (soonest first).
 function defaultCompare(now) {
@@ -457,7 +460,7 @@ function pkgCard(e, now = todayUTC(), level = 3, medicine = false, groupLink = f
   const t = copy[language], start = parsedDate(e.UnavailableFrom), end = parsedDate(e.EndingDate), status = statusOf(e, now);
   const late = status === 'now' && end && end.valueOf() < now;
   const spec = [strengthShown(e), packText(e)].filter(Boolean), kind = formKind(e.form), formName = formText(e.form), group = groupName(e.atc);
-  const startNote = !start ? '' : status === 'soon' ? t.inDays(daysBetween(now, start.valueOf())) : t.daysAgo(daysBetween(start.valueOf(), now));
+  const startNote = !start ? '' : status === 'soon' ? (startPassed(e, now) ? t.startPassed : '') : t.daysAgo(daysBetween(start.valueOf(), now));
   return `<article class="pkg pkg-${status}"><p class="pkg-tab">${uiIcon(status === 'soon' ? 'soon' : status === 'unknown' ? 'unknown' : 'now', 18)}<span>${esc(statusLabel(status))}</span></p>`
     + `<div class="pkg-main"><span class="pkg-icon" title="${esc(kindLabel(kind))}">${formIcon(kind, 40)}</span><div class="pkg-id"><h${level} class="pkg-name"><a href="${esc(resultHref(e, medicine))}">${esc(e.name || t.unavailable)}</a></h${level}>`
     + (spec.length ? `<p class="form pkg-spec">${spec.map(x => `<span>${esc(x)}</span>`).join(' ')}</p>` : '')
@@ -479,8 +482,10 @@ function timelineModel(e, now = todayUTC()) {
   const lo = Math.min(...points.map(p => p.at)), hi = Math.max(...points.map(p => p.at)), span = Math.max(hi - lo, DAY);
   const pos = at => (at - lo) / span;
   return {status, late, hasEnd: Boolean(end), earlier, currentSeen: current ? current.seen : '',
-    daysSinceStart: start && status === 'now' ? daysBetween(start.valueOf(), now) : null, daysUntilStart: start && status === 'soon' ? daysBetween(now, start.valueOf()) : null,
-    daysPastEstimate: late ? daysBetween(end.valueOf(), now) : null, daysToEstimate: end && !late ? daysBetween(now, end.valueOf()) : null,
+    daysSinceStart: start && status === 'now' ? daysBetween(start.valueOf(), now) : null, startPassed: startPassed(e, now),
+    daysPastEstimate: late ? daysBetween(end.valueOf(), now) : null, daysToEstimate: end && end.valueOf() >= now ? daysBetween(now, end.valueOf()) : null,
+    // The estimate date is behind us on a notice that is not marked late (an upcoming one): no countdown, and nothing about supply.
+    estimatePast: Boolean(end && end.valueOf() < now && !late),
     marks: points.map(p => ({key: p.key, pos: pos(p.at)})), order: points.slice().sort((a, b) => a.at - b.at || (a.key === 'today' ? 1 : -1)).map(p => p.key)};
 }
 
@@ -501,9 +506,9 @@ function timelineMarkup(e, archive, opts = {}) {
   const base = copy[language], t = opts.notice ? {...base, tlLastListed: base.mdLastListed, tlGone: base.mdGone, tlListedFrom: base.mdListedFrom, tlListedAtFirst: base.mdListedAtFirst, tlListedOne: base.mdListedOne} : base;
   const now = archive ? parsedDate(e.last_seen).valueOf() : todayUTC(), model = timelineModel(e, now);
   const items = {
-    start: [t.tlStart, dateText(e.UnavailableFrom), !archive && model.daysSinceStart !== null ? t.tlDuration(model.daysSinceStart) : model.daysUntilStart !== null ? t.tlSoonNote(model.daysUntilStart) : ''],
+    start: [t.tlStart, dateText(e.UnavailableFrom), !archive && model.daysSinceStart !== null ? t.tlDuration(model.daysSinceStart) : !archive && model.startPassed ? t.startPassed : ''],
     today: [archive ? t.tlLastListed : t.tlToday, dateText(new Date(now).toISOString().slice(0, 10)), archive && e.removed_on ? t.tlGone(dateText(e.removed_on)) : ''],
-    end: [t.tlEnd, dateText(e.EndingDate), model.late ? t.tlPast(model.daysPastEstimate) : !archive && model.daysToEstimate !== null ? t.tlRemaining(model.daysToEstimate) : '']
+    end: [t.tlEnd, dateText(e.EndingDate), model.late ? t.tlPast(model.daysPastEstimate) : model.estimatePast ? t.estimatePassed : !archive && model.daysToEstimate !== null ? t.tlRemaining(model.daysToEstimate) : '']
   };
   // Each stretch of the line is hatched when a gap in the captures overlaps it: nothing is known about those days, so the line must not claim them.
   const iso = {start: e.UnavailableFrom, end: e.EndingDate, today: new Date(now).toISOString().slice(0, 10)};
@@ -513,7 +518,7 @@ function timelineMarkup(e, archive, opts = {}) {
   const track = model.order.map((key, i) => {
     const [label, date, note] = items[key], prev = model.order[i - 1];
     // The connector before a marker is solid when that stretch has happened, dashed when it is still ahead.
-    const base = !prev ? '' : (prev === 'end' && key === 'today') ? 'seg-over' : (i - 1 >= todayAt) ? 'seg-ahead' : `seg-done seg-${tone}`;
+    const base = !prev ? '' : model.status === 'soon' && (model.startPassed || model.estimatePast) ? 'seg-ahead' : (prev === 'end' && key === 'today') ? 'seg-over' : (i - 1 >= todayAt) ? 'seg-ahead' : `seg-done seg-${tone}`;
     const seg = base && base !== 'seg-ahead' && unknownBetween(prev, key) ? 'seg-unknown' : base;
     return `<li class="tl-item tl-${key} ${seg}${key === 'end' && model.late ? ' is-late' : ''}"><span class="tl-dot" aria-hidden="true"></span><strong>${esc(label)}</strong><span class="tl-date">${esc(date)}</span>${note ? `<small>${esc(note)}</small>` : ''}${key === 'end' && model.late ? `<small class="late-flag">${esc(lateText(e, t))}</small>` : ''}</li>`;
   }).join('');

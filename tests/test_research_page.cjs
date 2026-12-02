@@ -160,14 +160,14 @@ test('categories: the top six have a small chart and a table column, the rest ar
 test('concentration: a company ratio only with a total; otherwise the count and "total not known"; groups are numbers only; the stock line is there', async () => {
   const f = await flow(sample());
   const items = f.root.find('li').filter(li => li.className === '' && li.kids.length === 2).map(li => nb(li.textContent));
-  assert.deepEqual(items, ['Acme Oy50 of 200 packages found for the company', 'Beta Oy40 listed, total not known']);
+  assert.deepEqual(items, ['Acme Oy50 on the list; 200 marked as marketed in the register', 'Beta Oy40 listed, total not known']);
   assert.match(f.text, /The 2 companies with the most packages hold 90 of the 720 packages on the list now\. 30 companies have at least one\./);
   assert.match(f.text, /600 packages on the list belong to 400 substitution groups\. The 10 largest groups hold 80 of them\. 250 groups have one package on the list\. 120 packages have no group\./);
   assert.match(f.text, /This does not show if the pharmacy has it\./);
   assert.doesNotMatch(f.text, /\b0 of\b|NaN|undefined|null/);
   const none = sample(); none.companies.top[0].register_total = null; none.counts_day = null;
   const g = await flow(none);
-  assert.doesNotMatch(g.text, / of \d+ packages found for the company/);
+  assert.doesNotMatch(g.text, /marked as marketed in the register/);
   assert.equal((g.text.match(/total not known/g) || []).length, 2);
 });
 
