@@ -94,7 +94,7 @@ The pages are built by `scripts/pages.py`, which writes the shared header and fo
 
 **A package number on the home page.** A six-digit search is looked up in the current list and in `removed.json`. `names.json` has no package numbers, so a miss says only that the number was not found in the shortage list or the earlier lists saved here, never that the register does not have it. When `removed.json` did not load, the card says the number could not be checked.
 
-**Order of the grouped view** (`impact=no_alternative`). "Earliest reported start" and "Expected back soonest" place each medicine by the earliest such date among the packages it shows; a medicine with no date comes last. "Current first" puts medicines with a current shortage before those with only upcoming ones, each in alphabetical order. "Name" is alphabetical.
+**Order of the grouped view** (`impact=no_alternative`). "Earliest reported start" and "Earliest estimated end" place each medicine by the earliest such date among the packages it shows; a medicine with no date comes last. "Current first" puts medicines with a current shortage before those with only upcoming ones, each in alphabetical order. "Name" is alphabetical.
 
 ## Group page
 
