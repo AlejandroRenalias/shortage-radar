@@ -151,6 +151,11 @@ select{font:inherit;min-height:44px;width:100%;border:1.5px solid var(--line-str
 .path strong{display:block;font-weight:400;font-size:1.0625rem;line-height:1.3;margin-bottom:var(--s1)}
 .path span span{color:var(--muted);font-size:.9375rem}
 .path .uicon{margin-top:2px;color:var(--green-ink)}
+.path-go{flex-wrap:wrap;align-items:center;border-color:var(--green-ink)}
+.path-go:focus-visible{border-radius:var(--r)}
+.path-go .path-body{flex:1 1 200px}
+.path-go .btn span{color:#fff;font-size:1rem}
+.path-go:hover .btn{background:var(--green-dark);border-color:var(--green-dark)}
 
 /* Package card: a shelf label with a quiet status line and a form pictogram */
 .pkg-list{display:grid;gap:var(--s3)}

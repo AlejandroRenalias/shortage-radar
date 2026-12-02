@@ -227,7 +227,8 @@ def test_research_is_a_page_outside_the_menu_and_the_home_page_does_not_link_to_
     assert 'src="research.js?v=' in page and 'data-page="research"' in page and page.count('<h1') == 1 and 'aria-current' not in page
     assert 'research.html' not in out['index.html'] and 'research.html' not in out['about.html']
     trends = out['trends.html']
-    assert trends.count('href="research.html"') == 1 and 'data-i18n="trendsResearchTitle">Research<' in trends and trends.index('href="research.html"') > trends.index('id="cite-box"')
+    assert trends.count('href="research.html"') == 1 and 'data-i18n="trendsResearchTitle">Research<' in trends and trends.index('data-i18n="trendsIntro"') < trends.index('href="research.html"') < trends.index('id="chart-title"')
+    assert 'data-i18n="trendsResearchCta">Open research<' in trends
     main = page[page.index('<main'):page.index('</main>')]
     assert 'research.html' not in out['professionals.html'] and 'href' not in main
 
@@ -247,7 +248,7 @@ def new_lines(lang):
     en_part, fi_part = i18n.split('\n  fi: {', 1)
     part = en_part if lang == 'en' else fi_part
     lines = re.findall(r'^    ("?(?:rs[A-Za-z_-]*|title_research|desc_research|trendsResearch\w+)"?): (.+),\s*$', part, re.M)
-    assert len(lines) == 51, len(lines)
+    assert len(lines) == 52, len(lines)
     return lines
 
 
