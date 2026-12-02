@@ -8,7 +8,7 @@ import json
 
 from build import ROOT, load_snapshots, register
 from source_age import register_date
-from triage import ALIASES, LEVELS, counts, with_aliases
+from triage import ALIASES, LEVELS, counts, one_per_vnr, with_aliases
 
 PATH = ROOT / 'data/triage-counts.json'
 NOTE = ('Impact triage counts of the latest snapshot, computed with the basic register of the day it was recorded. '
@@ -19,7 +19,7 @@ NOTE = ('Impact triage counts of the latest snapshot, computed with the basic re
 def entry(day, rows, register_path):
     vnrs = {r['NordicArticleNumber'] for r in rows}
     products = register(register_path, vnrs, vnrs)
-    current = [dict({'other_packages_count': 0}, **products.get(r['NordicArticleNumber'], {}), **r) for r in rows]
+    current = [dict({'other_packages_count': 0}, **products.get(r['NordicArticleNumber'], {}), **r) for r in one_per_vnr(rows)]
     return dict({'date': day, 'register_date': register_date(register_path), 'total': len(current)}, **with_aliases(counts(current)))
 
 

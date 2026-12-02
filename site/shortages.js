@@ -12,6 +12,13 @@ function readControls() {
   filters.status = document.querySelector('input[name="status"]:checked').value;
   filters.group = $('f-group').value; filters.form = $('f-form').value; filters.company = $('f-company').value; filters.sort = $('sort').value;
 }
+// A package is a VNR: the list and its counts have one notice for each, the representative of scripts/triage.py one_per_vnr (latest notification
+// date, then start date, then company). The package page shows the other notices.
+function onePerVnr(notices) {
+  const chosen = new Map(), rank = e => [e.DateOfTheNotification || '', e.UnavailableFrom || '', e.Company || ''].join('\u0000');
+  for (const e of notices) { const old = chosen.get(e.NordicArticleNumber); if (!old || rank(e) > rank(old)) chosen.set(e.NordicArticleNumber, e); }
+  return [...chosen.values()];
+}
 function counts(key) { const map = new Map(); rows.forEach(e => { const k = key(e); if (k) map.set(k, (map.get(k) || 0) + 1); }); return map; }
 function fillSelect(id, first, entries, value) {
   const el = $(id);
@@ -101,4 +108,4 @@ $('copy-link').addEventListener('click', () => {
 // stay in view; the summary shows how many filters are on, and the panel opens on tap.
 $('filters').open = matchMedia('(min-width: 760px)').matches || (!filters.q && (FILTER_KEYS.some(k => filters[k]) || Boolean(filters.sort)));
 start(render);
-loadCurrent().then(d => { rows = relevant(d.events); loaded = true; savedAsof = reconcileAsof(filters, d.snapshot_date); if (savedAsof) syncUrl(); renderChrome(d); render(); }).catch(showLoadError);
+loadCurrent().then(d => { rows = onePerVnr(relevant(d.events)); loaded = true; savedAsof = reconcileAsof(filters, d.snapshot_date); if (savedAsof) syncUrl(); renderChrome(d); render(); }).catch(showLoadError);

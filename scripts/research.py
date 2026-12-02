@@ -16,6 +16,7 @@ from collections import Counter
 from pathlib import Path
 
 from gaps import MAX_GAP_DAYS, add_capture, days_between, is_gap
+from triage import one_per_vnr
 
 V = 1
 META_KEYS = ('archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked')
@@ -31,16 +32,6 @@ def category(atc):
     """The ATC main group: the first letter of the ATC code, `-` when there is none."""
     letter = (atc or '')[:1].upper()
     return letter if 'A' <= letter <= 'Z' and len(letter) == 1 else '-'
-
-
-def one_per_vnr(events):
-    """One notice for each VNR (a package is a VNR): the one with the latest notification date, then start date, then company, the rule of ledger.rows_for."""
-    chosen = {}
-    for e in events:
-        key = (e.get('DateOfTheNotification', ''), e.get('UnavailableFrom', ''), e.get('Company', ''))
-        if e['NordicArticleNumber'] not in chosen or key > chosen[e['NordicArticleNumber']][0]:
-            chosen[e['NordicArticleNumber']] = (key, e)
-    return [e for _, e in chosen.values()]
 
 
 def listed_counts(events, days):
@@ -136,11 +127,11 @@ def differences(doc, site):
     cur = json.loads((site / 'current.json').read_text(encoding='utf-8'))
     summary = json.loads((site / 'summary.json').read_text(encoding='utf-8'))
     hist = json.loads((site / 'history.json').read_text(encoding='utf-8'))
-    notices = cur['events']
+    notices = one_per_vnr(cur['events'])     # packages: current.json keeps every notice
     if [(d['date'], d['count']) for d in doc['trend']['days']] != [(h['date'], h['count']) for h in hist['history']]:
         why.append('days')
-    # A package is a VNR: when the notices of main's totals are not one for each VNR, the counts of a package and of a notice differ, so nothing is published.
-    if doc['trend']['days'][-1]['count'] != len(notices) or len(notices) != summary['total'] or len({e['NordicArticleNumber'] for e in notices}) != len(notices):
+    # A package is a VNR: when main's totals count anything else than one for each VNR of current.json, nothing is published.
+    if doc['trend']['days'][-1]['count'] != len(notices) or len(notices) != summary['total']:
         why.append('latest_total')
     if doc['archive'] != {'captures': len(hist['history']), 'first': hist['history'][0]['date'], 'last': cur['snapshot_date']} or {doc['snapshot_date'], summary['snapshot_date']} != {cur['snapshot_date']}:
         why.append('archive')

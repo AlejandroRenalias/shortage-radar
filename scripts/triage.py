@@ -33,6 +33,18 @@ SALT_WORDS = {
 }
 
 
+def one_per_vnr(notices):
+    """The representative notice of each package. A package is a VNR, so every package count counts one notice for each VNR: the one with the
+    latest notification date, then the latest start date, then the company name (the rule of ledger.rows_for). Its status, estimate and company
+    stand for the package; the other notices stay in the data. The order of first appearance is kept."""
+    chosen = {}
+    for e in notices:
+        key = (e.get('DateOfTheNotification', ''), e.get('UnavailableFrom', ''), e.get('Company', ''))
+        if e['NordicArticleNumber'] not in chosen or key > chosen[e['NordicArticleNumber']][0]:
+            chosen[e['NordicArticleNumber']] = (key, e)
+    return [e for _, e in chosen.values()]
+
+
 def level(e):
     """The impact level of one current shortage (a dict with `atc`, `substitution_group` and `other_packages_count`)."""
     if (e.get('atc') or '').startswith('Q'):

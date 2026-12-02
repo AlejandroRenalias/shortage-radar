@@ -1,10 +1,10 @@
 """Group pages (site/group.html?g=<code>): main's own data, re-published. This module has no rules of its own.
 
-- Rows on Fimea's shortage list: the current notices of the group, exactly as current.json holds them (one row for each notice).
+- Rows on Fimea's shortage list: one for each VNR with a current notice in the group, its representative notice (triage.one_per_vnr) as current.json holds it.
 - Other interchangeable packages: the medicine page list of the group (`build.group_lists`, the same list as in p/NN.json), unchanged. When two entries
   have the same VNR the first one stays (presentation only).
 - The medicine page lists are read back from the published p/NN.json, so the page and p/ cannot come from two computations (two days).
-- Counts: the number of notices, `other_packages_count` of current.json, and the number of different companies among the alternative rows.
+- Counts: the number of listed packages (VNRs), `other_packages_count` of current.json, and the number of different companies among the alternative rows.
 The page reads `g/NN.json`, NN being the last two digits of the group code (100 files, as with `p/NN.json`). A group with no current notice is in no file.
 `group_shards` compares every published field of a page with its sources and withholds a group that differs ({"withheld": reason} in its own shard); it never fails the build.
 """
@@ -13,7 +13,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from triage import medicine_name
+from triage import medicine_name, one_per_vnr
 
 META_KEYS = ('archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked')
 
@@ -54,7 +54,9 @@ def alternative_rows(entries):
 
 def group_page(events, entries):
     """The data of one group page from the current notices `events` of the group and the medicine page list `entries` (its `available` part).
-    A listed row links to its notice; an alternative row is plain text with its VNR."""
+    A listed row links to its notice; an alternative row is plain text with its VNR.
+    A package is a VNR: one listed row and one count for each, from its representative notice (triage.one_per_vnr)."""
+    events = one_per_vnr(events)
     alt = alternative_rows(entries)
     companies = sorted({i['company'] for i in alt if i['company']}, key=str.casefold)
 
@@ -70,6 +72,7 @@ def differences(events, entries, page):
     """Reason codes (empty when the page agrees) for a published `page` against its sources: the current notices `events` of the group, the medicine page list `entries`
     as published in p/NN.json (`available` and `short`), and the alternatives count of current.json. Every published field is compared."""
     why = []
+    events = one_per_vnr(events)
     listed = [p for p in page['packages'] if p['listed']]
     alt = [p for p in page['packages'] if not p['listed']]
     if any(p['link'] for p in alt):

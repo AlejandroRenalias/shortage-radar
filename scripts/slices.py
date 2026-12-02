@@ -7,7 +7,7 @@ It also holds, for the substitution groups of its current packages, the other pa
 from collections import Counter
 from datetime import date, timedelta
 
-from triage import counts, with_aliases
+from triage import counts, one_per_vnr, with_aliases
 
 META_KEYS = ('archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked')
 LONGEST = 8
@@ -33,7 +33,9 @@ def package_shards(events, meta, groups=None):
 
 
 def summary(current, meta):
-    """Counts by raw form, by ATC prefix (3 letters) and by company, the longest running and the newest current packages."""
+    """Counts by raw form, by ATC prefix (3 letters) and by company, the longest running and the newest current packages.
+    A package is a VNR: of several notices of one VNR only the representative is counted and listed here (triage.one_per_vnr)."""
+    current = one_per_vnr(current)
     started = sorted((e for e in current if e['UnavailableFrom'] <= meta['snapshot_date']), key=lambda e: e['UnavailableFrom'])
     # Every count and every list link on the home page uses the data date (snapshot_date), never the date of the visitor's clock.
     cutoff = (date.fromisoformat(meta['snapshot_date']) + timedelta(days=SOON_DAYS)).isoformat()

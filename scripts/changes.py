@@ -3,6 +3,7 @@ import hashlib
 from datetime import date, datetime, timedelta
 from xml.sax.saxutils import escape
 
+from gaps import is_gap
 from packs import name_with_strength, strength_label
 
 SITE_URL = 'https://alejandrorenalias.github.io/shortage-radar/'
@@ -18,7 +19,7 @@ TEXT = {
     'en': {
         'lang': 'en', 'file': 'feed.xml', 'title': 'Shortage Radar — Finland: changes',
         'rights': 'Data: Finnish Medicines Agency Fimea, CC BY 4.0. Selected, joined and transformed.',
-        'subtitle': 'Medicine shortages that appeared on or left the Fimea list in the last 14 days, and medicines that newly have no interchangeable package found in the data.',
+        'subtitle': 'Up to 200 observed changes: medicine shortages that appeared on or left the Fimea list in the last 14 days, and medicines that newly have no interchangeable package found in the data. Changes across a gap of more than 14 days between captures are left out.',
         'new': 'New on the list', 'left': 'Left the list', 'unknown': 'Unnamed package', 'company': 'Company',
         'since': 'Reported start', 'end': 'Estimated end', 'notified': 'Notification date', 'none': 'not given',
         'first_seen': lambda day, after: f'First seen in the capture of {day}' + (f' (not in the capture of {after})' if after else '') + '.',
@@ -32,7 +33,7 @@ TEXT = {
     'fi': {
         'lang': 'fi', 'file': 'feed-fi.xml', 'title': 'Saatavuustutka — Suomi: muutokset',
         'rights': 'Aineisto: Lääkealan turvallisuus- ja kehittämiskeskus Fimea, CC BY 4.0. Aineistoa on valittu, yhdistetty ja muokattu.',
-        'subtitle': 'Fimean listalle tulleet ja siltä poistuneet lääkkeiden saatavuushäiriöt viimeisen 14 päivän aikana sekä lääkkeet, joille aineistosta ei enää löydy vaihtokelpoista pakkausta.',
+        'subtitle': 'Enintään 200 havaittua muutosta: Fimean listalle tulleet ja siltä poistuneet lääkkeiden saatavuushäiriöt viimeisen 14 päivän aikana sekä lääkkeet, joille aineistosta ei enää löydy vaihtokelpoista pakkausta. Muutoksia, joiden kohdalla tilannekuvien väli on yli 14 päivää, ei ole mukana.',
         'new': 'Uusi listalla', 'left': 'Poistui listalta', 'unknown': 'Nimetön pakkaus', 'company': 'Yritys',
         'since': 'Ilmoitettu alkamispäivä', 'end': 'Arvioitu päättymispäivä', 'notified': 'Ilmoituspäivä', 'none': 'ei ilmoitettu',
         'first_seen': lambda day, after: f'Havaittu ensimmäisen kerran tilannekuvassa {day}' + (f' (ei ollut tilannekuvassa {after})' if after else '') + '.',
@@ -85,7 +86,7 @@ def week_summary(es, snapshots, history):
         return None
     new, left = _arrivals_and_exits(es, snapshots, base['date'])
     return {'from': base['date'], 'to': latest['date'], 'days': (_day(latest['date']) - _day(base['date'])).days,
-            'new': len(new), 'left': len(left), 'count_from': base['count'], 'count_to': latest['count']}
+            'new': len({e['NordicArticleNumber'] for e in new}), 'left': len({e['NordicArticleNumber'] for e in left}), 'count_from': base['count'], 'count_to': latest['count']}
 
 
 def _entry_text(e, lang, kind):
@@ -116,10 +117,13 @@ def _critical_text(c, lang):
 
 def feeds(es, snapshots, history, critical=()):
     """Return {'feed.xml': ..., 'feed-fi.xml': ...} with one entry per new and per removed event in the last 14 days, and one per
-    substitution group that newly has no interchangeable product on the market (`critical`); newest 200 at most."""
+    substitution group that newly has no interchangeable product on the market (`critical`); newest 200 at most.
+    A change between two captures more than MAX_GAP_DAYS apart is left out: when it happened is unknown, so it is not dated in the last 14 days."""
     latest = history[-1]['date']
     cutoff = _shift(latest, FEED_DAYS)
     new, left = _arrivals_and_exits(es, snapshots, cutoff)
+    new = [e for e in new if not is_gap(e['first_seen_after'], e['first_seen'])]
+    left = [e for e in left if not e['removed_after_gap']]
     entries = [(e['first_seen'], 'new', e) for e in new] + [(e['removed_on'], 'left', e) for e in left]
     entries += [(c['date'], 'critical', c) for c in critical if c['date'] > cutoff]
     entries.sort(key=lambda x: (x[0], x[1], x[2].get('NordicArticleNumber') or x[2].get('group')), reverse=True)

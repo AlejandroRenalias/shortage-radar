@@ -283,7 +283,7 @@ def events(snapshots):
             e = active.pop(key)
             # A changed start date or notification date shows up as a removal plus a new event.
             e.update(removed_on=day, vnr_listed_at_removal=key[0] in listed, removed_after_gap=is_gap(e['last_seen'], day))
-        history.append({'date': day, 'count': len(rows), 'gap_days': days_between(previous_day, day) if previous_day else None})
+        history.append({'date': day, 'count': len(listed), 'gap_days': days_between(previous_day, day) if previous_day else None})
         previous_day = day
     for e in all_events:
         e['gaps'] = gaps_of(e['spans'])
