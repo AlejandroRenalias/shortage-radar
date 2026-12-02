@@ -253,7 +253,7 @@ test('cards have exactly three states with the agreed sentences, the data date a
   const text = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
   const short = text(card('galantamiini', 'en')), shortFi = text(card('galantamiini', 'fi'));
   for (const piece of ['Fimea lists a shortage.', 'Galantamin Orion 16 mg', '28 capsules', 'Reported start 20 Jun 2024', 'Company’s estimated end Not known', 'Ask your pharmacy.', 'Source: Fimea, updated 25 Nov 2026']) assert.ok(short.includes(piece), piece);
-  for (const piece of ['Fimea listaa saatavuushäiriön.', 'Ilmoitettu alkamispäivä 20.6.2024', 'Yrityksen arvioima päättymispäivä', 'Kysy apteekista.', 'Lähde: Fimea, päivitetty 25.11.2026']) assert.ok(shortFi.includes(piece), piece);
+  for (const piece of ['Pakkauksesta on ilmoitus Fimean saatavuushäiriölistalla.', 'Ilmoitettu alkamispäivä 20.6.2024', 'Yrityksen arvioima päättymispäivä', 'Kysy apteekista.', 'Lähde: Fimea, päivitetty 25.11.2026']) assert.ok(shortFi.includes(piece), piece);
   assert.ok(text(card('buranagel', 'en')).includes('Company’s estimated end 1 Feb 2027'));
   const past = text(card('elvanse', 'en')), pastFi = text(card('elvanse', 'fi'));
   for (const piece of ['Not on Fimea’s list now.', 'Elvanse 40 mg', '30 capsules', 'Earlier on the list. Last seen on 15 Sep 2026.', 'This does not show if the pharmacy has it.', 'Source: Fimea, updated 25 Nov 2026']) assert.ok(past.includes(piece), piece);
@@ -620,7 +620,7 @@ test('history and end-date rendering uses translated dates and states one dated 
   env.drawChart(history,14); env.drawEndChanges(changes);
   assert.match(get('chart').innerHTML, /18\.11\.2024/);
   assert.match(get('chart').innerHTML, /ei tilannekuvia/);
-  assert.equal(get('end-changes-text').textContent, 'Listalla olevista 700 ilmoituksesta 37 muutti arvioitua päättymispäivää tilannekuvissamme 15.9.2026–21.11.2026.');
+  assert.equal(get('end-changes-text').textContent, 'Listalla olevista 700 ilmoituksesta 37 ilmoituksen arvioidun päättymispäivän havaittiin muuttuneen tilannekuvissamme 15.9.2026–21.11.2026.');
   assert.match(get('end-changes-note').textContent, /enintään 14 päivää aiemmin\. Pidemmän aukon yli tapahtunutta muutosta ei lasketa/);
   env.drawEndChanges(null);
   assert.equal(get('end-changes-text').textContent, '');
@@ -820,8 +820,8 @@ test('the pages keep the head tags, the one search, the report link and the cita
 test('every current card carries one impact label with its reason, in both languages', () => {
   const record = {name:'Test', UnavailableFrom:'2026-11-06', EndingDate:'2026-12-01', atc:'N02'};
   const cases = [
-    [{substitution_group:'0042', other_packages_count:5}, 'substitute', {en:'Other packages in its substitution group meet the check (5): the register marks them as on the market and not short, and they are not on the shortage list. Ask your pharmacy if one is in stock.', fi:'Vaihtokelpoisuusryhmän muut pakkaukset täyttävät tarkistuksen (5): rekisteri merkitsee ne kaupan oleviksi eikä häiriöllisiksi, eivätkä ne ole saatavuushäiriölistalla. Kysy apteekista, onko jotakin varastossa.'}],
-    [{substitution_group:'0042', other_packages_count:1}, 'substitute', {en:'Other packages in its substitution group meet the check (1): the register marks them as on the market and not short, and they are not on the shortage list. Ask your pharmacy if one is in stock.', fi:'Vaihtokelpoisuusryhmän muut pakkaukset täyttävät tarkistuksen (1): rekisteri merkitsee ne kaupan oleviksi eikä häiriöllisiksi, eivätkä ne ole saatavuushäiriölistalla. Kysy apteekista, onko jotakin varastossa.'}],
+    [{substitution_group:'0042', other_packages_count:5}, 'substitute', {en:'Other packages in its substitution group meet the check (5): the register marks them as on the market and not short, and they are not on the shortage list. Ask your pharmacy if one is in stock.', fi:'Vaihtokelpoisuusryhmän muut pakkaukset täyttävät tarkistuksen (5): rekisteri merkitsee ne kaupan oleviksi eikä rekisterissä ole pakkaukselle merkintää saatavuushäiriöstä, eivätkä ne ole saatavuushäiriölistalla. Kysy apteekista, onko jotakin varastossa.'}],
+    [{substitution_group:'0042', other_packages_count:1}, 'substitute', {en:'Other packages in its substitution group meet the check (1): the register marks them as on the market and not short, and they are not on the shortage list. Ask your pharmacy if one is in stock.', fi:'Vaihtokelpoisuusryhmän muut pakkaukset täyttävät tarkistuksen (1): rekisteri merkitsee ne kaupan oleviksi eikä rekisterissä ole pakkaukselle merkintää saatavuushäiriöstä, eivätkä ne ole saatavuushäiriölistalla. Kysy apteekista, onko jotakin varastossa.'}],
     [{substitution_group:'0042', other_packages_count:0}, 'no_alternative', {en:'No interchangeable package found in the data: no other package in its substitution group meets the check (on the market and not short in the register, and not on the shortage list). This does not mean there is no treatment. Talk to your pharmacist or doctor before your medicine runs out.', fi:'Aineistosta ei löydy vaihtokelpoista pakkausta: mikään ryhmän muu pakkaus ei täytä tarkistusta (rekisterin mukaan kaupan eikä häiriötä, eikä saatavuushäiriölistalla). Tämä ei tarkoita, ettei hoitoa olisi. Kysy apteekista tai lääkäriltä, ennen kuin lääkkeesi loppuu.'}],
     [{other_packages_count:0}, 'nogroup', {en:'No substitution group. Ask your pharmacist.', fi:'Ei vaihtokelpoisuusryhmää. Kysy apteekista.'}],
     [{atc:'QN02', substitution_group:'0042', other_packages_count:3}, 'vet', {en:'Veterinary medicine. Ask your veterinarian or pharmacy.', fi:'Eläinlääke. Kysy eläinlääkäriltä tai apteekista.'}],
@@ -1385,7 +1385,7 @@ test('the safety wording: one label for an interchangeable package, no "usually"
   // The check names the register's shortage flag, in both languages, where the label is explained.
   for (const key of ['impactAbout', 'aboutImpact_substitute', 'aboutImpact_critical']) {
     assert.match(copy.en[key], /not short/, key);
-    assert.match(copy.fi[key], /häiriöllisek|häiriötä/, key);
+    assert.match(copy.fi[key], /häiriöllisek|häiriötä|saatavuushäiriöstä/, key);
   }
   // Two packages of one group, both on the market and both on the shortage list (Atrovent Eco 121099 and 574917): the check finds no OTHER package, and says only that.
   const [atro] = pageEnv(['medicine.js']);
@@ -1590,7 +1590,7 @@ test('Home and Trends read the old count key in files saved before the rename, a
 test('the About page and the footer feedback link exist in English and Finnish', () => {
   const copy = vm.runInContext('copy', context);
   for (const lang of ['en', 'fi']) for (const key of ['aboutShortTitle', 'aboutNot1', 'aboutNot2', 'aboutNot3', 'aboutSrcFimea', 'aboutSrcEma', 'aboutSrcChanged', 'aboutLimTitle', 'feedbackTitle', 'feedbackLink', 'footerFeedback']) assert.ok(copy[lang][key], lang + ' ' + key);
-  assert.match(copy.en.aboutNot1, /unavailable everywhere/); assert.match(copy.fi.aboutNot1, /ei tarkoita, ettei lääke ole saatavilla missään/);
+  assert.match(copy.en.aboutNot1, /unavailable everywhere/); assert.match(copy.fi.aboutNot1, /Apteekissa voi olla lääkettä myös saatavuushäiriön aikana/);
   assert.match(copy.en.aboutNot2, /not necessarily available/); assert.match(copy.fi.aboutNot2, /ei tarkoita, että se on saatavilla/);
   assert.match(copy.en.aboutNot3, /not medical advice/); assert.match(copy.fi.aboutNot3, /ei lääketieteellinen neuvo/);
   for (const html of Object.values(pages)) assert.match(html, /href="(?:\/shortage-radar\/)?about\.html#feedback" data-i18n="footerFeedback"/);
