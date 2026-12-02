@@ -25,30 +25,10 @@ jobs:
         id: freshness
         env:
           GH_TOKEN: ${{ github.token }}
-          TZ: Europe/Helsinki
-        run: |
-          latest=''
-          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/archive.yml/runs?branch=main&per_page=100" --jq '.workflow_runs[].id')
-          for run in $runs; do
-            # The time of the check step, not of the job: a job can finish after Helsinki midnight or long after the check.
-            checked=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" --jq '[.jobs[] | select(.name == "archive" and .conclusion == "success") | .steps[]? | select(.name == "Check and archive source" and .conclusion == "success" and .started_at != null) | .started_at] | max // ""')
-            if [[ -n "$checked" && ( -z "$latest" || "$checked" > "$latest" ) ]]; then
-              latest="$checked"
-            fi
-            # A check today is sufficient for both the date and 30-hour test.
-            if [ -n "$latest" ] && [ "$(date -d "$latest" +%F)" = "$(date +%F)" ]; then
-              break
-            fi
-          done
-          result=failure
-          if [ -n "$latest" ]; then
-            echo "last_checked=$(date -d "$latest" +%F)" >> "$GITHUB_OUTPUT"
-            if (( $(date -u +%s) - $(date -u -d "$latest" +%s) <= 30 * 3600 )); then
-              result=success
-            fi
-          fi
-          echo "result=$result" >> "$GITHUB_OUTPUT"
+        # The same reader as the Pages build. `result` is left out when the age of the last check cannot be known.
+        run: python scripts/latest_check.py --freshness
       - name: Update freshness alert
+        if: steps.freshness.outputs.result != ''
         env:
           GH_TOKEN: ${{ github.token }}
           PIPELINE: archive-stale

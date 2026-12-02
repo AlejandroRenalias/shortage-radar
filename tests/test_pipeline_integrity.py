@@ -1,6 +1,5 @@
 """Data integrity of the daily job: atomic ledger writes, one ledger day for a run, ASCII VNRs, a failed date look-up and the date of the check."""
 import functools
-import json
 import os
 import shutil
 import subprocess
@@ -230,40 +229,84 @@ def test_a_failed_date_look_up_warns_and_leaves_the_date_unknown(tmp_path, faili
 
 
 # B7
-def jobs(step_started, job_completed):
-    return {'jobs': [{'name': 'archive', 'conclusion': 'success', 'completed_at': job_completed, 'steps': [
-        {'name': 'Check and archive source', 'conclusion': 'success', 'started_at': step_started, 'completed_at': step_started}]}]}
+def runs(job_started, job_completed, stamp=None):
+    """The Actions API for one successful archive run; `stamp` is the artifact its check left."""
+    def api(path):
+        if '/workflows/' in path:
+            return {'workflow_runs': [{'id': 7}]}
+        if '/artifacts' in path:
+            return {'artifacts': [{'name': f'source-checked-{stamp}'}] if stamp else []}
+        return {'jobs': [{'name': 'archive', 'conclusion': 'success', 'started_at': job_started, 'completed_at': job_completed}]}
+    return api
 
 
-def test_the_check_date_is_the_day_of_the_check_not_of_the_end_of_the_job(monkeypatch, capsys):
+def utc(*parts):
+    return datetime(*parts, tzinfo=timezone.utc)
+
+
+def freshness(tmp_path, monkeypatch, api, now):
+    """What the step in freshness.yml writes."""
     monkeypatch.setenv('GITHUB_REPOSITORY', 'owner/repo')
-    answers = iter([{'workflow_runs': [{'id': 7}]}, jobs('2026-12-01T21:59:00Z', '2026-12-01T22:04:00Z')])
-    monkeypatch.setattr(latest_check, 'api', lambda path: next(answers))
-    latest_check.main()
-    assert capsys.readouterr().out.strip() == '2026-12-01'  # 23:59 in Helsinki; the job ended on 2 Dec
+    out = tmp_path / 'freshness-output'
+    out.unlink(missing_ok=True)
+    out.write_text('')
+    monkeypatch.setenv('GITHUB_OUTPUT', str(out))
+    monkeypatch.setattr(latest_check, 'api', api)
+    latest_check.main(['--freshness'], now=now)
+    return dict(line.split('=') for line in out.read_text().splitlines())
 
 
-def test_a_job_without_the_time_of_its_check_step_gives_no_date(monkeypatch, capsys):
+def pages_date(monkeypatch, capsys, api, now):
     monkeypatch.setenv('GITHUB_REPOSITORY', 'owner/repo')
-    answers = iter([{'workflow_runs': [{'id': 7}]}, {'jobs': [{'name': 'archive', 'conclusion': 'success', 'completed_at': '2026-12-01T22:04:00Z', 'steps': []}]}])
-    monkeypatch.setattr(latest_check, 'api', lambda path: next(answers))
-    latest_check.main()
-    assert capsys.readouterr().out == ''
+    monkeypatch.setattr(latest_check, 'api', api)
+    capsys.readouterr()
+    latest_check.main([], now=now)
+    return capsys.readouterr().out.strip()
 
 
-def test_the_archive_check_returns_the_helsinki_day_of_the_download(repository, monkeypatch):
+def test_a_check_step_that_crosses_midnight_gives_one_date_to_every_path(repository, tmp_path, monkeypatch, capsys):
+    root, _ = repository
+    monkeypatch.setattr(archive, 'download', lambda _: (content(752), 'header'))
+    # The step starts at 23:59:58 Helsinki (21:59:58Z); the source arrives at 00:00:02.
+    checked = archive.main(now=utc(2026, 12, 1, 22, 0, 2))
+    monkeypatch.setenv('GITHUB_OUTPUT', str(root / 'check-output'))
+    monkeypatch.setenv('CHECKED_FILE', str(root / 'source-checked.txt'))
+    archive.record_check(checked)
+    written = dict(line.split('=') for line in (root / 'check-output').read_text().splitlines())
+    assert written == {'date': '2026-12-02', 'checked_at': '20261201T220002Z'}  # the archive deploy path and the ledger day
+    assert (root / 'source-checked.txt').read_text() == '20261201T220002Z\n' and (root / 'data/snapshots/2026-12-02.txt').exists()
+    api = runs('2026-12-01T21:59:50Z', '2026-12-01T22:04:00Z', written['checked_at'])
+    assert pages_date(monkeypatch, capsys, api, utc(2026, 12, 2, 5)) == written['date']
+    # 29 h 59 min 59 s after the check: not stale. One second over 30 h: stale.
+    assert freshness(tmp_path, monkeypatch, api, utc(2026, 12, 3, 4, 0, 1)) == {'last_checked': written['date'], 'result': 'success'}
+    assert freshness(tmp_path, monkeypatch, api, utc(2026, 12, 3, 4, 0, 3)) == {'last_checked': written['date'], 'result': 'failure'}
+
+
+@pytest.mark.parametrize('now, expected', [
+    (utc(2026, 12, 2, 5), {'result': 'success'}),      # certainly under 30 h: the job started 7 h before
+    (utc(2026, 12, 3, 4, 0), {}),                      # the job's own times do not decide: the alert is left as it is
+    (utc(2026, 12, 3, 5), {'result': 'failure'}),      # certainly over 30 h: the job ended 31 h before
+])
+def test_a_run_without_a_recorded_time_publishes_no_date_and_alerts_only_when_certain(tmp_path, monkeypatch, capsys, now, expected):
+    api = runs('2026-12-01T21:59:50Z', '2026-12-01T22:04:00Z')
+    assert pages_date(monkeypatch, capsys, api, now) == ''
+    assert freshness(tmp_path, monkeypatch, api, now) == expected
+
+
+def test_no_successful_run_at_all_is_stale(tmp_path, monkeypatch):
+    assert freshness(tmp_path, monkeypatch, lambda path: {'workflow_runs': []}, utc(2026, 12, 2)) == {'result': 'failure'}
+
+
+def test_the_archive_check_returns_the_time_it_read_after_the_download(repository, monkeypatch):
     monkeypatch.setattr(archive, 'download', lambda _: (content(751), 'header'))
-    assert archive.main(now=datetime(2026, 12, 1, 22, 0, tzinfo=timezone.utc)) == '2026-12-02'
+    assert archive.main(now=utc(2026, 12, 1, 22, 0)) == utc(2026, 12, 1, 22, 0)
+    assert 'date=$(date' not in workflow('archive.yml')  # no second clock reading after the check
+
+
+def test_the_workflows_keep_and_read_the_one_check_time():
     text = workflow('archive.yml')
-    assert 'date=$(date' not in text  # no second clock reading after the check
-
-
-def test_freshness_reads_the_check_step_by_its_name_in_the_archive_workflow():
-    name = latest_check.CHECK_STEP
-    assert f'- name: {name}\n' in workflow('archive.yml') and f'.name == "{name}"' in workflow('freshness.yml')
-    jq = shutil.which('jq')
-    if not jq:
-        pytest.skip('needs jq')
-    query = workflow('freshness.yml').split("--jq '[.jobs[]")[1].split("')")[0]
-    run = subprocess.run([jq, '-r', '[.jobs[]' + query], input=json.dumps(jobs('2026-12-01T21:59:00Z', '2026-12-01T22:04:00Z')), capture_output=True, text=True, check=True)
-    assert run.stdout.strip() == '2026-12-01T21:59:00Z'
+    assert 'name: source-checked-${{ steps.check.outputs.checked_at }}' in text and 'CHECKED_FILE: ${{ runner.temp }}/source-checked.txt' in text
+    assert 'checked: ${{ steps.check.outputs.date }}' in text
+    fresh = workflow('freshness.yml')
+    assert 'run: python scripts/latest_check.py --freshness' in fresh and "if: steps.freshness.outputs.result != ''" in fresh
+    assert 'completed_at' not in fresh and 'started_at' not in fresh  # no second reader
