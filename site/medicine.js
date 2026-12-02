@@ -59,8 +59,7 @@ function agrees(c, page, h) {
   const mine = page.events.filter(e => e.NordicArticleNumber === vnr);
   if (!mine.length || mine.length !== c.notices) return false;
   const first = mine.map(e => e.first_seen).sort()[0], last = mine.map(e => e.last_seen).sort().pop();
-  const key = e => [e.last_seen || '', e.first_seen || '', e.DateOfTheNotification || ''].join('|');
-  const latest = mine.reduce((x, e) => key(e) > key(x) ? e : x);
+  const [latest] = onePerVnr(mine.filter(e => e.last_seen === last));
   return c.first_seen === first && c.episodes[c.episodes.length - 1].last_seen === last && (c.left === null) === mine.some(e => !e.removed_on) && c.end.estimate === (latest.EndingDate || null);
 }
 // The card: three short facts (and the estimate when it has something to say), the two statements that always stay visible, and one closed disclosure with every explanation.

@@ -103,7 +103,7 @@ def test_feed_window_is_14_days():
 
 def test_feed_is_capped_and_links_open_the_site_on_the_medicine():
     vnrs = [f'{n:06d}' for n in range(1, 251)]
-    snapshots = [('2026-11-01', [row('999999')]), ('2026-11-20', [row('999999')] + [row(v) for v in vnrs])]
+    snapshots = [('2026-11-10', [row('999999')]), ('2026-11-20', [row('999999')] + [row(v) for v in vnrs])]
     es, history = events(snapshots)
     files = feeds(es, snapshots, history)
     root = ET.fromstring(files['feed.xml'].encode('utf-8'))
@@ -118,7 +118,7 @@ def test_feed_is_capped_and_links_open_the_site_on_the_medicine():
 
 
 def test_finnish_feed_uses_finnish_dates_and_english_feed_the_site_format():
-    snapshots = [('2026-11-01', [row('111111')]), ('2026-11-20', [row('111111'), row('222222', start='2026-11-30')])]
+    snapshots = [('2026-11-10', [row('111111')]), ('2026-11-20', [row('111111'), row('222222', start='2026-11-30')])]
     es, history = events(snapshots)
     files = feeds(es, snapshots, history)
     assert 'Ilmoitettu alkamispäivä: 30.11.2026' in files['feed-fi.xml'] and 'Havaittu ensimmäisen kerran tilannekuvassa 20.11.2026' in files['feed-fi.xml']
@@ -128,7 +128,7 @@ def test_finnish_feed_uses_finnish_dates_and_english_feed_the_site_format():
 
 
 def test_feed_titles_name_the_strength_and_keep_the_entry_ids():
-    snapshots = [('2026-11-01', [row('111111')]), ('2026-11-20', [row('111111'), row('222222'), row('333333')])]
+    snapshots = [('2026-11-10', [row('111111')]), ('2026-11-20', [row('111111'), row('222222'), row('333333')])]
     es, history = events(snapshots)
     ids = {}
     for e in es:
@@ -147,7 +147,7 @@ def test_feed_titles_name_the_strength_and_keep_the_entry_ids():
 
 
 def test_feed_title_translates_strength_words_for_english_only_and_skips_a_strength_the_pack_has():
-    snapshots = [('2026-11-01', [row('111111')]), ('2026-11-20', [row('111111'), row('222222'), row('333333')])]
+    snapshots = [('2026-11-10', [row('111111')]), ('2026-11-20', [row('111111'), row('222222'), row('333333')])]
     es, history = events(snapshots)
     for e in es:
         e['name'] = 'Patch'

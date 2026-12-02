@@ -20,6 +20,7 @@ from pathlib import Path
 
 import gaps
 from gaps import add_capture, days_between, gaps_of
+from triage import one_per_vnr
 
 V = 1
 META_KEYS = ('archive_start', 'snapshot_date')
@@ -82,7 +83,9 @@ def end_estimate_changes(events, history, end_date_changes):
 
 
 def latest_event(events):
-    return max(events, key=lambda e: (e['last_seen'], e['first_seen'], e.get('DateOfTheNotification', '')))
+    """The notice whose estimate the card shows: of the notices of the package in the newest capture that lists it, the representative (triage.one_per_vnr)."""
+    last = max(e['last_seen'] for e in events)
+    return one_per_vnr([e for e in events if e['last_seen'] == last])[0]
 
 
 def card(events, days, history, end_date_changes, series_start):

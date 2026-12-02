@@ -101,4 +101,4 @@ $('copy-link').addEventListener('click', () => {
 // stay in view; the summary shows how many filters are on, and the panel opens on tap.
 $('filters').open = matchMedia('(min-width: 760px)').matches || (!filters.q && (FILTER_KEYS.some(k => filters[k]) || Boolean(filters.sort)));
 start(render);
-loadCurrent().then(d => { rows = relevant(d.events); loaded = true; savedAsof = reconcileAsof(filters, d.snapshot_date); if (savedAsof) syncUrl(); renderChrome(d); render(); }).catch(showLoadError);
+loadCurrent().then(d => { rows = onePerVnr(relevant(d.events)); loaded = true; savedAsof = reconcileAsof(filters, d.snapshot_date); if (savedAsof) syncUrl(); renderChrome(d); render(); }).catch(showLoadError);
