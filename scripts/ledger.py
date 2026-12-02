@@ -7,14 +7,19 @@ short; null when there is no group), the `register_date` of the basic register u
 
 A VNR with several notices in the file gets one row: the notice with the latest notification date (then the latest start date, then the company).
 The job can run several times a day. The first run of a day writes its rows; later runs on that day add nothing, so a day is
-never listed twice. A day is never changed afterwards, so rows written before `critical` was renamed `no_alternative`
+never listed twice. The month file is never written in place: the earlier rows and the whole new day go to a temporary file, which is
+flushed to disk, checked and renamed over the month file. A day is never changed afterwards, so rows written before `critical` was renamed `no_alternative`
 keep the old name in `impact`; the two names are one level. The ledger describes only what the files said on the day; a gap in the
 dates means the job did not record those days.
 """
+import argparse
 import hashlib
 import json
+import os
 import re
-from datetime import datetime
+import sys
+from datetime import date, datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from build import ROOT, load_snapshots, register
@@ -23,6 +28,41 @@ from triage import canonical_impact, level
 
 LEDGER = ROOT / 'data/ledger'
 MONTH_FILE = re.compile(r'\d{4}-\d{2}\.jsonl')
+TEMP_PREFIX = '.tmp-'
+ROW_KEYS = {'date', 'vnr', 'group', 'impact', 'alternatives', 'register_date', 'shortages_sha256', 'register_sha256'}
+
+
+def run_day():
+    """The ledger day the workflow run chose (`LEDGER_DAY`), or None when the variable is not set (a run by hand). A set but empty or
+    malformed value raises ValueError: it must never fall back to another day."""
+    value = os.environ.get('LEDGER_DAY')
+    if value is None:
+        return None
+    if not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', value):
+        raise ValueError(f'LEDGER_DAY is not a date: {value!r}')
+    return date.fromisoformat(value).isoformat()
+
+
+def check_month(path, month=None):
+    """Raises ValueError when `path` is not a complete ledger month: UTF-8, ends with a newline, and every line is a ledger row dated in `month`
+    (default: the file's name). The archive job runs this before it stages a month file."""
+    month = month or path.stem
+    try:
+        text = path.read_bytes().decode('utf-8')
+    except UnicodeDecodeError as error:
+        raise ValueError(f'not UTF-8: {error}') from None
+    if not text or not text.endswith('\n'):
+        raise ValueError('the last line is not complete')
+    for number, line in enumerate(text.split('\n')[:-1], 1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+            ok = ROW_KEYS <= set(row) and row['date'][:7] == month
+        except (ValueError, KeyError, TypeError):
+            ok = False
+        if not ok:
+            raise ValueError(f'line {number} is not a ledger row of {month}')
 
 
 def sha256(path):
@@ -103,10 +143,49 @@ def record(day=None, folder=LEDGER, register_path=ROOT / 'data/source/register.x
     shortage_path = ROOT / 'data/snapshots' / ('imported' if latest in imported else '') / f'{latest}.txt'
     new = rows_for(day, rows, register_path, shortage_path)
     folder.mkdir(parents=True, exist_ok=True)
-    with path.open('a', encoding='utf-8', newline='\n') as f:
-        f.write(''.join(json.dumps(r, ensure_ascii=False, sort_keys=True, separators=(',', ':')) + '\n' for r in new))
+    replace_month(path, ''.join(json.dumps(r, ensure_ascii=False, sort_keys=True, separators=(',', ':')) + '\n' for r in new).encode('utf-8'))
     return len(new)
 
 
+def replace_month(path, added):
+    """Replace the month file with its earlier bytes, unchanged, followed by `added`. The whole file is written to a temporary file in the same
+    folder, flushed to disk, checked and renamed, so the month file is either the old one or the complete new one."""
+    for leftover in path.parent.glob(TEMP_PREFIX + '*'):
+        leftover.unlink()
+    before = b''
+    if path.exists():
+        check_month(path)  # never build on a damaged file
+        before = path.read_bytes()
+    temporary = path.parent / f'{TEMP_PREFIX}{path.stem}'
+    try:
+        with temporary.open('wb') as f:
+            f.write(before + added)
+            f.flush()
+            os.fsync(f.fileno())
+        check_month(temporary, path.stem)
+        if temporary.read_bytes() != before + added:
+            raise ValueError(f'{temporary.name} does not hold the bytes that were written')
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--check', nargs='+', metavar='FILE', help='exit 1 when a ledger month file is not complete')
+    args = parser.parse_args(argv)
+    if args.check:
+        bad = 0
+        for name in args.check:
+            try:
+                check_month(Path(name))
+            except ValueError as error:
+                print(f'::error::{name} is not a complete ledger month: {error}')
+                bad = 1
+        return bad
+    print(record(run_day()))
+    return 0
+
+
 if __name__ == '__main__':
-    print(record())
+    sys.exit(main())

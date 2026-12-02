@@ -49,7 +49,8 @@ def download(url):
 
 
 def main(day=None, allow_large_drop=False, now=None):
-    """Download the shortage file and save it as the snapshot of `day` when the content changed.
+    """Download the shortage file and save it as the snapshot of `day` when the content changed. Returns `day`, the Helsinki date of this
+    successful check; the workflow uses it as the ledger day and the source-check date of the run.
 
     The job runs four times a day. A later run of the same day that finds changed content does not fail: the day's snapshot
     becomes the newer content (the list the site shows must be the latest), and the content it replaces is kept in
@@ -97,9 +98,13 @@ def main(day=None, allow_large_drop=False, now=None):
         raise
     finally:
         temporary.unlink(missing_ok=True)
+    return day
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--allow-large-drop', action='store_true')
-    main(allow_large_drop=parser.parse_args().allow_large_drop)
+    checked = main(allow_large_drop=parser.parse_args().allow_large_drop)
+    if os.environ.get('GITHUB_OUTPUT'):
+        with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as f:
+            f.write(f'date={checked}\n')

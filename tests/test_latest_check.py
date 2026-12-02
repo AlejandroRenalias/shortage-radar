@@ -14,7 +14,8 @@ def test_stops_after_newest_successful_archive(monkeypatch, capsys):
         if '/3/' in path:
             return {'jobs': [{'name': 'archive', 'conclusion': 'failure', 'completed_at': None}]}
         if '/2/' in path:
-            return {'jobs': [{'name': 'archive', 'conclusion': 'success', 'completed_at': '2026-11-21T23:00:00Z'}]}
+            return {'jobs': [{'name': 'archive', 'conclusion': 'success', 'completed_at': '2026-11-21T23:00:00Z',
+                              'steps': [{'name': 'Check and archive source', 'conclusion': 'success', 'started_at': '2026-11-21T22:59:00Z'}]}]}
         raise AssertionError('Older run should not be queried')
     monkeypatch.setattr(latest_check, 'api', api)
     latest_check.main()

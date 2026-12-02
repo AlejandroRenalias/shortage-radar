@@ -45,7 +45,11 @@ jobs:
           CHECKED: ${{ inputs.last_checked }}
         run: |
           if [ -z "$CHECKED" ]; then
-            CHECKED=$(python scripts/latest_check.py)
+            # A failed look-up must not stop the safety-net deploy: the check date is then unknown, and the site says so.
+            if ! CHECKED=$(python scripts/latest_check.py); then
+              echo "::warning::The date of the last successful source check could not be read; it is published as unknown"
+              CHECKED=''
+            fi
           fi
           echo "date=$CHECKED" >> "$GITHUB_OUTPUT"
       - run: python scripts/fetch_register.py

@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: main
-      - name: Find latest successful archive job
+      - name: Find latest successful source check
         id: freshness
         env:
           GH_TOKEN: ${{ github.token }}
@@ -30,9 +30,10 @@ jobs:
           latest=''
           runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/archive.yml/runs?branch=main&per_page=100" --jq '.workflow_runs[].id')
           for run in $runs; do
-            completed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" --jq '[.jobs[] | select(.name == "archive" and .conclusion == "success" and .completed_at != null) | .completed_at] | max // ""')
-            if [[ -n "$completed" && ( -z "$latest" || "$completed" > "$latest" ) ]]; then
-              latest="$completed"
+            # The time of the check step, not of the job: a job can finish after Helsinki midnight or long after the check.
+            checked=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" --jq '[.jobs[] | select(.name == "archive" and .conclusion == "success") | .steps[]? | select(.name == "Check and archive source" and .conclusion == "success" and .started_at != null) | .started_at] | max // ""')
+            if [[ -n "$checked" && ( -z "$latest" || "$checked" > "$latest" ) ]]; then
+              latest="$checked"
             fi
             # A check today is sufficient for both the date and 30-hour test.
             if [ -n "$latest" ] && [ "$(date -d "$latest" +%F)" = "$(date +%F)" ]; then
