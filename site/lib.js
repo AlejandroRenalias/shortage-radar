@@ -77,61 +77,49 @@ function termsFor(word) {
   termCache.set(word, terms);
   return terms;
 }
-// One spelling for the units a strength can be written with: Fimea's words, the English words strengthText shows and the micro sign. Takes folded text.
-const UNIT_SPELLINGS = [[/[µμ]g/g, 'mikrog'], [/(?<![a-z])(?:mcg|microg|mikrogrammaa)(?![a-z])/g, 'mikrog'], [/(?<![a-z])(?:tuntia|tunti|hours|hour)(?![a-z])/g, 'h'], [/(?<![a-z])(?:annosta|annos|dose)(?![a-z])/g, 'annos'], [/(?<![a-z])(?:yksikkoa|yksikko|units|unit)(?![a-z])/g, 'yksikko'], [/(?<![a-z])(?:vuorokautta|vuorokausi|day)(?![a-z])/g, 'vrk']];
-const canonUnits = s => UNIT_SPELLINGS.reduce((text, [from, to]) => text.replace(from, to), s);
-// A typed dose is a number with its unit ("5 mg", "5mg", "5 mg/ml", "5/160 mg"). It is read from the strength only, as the whole number and the whole unit:
-// "5 mg" is not "25 mg", "2.5 mg" or "5 mg/ml". A typed decimal without a unit ("2,5") is a whole number too, in any field.
-const NUM = String.raw`(?:\d{1,3}(?: \d{3})+(?![\d.])|\d+(?:\.\d+)?)`;
-const UNIT = String.raw`(?:milj\.? ?iu|mikromol|mikrog|mikrol|mmol|meq|miu|mu|mg|kg|g|ml|l|iu|ky|u|mbq|gbq|kbq|yksikko|%)(?![a-z²])`;
-// The substance a unit counts ("mg I/ml", "mg Fe / ml"): part of the unit when a denominator follows.
-const OF = String.raw`(?:\s+(?:i|fe|ca|k|li|zn)\+*(?=\s*/))?`;
-const PER = String.raw`(?:${UNIT}|(?:annos|vrk|h|painallus|suihke|tippa|inhalaatio|cm²|cm)(?![a-z²]))`;
-// The last part is a denominator still being typed ("5 mg/m").
-const DOSE = new RegExp(String.raw`(?<![\p{L}\p{N}.,/])(${NUM}(?:\s*[/+]\s*${NUM})*\s*${UNIT}${OF}(?:\s*/\s*(?:${NUM}\s*)?${PER})*)(\s*/\s*(?:${NUM}\s*)?[a-z²]*)?(?=[\s,;)+]|\.(?!\d)|$)`, 'gu');
-const DECIMAL = /(?<![\p{L}\p{N}.,])\d+\.\d*(?![\p{L}\p{N}.])/gu;
-const escapeRegExp = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-function doseRegExp(dose, partial) {
-  const parts = (dose + (partial || '')).match(new RegExp(String.raw`${NUM}|[/+]|[^\s\d/+]+`, 'g'));
-  // "5 mg" also finds the 5 of "5 / 160 mg", where the numbers share the unit; "5 / 160 mg" also finds "5 mg / 160 mg".
-  const shared = /^[/+]$/.test(parts[1] || '') ? '' : String.raw`(?:\s*[/+]\s*\d+(?:\.\d+)?)*`;
-  const at = parts.findIndex(p => !/^(?:[/+]|\d.*)$/.test(p));
-  const body = escapeRegExp(parts[0]) + shared + parts.slice(1).map((p, i) => (i + 1 < at && /^[/+]$/.test(p) ? String.raw`(?:\s*` + escapeRegExp(parts[at]) + ')?' : '') + String.raw`\s*` + escapeRegExp(p)).join('');
-  // Without a typed denominator, a strength per something ("mg/ml", "mg i/ml") is another unit; "% w/v" is still a percent.
-  const end = partial ? '' : dose.includes('/') || dose.endsWith('%') ? '(?![a-z²])' : String.raw`(?![a-z²])(?!(?:\s*[a-z]{1,3}\+*)?\s*/\s*[a-z])`;
-  return new RegExp(String.raw`(?<![\d.])(?<!\d )` + body + end);
+// ---- The list search. Both the typed text and the fields pass through searchText, so only spacing differs from the raw text: any space is one space, a spaced
+// thousands number is one number ("100 000" is "100000"), a number and its unit are one word ("5 mg" is "5mg"), and "2,5" is "2.5".
+const SEARCH_UNITS = String.raw`(?:mikrogrammaa|mikromol|mikrog|mikrol|mcg|µg|milj|mmol|meq|miu|mu|mbq|mg|gbq|g|kbq|kg|kiu|ky|ml|l|iu|u|yksikkoa|yksikko|tuntia|tunti|annosta|annos|h|%)(?![a-z])`;
+const UNIT_GAP = new RegExp(String.raw`(\d) (?=${SEARCH_UNITS})`, 'g');
+const searchCache = new Map();
+function searchText(s) {
+  let text = searchCache.get(s);
+  if (text === undefined) {
+    text = foldNumbers(fold(s)).replace(/\s+/g, ' ').replace(/(?<![\d.])\d{1,3}(?: \d{3})+(?![\d.])/g, n => n.replace(/ /g, '')).replace(UNIT_GAP, '$1');
+    if (searchCache.size < 100000) searchCache.set(s, text);
+  }
+  return text;
 }
-// The dose and decimal parts of a typed query, and the other words. The last answer is kept: a list is searched package by package.
-let lastTerms = {};
-function numberTerms(q) {
-  if (lastTerms.q === q) return lastTerms;
-  const doses = [], decimals = [];
-  const rest = canonUnits(q)
-    .replace(DOSE, (all, dose, partial) => { doses.push(doseRegExp(dose, partial)); return ' '; })
-    .replace(DECIMAL, n => { decimals.push(new RegExp(String.raw`(?<![\d.])` + escapeRegExp(n) + (n.endsWith('.') ? '' : String.raw`(?!\d|\.\d)`))); return ' '; });
-  return lastTerms = {q, doses, decimals, rest: rest.split(/\s+/).filter(word => word && !/^[(),;.]+$/.test(word)).join(' ')};
+// Is the term in the text? A term that starts with a number must not start inside a longer number ("5mg" is not in "25mg" or "2.5mg"). A number with a unit
+// also finds a number that shares the unit ("5mg" in "5 / 160mg") or has "anti-Xa" before it, and "g" is never the start of "GBq".
+const termPatterns = new Map(), UNIT_FIRST = new RegExp('^' + SEARCH_UNITS.replace('(?![a-z])', ''));
+function textHas(text, term) {
+  if (!/^\d/.test(term)) return text.includes(term);
+  let pattern = termPatterns.get(term);
+  if (!pattern) {
+    const escape = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), [, number, rest] = term.match(/^(\d+(?:\.\d+)?)(.*)$/s);
+    const shared = UNIT_FIRST.test(rest) ? String.raw`(?:\s*[/+–-]\s*\d+(?:\.\d+)?)*\)?\s*(?:anti-xa\s+)?` : '';
+    pattern = new RegExp(String.raw`(?<!\d)(?<!\d\.)` + escape(number) + shared + escape(rest) + (rest.endsWith('g') ? '(?!bq)' : ''));
+    if (termPatterns.size > 1000) termPatterns.clear();
+    termPatterns.set(term, pattern);
+  }
+  return pattern.test(text);
 }
 function searchMatches(e, query) {
-  const q=foldNumbers(fold(query.trim()));
-  const {doses, decimals, rest} = numberTerms(q);
-  if (!doses.length && !decimals.length) return textMatches(e, q);
-  const strength = canonUnits(foldNumbers(fold(e.strength)));
-  const all = [e.name,e.strength,e.substances,e.atc,e.Company,e.NordicArticleNumber].map(x=>foldNumbers(fold(x))).join('\n');
-  return doses.every(dose => dose.test(strength)) && decimals.every(n => n.test(all)) && (!rest || textMatches(e, rest));
-}
-// The general text search, for a query that is already folded.
-function textMatches(e, q) {
-  const fields=[e.name,e.strength,e.substances,e.atc,e.Company,e.NordicArticleNumber].map(x=>foldNumbers(fold(x)));
+  const q=searchText(query.trim());
+  const fields=[e.name,e.strength,e.substances,e.atc,e.Company,e.NordicArticleNumber].map(x=>searchText(x));
   // substance_fi: the Finnish names of the package's active substances (scripts/build.py). A name matches from its start (typing), or in a Finnish case form ("galantamiinia", "galantamiinin", "galantamiinilla"); no other tail, and never inside another word. It finds packages only; it says nothing about supply.
   const fiWords=fold(e.substance_fi).split(' ').filter(Boolean);
   const fiStem=word=>word.length>=3 && !word.includes(' ') && fiWords.some(w=>w.startsWith(word) || (w.endsWith('i') && word.startsWith(w.slice(0,-1)) && FI_ENDINGS.includes(word.slice(w.length-1))));
-  if (fiStem(q) || fields.some(x=>termsFor(q).some(term=>x.includes(term)))) return true;
+  if (fiStem(q) || fields.some(x=>termsFor(q).some(term=>textHas(x,term)))) return true;
   // Several words match across fields, so "apixaban 5 mg" finds the 5 mg packs of Apixaban Sandoz.
-  const words=q.replace(/(^|\s)(\d+(?:\.\d+)?)(mg|g|ml|mikrog|mcg|iu|%)(?=\s|$)/g,'$1$2 $3').split(/\s+/).filter(Boolean).map(word=>word.replace(/^(\d+),$/,'$1.'));
+  const words=q.split(/\s+/).filter(Boolean).map(word=>word.replace(/^(\d+),$/,'$1.'));
   if (words.length < 2) return false;
-  const text=fields.join('\n');
+  // The first group of a spaced thousands number stays a number of its own too, so "Nystatin 100" still finds "100 000 IU/ml" while it is typed.
+  const heads=foldNumbers(fold(e.strength)).match(/(?<![\d.]|\d\s)\d{1,3}(?=\s\d{3}(?!\d))/g) || [];
+  const text=[...fields, ...heads].join('\n');
   // A number matches whole numbers only, so "5" does not match "2.5" or "50"; a trailing point allows "2," while typing.
-  return words.every(word=>NUMBER.test(word) ? new RegExp(String.raw`(?<![\d.])` + word.replace('.', String.raw`\.`) + (word.endsWith('.') ? '' : String.raw`(?!\d|\.\d)`)).test(text) : fiStem(word) || termsFor(word).some(term=>text.includes(term)));
+  return words.every(word=>NUMBER.test(word) ? new RegExp(String.raw`(?<![\d.])` + word.replace('.', String.raw`\.`) + (word.endsWith('.') ? '' : String.raw`(?!\d|\.\d)`)).test(text) : fiStem(word) || termsFor(word).some(term=>textHas(text,term)));
 }
 // The phone's language setting: the first language of the list that the site has (Finnish or English); English when it has none. A saved choice wins over it.
 function detectLanguage(nav) {
@@ -157,6 +145,9 @@ function editDistance(a, b, max) {
 // ONE function writes strength text in a single form: normalizeStrength. The register's strengths (the name index and the packages of the lists) and the typed text all pass through it, so
 // "50 mg/g", "50mg/g" and "50 MG / G" are one strength, and so are "0.03 mg / 3 mg" and "0,03mg/3mg" and "0.3 mg/annos" and "0.3MG/ANNOS": case, spaces, decimal comma or point and the spelling of a unit (UNIT_SPELLINGS: the micro sign, and the English words the page shows) are the only differences it removes.
 // A strength matches exactly (same numbers, same units) or not at all; a number without a unit ("400") matches the first number of a strength ("400 mg") and nothing longer ("4" does not match "400 mg" or "2.5 mg").
+// One spelling for the units a strength can be written with: Fimea's words, the English words strengthText shows and the micro sign. Takes folded text.
+const UNIT_SPELLINGS = [[/[µμ]g/g, 'mikrog'], [/(?<![a-z])(?:mcg|microg|mikrogrammaa)(?![a-z])/g, 'mikrog'], [/(?<![a-z])(?:tuntia|tunti|hours|hour)(?![a-z])/g, 'h'], [/(?<![a-z])(?:annosta|annos|dose)(?![a-z])/g, 'annos'], [/(?<![a-z])(?:yksikkoa|yksikko|units|unit)(?![a-z])/g, 'yksikko'], [/(?<![a-z])(?:vuorokautta|vuorokausi|day)(?![a-z])/g, 'vrk']];
+const canonUnits = s => UNIT_SPELLINGS.reduce((text, [from, to]) => text.replace(from, to), s);
 // Kept like fold: the name index has the same strengths thousands of times.
 const strengthCache = new Map();
 const normalizeStrength = s => {
@@ -432,9 +423,10 @@ function mergedStrengths(list) {
   return uniq.sort((a, b) => (value(a) || 0) - (value(b) || 0) || a.localeCompare(b)).join(', ');
 }
 // Critical rows grouped by medicine: one row for each active substance and form, with its strengths, product names and packages.
-// Rows are alphabetical. With a date sort, a row is placed by the earliest such date among its packages; equal dates stay alphabetical.
+// "Current first" (the default) puts medicines with a current shortage before those with only upcoming ones, "Name" is alphabetical, and a date sort places
+// a medicine by the earliest such date among its packages. Ties stay alphabetical.
 const GROUP_SORT_DATES = {longest: 'UnavailableFrom', end: 'EndingDate'};
-function groupByMedicine(rows, lang = language, sort = '') {
+function groupByMedicine(rows, lang = language, sort = '', now = todayUTC()) {
   const groups = new Map();
   for (const e of rows) {
     const medicine = e.medicine || e.name || '', form = formText(e.form), key = `${fold(medicine)}|${form}`;
@@ -443,6 +435,8 @@ function groupByMedicine(rows, lang = language, sort = '') {
   }
   const sorted = [...groups.values()].map(g => ({...g, strength: mergedStrengths(g.packages.map(strengthText)), names: [...new Set(g.packages.map(e => e.name).filter(Boolean))].sort((a, b) => a.localeCompare(b, lang))}))
     .sort((a, b) => a.medicine.localeCompare(b.medicine, lang) || a.form.localeCompare(b.form, lang));
+  const upcoming = g => g.packages.every(e => statusOf(e, now) === 'soon') ? 1 : 0;
+  if (!sort) return sorted.sort((a, b) => upcoming(a) - upcoming(b));
   const field = GROUP_SORT_DATES[sort];
   if (!field) return sorted;
   const best = g => g.packages.map(e => e[field] || '9999').sort()[0];

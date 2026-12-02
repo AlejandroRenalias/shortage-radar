@@ -19,29 +19,31 @@ const serve = files => url => files[url] ? Promise.resolve({ok: true, json: () =
 const [lib] = load();
 const found = (strengths, query) => strengths.filter(strength => lib.searchMatches({name: 'Medicine', strength, substances: 'Substance'}, query));
 
-test('D1: "5 mg" and "5mg" find the whole number and unit only', () => {
-  const strengths = ['5 mg', '25 mg', '75 mg', '0.5 mg', '2.5 mg', '8 mg / 2.5 mg', '5 mg/ml', '5 mg / 160 mg', '10 mg / 5 mg', '5 / 160 mg', '5 mg/g + 1 mg/g', '5 mikrog', '15 mg', ''];
-  const want = ['5 mg', '5 mg / 160 mg', '10 mg / 5 mg', '5 / 160 mg'];
-  for (const query of ['5 mg', '5mg', '5 MG', '5 mg']) assert.deepEqual(found(strengths, query), want, query);
-  for (const query of ['5 mg.', '(5 mg)', '5 mg,']) assert.deepEqual(found(strengths, query), want, query);
-  assert.deepEqual(found(['25 mg + 10 mg'], '5mg+10mg'), []);
-  assert.deepEqual(found(strengths, '5 mg/ml'), ['5 mg/ml']);
-  assert.deepEqual(found(strengths, '5mg/m'), ['5 mg/ml'], 'a unit still being typed');
-  assert.deepEqual(found(strengths, '5 / 160 mg'), ['5 mg / 160 mg', '5 / 160 mg']);
-  assert.deepEqual(found(strengths, 'medicine 5 mg'), want, 'with the name');
-  assert.deepEqual(found(strengths, 'other 5 mg'), []);
+test('D1: a number in the query never starts inside a longer number; "5 mg" and "5mg" are the same', () => {
+  const strengths = ['5 mg', '25 mg', '75 mg', '0.5 mg', '2.5 mg', '8 mg / 2.5 mg', '5 mg/ml', '5 mg / 160 mg', '10 mg / 5 mg', '5 / 160 mg', '(2.5+5) mg/ml', '5 mikrog', '15 mg', ''];
+  const want = ['5 mg', '5 mg/ml', '5 mg / 160 mg', '10 mg / 5 mg', '5 / 160 mg', '(2.5+5) mg/ml'];
+  for (const query of ['5 mg', '5mg', '5 MG', '5 mg', 'medicine 5 mg']) assert.deepEqual(found(strengths, query), want, query);
+  for (const query of ['2,5 mg', '2.5mg', '2,5']) assert.deepEqual(found(['2.5 mg', '12.5 mg', '22.5 mg', '10 mg / 2.5 mg'], query), ['2.5 mg', '10 mg / 2.5 mg'], query);
 });
 
-test('D1: a decimal never matches inside a larger number', () => {
-  const strengths = ['2.5 mg', '12.5 mg', '22.5 mg', '2.55 mg', '10 mg / 2.5 mg', '2.5 mg/ml'];
-  for (const query of ['2,5', '2.5']) assert.deepEqual(found(strengths, query), ['2.5 mg', '10 mg / 2.5 mg', '2.5 mg/ml'], query);
-  for (const query of ['2,5 mg', '2.5mg']) assert.deepEqual(found(strengths, query), ['2.5 mg', '10 mg / 2.5 mg'], query);
+test('D1: a unit never turns into another unit', () => {
+  assert.deepEqual(found(['1 g', '1 mg', '1 mikrog', '1 GBq', '21 g', '1 mg / 5 g'], '1 g'), ['1 g']);
+  assert.deepEqual(found(['5 ml', '10 mg / 5 ml', '5 mikrog'], '5 mg'), []);
 });
 
-test('D1: element units, spaced thousands and the whole strength as written still match', () => {
-  for (const strength of ['320 mg I/ml', '50 mg Fe / ml', '10 000 IU/ml', '1 g / 5 ml', '100 mikrog/tunti', '9.5 mg / 24 tuntia', '0.3 mg/annos', '5 %', '(2.5+5) mg/ml', '5/10/20 mg']) assert.deepEqual(found([strength], strength), [strength], strength);
-  assert.deepEqual(found(['320 mg I/ml', '10 000 IU/ml'], '320 mg'), []);
-  assert.deepEqual(found(['10 000 IU/ml'], '000 iu/ml'), []);
+test('D1: nothing else is stricter than the text search: a denominator or a partial strength still matches', () => {
+  for (const [strength, query] of [['100 mg/ml', '100 mg'], ['5 mikrog/tunti', '5 mikrog'], ['100 mg/ml', 'medicine 100 mg'], ['5 mikrog/tunti', 'medicine 5 mikr'], ['5 mg', 'medicine 5 m'], ['320 mg I/ml', '320 mg'], ['2.55 mg', '2,5']]) assert.deepEqual(found([strength], query), [strength], query);
+});
+
+test('D1: a partly typed thousands number and "anti-Xa IU" still match', () => {
+  assert.deepEqual(found(['100 000 IU/ml', '100\u00a0000 IU/ml'], 'medicine 100'), ['100 000 IU/ml', '100\u00a0000 IU/ml']);
+  assert.deepEqual(found(['4500 anti-Xa IU'], '4500 IU'), ['4500 anti-Xa IU']);
+  assert.deepEqual(found(['14500 anti-Xa IU'], '4500 IU'), []);
+});
+
+test('D1: spaced thousands match however they are written', () => {
+  for (const stored of ['100 000 IU/ml', '100 000 IU/ml']) for (const query of ['100 000 IU/ml', '100 000 IU/ml', '100  000 IU/ml', '100000 IU/ml', 'medicine 100 000']) assert.deepEqual(found([stored], query), [stored], query);
+  assert.deepEqual(found(['100 000 IU/ml'], '000 IU'), []);
 });
 
 const UNIT_STRENGTHS = ['160 mikrog/annos', '9.5 mg / 24 tuntia', '25 mikrog/tunti', '1 mg / 1 vuorokausi', '2 mg / vuorokautta', '100 yksikköä', '1 yksikkö/ml', '100 Allergan-yksikköä', '200 Speywood-yksikköä/ml', '50 mikrog / 5 annosta', '10 mg / 16 h', '5 µg', '1 mikrogrammaa/2 ml'];
@@ -96,6 +98,15 @@ test('D4: the grouped view is ordered by the best package of each medicine for t
   const want = {'': 'Alpha Beta Delta Gamma', name: 'Alpha Beta Delta Gamma', end: 'Gamma Delta Alpha Beta', longest: 'Gamma Delta Beta Alpha'};
   for (const [sort, order] of Object.entries(want)) {
     const [, get] = load(['shortages.js'], {search: '?impact=no_alternative' + (sort ? '&sort=' + sort : ''), fetch: serve({'current.json': {events: GROUPS, snapshot_date: '2026-11-21'}})});
+    await settle();
+    assert.equal([...get('list').innerHTML.matchAll(/class="crit-name">(\w+)/g)].map(m => m[1]).join(' '), order, sort || 'default');
+  }
+});
+
+test('D4: "Current first" puts medicines with a current shortage before those with only upcoming ones', async () => {
+  const rows = [medicine('1', 'Alpha', '2099-01-01', ''), medicine('2', 'Beta', '2026-03-01', ''), medicine('3', 'Delta', '2099-01-01', ''), medicine('4', 'Gamma', '2099-01-01', ''), medicine('5', 'Gamma', '2026-01-01', '')];
+  for (const [sort, order] of [['', 'Beta Gamma Alpha Delta'], ['name', 'Alpha Beta Delta Gamma']]) {
+    const [, get] = load(['shortages.js'], {search: '?impact=no_alternative' + (sort ? '&sort=' + sort : ''), fetch: serve({'current.json': {events: rows, snapshot_date: '2026-11-21'}})});
     await settle();
     assert.equal([...get('list').innerHTML.matchAll(/class="crit-name">(\w+)/g)].map(m => m[1]).join(' '), order, sort || 'default');
   }

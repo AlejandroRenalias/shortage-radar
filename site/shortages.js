@@ -52,7 +52,7 @@ function draw() {
   const fallback = !found.length && Boolean(filters.q) && !activeFilters();
   if (fallback) loadPast();
   const earlier = fallback && past.state === 'ready' ? pastMatches(past.rows, filters.q) : [];
-  const items = earlier.length ? earlier : grouped ? groupByMedicine(found, language, filters.sort) : found;
+  const items = earlier.length ? earlier : grouped ? groupByMedicine(found, language, filters.sort, now) : found;
   const root = document.documentElement.dataset;
   if (filters.q) root.searching = 'true'; else delete root.searching;
   $('result-count').textContent = earlier.length ? t.pastCount(earlier.length) : grouped ? t.critCount(found.length, items.length) : t.count(found.length);
