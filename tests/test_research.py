@@ -91,12 +91,15 @@ HASH, REGISTER = 'a' * 64, '2026-11-19'
 def ledger_folder(tmp_path, hashes=(HASH,), day='2026-11-20'):
     folder = tmp_path / 'ledger'
     folder.mkdir()
-    (folder / f'{day[:7]}.jsonl').write_text(''.join(json.dumps({'date': day, 'vnr': str(i), 'shortages_sha256': h}) + '\n' for i, h in enumerate(hashes)), encoding='utf-8')
+    (folder / f'{day[:7]}.jsonl').write_text(''.join(json.dumps({'date': day, 'vnr': str(i), 'shortages_sha256': h, 'register_sha256': REGISTER_HASH}) + '\n' for i, h in enumerate(hashes)), encoding='utf-8')
     return folder
 
 
+REGISTER_HASH = 'r' * 64
+
+
 def read(folder, ledger, day='2026-11-20', sha=HASH, register=REGISTER):
-    return read_company_counts(day, folder, ledger, sha, register)
+    return read_company_counts(day, folder, ledger, sha, register, REGISTER_HASH)
 
 
 EV = [event(str(i), 'N', 'Alfa Oy', '2026-11-20', '2026-11-20') for i in range(3)] + [event('9', 'N', 'Beta Oy', '2026-11-20', '2026-11-20'), event('10', 'N', 'Gamma Oy', '2026-11-20', '2026-11-20')]
@@ -129,13 +132,13 @@ def test_counts_of_another_capture_give_the_count_only_for_every_company(tmp_pat
         ledger = ledger_folder(base, ledger_hashes)
         assert read(folder, ledger, sha=sha, register=register) == {}, n
         site, current, history = site_of(base, EV, ['2026-11-20'])
-        assert publish_research(site, EV, history, META, current, folder, ledger, sha, register) == []
+        assert publish_research(site, EV, history, META, current, folder, ledger, sha, register, REGISTER_HASH) == []
         doc = json.loads((site / 'r' / 'summary.json').read_text(encoding='utf-8'))
         assert [r['register_total'] for r in doc['companies']['top']] == [None, None, None] and doc['counts_day'] is None, n
     ok = tmp_path / 'ok'
     ok.mkdir()
     site, current, history = site_of(ok, EV, ['2026-11-20'])
-    assert publish_research(site, EV, history, META, current, folder, ledger_folder(ok), HASH, REGISTER) == []
+    assert publish_research(site, EV, history, META, current, folder, ledger_folder(ok), HASH, REGISTER, REGISTER_HASH) == []
     assert [r['register_total'] for r in json.loads((site / 'r' / 'summary.json').read_text(encoding='utf-8'))['companies']['top']] == [40, None, None]
 
 

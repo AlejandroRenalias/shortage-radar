@@ -460,7 +460,8 @@ def build():
         from research import publish_research
         latest = snapshots[-1][0]
         publish_research(ROOT / 'site', es, history, meta, current, shortages_sha256=hashlib.sha256((ROOT / 'data/snapshots' / ('imported' if latest in imported else '') / f'{latest}.txt').read_bytes()).hexdigest(),
-                         register_date=metadata.get('register_date') or register_date(register_path))
+                         register_date=metadata.get('register_date') or register_date(register_path),
+                         register_sha256=hashlib.sha256(register_path.read_bytes()).hexdigest())
     except Exception as error:
         print(f'::warning::Research page not built: {type(error).__name__}: {ascii(str(error))}')
     (ROOT / 'site/week.json').write_text(json.dumps(week_file(week_summary(es, snapshots, history), metadata), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')

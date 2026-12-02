@@ -100,3 +100,27 @@ test('B5: the company row gives two separate counts, never one as a share of the
   assert.doesNotMatch(copy.fi.rsConOf('65', '352'), /\/|pakkauksesta/);
   assert.match(copy.en.rsConNote, /not a share/);
 });
+
+test('no countdown for a past estimate: every past, today, future and missing date, for started (K) and upcoming (E) notices', () => {
+  const NOW = Date.UTC(2026, 11, 17), day = {past: '2026-12-16', today: '2026-12-17', future: '2026-12-18', none: ''};
+  for (const lang of ['en', 'fi']) {
+    const ctx = env(null, lang), t = copyOf(ctx)[lang];
+    for (const Valid of ['K', 'E']) for (const start of ['past', 'today', 'future']) for (const end of ['past', 'today', 'future', 'none']) {
+      const e = {NordicArticleNumber: '010550', Valid, UnavailableFrom: day[start], EndingDate: day[end], last_seen: '2026-12-02'};
+      const where = `${lang} ${Valid} start ${start} end ${end}`, model = ctx.timelineModel(e, NOW);
+      assert.equal(model.daysToEstimate, {past: null, today: 0, future: 1, none: null}[end], where);
+      assert.ok(model.daysPastEstimate === null || model.daysPastEstimate > 0, where);
+      // The page's clock is fixed at NOW for the markup.
+      vm.runInContext(`todayUTC = () => ${NOW}`, ctx);
+      const html = ctx.timelineMarkup(e, false);
+      assert.doesNotMatch(html, /[-−]\d+ (days?|päivä)/, where);
+      assert.equal(html.includes(t.tlRemaining(0)) || html.includes(t.tlRemaining(1)), end === 'today' || end === 'future', where);
+      if (end === 'past' && model.status === 'soon') {
+        assert.ok(html.includes(`<small>${t.estimatePassed}</small>`), where);
+        assert.doesNotMatch(html, /seg-over|late-flag|is-late/, where);
+        assert.ok(!html.includes(t.late), where);
+      }
+      if (end !== 'past') assert.ok(!html.includes(t.estimatePassed), where);
+    }
+  }
+});

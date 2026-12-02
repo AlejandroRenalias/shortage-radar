@@ -1,10 +1,14 @@
 """Review fixes in the build: the reason of a listed package in the group lists (C2) and the veterinary package count (C6)."""
+import hashlib
+import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
 from build import group_lists
 from pages import home
+from research import read_company_counts
 
 
 def package(vnr, short=False):
@@ -29,3 +33,28 @@ def test_group_lists_name_a_package_whose_notices_have_not_started():
 def test_the_professionals_page_counts_veterinary_packages():
     assert 'Also on the list: 39 veterinary medicine packages.' in home(10, {'vet': 39})
     assert 'Also on the list: 1 veterinary medicine package.' in home(10, {'vet': 1})
+
+
+def test_marketed_counts_need_the_register_bytes_the_ledger_recorded(tmp_path):
+    """Same register date, other bytes: no marketed count. A ledger without the register hash: none either."""
+    def sha(data):
+        return hashlib.sha256(data).hexdigest()
+    day, shortages = '2026-12-02', 'a' * 64
+    recorded, other = sha(b'<register>1</register>'), sha(b'<register>2</register>')
+    (tmp_path / 'counts').mkdir()
+    (tmp_path / 'counts' / f'{day}.jsonl').write_text(json.dumps({'date': day, 'type': 'company', 'company': 'X', 'listed': 1, 'on_market': 9, 'register_date': day}) + '\n', encoding='utf-8')
+
+    def counts(register_sha256, rows=({'register_sha256': recorded},)):
+        (tmp_path / f'{day[:7]}.jsonl').write_text(''.join(json.dumps(dict({'date': day, 'shortages_sha256': shortages}, **r)) + '\n' for r in rows), encoding='utf-8')
+        return read_company_counts(day, tmp_path / 'counts', tmp_path, shortages, day, register_sha256)
+
+    assert counts(recorded) == {'X': (1, 9)}
+    assert counts(other) == {}
+    assert counts(None) == {}
+    assert counts(recorded, ({},)) == {}
+    assert counts(recorded, ({'register_sha256': recorded}, {})) == {}
+
+
+def test_the_build_hands_research_the_hash_of_its_register():
+    source = (ROOT / 'scripts/build.py').read_text(encoding='utf-8')
+    assert 'register_sha256=hashlib.sha256(register_path.read_bytes()).hexdigest()' in source

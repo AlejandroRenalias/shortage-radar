@@ -483,7 +483,9 @@ function timelineModel(e, now = todayUTC()) {
   const pos = at => (at - lo) / span;
   return {status, late, hasEnd: Boolean(end), earlier, currentSeen: current ? current.seen : '',
     daysSinceStart: start && status === 'now' ? daysBetween(start.valueOf(), now) : null, startPassed: startPassed(e, now),
-    daysPastEstimate: late ? daysBetween(end.valueOf(), now) : null, daysToEstimate: end && !late ? daysBetween(now, end.valueOf()) : null,
+    daysPastEstimate: late ? daysBetween(end.valueOf(), now) : null, daysToEstimate: end && end.valueOf() >= now ? daysBetween(now, end.valueOf()) : null,
+    // The estimate date is behind us on a notice that is not marked late (an upcoming one): no countdown, and nothing about supply.
+    estimatePast: Boolean(end && end.valueOf() < now && !late),
     marks: points.map(p => ({key: p.key, pos: pos(p.at)})), order: points.slice().sort((a, b) => a.at - b.at || (a.key === 'today' ? 1 : -1)).map(p => p.key)};
 }
 
@@ -506,7 +508,7 @@ function timelineMarkup(e, archive, opts = {}) {
   const items = {
     start: [t.tlStart, dateText(e.UnavailableFrom), !archive && model.daysSinceStart !== null ? t.tlDuration(model.daysSinceStart) : !archive && model.startPassed ? t.startPassed : ''],
     today: [archive ? t.tlLastListed : t.tlToday, dateText(new Date(now).toISOString().slice(0, 10)), archive && e.removed_on ? t.tlGone(dateText(e.removed_on)) : ''],
-    end: [t.tlEnd, dateText(e.EndingDate), model.late ? t.tlPast(model.daysPastEstimate) : !archive && model.daysToEstimate !== null ? t.tlRemaining(model.daysToEstimate) : '']
+    end: [t.tlEnd, dateText(e.EndingDate), model.late ? t.tlPast(model.daysPastEstimate) : model.estimatePast ? t.estimatePassed : !archive && model.daysToEstimate !== null ? t.tlRemaining(model.daysToEstimate) : '']
   };
   // Each stretch of the line is hatched when a gap in the captures overlaps it: nothing is known about those days, so the line must not claim them.
   const iso = {start: e.UnavailableFrom, end: e.EndingDate, today: new Date(now).toISOString().slice(0, 10)};
@@ -516,7 +518,7 @@ function timelineMarkup(e, archive, opts = {}) {
   const track = model.order.map((key, i) => {
     const [label, date, note] = items[key], prev = model.order[i - 1];
     // The connector before a marker is solid when that stretch has happened, dashed when it is still ahead.
-    const base = !prev ? '' : (prev === 'end' && key === 'today') ? 'seg-over' : (i - 1 >= todayAt || model.startPassed) ? 'seg-ahead' : `seg-done seg-${tone}`;
+    const base = !prev ? '' : model.status === 'soon' && (model.startPassed || model.estimatePast) ? 'seg-ahead' : (prev === 'end' && key === 'today') ? 'seg-over' : (i - 1 >= todayAt) ? 'seg-ahead' : `seg-done seg-${tone}`;
     const seg = base && base !== 'seg-ahead' && unknownBetween(prev, key) ? 'seg-unknown' : base;
     return `<li class="tl-item tl-${key} ${seg}${key === 'end' && model.late ? ' is-late' : ''}"><span class="tl-dot" aria-hidden="true"></span><strong>${esc(label)}</strong><span class="tl-date">${esc(date)}</span>${note ? `<small>${esc(note)}</small>` : ''}${key === 'end' && model.late ? `<small class="late-flag">${esc(lateText(e, t))}</small>` : ''}</li>`;
   }).join('');
