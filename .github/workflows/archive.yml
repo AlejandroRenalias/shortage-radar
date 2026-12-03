@@ -38,7 +38,11 @@ jobs:
       validation: ${{ steps.validate.outputs.status }}
       check_date: ${{ steps.record_date.outcome }}
     steps:
+      # The tip of the branch, not the commit that started the run: a queued run or a rerun must build on the data that earlier
+      # runs pushed. Without `ref`, checkout takes the triggering commit.
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
@@ -160,7 +164,11 @@ jobs:
             if [ "$data_changed" = false ]; then message='Record Fimea check date'; fi
             git commit -m "$message"
             for attempt in 1 2 3; do
-              git pull --rebase origin "$GITHUB_REF_NAME"
+              # A conflict in the check date alone is settled with the later date; any other failure stops here and pushes nothing.
+              if ! git pull --rebase origin "$GITHUB_REF_NAME"; then
+                python scripts/check_date.py --resolve
+                GIT_EDITOR=true git rebase --continue
+              fi
               if git push origin "HEAD:$GITHUB_REF_NAME"; then break; fi
               if [ "$attempt" = 3 ]; then exit 1; fi
             done

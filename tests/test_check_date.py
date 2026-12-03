@@ -87,9 +87,9 @@ def test_the_script_writes_the_day_of_the_check(tmp_path):
 
 # The commit step, run as the workflow runs it, against a real remote.
 def clone(tmp_path, name):
-    git(tmp_path, 'clone', '-q', 'remote.git', name)
+    git(tmp_path, 'clone', '-q', '-c', 'core.autocrlf=false', 'remote.git', name)
     work = tmp_path / name
-    for key, value in (('user.email', 'a@b.c'), ('user.name', 'a'), ('core.autocrlf', 'false')):
+    for key, value in (('user.email', 'a@b.c'), ('user.name', 'a')):
         git(work, 'config', key, value)
     return work
 
@@ -104,6 +104,8 @@ def remote(tmp_path):
     (work / 'data/source/metadata.json').write_text('{}\n', encoding='utf-8')
     (work / 'data/triage-counts.json').write_text('[]\n', encoding='utf-8')
     store(work, '{"last_checked": "2026-11-01"}\n')
+    (work / 'scripts').mkdir()
+    (work / 'scripts/check_date.py').write_bytes((ROOT / 'scripts/check_date.py').read_bytes())
     git(work, 'checkout', '-q', '-B', 'main')
     git(work, 'add', '-A')
     git(work, 'commit', '-q', '-m', 'base')
@@ -114,7 +116,8 @@ def remote(tmp_path):
 def commit_step(work):
     """Run the whole 'Commit changes' step; return the lines it wrote to GITHUB_OUTPUT and the run."""
     # The two `git config` lines of the step would only repeat the test's own identity.
-    (work.parent / 'step.sh').write_bytes(run_block(workflow('archive.yml'), 'Commit changes').encode('utf-8'))
+    python = f'python() {{ "{Path(sys.executable).as_posix()}" "$@"; }}\n'
+    (work.parent / 'step.sh').write_bytes((python + run_block(workflow('archive.yml'), 'Commit changes')).encode('utf-8'))
     output = work.parent / 'output'
     output.write_text('', encoding='utf-8')
     env = dict(os.environ, GITHUB_OUTPUT=output.as_posix(), GITHUB_REF_NAME='main')
@@ -164,12 +167,52 @@ def test_another_push_during_the_run_is_kept(remote):
     assert git(remote / 'remote.git', 'log', '--format=%s', 'main').splitlines() == ['Record Fimea check date', 'merge', 'base']
 
 
-def test_a_conflicting_push_fails_the_step_and_leaves_main_as_it_is(remote):
-    work, other = clone(remote, 'job'), clone(remote, 'other')
-    check_date.record('2026-11-03', other)
-    git(other, 'commit', '-q', '-am', 'newer')
-    git(other, 'push', '-q', 'origin', 'main')
-    check_date.record('2026-11-02', work)
-    output, run = commit_step(work)
-    assert run.returncode != 0 and output == []
+def push_from(work, day, snapshot=None):
+    """A whole run in its own checkout: the date (and a new snapshot) recorded and committed by the commit step."""
+    if snapshot:
+        (work / f'data/snapshots/{day}.txt').write_text(snapshot, encoding='utf-8')
+    check_date.record(day, work)
+    return commit_step(work)
+
+
+@pytest.mark.parametrize('first, second, kept', [('2026-11-02', '2026-11-03', '2026-11-03'), ('2026-11-03', '2026-11-02', '2026-11-03')])
+def test_a_run_on_an_older_checkout_keeps_its_data_and_the_later_date(remote, first, second, kept):
+    # Both checkouts are made before either run pushes: a rerun, or a scheduled and a manual run across two dates.
+    newer, older = clone(remote, 'first'), clone(remote, 'older')
+    assert push_from(newer, first)[1].returncode == 0
+    output, run = push_from(older, second, snapshot='accepted\n')
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert output == ['changed=true']
+    bare = remote / 'remote.git'
+    assert git(bare, 'show', f'main:data/snapshots/{second}.txt') == 'accepted\n'
+    assert git(bare, 'show', 'main:' + FILE) == f'{{"last_checked": "{kept}"}}\n'
+    assert git(bare, 'rev-list', '--count', 'main').strip() == '3'
+
+
+@pytest.mark.parametrize('first, second', [('2026-11-02', '2026-11-03'), ('2026-11-03', '2026-11-02')])
+def test_two_date_only_commits_end_with_the_later_date(remote, first, second):
+    newer, older = clone(remote, 'first'), clone(remote, 'older')
+    assert push_from(newer, first)[1].returncode == 0
+    output, run = push_from(older, second)
+    assert run.returncode == 0 and output == [], run.stdout + run.stderr
     assert git(remote / 'remote.git', 'show', 'main:' + FILE) == '{"last_checked": "2026-11-03"}\n'
+
+
+@pytest.mark.parametrize('date_conflicts', [True, False])
+def test_any_other_conflict_fails_the_step_and_leaves_main_as_it_is(remote, date_conflicts):
+    newer, older = clone(remote, 'first'), clone(remote, 'older')
+    (newer / 'data/source/metadata.json').write_text('{"a": 1}\n', encoding='utf-8')
+    if date_conflicts:
+        check_date.record('2026-11-02', newer)
+    assert commit_step(newer)[1].returncode == 0
+    head = git(remote / 'remote.git', 'rev-parse', 'main')
+    (older / 'data/source/metadata.json').write_text('{"a": 2}\n', encoding='utf-8')
+    output, run = push_from(older, '2026-11-03')
+    assert run.returncode != 0 and output == []
+    assert git(remote / 'remote.git', 'rev-parse', 'main') == head
+
+
+def test_the_archive_job_checks_out_the_tip_of_the_branch():
+    job = workflow('archive.yml').split('\n  archive:\n', 1)[1].split('\n  deploy:\n', 1)[0]
+    checkout = job.split('uses: actions/checkout@')[1].split('- uses:')[0]
+    assert 'ref: ${{ github.ref_name }}\n' in checkout
