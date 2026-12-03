@@ -69,7 +69,7 @@ function historyMarkup(c, d) {
   const firstNote = {archive: t.histFirstArchive, series: t.histFirstSeries, '': ''}[c.first_capture];
   const gaps = c.gaps.map(g => t.tlGap(dt(g.from), dt(g.to)));
   const fact = (k, v, note) => `<div class="hist-fact"><dt class="hist-k">${esc(k)}</dt><dd class="hist-v">${esc(v)}</dd>${note ? `<dd class="hist-n">${esc(note)}</dd>` : ''}</div>`;
-  const facts = [fact(t.histLFirst, dt(c.first_seen)), fact(t.histLTimes, t.histTimes(c.times)), fact(t.histLLeft, dt(last), c.left ? t.histLeftLatest(dt(d.snapshot_date)) : '')];
+  const facts = [fact(t.histLFirst, dt(c.first_seen)), fact(t.histLTimes, t.histTimes(c.times)), fact(t.histLLeft, dt(last))];
   const estimate = e.estimate ? (e.current ? t.histEndNow : t.histEndLast)(dt(e.estimate)) : '';
   const estimateRow = estimate || e.changes ? `<dl class="hist-facts hist-est">${fact(t.histLEnd, estimate || t.tlNoEnd, e.changes ? t.histEndShort(e.changes, e.later, e.earlier) : t.histEndNoneShort)}</dl>` : '';
   // The range of the archive, short: the year of the first date is left out when both dates share it.
@@ -77,16 +77,17 @@ function historyMarkup(c, d) {
   const earlier = cv.earlier ? (cv.earlier.captures === 1 ? t.histEarlier1(dt(cv.earlier.first)) : t.histEarlierN(cv.earlier.captures, dt(cv.earlier.first), dt(cv.earlier.last))) : '';
   const more = [firstNote, t.histTimesNote].concat(gaps, [e.changes ? t.histEndChanged(e.changes, e.later, e.earlier, e.max_later, limit) : t.histEndNone(limit),
     [t.histCover(cv.captures, dt(cv.first), dt(cv.last)), earlier, t.histUnknown].filter(Boolean).join(' ')]).filter(Boolean);
-  return `<section class="panel history" aria-labelledby="hist-title"><h2 id="hist-title">${esc(t.histTitle)}</h2><dl class="hist-facts">${facts.join('')}</dl>${estimateRow}`
-    + (c.left ? `<p class="hist-pharm">${esc(t.histLeftNote)}</p>` : '')
+  // The whole card is folded. For a package that left the list, its dated status in the latest capture and the warning stay outside the fold.
+  return `<section class="panel history" aria-labelledby="hist-title"><details class="hist-fold"><summary><h2 id="hist-title">${esc(t.histTitle)}</h2>${uiIcon('chevron', 20)}</summary><dl class="hist-facts">${facts.join('')}</dl>${estimateRow}`
     + `<p class="hist-cover">${esc(t.histCoverShort(cv.captures, short(cv.first), dt(cv.last)))}</p>`
-    + `<details class="hist-more"><summary>${esc(t.histMore)}</summary><div>${more.map(x => `<p>${esc(x)}</p>`).join('')}</div></details></section>`;
+    + `<details class="hist-more"><summary>${esc(t.histMore)}</summary><div>${more.map(x => `<p>${esc(x)}</p>`).join('')}</div></details></details>`
+    + (c.left ? `<p class="hist-pharm">${esc(t.histLeftLatest(dt(d.snapshot_date)))}</p><p class="hist-pharm">${esc(t.histLeftNote)}</p>` : '') + '</section>';
 }
 // The card's one request. Any failure (404, not JSON, wrong shape, another package) leaves historyShard empty; only a checked answer is kept.
 function loadHistory(v) {
   return fetchJson(`h/${v.slice(-2)}.json`).then(d => { if (validHistoryShard(d, v)) historyShard = d; }, () => {}).then(() => { historySettled = true; fillHistory(); });
 }
-// Fills the slot under the timeline. It does nothing until the page's data and the card's request have both settled, and leaves it empty unless the answer is whole and agrees.
+// Fills the slot under the timeline, near the end of the page. It does nothing until the page's data and the card's request have both settled, and leaves it empty unless the answer is whole and agrees.
 function fillHistory() {
   const slot = $('history-slot');
   if (!slot || !shard || !historySettled) return;
@@ -103,6 +104,14 @@ function statusText(e, status) {
   const t = copy[language];
   return {now: t.medNow, soon: startPassed(e) ? `${t.medSoon} ${t.startPassed}` : t.medSoon, unknown: t.medUnknown, left: t.medLeftText(dateText(e.last_seen))}[status];
 }
+// The reported start and the company's estimate in the top card, with the same words and notes as the timeline. A record that left the list is counted to its last capture.
+function topDatesMarkup(e, left) {
+  const t = copy[language], model = timelineModel(e, left ? parsedDate(e.last_seen).valueOf() : todayUTC());
+  const startNote = !left && model.daysSinceStart !== null ? t.tlDuration(model.daysSinceStart) : '';
+  const endNotes = model.late ? [t.tlPast(model.daysPastEstimate), lateText(e, t)] : model.estimatePast ? [t.estimatePassed] : !left && model.daysToEstimate !== null ? [t.tlRemaining(model.daysToEstimate)] : [];
+  const cell = (label, date, notes) => `<div><dt>${esc(label)}</dt><dd>${esc(date)}</dd>${notes.map(x => `<dd class="top-note">${esc(x)}</dd>`).join('')}</div>`;
+  return `<dl class="top-dates">${cell(t.tlStart, e.UnavailableFrom ? dateText(e.UnavailableFrom) : t.notKnown, startNote ? [startNote] : [])}${cell(t.tlEnd, e.EndingDate ? dateText(e.EndingDate) : t.notKnown, endNotes)}</dl>`;
+}
 function labelMarkup(e, status, pharmacyOk) {
   const t = copy[language], spec = [strengthShown(e), packText(e)].filter(Boolean), kind = formKind(e.form);
   const tab = status === 'left' ? [t.medLeft, 'ended'] : [statusLabel(status), status === 'soon' ? 'soon' : status === 'unknown' ? 'unknown' : 'now'];
@@ -111,7 +120,7 @@ function labelMarkup(e, status, pharmacyOk) {
     + (spec.length ? `<p class="form pkg-spec">${spec.map(x => `<span>${esc(x)}</span>`).join(' ')}</p>` : '')
     + `<p class="pkg-kind">${[formText(e.form), groupName(e.atc)].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}${isVet(e) ? `<span class="vet">${esc(t.veterinary)}</span>` : ''}</p></div></div>`
     + (pharmacyOk ? `<div class="pharm-open-row"><button type="button" class="btn pharm-btn" id="pharm-btn" aria-haspopup="dialog">${uiIcon('pharmacy', 20)}<span>${esc(t.pharmButton)}</span></button></div>` : '')
-    + `<p class="status-line">${esc(line)}</p>${followMarkup()}</article>`;
+    + `<p class="status-line">${esc(line)}</p>${topDatesMarkup(e, status === 'left')}${followMarkup()}</article>`;
 }
 // "Show at the pharmacy": a white full-screen view of what the page already has, for the person behind the counter. No request, no new data.
 // A data file that the page's own rules call old (the banner of renderChrome) gets no button; a mixed or unreadable one never gets this far.
@@ -265,7 +274,7 @@ function impactMarkup(e, groups) {
   const text = t['impactText_' + level];
   const reason = level === 'no_alternative' ? `<p>${esc(short.length ? t.impactCriticalShort : t.impactCriticalAlone)}</p>` : '';
   const lists = (level === 'substitute' && available.length ? `<h3>${esc(t.altTitle)}</h3>${altList(available, 6)}` : '') + (short.length && level !== 'vet' ? `<h3>${esc(t.altShort)}</h3>${altList(short, 6)}` : '');
-  const groupLink = code && level !== 'vet' ? `<p class="group-link"><a href="group.html?g=${encodeURIComponent(code)}">${esc(t.grpPackages)}</a></p>` : '';
+  const groupLink = code && level !== 'vet' ? `<p class="group-link"><a class="btn" href="group.html?g=${encodeURIComponent(code)}"><span>${esc(t.grpPackages)}</span>${uiIcon('arrow', 20)}</a></p>` : '';
   return `<section class="panel impact-panel" aria-labelledby="impact-title"><h2 id="impact-title">${esc(t.impactQuestion)}</h2>${impactBadge(e)}<p>${esc(text)}</p>${reason}${lists}${groupLink}`
     + `<p class="note">${code && level !== 'vet' ? `${esc(t.groupCode(code))}. ` : ''}${esc(t.altNote)} <a href="about.html#impact">${esc(t.impactLink)}</a></p></section>`;
 }
@@ -302,8 +311,9 @@ function render() {
   const events = found.events, e = events[0], left = found.state === 'left', status = found.state, now = todayUTC();
   document.title = `${e.name || t.unavailable} | ${t.brand}`;
   const pharmacyOk = !staleData(shard);
-  root.innerHTML = `<a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(t.medBack)}</span></a><div class="med-layout"><div class="med-main">${labelMarkup(e, status, pharmacyOk)}${left ? '' : impactMarkup(e, shard.groups)}${timelineMarkup(e, left)}<div id="history-slot" class="hist-slot"></div>${whatMarkup(e, status)}`
+  root.innerHTML = `<a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(t.medBack)}</span></a><div class="med-layout"><div class="med-main">${labelMarkup(e, status, pharmacyOk)}${left ? '' : impactMarkup(e, shard.groups)}${whatMarkup(e, status)}`
     + (events.length > 1 ? `<section class="panel"><h2>${esc(t.otherNotice)}</h2><div class="pkg-list">${events.slice(1).map(x => pkgCard(x, now)).join('')}</div></section>` : '')
+    + `${timelineMarkup(e, left)}<div id="history-slot" class="hist-slot"></div>`
     + `</div><aside class="med-side">${detailsMarkup(e)}<section class="panel share" aria-labelledby="share-title"><h2 id="share-title">${esc(t.shareTitle)}</h2><button type="button" class="btn" id="copy-page">${uiIcon('copy', 18)}<span>${esc(t.copyPage)}</span></button> <span id="copy-status" role="status"></span></section>`
     + `<p class="source-note">${esc(sourceLine(e, left, shard.snapshot_date))} <a href="https://fimea.fi/en/about_us/open-data">${esc(t.sourceLink)}</a></p></aside></div>`;
   fillHistory();

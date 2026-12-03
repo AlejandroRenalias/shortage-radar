@@ -29,7 +29,7 @@ const events = [{NordicArticleNumber: '437717', first_seen: '2024-11-18', last_s
 const pageOf = (ev = events, snap = '2026-11-30') => ({snapshot_date: snap, generated_at: 'B1', events: ev});
 
 // The card's markup split into what is always visible and what sits in the closed disclosure.
-const disclosure = html => (html.match(/<details class="hist-more">[\s\S]*<\/details>/) || [''])[0];
+const disclosure = html => (html.match(/<details class="hist-more">[\s\S]*?<\/details>/) || [''])[0];
 const visible = html => html.replace(disclosure(html), '');
 const mutate = (fn, card = CARD, shard) => { const d = plain(shard || shardOf(card)); fn(d, d.packages['437717']); return d; };
 
@@ -234,7 +234,9 @@ test('a whole answer shows the card once, in the page language; a language chang
     'The company’s estimate changed 3 times in the same notice: 2 later, 1 earlier. Largest move to a later date: 31 days. Only changes between captures at most 14 days apart are counted. If a notice’s start or notification date is edited, it counts as a new notice.',
     'Archive: 32 captures from 15 Sep 2026 to 30 Nov 2026. Earlier: one capture on 18 Nov 2024. Days between captures are unknown time.']) assert.ok(more.includes(part), part);
   assert.equal((html.match(/<h[1-6]/g) || []).length, 1, 'one heading, level 2');
-  assert.equal((html.match(/<summary/g) || []).length, 1, 'one disclosure');
+  assert.equal((html.match(/<summary/g) || []).length, 2, 'the folded card and one disclosure of explanations');
+  assert.match(html, /<details class="hist-fold"><summary><h2 id="hist-title">/);
+  assert.doesNotMatch(html, /<details[^>]* open/, 'the card is closed by default');
   assert.match(html, /aria-labelledby="hist-title"/);
   run(ctx, "language = 'fi'; fillHistory()");
   html = get('history-slot').innerHTML;
@@ -259,9 +261,10 @@ test('a package that is not in the latest capture says its last listing and the 
   await run(ctx, "loadHistory('437717')");
   const html = get('history-slot').innerHTML;
   const seen = visible(html);
-  assert.match(seen, /<dt class="hist-k">Last listing<\/dt><dd class="hist-v">30 Nov 2026<\/dd><dd class="hist-n">Not on the list in the latest capture \(1 Dec 2026\)\.<\/dd>/);
+  assert.match(seen, /<dt class="hist-k">Last listing<\/dt><dd class="hist-v">30 Nov 2026<\/dd>/);
   assert.match(seen, /<p class="hist-pharm">This does not show if the pharmacy has it\.<\/p>/, 'always visible, never inside the disclosure');
   assert.doesNotMatch(disclosure(html), /pharmacy has it/);
+  assert.match(html, /<\/details><\/details><p class="hist-pharm">Not on the list in the latest capture \(1 Dec 2026\)\.<\/p><p class="hist-pharm">This does not show if the pharmacy has it\.<\/p><\/section>$/, 'outside the folded card too');
   assert.doesNotMatch(html, /First capture without|Left the list|spanning|Longest/);
   assert.match(html, /Last estimate: 12 Jan 2027/);
   // A later data date moves only the latest-capture date; the last listing stays.
@@ -283,13 +286,28 @@ test('one capture, no end date change and no gap: short lines, no invented numbe
   assert.doesNotMatch(visible(html), /pharmacy/, 'still on the list');
 });
 
-test('the medicine page puts the card slot under the timeline and before the advice, and nowhere else', () => {
+test('a package that left the list says so, with the date of the latest capture, without opening the history; once, in both languages', async () => {
+  const left = {...CARD, left: {last_seen: '2026-11-30'}, end: {...CARD.end, current: false}};
+  for (const [lang, sentence] of [['en', 'Not on the list in the latest capture (1 Dec 2026).'], ['fi', 'Ei listalla viimeisimmässä kaappauksessa (1.12.2026).']]) {
+    const [ctx, get] = env(() => Promise.resolve({ok: true, json: () => Promise.resolve(shardOf(left, '437717', '2026-12-01'))}));
+    ready(ctx, {shard: pageOf([events[0], {...events[1], removed_on: '2026-12-01'}], '2026-12-01')});
+    run(ctx, `language='${lang}'`);
+    await run(ctx, "loadHistory('437717')");
+    const html = get('history-slot').innerHTML, folded = html.slice(html.indexOf('<details class="hist-fold">'), html.lastIndexOf('</details>'));
+    assert.ok(folded.length > 0 && html.includes(sentence), `${lang}: ${html}`);
+    assert.ok(!folded.includes(sentence), `${lang}: outside the closed history`);
+    assert.equal(html.split(sentence).length - 1, 1, `${lang}: said once`);
+  }
+});
+
+test('the medicine page puts the advice first, then the timeline and the card slot, once', () => {
   const [ctx, get] = env();
   ready(ctx);
   run(ctx, "shard.events = [{NordicArticleNumber:'437717', name:'Vaxigrip', UnavailableFrom:'2026-10-19', EndingDate:'2027-01-12', first_seen:'2026-10-19', last_seen:'2026-11-30', removed_on:null, spans:[], gaps:[], Company:'X', atc:'J07BB02'}]; shard.groups = {}; render()");
   const html = get('medicine').innerHTML;
   const at = s => html.indexOf(s);
-  assert.ok(at('id="tl-title"') > 0 && at('id="history-slot"') > at('id="tl-title"') && at('id="history-slot"') < at('id="what-title"'));
+  assert.ok(at('class="top-dates"') > 0 && at('class="top-dates"') < at('id="impact-title"'), 'dates in the top card');
+  assert.ok(at('id="impact-title"') < at('id="what-title"') && at('id="what-title"') < at('id="tl-title"') && at('id="tl-title"') < at('id="history-slot"'));
   assert.equal((html.match(/id="history-slot"/g) || []).length, 1);
   assert.equal(get('history-slot').innerHTML, '', 'no card before the request has settled');
 });

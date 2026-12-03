@@ -245,6 +245,16 @@ select{font:inherit;min-height:44px;width:100%;border:1.5px solid var(--line-str
 .details dd{margin:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 /* History card on the medicine page: three short facts (label, large value, one short line), the statements that stay visible, and one closed disclosure. Two text sizes besides the heading; the green is the site's link green. */
 .hist-slot:empty{display:none}
+.hist-fold>summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:var(--s3);min-height:44px}
+.hist-fold>summary::-webkit-details-marker{display:none}
+.hist-fold>summary h2{margin:0}
+.hist-fold>summary .uicon{flex:none;color:var(--green-ink)}
+.hist-fold[open]>summary{margin-bottom:var(--s2)}
+.hist-fold[open]>summary .uicon{transform:rotate(90deg)}
+.top-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3);margin:var(--s3) var(--s4) 0;padding:var(--s3);border-radius:var(--r-sm);background:var(--nog-tint)}
+.top-dates dt{font-size:.875rem;color:var(--muted);line-height:1.35}
+.top-dates dd{margin:2px 0 0;color:var(--ink);font-weight:500}
+.top-dates dd.top-note{font-size:.875rem;font-weight:400;color:var(--muted);line-height:1.35}
 .history .hist-facts{margin:0;display:grid;gap:0}
 .hist-fact{display:grid;align-content:start;gap:2px;padding:var(--s3) 0;border-top:1px solid var(--line)}
 .hist-facts:first-of-type .hist-fact:first-child{border-top:0;padding-top:0}
@@ -720,25 +730,37 @@ html:not([lang="fi"]) .l-fi-only{display:none}
 .pt-search .hint{font-size:1.25rem;color:var(--muted);margin:12px 0 0 18px;text-align:left}
 .pt-results{display:grid;gap:var(--s4);max-width:640px;width:100%}
 .pt-results:empty{display:none}
-.pt-card{background:var(--white);border:1px solid var(--line);border-left:6px solid var(--line-strong);border-radius:var(--r);padding:var(--s4) var(--s4) var(--s4) var(--s4);display:grid;gap:var(--s2);font-size:1.25rem;line-height:1.4;overflow-wrap:anywhere}
+.pt-card{background:var(--white);border:1px solid var(--line);border-radius:var(--r);padding:var(--s4);display:grid;gap:var(--s2);font-size:1.125rem;line-height:1.4;overflow-wrap:anywhere}
 .pt-card p,.pt-card dl,.pt-card h2{margin:0}
-.pt-shortage{border-left-color:var(--amber);background:var(--amber-tint)}
-.pt-notlisted{border-left-color:var(--green-ink)}
-.pt-notfound{border-left-color:var(--soon)}.pt-suggest{border-left-color:var(--soon)}
+.pt-notfound,.pt-suggest{border-left:6px solid var(--soon)}
 .pt-suggest-list{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:var(--s2)}
 .pt-note{margin:0;color:var(--muted);font-size:1rem;line-height:1.4}
 .pt-state{display:flex;gap:10px;align-items:flex-start;font-size:1.375rem;line-height:1.25;color:var(--ink);font-weight:500}
 .pt-state .uicon{margin-top:1px}
-.pt-shortage .pt-state{color:#6b2d04}
+.pt-shortage .pt-state{justify-self:start;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:var(--amber-tint);color:#6b2d04;font-size:.9375rem}
+.pt-shortage .pt-state .uicon{flex:none;width:18px;height:18px;margin:0}
 .pt-name{font-size:1.375rem;line-height:1.25}
 .pt-pack{color:var(--text)}
-.pt-dates{display:grid;gap:2px}
-.pt-dates>div{display:flex;flex-wrap:wrap;gap:0 10px}
-.pt-dates dt{color:var(--muted)}
+.pt-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3);align-items:start;padding:var(--s2) 0}
+.pt-dates dt{color:var(--muted);font-size:.9375rem}
 .pt-dates dd{margin:0;color:var(--ink);font-weight:500}
 .pt-earlier{color:var(--text)}
 .pt-next{color:var(--ink);font-weight:500}
-.pt-source{font-size:1rem;color:var(--muted)}
+.pt-open{justify-content:space-between;min-height:52px;margin-top:var(--s1)}
+.pt-source{font-size:.9375rem;color:var(--muted)}
+.pt-once{display:flex;gap:10px;align-items:flex-start;color:var(--ink);font-weight:500}
+.pt-once .uicon{flex:none;margin-top:1px;color:var(--muted)}
+.pt-rows{list-style:none;margin:var(--s2) calc(-1 * var(--s4)) calc(-1 * var(--s4));padding:0}
+.pt-row{border-top:1px solid var(--line)}
+.pt-row>.pt-row-body,.pt-row-link{padding:var(--s3) var(--s4)}
+.pt-row-body{display:grid;gap:var(--s1);min-width:0}
+.pt-row-body .pt-name{font-size:1.125rem}
+.pt-row-body .pt-pack,.pt-row-body .pt-earlier{font-size:.9375rem}
+.pt-row-link{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);color:var(--ink);text-decoration:none}
+.pt-row-link:hover{background:var(--mint)}
+.pt-row-link:focus-visible{outline-offset:-3px}
+.pt-row-link>.uicon{flex:none;color:var(--green-ink)}
+.pt-tag{justify-self:start;padding:1px 10px;border-radius:999px;background:var(--nog-tint);border:1px solid var(--nog-line);color:var(--muted);font-size:.875rem}
 .pt-more{margin:0}
 .pt-more .btn-quiet{min-height:52px;font-size:1.125rem;padding:0 28px}
 .pt-info{max-width:640px;font-size:1.125rem}
@@ -749,34 +771,38 @@ html:not([lang="fi"]) .l-fi-only{display:none}
 .grp-page{max-width:760px;padding-bottom:var(--s5)}
 .grp-title{margin:var(--s2) 0 var(--s1);overflow-wrap:anywhere}
 .grp-code{margin:0 0 var(--s4);color:var(--muted);font-size:.9375rem}
-.grp-summary{font-size:1.125rem;max-width:62ch}
-.grp-alt{margin:var(--s4) 0 var(--s5);padding:var(--s4);border-left:4px solid var(--line-strong)}
+.grp-summary{font-size:1rem;line-height:1.45;max-width:62ch}
+.grp-alt{margin:0 0 var(--s3)}
 .grp-alt p{margin:0}
-.grp-alt-label{font-size:1.25rem;line-height:1.3;color:var(--ink)}
-.grp-from{margin-top:var(--s1)!important;color:var(--muted)}
+.grp-alt-label{color:var(--ink)}
+.grp-from{color:var(--muted);font-size:.9375rem}
 .grp-page h2{margin-bottom:var(--s3)}
-.grp-list{list-style:none;margin:0 0 var(--s3);padding:0;display:grid;gap:var(--s3)}
+.grp-list{list-style:none;margin:0 0 var(--s3);padding:0;background:var(--white);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
 .grp-more .grp-list{margin-top:var(--s3)}
-.grp-row{background:var(--white);border:1px solid var(--line);border-radius:var(--r);padding:var(--s3) var(--s4) var(--s3);min-width:0}
-.grp-row.is-listed{border-color:var(--line-strong)}
+.grp-row{min-width:0}
+.grp-row+.grp-row{border-top:1px solid var(--line)}
+.grp-row>.grp-body,.grp-open{padding:var(--s3) var(--s4)}
+.grp-body{min-width:0}
+.grp-open{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);color:inherit;text-decoration:none}
+.grp-open:hover{background:var(--mint)}
+.grp-open:focus-visible{outline-offset:-3px}
+.grp-open>.uicon{flex:none;color:var(--green-ink)}
 .grp-row p{margin:0;overflow-wrap:anywhere}
-.grp-mark{display:flex;align-items:center;gap:6px;font-size:.875rem;line-height:1.3;margin-bottom:var(--s1)!important}
-.grp-on{color:var(--red)}
+.grp-mark{display:inline-flex;align-items:center;gap:6px;padding:1px 10px;border-radius:999px;background:var(--nog-tint);border:1px solid var(--nog-line);font-size:.875rem;line-height:1.5;margin-bottom:var(--s1)!important}
+.grp-on{color:var(--ink)}
+.grp-on .uicon{color:var(--amber)}
 .grp-off{color:var(--muted)}
 .grp-name{font-size:1.125rem;line-height:1.25;color:var(--ink)}
 .grp-spec{display:flex;flex-wrap:wrap;gap:0 var(--s3);margin-top:2px!important;color:var(--muted);font-size:.9375rem}
-.grp-vnr{margin-top:var(--s1)!important;font-size:.9375rem;font-variant-numeric:tabular-nums}
-.grp-vnr span{color:var(--muted)}
-.grp-vnr a{display:inline-block;min-height:24px}
+.grp-vnr{margin-top:2px!important;color:var(--muted);font-size:.875rem;font-variant-numeric:tabular-nums}
 .grp-foot{margin-top:var(--s5);padding-top:var(--s4);border-top:1px solid var(--line)}
 .grp-stock{font-size:1.0625rem;color:var(--ink);margin-bottom:var(--s1)}
-.grp-stock-top{margin:var(--s2) 0 var(--s3)}
+.grp-stock-top{margin:var(--s2) 0 var(--s4)}
 .grp-foot .source-note{padding:0;margin:0}
-@media (min-width:720px){.grp-row{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:var(--s4)}.grp-mark{grid-column:1/-1}.grp-vnr{grid-column:2;grid-row:2/4;align-self:center;margin:0!important}}
 .pkg-group{position:relative;z-index:1;margin:0;padding:0 var(--s4) var(--s3);font-size:.9375rem}
 .pkg-group a{display:inline-flex;align-items:center;min-height:44px}
 .group-link{margin:12px 0 0}
-.group-link a{display:inline-flex;align-items:center;min-height:44px;font-weight:400}
+.group-link .btn{min-height:48px;text-align:center}
 @media (max-width:719px){html[data-searching] #list>.pkg>.pkg-group{display:none}}
 
 /* Home, under the search: a status line, the week facts and three shortcuts, then a quiet picture. A search hides them (.pt-searching).

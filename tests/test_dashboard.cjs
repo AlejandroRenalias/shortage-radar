@@ -263,8 +263,9 @@ test('cards have exactly three states with the agreed sentences, the data date a
   assert.ok(noneFi.includes('Emme löytäneet tätä nimeä Fimean lääkerekisteristä. Tämä ei kerro, onko lääke saatavilla. Katso nimi pakkauksesta tai kysy apteekista. Lähde: Fimea, päivitetty 25.11.2026'));
   // A name that is in the register but has no shortage: the "not on the list" card, never "not found" or "unavailable".
   const never = text(card('panadol', 'en')), neverFi = text(card('panadol', 'fi'));
-  assert.ok(never.includes('Not on Fimea’s list now. Panadol This does not show if the pharmacy has it. Source: Fimea, updated 25 Nov 2026'));
-  assert.ok(neverFi.includes('Ei Fimean listalla nyt. Panadol Tämä ei kerro, onko lääkettä apteekissa. Lähde: Fimea, päivitetty 25.11.2026'));
+  // The shared sentence and the source come first, then each name with its own status.
+  assert.match(never, /This does not show if the pharmacy has it\. Source: Fimea, updated 25 Nov 2026 Panadol Not on Fimea’s list now\./);
+  assert.match(neverFi, /Tämä ei kerro, onko lääkettä apteekissa\. Lähde: Fimea, päivitetty 25\.11\.2026 Panadol Ei Fimean listalla nyt\./);
   for (const html of [never, neverFi]) assert.doesNotMatch(html, /did not find|Emme löytäneet|Earlier on the list|Oli aiemmin/);
   vm.runInContext("snapshotDate='2026-01-02'", env);
   assert.ok(text(card('xqzvt', 'en')).includes('updated 2 Jan 2026'));

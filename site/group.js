@@ -38,14 +38,17 @@ function groupTitle(h) {
 function altMarkup(g) {
   const t = copy[language], n = g.counts.alternatives, label = n === 0 ? t.grpAlt0 : n === 1 ? t.grpAlt1 : t.grpAltMany(n);
   const from = n > 0 && g.alt_companies.length === 1 ? `<p class="grp-from">${esc(t.grpAllFrom(g.alt_companies[0]))}</p>` : '';
-  return `<div class="panel grp-alt"><p class="grp-alt-label">${esc(label)}</p>${from}</div>`;
+  // Two or more: the summary above already says this count, so it is not said again.
+  const body = (n < 2 ? `<p class="grp-alt-label">${esc(label)}</p>` : '') + from;
+  return body ? `<div class="grp-alt">${body}</div>` : '';
 }
 function rowMarkup(p) {
   const t = copy[language], spec = [packText(p), p.company].filter(Boolean);
-  const vnr = p.link ? `<a href="medicine.html?vnr=${encodeURIComponent(p.link)}">${esc(p.vnr)}</a>` : esc(p.vnr);
   const mark = p.listed ? `<p class="grp-mark grp-on">${uiIcon('now', 18)}<span>${esc(t.grpOnList)}</span></p>` : `<p class="grp-mark grp-off"><span>${esc(t.grpOffList)}</span></p>`;
-  return `<li class="grp-row${p.listed ? ' is-listed' : ''}">${mark}<p class="grp-name">${esc(nameWithStrength(p) || p.name)}</p>`
-    + (spec.length ? `<p class="grp-spec">${spec.map(x => `<span>${esc(x)}</span>`).join('')}</p>` : '') + `<p class="grp-vnr"><span>${esc(t.vnr)}</span> ${vnr}</p></li>`;
+  // A package with a page: the whole row is the link.
+  const body = `<div class="grp-body">${mark}<p class="grp-name">${esc(nameWithStrength(p) || p.name)}</p>`
+    + (spec.length ? `<p class="grp-spec">${spec.map(x => `<span>${esc(x)}</span>`).join('')}</p>` : '') + `<p class="grp-vnr"><span>${esc(t.vnr)}</span> ${esc(p.vnr)}</p></div>`;
+  return `<li class="grp-row${p.listed ? ' is-listed' : ''}">${p.link ? `<a class="grp-open" href="medicine.html?vnr=${encodeURIComponent(p.link)}">${body}${uiIcon('chevron', 22)}</a>` : body}</li>`;
 }
 // Packages on the shortage list come first (the data is in that order). A long group shows the listed ones and the first others; the rest opens on request.
 function rowsMarkup(packages) {
