@@ -1,8 +1,11 @@
 """Static Finnish pages for the five medicines of the SEO pilot (scripts/pilot_list.py): site/laake/<slug>.html.
 
-The whole content is in the HTML and the pages load no script, so they read the same with JavaScript off, and they are Finnish only:
-there is no language switch that could leave a page half English. The output depends only on the notices, the capture date and the
-style sheet, never on the clock. Dates are read as of the capture date.
+The whole content is in the HTML, so the pages read the same with JavaScript off, and they are Finnish only: there is no language
+switch that could leave a page half English. The output depends only on the notices, the source and build dates and the site files,
+never on the clock. Notice dates are read as of the capture date.
+
+Old data: the build writes the site's warning into the page when its sources are already old on the build day, and site/laake.js
+applies the same rule again on the visitor's day, to the dates the page itself carries.
 
 A page has one of three states: `listed` (the capture has notices), `absent` (it has none: no dates are shown) and `withheld`
 (the data cannot be read safely: no statement about the list either way). Every pilot address gets a file in every case, and nothing
@@ -10,12 +13,14 @@ here stops the build.
 
 The Finnish text is a draft. Strings that the site already has are copied from site/i18n.js (SHARED; a test keeps them equal).
 """
-from datetime import date
+import json
+from datetime import date, datetime
 from html import escape
 
 from packs import strength_label
 from pages import MARK, PAGES, PREVIEW, PREVIEW_ALT, SITE_URL, asset, icon
 from pilot_list import FOLDER, PILOT, path
+from source_age import HELSINKI, iso_day, stale_reasons
 from triage import one_per_vnr
 
 SHARED = {
@@ -60,6 +65,14 @@ SHARED = {
 T = SHARED
 FIMEA_DATA = 'https://fimea.fi/avoin_data'
 LICENCE = 'https://creativecommons.org/licenses/by/4.0/'
+# The banner texts of site/i18n.js (staleFile, staleRegister, stale); a test keeps them equal. {d} is the file's date.
+STALE_TEXT = {
+    'shortages': 'Fimean saatavuushäiriötiedosto on muuttunut viimeksi {d}, yli 2 päivää sitten. Lista voi olla vanhentunut.',
+    'register': 'Fimean perusrekisterin päiväys on {d}, yli 2 päivää sitten. Tiedot vaihtokelpoisista valmisteista voivat olla vanhentuneita.',
+    'checked': 'Aineisto on tarkistettu yli 3 päivää sitten.',
+}
+# freshnessInfo in site/lib.js: the last successful source check is old after more than this many days.
+CHECK_STALE_DAYS = 3
 LEFT = 'Listalta poistuminen ei osoita, että saatavuus on palautunut.'
 
 
@@ -79,6 +92,29 @@ def title(entry):
 def description(entry):
     return (f"{entry['name']} ({entry['substance']}): mitä Fimean saatavuushäiriölistan aineisto kertoo, minkä päivän aineistosta on kyse "
             'ja linkki Fimean lähteeseen.')
+
+
+def stale_banner(meta):
+    """The site's old-data banner (header() in pages.py), as it stands on the build day, with the dates that site/laake.js judges again.
+    The same rule as renderChrome in site/lib.js. A date that is missing or unreadable is unknown, not old. Never raises."""
+    data, warnings = None, []
+    try:
+        sources = meta.get('source_metadata') or {}
+        data = {'source_metadata': {k: sources[k] for k in ('shortages_last_modified', 'register_date') if sources.get(k)},
+                'snapshot_date': meta.get('snapshot_date'), 'last_checked': meta.get('last_checked')}
+        checked = iso_day(data['last_checked'])
+        if not checked:
+            data['generated_at'] = meta.get('generated_at')  # the script's fallback: the page itself is more than 3 days old
+        today = datetime.fromisoformat(meta['generated_at']).astimezone(HELSINKI).date()
+        warnings = [STALE_TEXT[r['file']].format(d=fi_date(r['date'])) for r in stale_reasons(data['source_metadata'], today)]
+        snapshot = iso_day(data['snapshot_date'])
+        if checked and (today - checked).days > CHECK_STALE_DAYS and not (snapshot and snapshot > checked):
+            warnings.append(STALE_TEXT['checked'])
+    except Exception:
+        pass  # no readable build day: the script still judges the dates there are
+    own = f' data-source="{escape(json.dumps(data, sort_keys=True))}"' if data else ''
+    return (f'<div class="stale" id="stale"{own}{"" if warnings else " hidden"}><div class="wrap"><svg class="uicon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">'
+            f'<path d="M12 3.500 2.500 20h19z"/><path d="M12 10v4.500M12 17.500h.01"/></svg><p id="stale-text">{escape(" ".join(warnings))}</p></div></div>')
 
 
 def check_meta(meta):
@@ -207,14 +243,14 @@ def withheld_body(entry):
             f'<p class="grp-stock">{T["histLeftNote"]}</p>')
 
 
-def document(entry, body, day=None):
+def document(entry, body, meta, day=None):
     url = SITE_URL + path(entry)
     t, d = escape(title(entry)), escape(description(entry))
     nav = ''.join(f'<a href="../{m["file"]}">{icon(m["icon"])}<span>{T[m["nav"]]}</span></a>' for m in PAGES.values() if m['nav'])
     foot_links = ''.join(f'<li><a href="../{m["file"]}">{T[m["nav"]]}</a></li>' for m in PAGES.values() if m['nav'])
     captured = f'<p class="data-date">Aineiston päivä (tilannekuva): {fi_date(day)}</p>' if day else ''
     return ('<!doctype html>\n<html lang="fi" data-page="laake">\n<head>\n<meta charset="utf-8">\n'
-            '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; img-src \'self\' data:; style-src \'self\'; script-src \'none\'; base-uri \'none\'; form-action \'none\'">\n'
+            '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; img-src \'self\' data:; style-src \'self\'; script-src \'self\'; base-uri \'none\'; form-action \'none\'">\n'
             '<meta name="referrer" content="no-referrer">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n'
             f'<meta name="description" content="{d}">\n<meta name="theme-color" content="#fbfdfc">\n<link rel="canonical" href="{url}">\n'
             f'<meta property="og:title" content="{t}"><meta property="og:description" content="{d}"><meta property="og:type" content="website"><meta property="og:url" content="{url}">'
@@ -223,10 +259,12 @@ def document(entry, body, day=None):
             '<link rel="alternate" type="application/atom+xml" title="Saatavuustutka: muutokset (suomi)" href="../feed-fi.xml">\n'
             '<link rel="icon" href="../favicon.svg" type="image/svg+xml"><link rel="icon" href="../favicon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="../apple-touch-icon.png">\n'
             '<link rel="preload" href="../fonts/atkinson-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="../fonts/public-sans-digits.woff2" as="font" type="font/woff2" crossorigin>\n'
-            f'<title>{t}</title><link rel="stylesheet" href="{asset("../", "style.css")}"></head>\n<body>\n'
+            f'<title>{t}</title><link rel="stylesheet" href="{asset("../", "style.css")}">'
+            + ''.join(f'<script src="{asset("../", name)}" defer></script>' for name in ('i18n.js', 'lib.js', 'laake.js'))
+            + '</head>\n<body>\n'
             f'<a class="skip-link" href="#main">{T["skip"]}</a>\n'
             f'<header class="site-header"><div class="wrap header-bar"><a class="brand" href="../index.html">{MARK}<span>{T["brand"]}</span></a>'
-            f'<nav class="nav" aria-label="{T["navLabel"]}">{nav}</nav></div></header>\n'
+            f'<nav class="nav" aria-label="{T["navLabel"]}">{nav}</nav></div></header>\n{stale_banner(meta)}\n'
             '<main id="main" tabindex="-1">\n<div class="wrap med-single">\n'
             f'<p><a class="back" href="../shortages.html">← {T["medBack"]}</a></p>\n'
             f'<div><h1 class="grp-title">{escape(entry["name"])} ja Fimean saatavuushäiriölista</h1>'
@@ -247,8 +285,8 @@ def page(entry, events, meta):
     day = check_meta(meta)
     mine, past = medicine_notices(entry, events)
     if mine:
-        return 'listed', document(entry, listed_body(entry, mine, day), day)
-    return 'absent', document(entry, absent_body(entry, past, day), day)
+        return 'listed', document(entry, listed_body(entry, mine, day), meta, day)
+    return 'absent', document(entry, absent_body(entry, past, day), meta, day)
 
 
 def publish_pilot(site, events, meta):
@@ -261,7 +299,7 @@ def publish_pilot(site, events, meta):
         try:
             state, html = page(entry, events, meta)
         except Exception as error:
-            state, html = 'withheld', document(entry, withheld_body(entry))
+            state, html = 'withheld', document(entry, withheld_body(entry), meta)
             print(f"::warning::Medicine page {entry['slug']} withheld: {type(error).__name__}: {ascii(str(error))}")
         (site / path(entry)).write_text(html, encoding='utf-8', newline='\n')
         states[entry['slug']] = state

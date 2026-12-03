@@ -1,5 +1,8 @@
 """The SEO pilot: five static Finnish medicine pages (scripts/pilot_list.py, scripts/pilot_pages.py)."""
+import json
 import re
+import shutil
+import subprocess
 import sys
 import unicodedata
 import xml.etree.ElementTree as ET
@@ -67,7 +70,9 @@ def test_five_pages_with_their_own_title_description_and_canonical(tmp_path):
     for m in PILOT:
         html = pages[m['slug']]
         url = SITE_URL + path(m)
-        assert url.isascii() and '<html lang="fi"' in html and 'noindex' not in html and '<script' not in html
+        assert url.isascii() and '<html lang="fi"' in html and 'noindex' not in html
+        # Only the old-data script and what it needs: no language.js, no inline script, nothing that translates the page.
+        assert re.findall(r'<script[^>]*src="\.\./([^"?]+)\?v=[0-9a-f]{10}" defer></script>', html) == ['i18n.js', 'lib.js', 'laake.js'] and html.count('<script') == 3
         title = one(r'<title>(.*?)</title>', html)
         description = one(r'<meta name="description" content="([^"]*)">', html)
         assert m['name'] in title and m['name'] in description
@@ -176,7 +181,7 @@ def test_build_catches_a_failure_of_the_whole_pilot():
 def test_same_input_same_output(tmp_path):
     (tmp_path / 'a').mkdir(), (tmp_path / 'b').mkdir()
     _, first = build(tmp_path / 'a', fixture())
-    _, second = build(tmp_path / 'b', fixture()[::-1], dict(META, generated_at='later', last_checked='2030-01-01'))
+    _, second = build(tmp_path / 'b', fixture()[::-1])
     assert first == second
 
 
@@ -242,3 +247,83 @@ def test_real_captures_without_register_details_never_say_not_on_the_list(tmp_pa
     for m in PILOT:
         if set(m['vnrs']) & listed:
             assert states[m['slug']] == 'withheld'
+
+
+def meta_for(modified='Wed, 02 Dec 2026 23:20:00 GMT', register=DAY, checked=DAY, built='2026-12-03T05:00:00+00:00'):
+    return {'snapshot_date': DAY, 'generated_at': built, 'last_checked': checked,
+            'source_metadata': {'shortages_last_modified': modified, 'register_date': register}}
+
+
+def banner(html):
+    tag, text = re.search(r'<div class="stale" id="stale"([^>]*)>.*?<p id="stale-text">(.*?)</p>', html).groups()
+    return not tag.endswith(' hidden'), unescape(text)
+
+
+OLD_FILE = 'Fimean saatavuushäiriötiedosto on muuttunut viimeksi 30.11.2026, yli 2 päivää sitten. Lista voi olla vanhentunut.'
+OLD_REGISTER = 'Fimean perusrekisterin päiväys on 30.11.2026, yli 2 päivää sitten. Tiedot vaihtokelpoisista valmisteista voivat olla vanhentuneita.'
+
+
+@pytest.mark.parametrize('meta,expected', [
+    (meta_for(), ''),
+    # Exactly STALE_DAYS old is not old; one day more is (the Helsinki day of the file and of the build).
+    (meta_for(modified='Tue, 01 Dec 2026 12:00:00 GMT', register='2026-12-01'), ''),
+    (meta_for(modified='Mon, 30 Nov 2026 12:00:00 GMT'), OLD_FILE),
+    (meta_for(register='2026-11-30'), OLD_REGISTER),
+    (meta_for(checked='2026-11-29'), ''),
+    (meta_for(modified=None, register='', checked='2026-11-29') | {'snapshot_date': '2026-11-29'}, 'Aineisto on tarkistettu yli 3 päivää sitten.'),
+    (meta_for(modified=None, register='', checked=None), ''),
+])
+def test_old_source_data_is_warned_about_in_the_html_itself(tmp_path, meta, expected):
+    _, pages = build(tmp_path, fixture(), meta)
+    for html in pages.values():
+        assert banner(html) == (bool(expected), expected)
+
+
+def test_a_withheld_page_warns_too(tmp_path):
+    _, pages = build(tmp_path, [], meta_for(register='2026-11-30'))
+    assert banner(pages[PILOT[0]['slug']]) == (True, OLD_REGISTER)
+
+
+def test_banner_words_equal_the_site_words():
+    source = (ROOT / 'site/i18n.js').read_text(encoding='utf-8')
+    for key, name in (('shortages', 'staleFile'), ('register', 'staleRegister')):
+        assert f"{name}: d=>`{pilot_pages.STALE_TEXT[key].replace('{d}', '${d}')}`" in source
+    assert f'stale: "{pilot_pages.STALE_TEXT["checked"]}"' in source
+
+
+# Runs the page's own scripts, in the page's order, on a chosen day, with an English browser. Only #stale and #stale-text exist,
+# so anything the scripts tried to translate or write elsewhere would have nowhere to go; <html lang> must stay as built.
+RUN = r"""
+const fs = require('fs'), vm = require('vm');
+const [page, now, site] = process.argv.slice(1);
+const html = fs.readFileSync(page, 'utf8');
+const unescape = s => s.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+const open = html.match(/<div class="stale" id="stale"[^>]*>/)[0], source = open.match(/data-source="([^"]*)"/);
+const stale = {hidden: / hidden>$/.test(open), dataset: source ? {source: unescape(source[1])} : {}};
+const text = {textContent: unescape(html.match(/<p id="stale-text">(.*?)<\/p>/)[1])};
+const touched = [], root = {lang: 'fi', dataset: {}};
+const Real = Date;
+class Fixed extends Real { constructor(...a) { super(...(a.length ? a : [now])); } static now() { return new Real(now).valueOf(); } }
+const document = {documentElement: root, getElementById: id => ({stale, 'stale-text': text})[id] || null, querySelectorAll: q => { touched.push(q); return []; }};
+const context = vm.createContext({document, Date: Fixed, Intl, URLSearchParams, navigator: {languages: ['en-GB']}, localStorage: {getItem: () => 'en', setItem: () => { throw Error('written'); }}});
+for (const [, name] of html.matchAll(/<script src="\.\.\/([^"?]+)/g)) vm.runInContext(fs.readFileSync(site + '/' + name, 'utf8'), context);
+console.log(JSON.stringify({shown: !stale.hidden, text: stale.hidden ? '' : text.textContent, lang: root.lang, ready: root.dataset.appReady, touched}));
+"""
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='node is not installed')
+@pytest.mark.parametrize('meta,now,expected', [
+    (meta_for(), '2026-12-03T10:00:00Z', ''),
+    (meta_for(), '2026-12-05T10:00:00Z', ''),
+    (meta_for(), '2026-12-06T10:00:00Z', f'{OLD_FILE} {OLD_REGISTER}'.replace('30.11.2026', '3.12.2026')),
+    (meta_for(), '2026-12-07T10:00:00Z', None),
+    (meta_for(modified='Mon, 30 Nov 2026 12:00:00 GMT'), '2026-12-03T10:00:00Z', OLD_FILE),
+    (meta_for(modified=None, register='', checked=None), '2026-12-07T10:00:00Z', 'Koostamisesta on yli 3 päivää.'),
+])
+def test_a_page_grown_old_warns_in_finnish_only(tmp_path, meta, now, expected):
+    build(tmp_path, fixture(), meta)
+    done = subprocess.run(['node', '-e', RUN, str(tmp_path / path(PILOT[0])), now, str(ROOT / 'site')], capture_output=True, text=True, encoding='utf-8', check=True)
+    result = json.loads(done.stdout)
+    if expected is None:  # the check date is old as well: all three warnings
+        expected = ' '.join([pilot_pages.STALE_TEXT['shortages'].format(d='3.12.2026'), pilot_pages.STALE_TEXT['register'].format(d='3.12.2026'), pilot_pages.STALE_TEXT['checked']])
+    assert result == {'shown': bool(expected), 'text': expected, 'lang': 'fi', 'ready': 'true', 'touched': []}
