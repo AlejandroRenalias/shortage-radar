@@ -34,8 +34,16 @@ def fixture():
     return [notice(m, v) for m in PILOT for v in m['vnrs']]
 
 
-def build(tmp_path, events, meta=META):
-    states = publish_pilot(tmp_path, events, meta)
+def records_of(events):
+    """What register_identities gives for a register with one record for each VNR of these notices."""
+    try:
+        return {e['NordicArticleNumber']: {(e['name'], e.get('atc', ''))} for e in events if e.get('name')}
+    except Exception:
+        return {}
+
+
+def build(tmp_path, events, meta=META, records=None):
+    states = publish_pilot(tmp_path, events, meta, records_of(events) if records is None else records)
     return states, {m['slug']: (tmp_path / path(m)).read_text(encoding='utf-8') for m in PILOT}
 
 
@@ -173,11 +181,6 @@ def test_broken_input_never_raises_and_all_five_files_exist(tmp_path, events, me
     assert set(states.values()) == {'withheld'} and len(pages) == 5
 
 
-def test_build_catches_a_failure_of_the_whole_pilot():
-    source = (ROOT / 'scripts/build.py').read_text(encoding='utf-8')
-    assert re.search(r'try:\n\s+from pilot_pages import publish_pilot\n\s+publish_pilot\(.*\n\s+except Exception', source)
-
-
 def test_same_input_same_output(tmp_path):
     (tmp_path / 'a').mkdir(), (tmp_path / 'b').mkdir()
     _, first = build(tmp_path / 'a', fixture())
@@ -242,7 +245,7 @@ def test_real_captures_without_register_details_never_say_not_on_the_list(tmp_pa
     from build import events, load_snapshots
     es, _ = events(load_snapshots()[0])
     # The captures have no register details, so a listed package cannot match by name: the pages must be withheld, never "not on the list".
-    states = publish_pilot(tmp_path, es, META)
+    states = publish_pilot(tmp_path, es, META, {})
     listed = {e['NordicArticleNumber'] for e in es if not e['removed_on']}
     for m in PILOT:
         if set(m['vnrs']) & listed:

@@ -8,12 +8,17 @@ Old data: the build writes the site's warning into the page when its sources are
 applies the same rule again on the visitor's day, to the dates the page itself carries.
 
 A page has one of three states: `listed` (the capture has notices), `absent` (it has none: no dates are shown) and `withheld`
-(the data cannot be read safely: no statement about the list either way). Every pilot address gets a file in every case, and nothing
-here stops the build.
+(the data cannot be read safely: no statement about the list either way). The rules fail closed:
+- `absent` only when every notice of the capture is identified in the register: any one that is not could be this medicine.
+  A listed page then gives no package count and says that packages can be missing.
+- A VNR (also an old VNR) that the register gives to records that differ in product, strength, form or pack is never shown.
+Data problems give the withheld page and never fail the build. A page that cannot be written does fail it (check_pilot), so that the
+site is not deployed with links and sitemap addresses that lead nowhere.
 
 The Finnish text is a draft. Strings that the site already has are copied from site/i18n.js (SHARED; a test keeps them equal).
 """
 import json
+import xml.etree.ElementTree as ET
 from datetime import date, datetime
 from html import escape
 
@@ -128,13 +133,53 @@ def named(entry, e):
     return (e.get('name') or '').casefold() == entry['name'].casefold()
 
 
-def medicine_notices(entry, events):
-    """(notices on the latest capture, packages that only the archive has) for one medicine."""
+def register_identities(path):
+    """{VNR: set of what the register says the package is} for every VNR and old VNR: (name, ATC, strength, form, pack, unit), or None
+    for a record whose product the register does not resolve. Returns None when the register cannot be read."""
+    try:
+        packs, products = [], {}
+        for _, el in ET.iterparse(path, events=('end',)):
+            if el.tag == 'Pakkaus':
+                unit = el.find('Pakkauskokoyksikko')
+                vnrs = {(x.text or '').strip() for x in [*el.findall('VNR-numero'), *el.findall('VanhaVNR')]} - {''}
+                packs.append((vnrs, el.get('Laakevalmiste-ref'), (el.findtext('Pakkauskokoteksti', '').strip(), unit.get('value', '') if unit is not None else '')))
+                el.clear()
+            elif el.tag == 'Laakevalmiste':
+                atc, form = el.find('ATC-koodi'), el.find('Laakemuoto')
+                products[el.get('id')] = (el.findtext('Kauppanimi', '').strip(), atc.get('id', '') if atc is not None else '',
+                                          el.findtext('Vahvuus', '').strip(), form.get('value', '') if form is not None else '')
+                el.clear()
+        found = {}
+        for vnrs, ref, pack in packs:
+            product = products.get(ref)
+            for vnr in vnrs:
+                found.setdefault(vnr, set()).add(product + pack if product and product[0] and product[1] else None)
+        return found
+    except Exception as error:
+        print(f'::warning::Medicine pages: the register cannot be read: {type(error).__name__}: {ascii(str(error))}')
+        return None
+
+
+def unidentified(e, records):
+    """Whether a notice could be any medicine: its VNR is not resolved to a named product with an ATC code."""
+    found = records.get(e['NordicArticleNumber'])
+    return not found or None in found or not (e.get('name') or '').strip() or not (e.get('atc') or '').strip()
+
+
+def medicine_notices(entry, events, records):
+    """(notices on the latest capture, packages that only the archive has, whether the capture has unidentified notices) for one medicine."""
+    if records is None:
+        raise Withhold('no register to identify the notices with')
     current = [e for e in events if not e['removed_on']]
     if not current:
         raise Withhold('no current notices at all')
-    mine = []
+    mine, unknown = [], False
     for e in current:
+        found = records.get(e['NordicArticleNumber']) or set()
+        ours = named(entry, e) or e['NordicArticleNumber'] in entry['vnrs'] or any(x and x[0].casefold() == entry['name'].casefold() for x in found)
+        if ours and len(found) > 1:
+            raise Withhold(f"the register records of VNR {e['NordicArticleNumber']} differ")
+        unknown = unknown or unidentified(e, records)
         same = named(entry, e) and e.get('atc') == entry['atc']
         if same:
             mine.append(e)
@@ -142,11 +187,14 @@ def medicine_notices(entry, events):
             raise Withhold(f"listed package {e['NordicArticleNumber']} does not match the name and ATC code")
     past = {}
     for e in events:
-        if e['removed_on'] and named(entry, e) and e.get('atc') == entry['atc']:
+        # An old package is linked only when its VNR still means one thing.
+        if e['removed_on'] and named(entry, e) and e.get('atc') == entry['atc'] and len(records.get(e['NordicArticleNumber'], ())) == 1:
             past[e['NordicArticleNumber']] = e
     for e in mine:
         past.pop(e['NordicArticleNumber'], None)
-    return mine, [past[v] for v in sorted(past)]
+    if unknown and not mine:
+        raise Withhold('a listed notice is not identified, so the medicine cannot be called not listed')
+    return mine, [past[v] for v in sorted(past)], unknown
 
 
 def spec(e):
@@ -205,7 +253,7 @@ def number(text):
         return float('inf')
 
 
-def listed_body(entry, mine, day):
+def listed_body(entry, mine, day, unknown=False):
     by_vnr = {}
     for e in mine:
         by_vnr.setdefault(e['NordicArticleNumber'], []).append(e)
@@ -213,11 +261,14 @@ def listed_body(entry, mine, day):
         first = one_per_vnr(by_vnr[vnr])[0]
         return (first.get('Valid') != 'K', number(first.get('strength')), (first.get('pack_label') or {}).get('fi', ''), vnr)
     n = len(by_vnr)
-    upcoming = all(e.get('Valid') == 'E' or e.get('UnavailableFrom', '') > day for e in mine)
+    # With an unidentified notice on the list this page claims less: no count, and nothing about all of the medicine's notices being upcoming.
+    upcoming = not unknown and all(e.get('Valid') == 'E' or e.get('UnavailableFrom', '') > day for e in mine)
     lead = (f'Fimean {fi_date(day)} päivätyllä saatavuushäiriölistalla on ilmoitus lääkkeen {entry["name"]} '
-            f'{"tulevasta " if upcoming else ""}saatavuushäiriöstä: {n} {"pakkaus" if n == 1 else "pakkausta"}.')
+            f'{"tulevasta " if upcoming else ""}saatavuushäiriöstä' + ('.' if unknown else f': {n} {"pakkaus" if n == 1 else "pakkausta"}.'))
+    shown = ('Joitakin listan pakkauksia ei voitu tunnistaa, joten tältä sivulta voi puuttua pakkauksia.' if unknown
+             else 'Sivulla näkyvät vain ne pakkaukset, joista listalla on ilmoitus.')
     return (f'<p class="grp-summary">{escape(lead)}</p><p class="grp-stock">{T["histLeftNote"]}</p>'
-            '<p class="note">Sivulla näkyvät vain ne pakkaukset, joista listalla on ilmoitus. Päättymispäivä on yrityksen arvio.</p>'
+            f'<p class="note">{shown} Päättymispäivä on yrityksen arvio.</p>'
             + ''.join(package_html(v, by_vnr[v], day) for v in sorted(by_vnr, key=order)))
 
 
@@ -280,27 +331,40 @@ def document(entry, body, meta, day=None):
             f'<div><h2 class="foot-title">{T["footerPages"]}</h2><ul>{foot_links}</ul></div></div></footer>\n</body></html>\n')
 
 
-def page(entry, events, meta):
+def page(entry, events, meta, records):
     """(state, html) for one medicine. Raises Withhold when the data does not allow a safe page."""
     day = check_meta(meta)
-    mine, past = medicine_notices(entry, events)
+    mine, past, unknown = medicine_notices(entry, events, records)
     if mine:
-        return 'listed', document(entry, listed_body(entry, mine, day), meta, day)
+        return 'listed', document(entry, listed_body(entry, mine, day, unknown), meta, day)
     return 'absent', document(entry, absent_body(entry, past, day), meta, day)
 
 
-def publish_pilot(site, events, meta):
-    """Write site/laake/<slug>.html for every entry of the pilot. Returns {slug: state}. A medicine whose page cannot be built gets the
-    withheld page and a GitHub Actions warning; the others are not affected."""
+def publish_pilot(site, events, meta, records):
+    """Write site/laake/<slug>.html for every entry of the pilot. `records` is register_identities of the build's register. Returns
+    {slug: state}. A medicine whose data does not allow a page gets the withheld page and a GitHub Actions warning. An error in writing
+    a file is not caught: it fails the build."""
     folder = site / FOLDER
     folder.mkdir(exist_ok=True)
     states = {}
     for entry in PILOT:
         try:
-            state, html = page(entry, events, meta)
+            state, html = page(entry, events, meta, records)
+            data = html.encode('utf-8')  # text that cannot be written as UTF-8 is a data problem, not a write failure
         except Exception as error:
-            state, html = 'withheld', document(entry, withheld_body(entry), meta)
+            state, data = 'withheld', document(entry, withheld_body(entry), meta).encode('utf-8')
             print(f"::warning::Medicine page {entry['slug']} withheld: {type(error).__name__}: {ascii(str(error))}")
-        (site / path(entry)).write_text(html, encoding='utf-8', newline='\n')
+        # Whole file or none: a half-written page must not count as built.
+        temporary = folder / f".{entry['slug']}.tmp"
+        temporary.write_bytes(data)
+        temporary.replace(site / path(entry))
         states[entry['slug']] = state
     return states
+
+
+def check_pilot(site):
+    """The last step of the build: every address that the sitemap and the shortage list name must have its file. Raises, so that the
+    Pages build fails and the site that is already published stays."""
+    missing = [path(entry) for entry in PILOT if not (site / path(entry)).is_file()]
+    if missing:
+        raise RuntimeError(f'Medicine pages missing from the build: {", ".join(missing)}')
