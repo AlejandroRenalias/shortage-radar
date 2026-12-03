@@ -69,7 +69,7 @@ function historyMarkup(c, d) {
   const firstNote = {archive: t.histFirstArchive, series: t.histFirstSeries, '': ''}[c.first_capture];
   const gaps = c.gaps.map(g => t.tlGap(dt(g.from), dt(g.to)));
   const fact = (k, v, note) => `<div class="hist-fact"><dt class="hist-k">${esc(k)}</dt><dd class="hist-v">${esc(v)}</dd>${note ? `<dd class="hist-n">${esc(note)}</dd>` : ''}</div>`;
-  const facts = [fact(t.histLFirst, dt(c.first_seen)), fact(t.histLTimes, t.histTimes(c.times)), fact(t.histLLeft, dt(last), c.left ? t.histLeftLatest(dt(d.snapshot_date)) : '')];
+  const facts = [fact(t.histLFirst, dt(c.first_seen)), fact(t.histLTimes, t.histTimes(c.times)), fact(t.histLLeft, dt(last))];
   const estimate = e.estimate ? (e.current ? t.histEndNow : t.histEndLast)(dt(e.estimate)) : '';
   const estimateRow = estimate || e.changes ? `<dl class="hist-facts hist-est">${fact(t.histLEnd, estimate || t.tlNoEnd, e.changes ? t.histEndShort(e.changes, e.later, e.earlier) : t.histEndNoneShort)}</dl>` : '';
   // The range of the archive, short: the year of the first date is left out when both dates share it.
@@ -77,11 +77,11 @@ function historyMarkup(c, d) {
   const earlier = cv.earlier ? (cv.earlier.captures === 1 ? t.histEarlier1(dt(cv.earlier.first)) : t.histEarlierN(cv.earlier.captures, dt(cv.earlier.first), dt(cv.earlier.last))) : '';
   const more = [firstNote, t.histTimesNote].concat(gaps, [e.changes ? t.histEndChanged(e.changes, e.later, e.earlier, e.max_later, limit) : t.histEndNone(limit),
     [t.histCover(cv.captures, dt(cv.first), dt(cv.last)), earlier, t.histUnknown].filter(Boolean).join(' ')]).filter(Boolean);
-  // The whole card is folded. The warning of a package that left the list stays outside the fold.
+  // The whole card is folded. For a package that left the list, its dated status in the latest capture and the warning stay outside the fold.
   return `<section class="panel history" aria-labelledby="hist-title"><details class="hist-fold"><summary><h2 id="hist-title">${esc(t.histTitle)}</h2>${uiIcon('chevron', 20)}</summary><dl class="hist-facts">${facts.join('')}</dl>${estimateRow}`
     + `<p class="hist-cover">${esc(t.histCoverShort(cv.captures, short(cv.first), dt(cv.last)))}</p>`
     + `<details class="hist-more"><summary>${esc(t.histMore)}</summary><div>${more.map(x => `<p>${esc(x)}</p>`).join('')}</div></details></details>`
-    + (c.left ? `<p class="hist-pharm">${esc(t.histLeftNote)}</p>` : '') + '</section>';
+    + (c.left ? `<p class="hist-pharm">${esc(t.histLeftLatest(dt(d.snapshot_date)))}</p><p class="hist-pharm">${esc(t.histLeftNote)}</p>` : '') + '</section>';
 }
 // The card's one request. Any failure (404, not JSON, wrong shape, another package) leaves historyShard empty; only a checked answer is kept.
 function loadHistory(v) {

@@ -261,10 +261,10 @@ test('a package that is not in the latest capture says its last listing and the 
   await run(ctx, "loadHistory('437717')");
   const html = get('history-slot').innerHTML;
   const seen = visible(html);
-  assert.match(seen, /<dt class="hist-k">Last listing<\/dt><dd class="hist-v">30 Nov 2026<\/dd><dd class="hist-n">Not on the list in the latest capture \(1 Dec 2026\)\.<\/dd>/);
+  assert.match(seen, /<dt class="hist-k">Last listing<\/dt><dd class="hist-v">30 Nov 2026<\/dd>/);
   assert.match(seen, /<p class="hist-pharm">This does not show if the pharmacy has it\.<\/p>/, 'always visible, never inside the disclosure');
   assert.doesNotMatch(disclosure(html), /pharmacy has it/);
-  assert.match(html, /<\/details><\/details><p class="hist-pharm">This does not show if the pharmacy has it\.<\/p><\/section>$/, 'outside the folded card too');
+  assert.match(html, /<\/details><\/details><p class="hist-pharm">Not on the list in the latest capture \(1 Dec 2026\)\.<\/p><p class="hist-pharm">This does not show if the pharmacy has it\.<\/p><\/section>$/, 'outside the folded card too');
   assert.doesNotMatch(html, /First capture without|Left the list|spanning|Longest/);
   assert.match(html, /Last estimate: 12 Jan 2027/);
   // A later data date moves only the latest-capture date; the last listing stays.
@@ -284,6 +284,20 @@ test('one capture, no end date change and no gap: short lines, no invented numbe
   assert.match(disclosure(html), /No change seen in the same notice between captures at most 14 days apart\./);
   assert.doesNotMatch(html, /This is the first capture|Not observed|Left the list/);
   assert.doesNotMatch(visible(html), /pharmacy/, 'still on the list');
+});
+
+test('a package that left the list says so, with the date of the latest capture, without opening the history; once, in both languages', async () => {
+  const left = {...CARD, left: {last_seen: '2026-11-30'}, end: {...CARD.end, current: false}};
+  for (const [lang, sentence] of [['en', 'Not on the list in the latest capture (1 Dec 2026).'], ['fi', 'Ei listalla viimeisimmässä kaappauksessa (1.12.2026).']]) {
+    const [ctx, get] = env(() => Promise.resolve({ok: true, json: () => Promise.resolve(shardOf(left, '437717', '2026-12-01'))}));
+    ready(ctx, {shard: pageOf([events[0], {...events[1], removed_on: '2026-12-01'}], '2026-12-01')});
+    run(ctx, `language='${lang}'`);
+    await run(ctx, "loadHistory('437717')");
+    const html = get('history-slot').innerHTML, folded = html.slice(html.indexOf('<details class="hist-fold">'), html.lastIndexOf('</details>'));
+    assert.ok(folded.length > 0 && html.includes(sentence), `${lang}: ${html}`);
+    assert.ok(!folded.includes(sentence), `${lang}: outside the closed history`);
+    assert.equal(html.split(sentence).length - 1, 1, `${lang}: said once`);
+  }
 });
 
 test('the medicine page puts the advice first, then the timeline and the card slot, once', () => {
