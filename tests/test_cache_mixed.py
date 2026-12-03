@@ -19,7 +19,7 @@ def test_every_script_and_style_address_carries_a_hash_of_the_file():
         assert len(addresses) >= 4, page
         for address in addresses:
             path, _, version = address.partition('?v=')
-            name = path.removeprefix('/shortage-radar/')
+            name = path.removeprefix('/')
             assert version == hashlib.sha256((SITE / name).read_bytes()).hexdigest()[:10], (page, address)
 
 

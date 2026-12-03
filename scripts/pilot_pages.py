@@ -23,8 +23,9 @@ from datetime import date, datetime
 from html import escape
 
 from packs import strength_label
-from pages import MARK, PAGES, PREVIEW, PREVIEW_ALT, SITE_URL, asset, icon
+from pages import MARK, PAGES, PREVIEW, PREVIEW_ALT, asset, icon
 from pilot_list import FOLDER, PILOT, path
+from site_url import page_url
 from source_age import HELSINKI, iso_day, stale_reasons
 from triage import one_per_vnr
 
@@ -295,7 +296,7 @@ def withheld_body(entry):
 
 
 def document(entry, body, meta, day=None):
-    url = SITE_URL + path(entry)
+    url = page_url(path(entry))
     t, d = escape(title(entry)), escape(description(entry))
     nav = ''.join(f'<a href="../{m["file"]}">{icon(m["icon"])}<span>{T[m["nav"]]}</span></a>' for m in PAGES.values() if m['nav'])
     foot_links = ''.join(f'<li><a href="../{m["file"]}">{T[m["nav"]]}</a></li>' for m in PAGES.values() if m['nav'])

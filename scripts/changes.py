@@ -5,8 +5,8 @@ from xml.sax.saxutils import escape
 
 from gaps import is_gap
 from packs import name_with_strength, strength_label
+from site_url import FEED_ID_URL, SITE_URL, page_url
 
-SITE_URL = 'https://alejandrorenalias.github.io/shortage-radar/'
 TAG_BASE = 'tag:alejandrorenalias.github.io,2026:shortage-radar/'
 WEEK_DAYS = 7
 # A comparison capture further back than this is no longer "this week".
@@ -131,16 +131,16 @@ def feeds(es, snapshots, history, critical=()):
     out = {}
     for lang, t in TEXT.items():
         parts = ['<?xml version="1.0" encoding="utf-8"?>', f'<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="{lang}">',
-                 f'<id>{SITE_URL}{t["file"]}</id>', f'<title>{escape(t["title"])}</title>', f'<subtitle>{escape(t["subtitle"])}</subtitle>',
+                 f'<id>{FEED_ID_URL}{t["file"]}</id>', f'<title>{escape(t["title"])}</title>', f'<subtitle>{escape(t["subtitle"])}</subtitle>',
                  f'<updated>{latest}T00:00:00Z</updated>', f'<link rel="self" type="application/atom+xml" href="{SITE_URL}{t["file"]}"/>', f'<link rel="alternate" type="text/html" href="{SITE_URL}"/>',
                  '<author><name>Shortage Radar</name>' + f'<uri>{SITE_URL}</uri></author>', '<rights>' + t['rights'] + '</rights>']
         for day, kind, e in entries:
             if kind == 'critical':
                 title, body = _critical_text(e, lang)
-                parts.append(f'<entry><id>{TAG_BASE}group/{e["group"]}/{e["date"]}/critical</id><title>{escape(title)}</title><updated>{day}T00:00:00Z</updated><link rel="alternate" type="text/html" href="{SITE_URL}medicine.html?vnr={e["vnrs"][0]}"/><summary type="text">{escape(body)}</summary></entry>')
+                parts.append(f'<entry><id>{TAG_BASE}group/{e["group"]}/{e["date"]}/critical</id><title>{escape(title)}</title><updated>{day}T00:00:00Z</updated><link rel="alternate" type="text/html" href="{page_url("medicine.html")}?vnr={e["vnrs"][0]}"/><summary type="text">{escape(body)}</summary></entry>')
                 continue
             title, body = _entry_text(e, lang, kind)
-            parts.append(f'<entry><id>{_entry_id(e, kind)}</id><title>{escape(title)}</title><updated>{day}T00:00:00Z</updated><link rel="alternate" type="text/html" href="{SITE_URL}medicine.html?vnr={e['NordicArticleNumber']}"/><summary type="text">{escape(body)}</summary></entry>')
+            parts.append(f'<entry><id>{_entry_id(e, kind)}</id><title>{escape(title)}</title><updated>{day}T00:00:00Z</updated><link rel="alternate" type="text/html" href="{page_url("medicine.html")}?vnr={e['NordicArticleNumber']}"/><summary type="text">{escape(body)}</summary></entry>')
         parts.append('</feed>')
         out[t['file']] = '\n'.join(parts) + '\n'
     return out

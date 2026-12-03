@@ -79,7 +79,7 @@ The history shows saved captures, not daily observations. Capture gaps can be lo
 
 ## Pages and structure
 
-The site is static and has five pages in the main menu (the medicine and group pages are opened from links), all under `/shortage-radar/` on GitHub Pages. Text is in Finnish and English; the language follows the browser and the choice is remembered on the device.
+The site is static and has five pages in the main menu (the medicine and group pages are opened from links), at the root of https://shortage-radar.pages.dev/ (Cloudflare Pages) and, as a second copy, under `/shortage-radar/` on GitHub Pages. Text is in Finnish and English; the language follows the browser and the choice is remembered on the device.
 
 | Page | File | What it does |
 | --- | --- | --- |
@@ -91,6 +91,13 @@ The site is static and has five pages in the main menu (the medicine and group p
 | About (Tietoa) | `about.html` | What a shortage is, what to do, substitution groups, what the impact label means and its limits, how the data works, limits, downloads, privacy and licence. |
 
 The pages are built by `scripts/pages.py`, which writes the shared header and footer once into every page, and `scripts/build.py` runs it with the data. The generated pages are not committed. Browser code is in `site/`: `i18n.js` holds all text, `lib.js` the shared code (search, dates, the package card, filters, the timeline model, page set-up) and one script for each page. Form pictograms are drawn in `lib.js`. The font is Atkinson Hyperlegible Next, hosted in `site/fonts`; its digits are replaced by Public Sans digits (a 3 KB subset under the same family name) because Atkinson's zero is slashed and reads as a letter in dates and doses.
+
+## Hosting
+
+The same `site/` folder is published twice. Canonical addresses, feeds, the sitemap and `robots.txt` use https://shortage-radar.pages.dev/ on both (`scripts/site_url.py`). Canonical addresses have no `.html`, because Cloudflare Pages redirects to that form. The Atom and RSS ids keep their first names, which contain the GitHub Pages address.
+
+- **GitHub Pages** is built by `.github/workflows/pages.yml`, which passes the check date (`LAST_CHECKED`) from the Actions run history and `SITE_PATH=/shortage-radar/` for the 404 page.
+- **Cloudflare Pages** builds from the repository when `main` gets a push. It has no Actions data, so `build.py` reads `data/source/last-check.json`. The archive job writes that file (`scripts/check_date.py`) only when the check succeeded and the daily validation passed, and commits it. It normally goes in the daily data commit, because the ledger gets new rows every day, also when Fimea's file did not change; when nothing else changed it is committed alone (`Record Fimea check date`). So a failed validation holds the Cloudflare date back, while GitHub Pages shows the date of the successful check. A missing, damaged or future date is shown as unknown. The archive job starts from the tip of its branch; if its push still finds another stored date, the later date is kept with the data commit, and any other conflict fails the job. Cloudflare has no scheduled build of its own: it rebuilds only on a push.
 
 ## Search
 

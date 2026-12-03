@@ -16,7 +16,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import pilot_pages
-from pages import PAGES, SITE_URL, render_pages
+from pages import PAGES, render_pages
+from site_url import SITE_URL, page_url
 from pilot_list import PILOT, path
 from pilot_pages import SHARED, fi_date, publish_pilot
 
@@ -77,7 +78,7 @@ def test_five_pages_with_their_own_title_description_and_canonical(tmp_path):
     titles, descriptions, urls = set(), set(), set()
     for m in PILOT:
         html = pages[m['slug']]
-        url = SITE_URL + path(m)
+        url = page_url(path(m))
         assert url.isascii() and '<html lang="fi"' in html and 'noindex' not in html
         # Only the old-data script and what it needs: no language.js, no inline script, nothing that translates the page.
         assert re.findall(r'<script[^>]*src="\.\./([^"?]+)\?v=[0-9a-f]{10}" defer></script>', html) == ['i18n.js', 'lib.js', 'laake.js'] and html.count('<script') == 3
@@ -130,7 +131,7 @@ def test_a_medicine_that_left_the_list_keeps_its_page_without_old_dates(tmp_path
         assert old not in text, old
     for v in m['vnrs']:
         assert f'href="../medicine.html?vnr={v}"' in html
-    assert one(r'<link rel="canonical" href="([^"]*)">', html) == SITE_URL + path(m) and 'noindex' not in html
+    assert one(r'<link rel="canonical" href="([^"]*)">', html) == page_url(path(m)) and 'noindex' not in html
     _, listed = build(tmp_path, fixture())
     for pattern in (r'<title>(.*?)</title>', r'<meta name="description" content="([^"]*)">'):
         assert one(pattern, html) == one(pattern, listed[m['slug']])
@@ -171,7 +172,7 @@ def test_unsafe_data_withholds_one_page_and_makes_no_claim(tmp_path, capsys, cha
     text = visible(html)
     assert 'ei voi nyt näyttää' in text and 'Tämä ei kerro, onko apteekilla sitä.' in text
     assert 'ei ole ilmoitusta' not in text and 'on ilmoitus' not in text and not re.search(r'\d+\.\d+\.\d{4}', text)
-    assert one(r'<link rel="canonical" href="([^"]*)">', html) == SITE_URL + path(PILOT[0])
+    assert one(r'<link rel="canonical" href="([^"]*)">', html) == page_url(path(PILOT[0]))
     assert '::warning::Medicine page estradot withheld' in capsys.readouterr().out
 
 
@@ -192,9 +193,9 @@ def test_sitemap_adds_exactly_these_five_and_each_has_a_file(tmp_path):
     build(tmp_path, fixture())
     urls = [e.text for e in ET.parse(ROOT / 'site/sitemap.xml').getroot().iter('{http://www.sitemaps.org/schemas/sitemap/0.9}loc')]
     pilot = [u for u in urls if '/laake/' in u]
-    assert pilot == [SITE_URL + path(m) for m in PILOT] and len(urls) == len(set(urls))
+    assert pilot == [page_url(path(m)) for m in PILOT] and len(urls) == len(set(urls))
     for url in pilot:
-        assert (tmp_path / url[len(SITE_URL):]).is_file()
+        assert (tmp_path / (url[len(SITE_URL):] + '.html')).is_file()
 
 
 class Links(HTMLParser):
@@ -222,6 +223,8 @@ def test_every_internal_link_on_the_pages_and_the_linking_page_resolves(tmp_path
             if not url.startswith(SITE_URL):
                 continue
             target = urlsplit(url).path[len(urlsplit(SITE_URL).path):] or 'index.html'
+            if url == page_url(name):  # the page's own canonical address, without `.html`
+                target = name
             assert target in built or target in data or (ROOT / 'site' / target).is_file(), (name, ref)
             fragment = urlsplit(url).fragment
             if fragment:

@@ -36,8 +36,13 @@ jobs:
       register: ${{ steps.register.outcome }}
       age: ${{ steps.age.outputs.status }}
       validation: ${{ steps.validate.outputs.status }}
+      check_date: ${{ steps.record_date.outcome }}
     steps:
+      # The tip of the branch, not the commit that started the run: a queued run or a rerun must build on the data that earlier
+      # runs pushed. Without `ref`, checkout takes the triggering commit.
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
@@ -92,6 +97,16 @@ jobs:
           TZ: Europe/Helsinki
           LEDGER_DAY: ${{ steps.check.outputs.date }}
         run: python scripts/validate_daily.py
+      - name: Record the date of the successful check
+        # Cloudflare Pages builds from the repository alone and reads this date (data/source/last-check.json). It is written only when the
+        # check step succeeded (a failed one stops the job before this) and the daily validation passed. The day is that of the check step.
+        id: record_date
+        if: steps.validate.outputs.status == 'pass'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          CHECK_DAY: ${{ steps.check.outputs.date }}
+        run: python scripts/check_date.py
       - name: Check age of the source files
         # Fails when the shortage file's Last-Modified or the register's run date is more than 2 days old. It does not stop the archive; the alert job opens the pipeline issue (source-stale).
         id: age
@@ -138,14 +153,26 @@ jobs:
           done
           # counts guard end
           if [ -d data/ledger ]; then git add data/ledger; fi
+          # `changed` (which asks for a GitHub Pages deployment) means changed data, not the check date alone.
+          data_changed=false
+          git diff --cached --quiet || data_changed=true
+          if [ -f data/source/last-check.json ]; then git add data/source/last-check.json; fi
           if ! git diff --cached --quiet; then
-            git commit -m 'Update Fimea shortage data'
+            # The push starts the Cloudflare Pages build, also on a day without data changes: the message must never have a
+            # skip marker such as [skip ci]. A push with GITHUB_TOKEN starts no GitHub Actions workflow.
+            message='Update Fimea shortage data'
+            if [ "$data_changed" = false ]; then message='Record Fimea check date'; fi
+            git commit -m "$message"
             for attempt in 1 2 3; do
-              git pull --rebase origin "$GITHUB_REF_NAME"
+              # A conflict in the check date alone is settled with the later date; any other failure stops here and pushes nothing.
+              if ! git pull --rebase origin "$GITHUB_REF_NAME"; then
+                python scripts/check_date.py --resolve
+                GIT_EDITOR=true git rebase --continue
+              fi
               if git push origin "HEAD:$GITHUB_REF_NAME"; then break; fi
               if [ "$attempt" = 3 ]; then exit 1; fi
             done
-            echo "changed=true" >> "$GITHUB_OUTPUT"
+            if [ "$data_changed" = true ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
           fi
       - name: Check latest Pages deployment
         id: pages_status
@@ -197,6 +224,9 @@ jobs:
             PIPELINE=archive-stale RESULT=success python scripts/pipeline_alert.py
             # The register step and the age check continue on error; their outcome opens or closes the issue entry here.
             PIPELINE=register-source RESULT=${{ needs.archive.outputs.register == 'failure' && 'failure' || 'success' }} python scripts/pipeline_alert.py
+            # A date that could not be stored leaves the Cloudflare Pages site with an old check date; a skipped step changes nothing.
+            if [ '${{ needs.archive.outputs.check_date }}' = failure ]; then PIPELINE=check-date RESULT=failure python scripts/pipeline_alert.py; fi
+            if [ '${{ needs.archive.outputs.check_date }}' = success ]; then PIPELINE=check-date RESULT=success python scripts/pipeline_alert.py; fi
             # Stale opens the alert, fresh closes it; unknown (a missing or unreadable date, or a step that did not finish) leaves it as it is.
             if [ '${{ needs.archive.outputs.age }}' = stale ]; then PIPELINE=source-stale RESULT=failure python scripts/pipeline_alert.py; fi
             if [ '${{ needs.archive.outputs.age }}' = fresh ]; then PIPELINE=source-stale RESULT=success python scripts/pipeline_alert.py; fi

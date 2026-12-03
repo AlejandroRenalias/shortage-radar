@@ -4,7 +4,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from pages import PAGES, SITE_URL, footer, header, render_pages
+from pages import PAGES, footer, header, render_pages
+from site_url import SITE_URL, page_url
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE_FILES = ['index.html', 'professionals.html', 'shortages.html', 'medicine.html', 'group.html', 'my.html', 'research.html', 'medicines.html', 'trends.html', 'about.html']
@@ -48,7 +49,7 @@ def test_each_page_has_one_h1_a_skip_link_main_and_its_own_canonical_and_csp():
         assert 'class="skip-link" href="#main"' in html and '<main id="main"' in html
         assert 'name="referrer" content="no-referrer"' in html
         assert "default-src 'self'" in html and 'script-src \'self\'' in html and '<script>' not in html
-        expected = SITE_URL + ('' if f == 'index.html' else f)
+        expected = page_url(f)
         assert f'<link rel="canonical" href="{expected}">' in html
         assert f'property="og:url" content="{expected}"' in html
         assert 'og:image:width" content="1200"' in html
@@ -91,17 +92,17 @@ def test_home_top_keeps_headline_strip_search_and_one_closed_dropdown_for_the_re
     assert outside.count('id="hero-fresh"') == 1 and '<span id="hero-file"></span><span id="hero-checked"></span>' in outside
 
 
-def test_404_page_uses_absolute_paths_for_the_project_site():
+def test_404_page_uses_absolute_paths():
     html = render_pages(749)['404.html']
-    assert 'href="/shortage-radar/style.css?v=' in html and 'src="/shortage-radar/lib.js?v=' in html
-    assert 'href="/shortage-radar/shortages.html"' in html
+    assert 'href="/style.css?v=' in html and 'src="/lib.js?v=' in html
+    assert 'href="/shortages.html"' in html
     assert 'rel="canonical"' not in html
 
 
 def test_sitemap_lists_the_indexable_pages():
     root = ET.parse(ROOT / 'site/sitemap.xml').getroot()
     urls = [e.text for e in root.iter('{http://www.sitemaps.org/schemas/sitemap/0.9}loc')]
-    assert urls == [SITE_URL, SITE_URL + 'shortages.html', SITE_URL + 'trends.html', SITE_URL + 'critical.html', SITE_URL + 'critical-methods.html', SITE_URL + 'professionals.html', SITE_URL + 'about.html'] + [SITE_URL + f'laake/{n}.html' for n in ('estradot', 'rybelsus', 'elvanse', 'yasmin', 'nasonex')]
+    assert urls == [SITE_URL + n for n in ('', 'shortages', 'trends', 'critical', 'critical-methods', 'professionals', 'about')] + [SITE_URL + f'laake/{n}' for n in ('estradot', 'rybelsus', 'elvanse', 'yasmin', 'nasonex')]
 
 
 def test_every_script_and_style_a_page_loads_exists():
@@ -211,7 +212,7 @@ def test_home_is_the_patient_page_and_the_old_home_is_the_professional_page():
     box = main[main.index('<details'):]
     assert 'href="professionals.html"' in box and 'href="about.html"' in box and 'data-i18n="ptInfoStock"' in box
     for html in out.values():
-        assert 'href="professionals.html" data-i18n="footerPros"' in html or 'href="/shortage-radar/professionals.html" data-i18n="footerPros"' in html
+        assert 'href="professionals.html" data-i18n="footerPros"' in html or 'href="/professionals.html" data-i18n="footerPros"' in html
     # The tab bar is unchanged: five tabs, no sixth, and the professional page is not one of them.
     for html in (home, pros):
         assert len(re.findall(r'<a href="[^"]+">?', between(html, '<nav class="nav"', '</nav>'))) == 5

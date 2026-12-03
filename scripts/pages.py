@@ -4,14 +4,15 @@ The English text here is the no-script text. site/i18n.js holds the same text fo
 and tests/test_pages.py checks that the two agree, so a string is only ever changed in one idea.
 """
 import hashlib
+import os
 from html import escape
 from pathlib import Path
 
 from critical_charts import hero_art
 from pilot_list import PILOT, path as pilot_path
+from site_url import SITE_URL, page_url
 
 
-SITE_URL = 'https://alejandrorenalias.github.io/shortage-radar/'
 ASSETS = Path(__file__).resolve().parents[1] / 'site'
 PREVIEW = SITE_URL + 'preview.png'
 PREVIEW_ALT = 'Shortage Radar / Saatavuustutka: medicine shortages in Finland'
@@ -66,7 +67,7 @@ def asset(prefix, name):
 
 
 def head(page, prefix, meta):
-    url = SITE_URL + ('' if page == 'index' else meta['file'])
+    url = page_url(meta['file'])
     csp = f"default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action {meta['form_action']}"
     title, desc = escape(meta['title'], quote=True), escape(meta['description'], quote=True)
     scripts = f'<script src="{asset(prefix, "language.js")}"></script><script src="{asset(prefix, "i18n.js")}" defer></script><script src="{asset(prefix, "lib.js")}" defer></script>'
@@ -398,9 +399,9 @@ def about():
 <div class="wrap">{load_error()}</div>'''
 
 
-def not_found():
-    return '''<div class="wrap page-head narrow"><h1 data-i18n="nfPageTitle">Page not found</h1><p class="lead" data-i18n="nfPageText">The page you requested could not be found. Try the shortage list, or go back to the start.</p>
-<p><a class="btn" href="/shortage-radar/shortages.html" data-i18n="nfSearch">Search the shortage list</a> <a class="btn-quiet" href="/shortage-radar/index.html" data-i18n="navHome">Home</a></p></div>'''
+def not_found(prefix):
+    return f'''<div class="wrap page-head narrow"><h1 data-i18n="nfPageTitle">Page not found</h1><p class="lead" data-i18n="nfPageText">The page you requested could not be found. Try the shortage list, or go back to the start.</p>
+<p><a class="btn" href="{prefix}shortages.html" data-i18n="nfSearch">Search the shortage list</a> <a class="btn-quiet" href="{prefix}index.html" data-i18n="navHome">Home</a></p></div>'''
 
 
 def render_pages(count, impact=None, critical=None, soon=0, as_of=''):
@@ -414,9 +415,11 @@ def render_pages(count, impact=None, critical=None, soon=0, as_of=''):
         body = {'index': patient_home, 'professionals': lambda: home(count, impact, soon, as_of), 'shortages': shortages, 'trends': trends, 'about': about, 'medicine': medicine, 'group': group, 'my': my, 'research': research, 'medicines': medicines}[key]()
         meta = dict(meta, script={'index': 'patient.js', 'professionals': 'home.js'}.get(key, f'{key}.js'))
         out[meta['file']] = document(key, body, meta=meta)
-    prefix = '/shortage-radar/'
+    # The 404 page is served at any depth, so its addresses are absolute. SITE_PATH is the folder the site is served from:
+    # the root on Cloudflare Pages; the GitHub Pages workflow sets /shortage-radar/.
+    prefix = os.environ.get('SITE_PATH') or '/'
     nf = {'file': '404.html', 'title': 'Page not found | Shortage Radar', 'description': 'The page you requested could not be found.', 'form_action': "'none'", 'script': 'common.js'}
-    out['404.html'] = document('404', not_found(), prefix, nf)
+    out['404.html'] = document('404', not_found(prefix), prefix, nf)
     if critical:
         from critical_pages import render_critical  # imported here: that module imports this one
         out.update(render_critical(critical))
