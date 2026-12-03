@@ -465,6 +465,12 @@ def build():
                          register_sha256=hashlib.sha256(register_path.read_bytes()).hexdigest())
     except Exception as error:
         print(f'::warning::Research page not built: {type(error).__name__}: {ascii(str(error))}')
+    # The five Finnish medicine pages of the SEO pilot (laake/<slug>.html) (pilot_pages.py): whatever happens there, the build goes on.
+    try:
+        from pilot_pages import publish_pilot
+        publish_pilot(ROOT / 'site', es, meta)
+    except Exception as error:
+        print(f'::warning::Pilot medicine pages not built: {type(error).__name__}: {ascii(str(error))}')
     week = week_file(week_summary(es, snapshots, history), metadata)
     week and week.update(generated_at=shard_meta['generated_at'])  # the same build time, for the same comparison
     (ROOT / 'site/week.json').write_text(json.dumps(week, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
