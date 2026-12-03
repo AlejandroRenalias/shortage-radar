@@ -24,7 +24,7 @@ def test_the_footer_links_to_about_and_feedback_on_every_page_type():
     for name, html in out.items():
         footer = html[html.index('<footer'):html.index('</footer>')]
         # The 404 page is served from any depth, so its links start at the site root.
-        link = LINK.replace('href="about.html', 'href="/shortage-radar/about.html') if name == '404.html' else LINK
+        link = LINK.replace('href="about.html', 'href="/about.html') if name == '404.html' else LINK
         assert footer.count(link) == 1, name
 
 

@@ -60,7 +60,7 @@ def test_feeds_are_valid_atom_in_both_languages():
         for e in entries:
             datetime.strptime(e.findtext(ATOM + 'updated'), '%Y-%m-%dT%H:%M:%SZ')
             assert e.findtext(ATOM + 'title') and e.findtext(ATOM + 'summary')
-            assert e.find(ATOM + 'link').get('href').startswith('https://alejandrorenalias.github.io/shortage-radar/')
+            assert e.find(ATOM + 'link').get('href').startswith('https://shortage-radar.pages.dev/')
     english = [e.findtext(ATOM + 'title') for e in ET.fromstring(files['feed.xml'].encode('utf-8')).findall(ATOM + 'entry')]
     assert 'New on the list: Medicine 444444, 30 tablets' in english and 'Left the list: Medicine 222222, 30 tablets' in english
     assert not any('333333' in t for t in english)
@@ -111,7 +111,7 @@ def test_feed_is_capped_and_links_open_the_site_on_the_medicine():
     assert len(entries) == FEED_MAX_ENTRIES
     first = entries[0]
     vnr = first.findtext(ATOM + 'title').rsplit('VNR ', 1)[1]
-    assert first.find(ATOM + 'link').get('href') == f'https://alejandrorenalias.github.io/shortage-radar/medicine.html?vnr={vnr}'
+    assert first.find(ATOM + 'link').get('href') == f'https://shortage-radar.pages.dev/medicine?vnr={vnr}'
     ids_before = [e.findtext(ATOM + 'id') for e in entries]
     assert ids_before == [e.findtext(ATOM + 'id') for e in ET.fromstring(feeds(es, snapshots, history)['feed.xml'].encode('utf-8')).findall(ATOM + 'entry')]
     assert all(i.startswith('tag:alejandrorenalias.github.io,2026:shortage-radar/') for i in ids_before)

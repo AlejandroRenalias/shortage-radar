@@ -1,5 +1,6 @@
 """Build a static dataset from Fimea snapshots and its basic register."""
 import csv
+import check_date
 from collections import Counter
 import json
 import xml.etree.ElementTree as ET
@@ -359,6 +360,13 @@ def read_rss_counts():
     return json.loads(path.read_text(encoding='utf-8'))['captures'] if path.exists() else []
 
 
+def last_checked():
+    """The date of the last successful source check. A caller that sets LAST_CHECKED (the GitHub Pages workflow; empty means it
+    could not tell) decides; without it (Cloudflare Pages) the date stored in the repository is used."""
+    value = os.environ.get('LAST_CHECKED')
+    return check_date.read(ROOT) if value is None else value or None
+
+
 def build():
     snapshots, imported = load_snapshots()
     if not snapshots:
@@ -398,7 +406,7 @@ def build():
     register_path = ROOT / 'data/source/register.xml'
     critical = critical_events(snapshots, members, products, metadata.get('register_date') or (register_date(register_path) if register_path.exists() else None))
     # One page for each verified group of register packages (scripts/medicine_pages.py); it puts `medicine_page` on the notices of its packages.
-    shard_meta = {'archive_start': history[0]['date'], 'snapshot_date': history[-1]['date'], 'source_metadata': metadata, 'generated_at': datetime.now(timezone.utc).isoformat(), 'last_checked': os.environ.get('LAST_CHECKED') or None}
+    shard_meta = {'archive_start': history[0]['date'], 'snapshot_date': history[-1]['date'], 'source_metadata': metadata, 'generated_at': datetime.now(timezone.utc).isoformat(), 'last_checked': last_checked()}
     medicine_dir = ROOT / 'site/m'
     # Without a register file (tests that replace `register`) there are no groups and no pages.
     medicine_counts = build_pages(register_path, register_date(register_path), current_vnrs, es, shard_meta, medicine_dir) if register_path.exists() else {}

@@ -20,6 +20,7 @@ from xml.sax.saxutils import escape
 from changes import date_text
 from gaps import MAX_GAP_DAYS, days_between as _days, is_gap
 from triage import one_per_vnr
+from site_url import SITE_URL, page_url
 
 ROOT = Path(__file__).resolve().parents[1]
 FOLDER = ROOT / 'data/critical'
@@ -319,7 +320,6 @@ def new_alerts(events, matches, snapshots, since):
     return out
 
 
-SITE_URL = 'https://alejandrorenalias.github.io/shortage-radar/'
 TAG_BASE = 'tag:alejandrorenalias.github.io,2026:shortage-radar/critical/'
 ALERT_DAYS = 30
 ALERT_MAX = 100
@@ -349,7 +349,7 @@ def alert_item(n, m, meta, sources=None):
     lines.append(credit(meta, sources))
     key = '|'.join(n['origin'])
     return {'id': f"{TAG_BASE}{n['NordicArticleNumber']}/{hashlib.sha1(key.encode('utf-8')).hexdigest()[:10]}",
-            'title': f"New {'upcoming ' if upcoming else ''}shortage: {name} ({m['atc']})", 'url': f"{SITE_URL}critical-{m['atc']}.html", 'date': n['first_seen'],
+            'title': f"New {'upcoming ' if upcoming else ''}shortage: {name} ({m['atc']})", 'url': page_url(f"critical-{m['atc']}.html"), 'date': n['first_seen'],
             'text': '\n'.join(lines), 'atc': m['atc'], 'vnr': n['NordicArticleNumber']}
 
 
@@ -368,7 +368,7 @@ def rss_feed(items, meta, latest, sources=None):
     def rfc822(day):
         return datetime.strptime(day, '%Y-%m-%d').strftime('%a, %d %b %Y 00:00:00 +0000')
     parts = ['<?xml version="1.0" encoding="utf-8"?>', '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>', f'<title>{escape(FEED_TITLE)}</title>',
-             f'<link>{SITE_URL}critical.html</link>', f'<description>{escape(FEED_SUBTITLE)}</description>', '<language>en</language>', f'<lastBuildDate>{rfc822(latest)}</lastBuildDate>',
+             f'<link>{page_url("critical.html")}</link>', f'<description>{escape(FEED_SUBTITLE)}</description>', '<language>en</language>', f'<lastBuildDate>{rfc822(latest)}</lastBuildDate>',
              f'<atom:link href="{SITE_URL}critical-feed.xml" rel="self" type="application/rss+xml"/>', f'<copyright>{escape(credit(meta, sources))}</copyright>']
     for i in items:
         parts.append(f'<item><title>{escape(i["title"])}</title><link>{i["url"]}</link><guid isPermaLink="false">{i["id"]}</guid><pubDate>{rfc822(i["date"])}</pubDate>'
@@ -378,7 +378,7 @@ def rss_feed(items, meta, latest, sources=None):
 
 
 def json_feed(items, meta, sources=None):
-    return json.dumps({'version': 'https://jsonfeed.org/version/1.1', 'title': FEED_TITLE, 'description': FEED_SUBTITLE, 'language': 'en', 'home_page_url': SITE_URL + 'critical.html',
+    return json.dumps({'version': 'https://jsonfeed.org/version/1.1', 'title': FEED_TITLE, 'description': FEED_SUBTITLE, 'language': 'en', 'home_page_url': page_url('critical.html'),
                        'feed_url': SITE_URL + 'critical-feed.json', 'authors': [{'name': 'Shortage Radar', 'url': SITE_URL}], '_credit': credit(meta, sources),
                        'items': [{'id': i['id'], 'url': i['url'], 'title': i['title'], 'content_text': i['text'], 'date_published': i['date'] + 'T00:00:00Z', 'tags': [i['atc'], 'exact']} for i in items]},
                       ensure_ascii=False, indent=1) + '\n'

@@ -1,6 +1,6 @@
 # Shortage Radar
 
-[Open the live site](https://alejandrorenalias.github.io/shortage-radar/) 
+[Open the live site](https://shortage-radar.pages.dev/)
 
 Shortage Radar is a searchable view and archive of reported medicine shortages in Finland. Fimea's open file describes current shortages and those expected within two weeks, but Fimea does not provide a public history of that file. This project saves captures to make changes over time visible. Daily archive since 21 Nov 2026, with earlier captures from the Internet Archive.
 
@@ -40,4 +40,4 @@ How the archive, impact levels, pages and EU list matching work: [`docs/internal
 
 Code is licensed under the [MIT License](LICENSE). Fimea data is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Fonts are under the SIL Open Font License; see [`site/fonts`](site/fonts/).
 
-Suggested citation: Alejandro Renalias, *Shortage Radar*, https://alejandrorenalias.github.io/shortage-radar/ (data dated [data date], accessed [date]); data from the Finnish Medicines Agency Fimea, CC BY 4.0, selected, joined and transformed; earlier captures from the Internet Archive.
+Suggested citation: Alejandro Renalias, *Shortage Radar*, https://shortage-radar.pages.dev/ (data dated [data date], accessed [date]); data from the Finnish Medicines Agency Fimea, CC BY 4.0, selected, joined and transformed; earlier captures from the Internet Archive.

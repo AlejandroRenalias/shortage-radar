@@ -794,7 +794,7 @@ test('the citation names the data date and the access date', () => {
   const copy = vm.runInContext('copy', context);
   for (const lang of ['en', 'fi']) {
     const text = copy[lang].citation('21 Nov 2026', '22 Nov 2026');
-    assert.match(text, /alejandrorenalias\.github\.io\/shortage-radar\//);
+    assert.match(text, /shortage-radar\.pages\.dev\//);
     assert.match(text, /21 Nov 2026/);
     assert.match(text, /22 Nov 2026/);
   }
@@ -815,7 +815,7 @@ test('the pages keep the head tags, the one search, the report link and the cita
   assert.ok(fs.existsSync('.github/ISSUE_TEMPLATE/data-problem.yml'));
   assert.ok(fs.existsSync('site/sitemap.xml'));
   assert.match(about, /id="what-to-do"/); assert.match(about, /id="privacy"/); assert.match(about, /id="licence"/);
-  assert.doesNotMatch(Object.values(pages).join(''), /https?:\/\/(?!alejandrorenalias|fimea|(?:www\.)?ema\.europa|creativecommons|web\.archive|github)/);
+  assert.doesNotMatch(Object.values(pages).join(''), /https?:\/\/(?!shortage-radar\.pages\.dev|fimea|(?:www\.)?ema\.europa|creativecommons|web\.archive|github)/);
 });
 
 test('every current card carries one impact label with its reason, in both languages', () => {
@@ -1009,7 +1009,7 @@ test('the medicine page opens the right package from a feed link and shows a hel
   assert.equal(env.lookup('222222', shard).state, 'missing');
   for (const lang of ['en', 'fi']) { const copy = vm.runInContext(`copy.${lang}`, env); assert.match(copy.nfText('222222'), /222222/); assert.ok(copy.nfNone && copy.nfSearch); }
   // Feed entries link to the medicine page by VNR, and the page reads that number.
-  assert.match(fs.readFileSync('scripts/changes.py', 'utf8'), /medicine\.html\?vnr=\{e\['NordicArticleNumber'\]\}/);
+  assert.match(fs.readFileSync('scripts/changes.py', 'utf8'), /page_url\("medicine\.html"\)\}\?vnr=\{e\['NordicArticleNumber'\]\}/);
 });
 
 test('a package that left the list shows when it was listed, not days until the estimate', () => {
@@ -1594,7 +1594,7 @@ test('the About page and the footer feedback link exist in English and Finnish',
   assert.match(copy.en.aboutNot1, /unavailable everywhere/); assert.match(copy.fi.aboutNot1, /ei tarkoita, ettei lääke ole saatavilla missään/);
   assert.match(copy.en.aboutNot2, /not necessarily available/); assert.match(copy.fi.aboutNot2, /ei tarkoita, että se on saatavilla/);
   assert.match(copy.en.aboutNot3, /not medical advice/); assert.match(copy.fi.aboutNot3, /ei lääketieteellinen neuvo/);
-  for (const html of Object.values(pages)) assert.match(html, /href="(?:\/shortage-radar\/)?about\.html#feedback" data-i18n="footerFeedback"/);
+  for (const html of Object.values(pages)) assert.match(html, /href="\/?about\.html#feedback" data-i18n="footerFeedback"/);
   assert.match(pages['about.html'], /id="feedback"/);
 });
 

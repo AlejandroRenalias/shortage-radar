@@ -9,7 +9,8 @@ import critical_charts as charts
 from critical import STATUS_NAMES, TYPE_NAMES, TYPES, credit, load_routes
 from critical_copy import STATUS_NAMES_FI, TYPE_NAMES_FI, Raw, bi, both, day, days, num, plain, swap, swap_attr, t
 from gaps import MAX_GAP_DAYS
-from pages import IMPACT_NAMES, SITE_URL, document
+from pages import IMPACT_NAMES, document
+from site_url import page_url
 
 E = lambda value: escape(str(value if value is not None else ''), quote=True)
 FIMEA_LICENCE = 'https://fimea.fi/en/about_us/open-data'
@@ -345,4 +346,4 @@ def render_critical(data):
 
 
 def sitemap_urls():
-    return [SITE_URL + FILE['critical'], SITE_URL + FILE['methods']]
+    return [page_url(FILE['critical']), page_url(FILE['methods'])]
