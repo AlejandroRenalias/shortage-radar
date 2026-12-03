@@ -105,24 +105,40 @@ function packageHead(e, id) {
 }
 // The source line of every card carries the data date of the list, not the date of the visit.
 const sourceLine = () => `<p class="pt-source">${esc(copy[language].ptSource(dateText(snapshotDate)))}</p>`;
+// The medicine page of a package, for an entry that has a package number.
+const medicineHref = e => /^\d{6}$/.test(e.NordicArticleNumber || '') ? `medicine.html?vnr=${e.NordicArticleNumber}` : '';
+const NOT_LISTED = ['notlisted', 'registered'];
+// One name of the "not on the list" answer: its own status, and for a package that left the list its own date. A package number makes the row a link.
+function notListedRow(item, i) {
+  const t = copy[language], e = item.e, id = `pt-card-${i}`, past = item.state === 'notlisted', href = past ? medicineHref(e) : '';
+  const body = `<div class="pt-row-body">${past ? packageHead(e, id) : `<h2 class="pt-name" id="${id}">${esc(e.name)}</h2>`}<p class="pt-tag">${esc(t.ptNotListed)}</p>`
+    + (past ? `<p class="pt-earlier">${esc(t.ptEarlier(dateText(e.last_seen)))} ${esc(t.pastNote)}</p>` : '') + '</div>';
+  return `<li class="pt-row">${href ? `<a class="pt-row-link" href="${href}">${body}${uiIcon('chevron', 22)}</a>` : body}</li>`;
+}
+// Names that are not on the list now: the sentence they share and the source once, above a compact list.
+function notListedMarkup(items, first = 0) {
+  const t = copy[language];
+  return `<section class="pt-card pt-notlisted"><p class="pt-once">${uiIcon('info', 22)}<span>${esc(t.ptNotListedNote)}</span></p>${sourceLine()}<ul class="pt-rows">${items.map((item, i) => notListedRow(item, first + i)).join('')}</ul></section>`;
+}
+function resultsMarkup(items) {
+  const cards = items.filter(item => !NOT_LISTED.includes(item.state)), others = items.filter(item => NOT_LISTED.includes(item.state));
+  return cards.map(cardMarkup).join('') + (others.length ? notListedMarkup(others, cards.length) : '');
+}
 function cardMarkup(item, i) {
+  if (NOT_LISTED.includes(item.state)) return notListedMarkup([item], i);
   const t = copy[language], id = `pt-card-${i}`;
   if (item.state === 'suggest') return `<article class="pt-card pt-suggest">${stateLine('unknown', t.ptDidYouMean)}<ul class="pt-suggest-list">${item.labels.map(label => `<li><button type="button" class="btn-quiet" data-pt-query="${esc(label)}">${esc(label)}</button></li>`).join('')}</ul>${sourceLine()}</article>`;
   if (item.state === 'unchecked') return `<article class="pt-card pt-notfound">${stateLine('unknown', t.ptUnchecked)}<p class="pt-next">${esc(t.ptNotFoundNext)}</p>${sourceLine()}</article>`;
   if (item.state === 'vnrunchecked') return `<article class="pt-card pt-notfound">${stateLine('unknown', t.ptVnrUnchecked)}<p class="pt-next">${esc(t.ptVnrNext)}</p>${sourceLine()}</article>`;
   if (item.state === 'vnrnotfound') return `<article class="pt-card pt-notfound">${stateLine('unknown', t.ptVnrNotFound)}<p class="pt-earlier">${esc(t.ptNotFoundNote)}</p><p class="pt-next">${esc(t.ptVnrNext)}</p>${sourceLine()}</article>`;
   if (item.state === 'notfound') return `<article class="pt-card pt-notfound">${stateLine('unknown', t.ptNotFound)}<p class="pt-earlier">${esc(t.ptNotFoundNote)}</p><p class="pt-next">${esc(t.ptNotFoundNext)}</p>${sourceLine()}</article>`;
-  const e = item.e;
-  if (item.state === 'registered') return `<article class="pt-card pt-notlisted" aria-labelledby="${id}">${stateLine('info', t.ptNotListed)}<h2 class="pt-name" id="${id}">${esc(e.name)}</h2><p class="pt-next">${esc(t.ptNotListedNote)}</p>${sourceLine()}</article>`;
-  if (item.state === 'shortage') {
-    const soon = statusOf(e) === 'soon';
-    return `<article class="pt-card pt-shortage" aria-labelledby="${id}">${stateLine(soon ? 'soon' : 'now', soon ? t.ptShortageSoon : t.ptShortage)}${packageHead(e, id)}`
-      + `<dl class="pt-dates"><div><dt>${esc(soon ? t.startsLabel : t.ptStartLabel)}</dt><dd>${esc(dateText(e.UnavailableFrom))}</dd></div><div><dt>${esc(t.ptEndLabel)}</dt><dd>${e.EndingDate ? esc(dateText(e.EndingDate)) : esc(t.notKnown)}</dd></div></dl>`
-      + (startPassed(e) ? `<p class="pt-earlier">${esc(t.startPassed)}</p>` : '')
-      + `<p class="pt-next">${esc(t.ptShortageNext)}</p>${sourceLine()}</article>`;
-  }
-  return `<article class="pt-card pt-notlisted" aria-labelledby="${id}">${stateLine('info', t.ptNotListed)}${packageHead(e, id)}`
-    + `<p class="pt-earlier">${esc(t.ptEarlier(dateText(e.last_seen)))} ${esc(t.pastNote)}</p><p class="pt-next">${esc(t.ptNotListedNote)}</p>${sourceLine()}</article>`;
+  const e = item.e, soon = statusOf(e) === 'soon', href = medicineHref(e);
+  return `<article class="pt-card pt-shortage" aria-labelledby="${id}">${packageHead(e, id)}${stateLine(soon ? 'soon' : 'now', soon ? t.ptShortageSoon : t.ptShortage)}`
+    + `<dl class="pt-dates"><div><dt>${esc(soon ? t.startsLabel : t.ptStartLabel)}</dt><dd>${esc(dateText(e.UnavailableFrom))}</dd></div><div><dt>${esc(t.ptEndLabel)}</dt><dd>${e.EndingDate ? esc(dateText(e.EndingDate)) : esc(t.notKnown)}</dd></div></dl>`
+    + (startPassed(e) ? `<p class="pt-earlier">${esc(t.startPassed)}</p>` : '')
+    + `<p class="pt-next">${esc(t.ptShortageNext)}</p>`
+    + (href ? `<a class="btn pt-open" href="${href}" aria-describedby="${id}"><span>${esc(t.ptOpen)}</span>${uiIcon('arrow', 20)}</a>` : '')
+    + `${sourceLine()}</article>`;
 }
 // The name index loads on the first search, so a visit without a search does not pay for it. It is retried when the visitor searches again.
 // Without it the cards of the shortage list still show, with a note that the name search is limited; the page never says "not in the register" without it.
@@ -186,7 +202,7 @@ function render() {
   }
   const items = answerFor(query, currentRows, pastRows, registerNames, pastFailed);
   const note = namesFailed && !registerNames ? `<p class="pt-note">${esc(copy[language].ptNamesLimited)}</p>` : '';
-  box.innerHTML = note + items.slice(0, shown).map(cardMarkup).join('');
+  box.innerHTML = note + resultsMarkup(items.slice(0, shown));
   $('pt-more-row').hidden = shown >= items.length;
 }
 function readQuery(text, fromSubmit) {

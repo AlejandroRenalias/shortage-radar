@@ -89,8 +89,9 @@ test('0 alternatives, exactly 1, many, and all from one company each get their o
   assert.doesNotMatch(text(one), /1 other package listed/);
   assert.match(text(one), /All from Teva B\.V\./);
   const many = page(GROUP(4, ['Glenmark', 'Orion'], [pack('1', 'A', true), pack('2', 'B', false), pack('3', 'B', false), pack('4', 'B', false), pack('5', 'B', false)])).html;
-  assert.match(text(many), /4 other interchangeable packages found in the data\./);
-  assert.doesNotMatch(many, /All from/);
+  // Two or more: the count is said once, in the summary (checked below).
+  assert.equal((text(many).match(/other interchangeable packages found in the data/g) || []).length, 1);
+  assert.doesNotMatch(many, /All from|grp-alt/);
   const same = page(GROUP(4, ['Glenmark'], [pack('1', 'A', true), pack('2', 'B', false)])).html;
   assert.match(text(same), /All from Glenmark/);
   assert.match(text(many), /On Fimea’s shortage list of 25 Nov 2026: 1 package of this group\. 4 other interchangeable packages found in the data \(register of 24 Nov 2026\), from 2 companies\./);
@@ -107,9 +108,10 @@ test('rows: name, strength, pack, company, VNR, a plain mark, listed first; only
   assert.match(rows[0], /Isotretinoin Orifarm 20 mg/);
   assert.match(rows[0], /30 capsules/);
   assert.match(rows[0], /Firma Oy/);
-  assert.match(rows[0], /<a href="medicine\.html\?vnr=034370">034370<\/a>/);
+  assert.match(rows[0], /^[^<]*<a class="grp-open" href="medicine\.html\?vnr=034370">[\s\S]*<\/a><\/li>/, 'the whole row is the link');
+  assert.match(rows[0], /034370<\/p>/);
   assert.match(rows[1], /Not on Fimea’s shortage list/);
-  assert.doesNotMatch(rows[1], /<a href="medicine/);
+  assert.doesNotMatch(rows[1], /<a /);
   assert.match(rows[1], /048600/);
 });
 
