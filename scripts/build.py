@@ -465,6 +465,10 @@ def build():
                          register_sha256=hashlib.sha256(register_path.read_bytes()).hexdigest())
     except Exception as error:
         print(f'::warning::Research page not built: {type(error).__name__}: {ascii(str(error))}')
+    # The five Finnish medicine pages of the SEO pilot (laake/<slug>.html) (pilot_pages.py). Unsafe data gives a neutral page; any other
+    # failure fails the build (also checked at the end), because the sitemap and the shortage list name these five addresses.
+    from pilot_pages import check_pilot, publish_pilot, register_identities
+    publish_pilot(ROOT / 'site', es, meta, register_identities(register_path))
     week = week_file(week_summary(es, snapshots, history), metadata)
     week and week.update(generated_at=shard_meta['generated_at'])  # the same build time, for the same comparison
     (ROOT / 'site/week.json').write_text(json.dumps(week, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
@@ -479,6 +483,7 @@ def build():
     for name, html in render_pages(home['short_now'], home['impact'], critical_data, home['expected_soon'], home['snapshot_date']).items():
         (ROOT / 'site' / name).write_text(html, encoding='utf-8', newline='\n')
     print(f"rows={len(current)} matched_names={sum(bool(e.get('name')) for e in current)} unmatched_vnrs={len(unmatched)} impact={home['impact']} newly_critical={len(critical)} eu_list={eu_list.counts(rows)} eu_alerts={len(alerts)} medicine_pages={medicine_counts}")
+    check_pilot(ROOT / 'site')
 
 
 if __name__ == '__main__':

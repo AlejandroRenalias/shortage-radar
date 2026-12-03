@@ -8,6 +8,7 @@ from html import escape
 from pathlib import Path
 
 from critical_charts import hero_art
+from pilot_list import PILOT, path as pilot_path
 
 
 SITE_URL = 'https://alejandrorenalias.github.io/shortage-radar/'
@@ -272,6 +273,13 @@ def home(count, impact=None, soon=0, as_of=''):
 {load_error()}'''
 
 
+def pilot_links():
+    """Plain links to the five Finnish medicine pages (pilot_list.py), in the HTML so that they work without JavaScript. The heading is in both languages."""
+    items = ''.join(f'<li><a href="{pilot_path(m)}">{escape(m["name"])}: saatavuushäiriötiedot</a></li>' for m in PILOT)
+    return ('<section class="wrap home-section" aria-labelledby="pilot-title"><h2 id="pilot-title"><span lang="fi">Lääkesivut suomeksi</span> / Medicine pages in Finnish</h2>'
+            f'<ul class="links" lang="fi">{items}</ul></section>')
+
+
 def shortages():
     return f'''<div class="wrap page-head"><h1 data-i18n="listTitle">Medicine shortages</h1><p class="lead" data-i18n="listIntro">Every package Fimea lists as short or soon to be short. Open a package to see its timeline.</p></div>
 <div class="wrap finder needs-js">
@@ -307,7 +315,8 @@ def shortages():
 <div id="list" class="pkg-list"><p class="state" id="loading">Loading…</p></div>
 <div class="more"><p id="more-count"></p><button type="button" class="btn" id="more" data-i18n="more" hidden>Show more</button></div>
 {load_error()}
-</div>'''
+</div>
+{pilot_links()}'''
 
 
 def medicine():
