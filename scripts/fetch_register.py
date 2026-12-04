@@ -1,25 +1,34 @@
-"""Download and validate the basic register before replacing the local copy.
+"""Download the approved basic register and check it before it replaces the local copy.
 
-Fimea names the register by year (`Perusrekisteri2026.xml`). The name is made from the current year, not fixed, and the run
-exits with a clear message instead of keeping an old register when
-- the file of the next year exists: Fimea may have moved to it, so a person must check it and decide (`NEXT_YEAR_EXISTS`);
-- the file of the current year is missing and the last year's file is older than STALE_DAYS (`MISSING`);
-- the file has no run date (`Ajopvm`), or is too small, or is not a register.
+The file to use is named in data/source/register-file.json. It never changes by itself: a person approves a new file by
+changing that name (docs/internals.md, "Basic register"). The calendar is not used to pick it.
+
+- The download is checked (scripts/register_check.py). When it cannot be downloaded or fails the check, the last good copy
+  that is already on disk (the workflows restore it from the Actions cache) stays in use, with its own run date. With no
+  good copy the run stops and no register is left on disk.
+- With `--check-next` (the archive job) the run also looks for a file named for a later year, checks it and reports the
+  result. That file is never used.
+
 The register's run date and file name go to data/source/register-metadata.json for the site's stale banner and for source_age.py.
 """
-import io
+import argparse
 import json
+import os
+import re
 import urllib.error
 import urllib.request
-import xml.etree.ElementTree as ET
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from archive import ROOT, download
+from build import read_snapshot
+from register_check import RegisterInvalid, check
 from source_age import STALE_DAYS, iso_day
 
 MIN_BYTES = 1_000_000
 BASE = 'https://data.pilvi.fimea.fi/avoin-data/'
+APPROVED = 'data/source/register-file.json'
+NAME = re.compile(r'Perusrekisteri([0-9]{4})?\.xml')
 
 
 class RegisterSourceError(ValueError):
@@ -28,6 +37,13 @@ class RegisterSourceError(ValueError):
 
 def name_for(year):
     return f'Perusrekisteri{year}.xml'
+
+
+def approved_file():
+    name = json.loads((ROOT / APPROVED).read_text(encoding='utf-8'))['file']
+    if not NAME.fullmatch(name):
+        raise RegisterSourceError(f'{APPROVED} does not name a register file: {name!r}')
+    return name
 
 
 def exists(url):
@@ -41,57 +57,102 @@ def exists(url):
         return None
 
 
-def run_date(data):
-    """Check that `data` is a register and return its run date (`Ajopvm`, ISO)."""
-    parser = ET.iterparse(io.BytesIO(data), events=('start', 'end'))
-    _, root = next(parser)
-    if root.tag != 'Perusrekisteri':
-        raise ValueError('Unexpected register root')
-    found = ''
-    for event, element in parser:
-        if event == 'end':
-            if element.tag == 'Ajopvm' and not found:
-                found = (element.text or '').strip()
-            element.clear()
-            root.clear()
-    if not iso_day(found):
-        raise RegisterSourceError(f'The register has no readable run date (Ajopvm: {found!r})')
-    return found
+def latest_shortage_vnrs():
+    paths = sorted((ROOT / 'data/snapshots').glob('????-??-??.txt'))
+    return [r['NordicArticleNumber'] for r in read_snapshot(paths[-1])] if paths else []
 
 
-def main(today=None):
-    today = today or datetime.now(ZoneInfo('Europe/Helsinki')).date()
-    year = today.year
-    following = name_for(year + 1)
-    if exists(BASE + following):
-        raise RegisterSourceError(f'NEXT_YEAR_EXISTS: Fimea has published {following}. Check that file, then change the register source in scripts/fetch_register.py; this run keeps the old register.')
-    data = modified = name = None
-    for candidate in (name_for(year), name_for(year - 1)):
-        try:
-            data, modified = download(BASE + candidate)
-            name = candidate
-            break
-        except urllib.error.HTTPError as error:
-            if error.code != 404:
-                raise
-    if data is None:
-        raise RegisterSourceError(f'MISSING: Fimea has no {name_for(year)} or {name_for(year - 1)} (HTTP 404).')
+def fetch(name, today, in_use, shortages):
+    """(bytes, Last-Modified, Facts) of a file at Fimea that passed the check."""
+    data, modified = download(BASE + name)
     if len(data) < MIN_BYTES:
-        raise ValueError('Register is unexpectedly small')
-    ran = run_date(data)
-    # The last year's file is accepted only while Fimea still keeps it up to date.
-    if name != name_for(year) and (today - iso_day(ran)).days > STALE_DAYS:
-        raise RegisterSourceError(f'MISSING: Fimea has no {name_for(year)}, and {name} is dated {ran}, more than {STALE_DAYS} days ago.')
-    target = ROOT / 'data/source/register.xml'
-    temporary = target.with_suffix('.xml.tmp')
+        raise RegisterInvalid(f'{name} is unexpectedly small ({len(data)} bytes)')
+    return data, modified, check(data, today, in_use, shortages)
+
+
+def kept_copy(target, metadata_path, today):
+    """(Facts, metadata) of the good copy already on disk, or None."""
     try:
-        temporary.write_bytes(data)
-        temporary.replace(target)
-    finally:
-        temporary.unlink(missing_ok=True)
-    (ROOT / 'data/source/register-metadata.json').write_text(json.dumps({'register_last_modified': modified, 'register_date': ran, 'register_file': name}), encoding='utf-8')
-    print(f'{name}: run date {ran}, file modified {modified}')
+        metadata = json.loads(metadata_path.read_text(encoding='utf-8'))
+        facts = check(target, today)
+        return facts, dict(metadata, register_date=facts.run_date, register_file=metadata['register_file'])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def check_next(name, today, in_use, shortages):
+    """Look for a file named for a later year than the approved one. Returns 'none', 'ready' (it passed the checks and is up to date:
+    a person may approve it), 'invalid' (do not approve it) or 'unknown' (Fimea gave no clear answer). The file is never used."""
+    year = int(NAME.fullmatch(name)[1] or today.year - 1)
+    answers = {name_for(y): exists(BASE + name_for(y)) for y in range(year + 1, max(year + 1, today.year + 1) + 1)}
+    found = [n for n, answer in answers.items() if answer]
+    if not found:
+        return 'unknown' if None in answers.values() else 'none'
+    following = found[-1]
+    try:
+        facts = fetch(following, today, in_use, shortages)[2]
+        if (today - iso_day(facts.run_date)).days > STALE_DAYS:
+            raise RegisterInvalid(f'its run date {facts.run_date} is more than {STALE_DAYS} days old')
+    except RegisterInvalid as error:
+        print(f'::warning::NEXT_REGISTER_INVALID: Fimea has {following}; do not approve it. {error}')
+        return 'invalid'
+    except Exception as error:  # a download that failed says nothing about the file
+        print(f'::warning::Fimea has {following}, but it could not be checked: {type(error).__name__}: {error}')
+        return 'unknown'
+    compared = f'{len(in_use.vnrs & facts.known)} of {len(in_use.vnrs)} VNRs of the file in use' if in_use else 'no file in use to compare with'
+    print(f'::warning::NEXT_REGISTER_READY: Fimea has {following} (run date {facts.run_date}, {len(facts.vnrs)} VNRs, {compared}). '
+          f'{name} stays in use until a person writes the new name in {APPROVED}.')
+    return 'ready'
+
+
+def report(**outputs):
+    for key, value in outputs.items():
+        print(f'{key}={value}')
+    if os.environ.get('GITHUB_OUTPUT'):
+        with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as f:
+            f.write(''.join(f'{key}={value}\n' for key, value in outputs.items()))
+
+
+def main(today=None, look_for_next=False):
+    today = today or datetime.now(ZoneInfo('Europe/Helsinki')).date()
+    name = approved_file()
+    target = ROOT / 'data/source/register.xml'
+    metadata_path = ROOT / 'data/source/register-metadata.json'
+    shortages = latest_shortage_vnrs()
+    kept = kept_copy(target, metadata_path, today)
+    in_use, error = kept[0] if kept else None, None
+    try:
+        data, modified, facts = fetch(name, today, in_use, shortages)
+    except Exception as failure:
+        error = failure
+    if error is None:
+        temporary = target.with_suffix('.xml.tmp')
+        try:
+            temporary.write_bytes(data)
+            temporary.replace(target)
+        finally:
+            temporary.unlink(missing_ok=True)
+        metadata_path.write_text(json.dumps({'register_last_modified': modified, 'register_date': facts.run_date, 'register_file': name}), encoding='utf-8')
+        in_use, status = facts, 'ok'
+        print(f'{name}: run date {facts.run_date}, file modified {modified}')
+    elif kept:
+        metadata_path.write_text(json.dumps(kept[1]), encoding='utf-8')
+        status = 'fallback'
+        print(f"::warning::REGISTER_FALLBACK: {name} cannot be used ({type(error).__name__}: {error}). The earlier copy of {kept[1]['register_file']} "
+              f"with run date {in_use.run_date} stays in use.")
+    else:
+        # Nothing that failed the check may be left for the next steps to read.
+        target.unlink(missing_ok=True)
+        metadata_path.unlink(missing_ok=True)
+        status = 'failed'
+    report(register_status=status)
+    if look_for_next:
+        report(next_register=check_next(name, today, in_use, shortages))
+    if status == 'failed':
+        raise RegisterSourceError(f'UNUSABLE: {name} cannot be used and there is no earlier good copy: {type(error).__name__}: {error}') from error
 
 
 if __name__ == '__main__':
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--check-next', action='store_true', help='also look for and check the register file of a later year')
+    main(look_for_next=parser.parse_args().check_next)

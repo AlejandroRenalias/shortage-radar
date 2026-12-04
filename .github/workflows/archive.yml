@@ -34,6 +34,8 @@ jobs:
       changed: ${{ steps.commit.outputs.changed }}
       pages_current: ${{ steps.pages_status.outputs.current }}
       register: ${{ steps.register.outcome }}
+      register_status: ${{ steps.register.outputs.register_status }}
+      next_register: ${{ steps.register.outputs.next_register }}
       age: ${{ steps.age.outputs.status }}
       validation: ${{ steps.validate.outputs.status }}
       check_date: ${{ steps.record_date.outcome }}
@@ -59,17 +61,38 @@ jobs:
             python scripts/archive.py
           fi
           echo "date=$(date +%F)" >> "$GITHUB_OUTPUT"
+      - name: Restore the last good register
+        # The register is not in the repository. This copy is used when the approved file cannot be downloaded or fails its checks.
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            data/source/register.xml
+            data/source/register-metadata.json
+          key: register-${{ github.run_id }}
+          restore-keys: register-
       - name: Record impact triage counts
         # The register has no history, so the counts are kept with the register of the day. A failure here does not stop the archive,
         # and does not stay quiet: the alert job opens the pipeline issue for it (register-source).
         id: register
         continue-on-error: true
-        timeout-minutes: 5
+        timeout-minutes: 10
         env:
           TZ: Europe/Helsinki
         run: |
-          python scripts/fetch_register.py
+          python scripts/fetch_register.py --check-next
           python scripts/record_triage.py
+      - name: Keep the last good register
+        if: steps.register.outputs.register_status == 'ok'
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            data/source/register.xml
+            data/source/register-metadata.json
+          key: register-${{ hashFiles('data/source/register.xml') }}
       - name: Record daily ledger
         # LEDGER_DAY (this step and the two after it) is the day of the successful check above (its output `date`), chosen once for the run.
         # Appends the day's rows once; a second run on the same day adds nothing. A failure here does not stop the archive.
@@ -223,7 +246,13 @@ jobs:
           if [ '${{ needs.archive.result }}' = success ]; then
             PIPELINE=archive-stale RESULT=success python scripts/pipeline_alert.py
             # The register step and the age check continue on error; their outcome opens or closes the issue entry here.
-            PIPELINE=register-source RESULT=${{ needs.archive.outputs.register == 'failure' && 'failure' || 'success' }} python scripts/pipeline_alert.py
+            PIPELINE=register-source RESULT=${{ (needs.archive.outputs.register == 'failure' || needs.archive.outputs.register_status == 'fallback') && 'failure' || 'success' }} python scripts/pipeline_alert.py
+            # A register file of a later year: one entry says a person can approve it, the other that it failed the checks. No clear answer changes nothing.
+            case '${{ needs.archive.outputs.next_register }}' in
+              ready) PIPELINE=register-new-ready RESULT=failure python scripts/pipeline_alert.py; PIPELINE=register-new-invalid RESULT=success python scripts/pipeline_alert.py ;;
+              invalid) PIPELINE=register-new-invalid RESULT=failure python scripts/pipeline_alert.py; PIPELINE=register-new-ready RESULT=success python scripts/pipeline_alert.py ;;
+              none) PIPELINE=register-new-ready RESULT=success python scripts/pipeline_alert.py; PIPELINE=register-new-invalid RESULT=success python scripts/pipeline_alert.py ;;
+            esac
             # A date that could not be stored leaves the Cloudflare Pages site with an old check date; a skipped step changes nothing.
             if [ '${{ needs.archive.outputs.check_date }}' = failure ]; then PIPELINE=check-date RESULT=failure python scripts/pipeline_alert.py; fi
             if [ '${{ needs.archive.outputs.check_date }}' = success ]; then PIPELINE=check-date RESULT=success python scripts/pipeline_alert.py; fi
