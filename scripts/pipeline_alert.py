@@ -6,6 +6,7 @@ import subprocess
 
 MEANING = {
     'check-date': 'the date of the successful check could not be stored in data/source/last-check.json, so Cloudflare Pages keeps the old date (see the run log)',
+    'kanta': 'a release of the Kanta Pharmaceutical Database was not saved (scripts/kanta.py; the run log says why). The shortage archive and the site are not affected. Kanta lists only its five newest releases',
     'register-source': 'the basic register source: Fimea published the file of next year, or the register is missing or has no run date (see the run log)',
     'data-validation': 'a daily check of the ledger failed (scripts/validate_daily.py); the run log names the check and the rows; no data was changed or deleted',
     'source-stale': 'a Fimea source file is more than 2 days old: the shortage file (Last-Modified) or the basic register (Ajopvm); the site shows a banner',
