@@ -21,7 +21,7 @@ from pages import render_pages
 from removed import removed_index
 from slices import package_shards, summary
 from source_age import register_date
-from triage import is_available_alternative, level, medicine_name, newly_critical
+from triage import is_available_alternative, level, medicine_name, newly_critical, register_flag
 
 ROOT = Path(__file__).resolve().parents[1]
 # MAX_GAP_DAYS (scripts/gaps.py): captures further apart than this are not joined into one continuous series,
@@ -164,7 +164,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
             package = (el.get('Laakevalmiste-ref'), [x.get('Laakeaine-ref') for x in el.findall('Pakkaus_Laakeaine')], el.findtext('Pakkauskokoteksti', ''), vnr or '', unit.get('value', '') if unit is not None else '')
             old_vnrs = {x.text for x in el.findall('VanhaVNR') if x.text}
             pack_refs.add((el.get('Laakevalmiste-ref'), tuple(package[1])))
-            candidates.append((el.get('Laakevalmiste-ref'), vnr, old_vnrs, el.findtext('Kaupanolo/Kaupan'), el.findtext('SaatavuushairioTiedot/Saatavuushairio'),
+            candidates.append((el.get('Laakevalmiste-ref'), vnr, old_vnrs, register_flag(el, 'Kaupanolo/Kaupan'), register_flag(el, 'SaatavuushairioTiedot/Saatavuushairio'),
                                el.findtext('Kaupanolo/Kauppaantulopaiva'), el.findtext('Kaupanolo/Kaupastapoistumispaiva'), package[2], package[4]))
             if vnr in wanted:
                 packages[vnr] = package

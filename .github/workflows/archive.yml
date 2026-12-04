@@ -61,17 +61,6 @@ jobs:
             python scripts/archive.py
           fi
           echo "date=$(date +%F)" >> "$GITHUB_OUTPUT"
-      - name: Restore the last good register
-        # The register is not in the repository. This copy is used when the approved file cannot be downloaded or fails its checks.
-        continue-on-error: true
-        timeout-minutes: 3
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            data/source/register.xml
-            data/source/register-metadata.json
-          key: register-${{ github.run_id }}
-          restore-keys: register-
       - name: Record impact triage counts
         # The register has no history, so the counts are kept with the register of the day. A failure here does not stop the archive,
         # and does not stay quiet: the alert job opens the pipeline issue for it (register-source).
@@ -81,18 +70,8 @@ jobs:
         env:
           TZ: Europe/Helsinki
         run: |
-          python scripts/fetch_register.py --check-next
+          python scripts/fetch_register.py --check-next --update-baseline
           python scripts/record_triage.py
-      - name: Keep the last good register
-        if: steps.register.outputs.register_status == 'ok'
-        continue-on-error: true
-        timeout-minutes: 3
-        uses: actions/cache/save@v6
-        with:
-          path: |
-            data/source/register.xml
-            data/source/register-metadata.json
-          key: register-${{ hashFiles('data/source/register.xml') }}
       - name: Record daily ledger
         # LEDGER_DAY (this step and the two after it) is the day of the successful check above (its output `date`), chosen once for the run.
         # Appends the day's rows once; a second run on the same day adds nothing. A failure here does not stop the archive.
@@ -176,6 +155,18 @@ jobs:
           done
           # counts guard end
           if [ -d data/ledger ]; then git add data/ledger; fi
+          # register copy guard start
+          # The committed register copy is staged only when it is a whole, matching pair; a half-written one is undone.
+          if [ -d data/register ]; then
+            rm -f data/register/.tmp-*
+            if python scripts/fetch_register.py --check-baseline; then
+              git add data/register
+            else
+              echo "::error::data/register is not a usable register copy and is not committed"
+              git checkout -- data/register
+            fi
+          fi
+          # register copy guard end
           # `changed` (which asks for a GitHub Pages deployment) means changed data, not the check date alone.
           data_changed=false
           git diff --cached --quiet || data_changed=true

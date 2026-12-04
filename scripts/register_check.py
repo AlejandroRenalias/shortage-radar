@@ -11,6 +11,7 @@ from collections import Counter, namedtuple
 from datetime import date, timedelta
 
 from source_age import iso_day
+from triage import register_flag
 
 # The number of different VNRs a whole register has (18,378 on 4 Dec 2026).
 MIN_VNRS, MAX_VNRS = 14_000, 30_000
@@ -51,8 +52,8 @@ def _value(element, field):
 
 
 def read(source):
-    """One pass over a register (a path or bytes): (facts, {record: count}, filled fields, bad flag values, packages on the market, broken references)."""
-    stream = io.BytesIO(source) if isinstance(source, bytes) else str(source)
+    """One pass over a register (a path, bytes or an open binary file): (facts, {record: count}, filled fields, bad flag values, packages on the market, broken references)."""
+    stream = io.BytesIO(source) if isinstance(source, bytes) else source if hasattr(source, 'read') else str(source)
     run_date, vnrs, old = '', set(), set()
     total, filled, bad_flags = Counter(), Counter(), Counter()
     on_market = 0
@@ -73,7 +74,7 @@ def read(source):
                 continue
             total[tag] += 1
             for field in REQUIRED[tag]:
-                value = _value(element, field)
+                value = register_flag(element, field) if field in FLAGS else _value(element, field)
                 if value:
                     filled[tag, field] += 1
                     if field in FLAGS and value not in ('0', '1'):
@@ -83,7 +84,7 @@ def read(source):
                 if vnr:
                     vnrs.add(vnr)
                 old.update(x.text for x in element.findall('VanhaVNR') if x.text)
-                on_market += _value(element, 'Kaupanolo/Kaupan') == '1'
+                on_market += register_flag(element, 'Kaupanolo/Kaupan') == '1'
                 refs['Laakevalmiste'][element.get('Laakevalmiste-ref')] += 1
                 refs['Laakeaine'].update(x.get('Laakeaine-ref') for x in element.findall('Pakkaus_Laakeaine'))
             else:
@@ -98,7 +99,7 @@ def read(source):
 def check(source, today, in_use=None, shortage_vnrs=()):
     """The Facts of a register that our code can read; RegisterInvalid lists every problem otherwise.
 
-    `in_use` is the Facts of the register in use now (the VNRs must largely be the same), `shortage_vnrs` the VNRs of the latest shortage rows.
+    `in_use` is the Facts of the committed copy (the VNRs must largely be the same), `shortage_vnrs` the VNRs of the latest shortage rows.
     An old run date is not a problem here: the age is reported by source_age.py and the site's banner."""
     facts, total, filled, bad_flags, on_market, broken = read(source)
     problems = []

@@ -1,4 +1,5 @@
 # Preserve Fimea's byte-for-byte downloads across platforms.
+data/register/*.xz binary
 data/snapshots/*.txt -text whitespace=cr-at-eol
 
 data/snapshots/imported/*.txt -text whitespace=cr-at-eol

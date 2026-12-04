@@ -21,7 +21,7 @@ from collections import Counter, defaultdict
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from triage import is_available_alternative, on_market
+from triage import is_available_alternative, on_market, register_flag
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'data/audit'
@@ -320,8 +320,8 @@ def read_register(path):
                 'product': el.get('Laakevalmiste-ref'), 'vnr': el.findtext('VNR-numero') or '',
                 'old': sorted({x.text for x in el.findall('VanhaVNR') if x.text}),
                 'substance_refs': [x.get('Laakeaine-ref') for x in el.findall('Pakkaus_Laakeaine')],
-                'market': el.findtext('Kaupanolo/Kaupan'), 'entry': el.findtext('Kaupanolo/Kauppaantulopaiva') or '',
-                'exit': el.findtext('Kaupanolo/Kaupastapoistumispaiva') or '', 'shortage_flag': el.findtext('SaatavuushairioTiedot/Saatavuushairio'),
+                'market': register_flag(el, 'Kaupanolo/Kaupan'), 'entry': el.findtext('Kaupanolo/Kauppaantulopaiva') or '',
+                'exit': el.findtext('Kaupanolo/Kaupastapoistumispaiva') or '', 'shortage_flag': register_flag(el, 'SaatavuushairioTiedot/Saatavuushairio'),
                 'pack': el.findtext('Pakkauskokoteksti', ''), 'unit': unit.get('value', '') if unit is not None else '',
                 'device': [device.get('id', ''), device.get('value', '')] if device is not None and device.get('id') else None,
                 'container': [container.get('id', ''), container.get('value', '')] if container is not None and container.get('id') else None,

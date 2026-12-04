@@ -52,15 +52,6 @@ jobs:
             fi
           fi
           echo "date=$CHECKED" >> "$GITHUB_OUTPUT"
-      # The last good copy the archive job kept, for the case that the approved file cannot be used.
-      - uses: actions/cache/restore@v6
-        continue-on-error: true
-        with:
-          path: |
-            data/source/register.xml
-            data/source/register-metadata.json
-          key: register-${{ github.run_id }}
-          restore-keys: register-
       - run: python scripts/fetch_register.py
       - run: python scripts/build.py
         env:

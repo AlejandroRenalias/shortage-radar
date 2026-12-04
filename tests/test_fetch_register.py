@@ -1,5 +1,7 @@
 """The basic register source and the change to a new register file, simulated with small fake register files."""
+import hashlib
 import json
+import lzma
 import re
 import shutil
 import subprocess
@@ -13,6 +15,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import audit_groups
 import build
 import counts
 import fetch_register
@@ -20,7 +23,7 @@ import ledger
 import register_check
 import source_age
 import validate_daily
-from test_counts import find_bash
+from test_counts import find_bash, git
 
 TODAY = date(2026, 12, 4)
 JANUARY = date(2027, 1, 8)
@@ -30,12 +33,12 @@ SNAPSHOT = ('NordicArticleNumber;Valid;UnavailableFrom;EndingDate;DateOfTheNotif
             + ''.join(f'{100000 + i};K;2026-11-01;2027-03-01;2026-10-20;2026-11-01;Yritys\n' for i in range(0, 8)))
 
 
-def register(run_date='2026-12-04', first=100000, number=PACKAGES):
+def register(run_date='2026-12-04', first=100000, number=PACKAGES, kept=PACKAGES):
     """A small register with every field the code reads. Packages come in pairs that share a substitution group."""
     packages, products = [], []
     for i in range(number):
         packages.append(
-            f'<Pakkaus Laakevalmiste-ref="REL{i}"><VNR-numero>{first + i}</VNR-numero><VanhaVNR>{900000 + i}</VanhaVNR>'
+            f'<Pakkaus Laakevalmiste-ref="REL{i}"><VNR-numero>{first + i if i < kept else 500000 + i}</VNR-numero><VanhaVNR>{900000 + i}</VanhaVNR>'
             '<Pakkauskokoteksti>30</Pakkauskokoteksti><Pakkauskokoyksikko id="kpl" value="kpl"/>'
             '<SaatavuushairioTiedot><Saatavuushairio>0</Saatavuushairio></SaatavuushairioTiedot>'
             '<Kaupanolo><Kaupan>1</Kaupan><Kauppaantulopaiva>2020-01-01</Kauppaantulopaiva><Kaupastapoistumispaiva>2019-01-01</Kaupastapoistumispaiva></Kaupanolo>'
@@ -61,7 +64,19 @@ def folder(tmp_path, monkeypatch):
     monkeypatch.setattr(register_check, 'MAX_VNRS', 60)
     monkeypatch.delenv('GITHUB_OUTPUT', raising=False)
     monkeypatch.delenv('LEDGER_DAY', raising=False)
+    commit_copy(register('2026-12-01'))
     return tmp_path
+
+
+def commit_copy(data, name=OLD):
+    """The checked copy the repository keeps."""
+    facts = register_check.read(data)[0]
+    fetch_register.save_baseline(data, {'register_last_modified': f'modified {name}', 'register_date': facts.run_date, 'register_file': name,
+                                        'sha256': hashlib.sha256(data).hexdigest(), 'vnr_count': len(facts.vnrs)})
+
+
+def copy_in_repository(folder):
+    return lzma.decompress((folder / fetch_register.BASELINE).read_bytes()), json.loads((folder / fetch_register.BASELINE_FACTS).read_text(encoding='utf-8'))
 
 
 def approve(folder, name):
@@ -84,13 +99,13 @@ def serve(monkeypatch, files):
     return asked
 
 
-def run(folder, monkeypatch, today=TODAY, look_for_next=True):
-    """The fetch as the archive job runs it; returns its step outputs."""
+def run(folder, monkeypatch, today=TODAY, look_for_next=True, update_baseline=False):
+    """The fetch as the archive job runs it (a publisher: both flags off); returns its step outputs."""
     output = folder / 'github-output'
     output.write_text('', encoding='utf-8')
     monkeypatch.setenv('GITHUB_OUTPUT', str(output))
     try:
-        fetch_register.main(today, look_for_next=look_for_next)
+        fetch_register.main(today, look_for_next=look_for_next, update_baseline=update_baseline)
     finally:
         monkeypatch.delenv('GITHUB_OUTPUT')
     return outputs(folder)
@@ -185,9 +200,10 @@ def test_after_the_approved_switch(folder, monkeypatch):
 
 @pytest.mark.parametrize('replacement', [None, register('2027-01-08').replace(b'VNR-numero', b'Tuotenumero'), b'<Perusrekisteri>cut'],
                          ids=['removed', 'changed structure', 'cut'])
-def test_an_unusable_approved_file_falls_back_to_the_earlier_copy(folder, monkeypatch, capsys, replacement):
-    serve(monkeypatch, {OLD: register('2026-12-31')})
-    run(folder, monkeypatch, date(2026, 12, 31))
+def test_an_unusable_approved_file_falls_back_to_the_committed_copy(folder, monkeypatch, capsys, replacement):
+    """A clean machine: nothing is on disk but the checkout."""
+    commit_copy(register('2026-12-31'))
+    assert not (folder / 'data/source/register.xml').exists()
     serve(monkeypatch, {NEW: register('2027-01-08'), **({OLD: replacement} if replacement else {})})
     assert run(folder, monkeypatch, JANUARY) == {'register_status': 'fallback', 'next_register': 'ready'}
     assert in_use(folder) == register('2026-12-31')
@@ -197,32 +213,102 @@ def test_an_unusable_approved_file_falls_back_to_the_earlier_copy(folder, monkey
     assert {r['register_date'] for r in rows} == {'2026-12-31'} and checks[6] == 'WARN' and 'FAIL' not in checks.values()
 
 
+@pytest.mark.parametrize('archive_job', [True, False], ids=['archive job', 'clean publisher build'])
+def test_every_build_applies_the_overlap_check_against_the_committed_copy(folder, monkeypatch, capsys, archive_job):
+    """34 of the 40 VNRs are kept and every shortage row still joins: refused everywhere, not only where an earlier download is on disk."""
+    changed = register(kept=34)
+    register_check.check(changed, TODAY, None, [str(100000 + i) for i in range(8)])  # only the overlap is wrong
+    serve(monkeypatch, {OLD: changed, NEW: changed})
+    found = run(folder, monkeypatch, look_for_next=archive_job, update_baseline=archive_job)
+    assert found == dict({'register_status': 'fallback'}, **({'next_register': 'invalid'} if archive_job else {}))
+    assert 'only 34 of the 40 VNRs' in capsys.readouterr().out
+    assert in_use(folder) == register('2026-12-01') == copy_in_repository(folder)[0]
+
+
 def test_a_wrongly_approved_file_is_not_used(folder, monkeypatch):
-    """The approval is checked again at every fetch: a file with other VNRs does not replace the copy in use."""
-    serve(monkeypatch, {OLD: register()})
-    run(folder, monkeypatch)
+    """The approval is checked again at every fetch: a file with other VNRs does not replace the committed copy."""
     approve(folder, NEW)
     serve(monkeypatch, {OLD: register(), NEW: register(first=200000)})
-    assert run(folder, monkeypatch)['register_status'] == 'fallback'
-    assert in_use(folder) == register() and metadata(folder)['register_file'] == OLD
+    assert run(folder, monkeypatch, update_baseline=True)['register_status'] == 'fallback'
+    assert in_use(folder) == register('2026-12-01') and metadata(folder)['register_file'] == OLD
+    assert copy_in_repository(folder)[1]['register_file'] == OLD
 
 
-@pytest.mark.parametrize('left', [None, b'previous'], ids=['no copy', 'damaged copy'])
-def test_without_a_good_copy_nothing_unchecked_stays_on_disk(folder, monkeypatch, left):
-    if left:
-        (folder / 'data/source/register.xml').write_bytes(left)
-        (folder / 'data/source/register-metadata.json').write_text('{"register_file": "x"}', encoding='utf-8')
-    serve(monkeypatch, {NEW: register()})
-    with pytest.raises(fetch_register.RegisterSourceError, match='UNUSABLE.*2026'):
-        run(folder, monkeypatch)
-    assert outputs(folder) == {'register_status': 'failed', 'next_register': 'ready'}
+def damage(folder, how):
+    if how == 'missing':
+        (folder / fetch_register.BASELINE).unlink()
+    elif how == 'other bytes':
+        (folder / fetch_register.BASELINE).write_bytes(lzma.compress(register('2026-12-02')))
+    else:
+        (folder / fetch_register.BASELINE).write_bytes((folder / fetch_register.BASELINE).read_bytes()[:50])
+
+
+@pytest.mark.parametrize('how', ['missing', 'other bytes', 'cut'])
+def test_without_a_usable_committed_copy_no_file_is_accepted(folder, monkeypatch, how):
+    """The full check cannot be made, so even a good download is refused, and nothing unchecked stays on disk."""
+    (folder / 'data/source/register.xml').write_bytes(b'previous')
+    damage(folder, how)
+    serve(monkeypatch, {OLD: register(), NEW: register()})
+    with pytest.raises(fetch_register.RegisterSourceError, match='UNUSABLE.*committed copy cannot be used'):
+        run(folder, monkeypatch, update_baseline=True)
+    assert outputs(folder) == {'register_status': 'failed', 'next_register': 'unknown'}
     assert not (folder / 'data/source/register.xml').exists() and not (folder / 'data/source/register-metadata.json').exists()
 
 
-def test_a_file_that_does_not_join_the_shortage_list_is_refused(folder, monkeypatch):
-    serve(monkeypatch, {OLD: register(first=200000)})
-    with pytest.raises(fetch_register.RegisterSourceError, match='shortage rows join'):
-        run(folder, monkeypatch)
+@pytest.mark.parametrize('run_date, today, replaced', [
+    ('2026-12-07', date(2026, 12, 7), False),   # 6 days newer
+    ('2026-12-08', date(2026, 12, 8), True),    # 7 days newer
+    ('2026-12-03', date(2026, 12, 8), True),    # Fimea stopped updating the file: its last version is kept
+    ('2026-11-20', date(2026, 12, 4), False),   # never an older one
+])
+def test_when_the_committed_copy_is_replaced(folder, monkeypatch, run_date, today, replaced):
+    serve(monkeypatch, {OLD: register(run_date)})
+    run(folder, monkeypatch, today, update_baseline=True)
+    data, info = copy_in_repository(folder)
+    assert data == register(run_date if replaced else '2026-12-01')
+    assert info['register_date'] == (run_date if replaced else '2026-12-01') and info['vnr_count'] == PACKAGES
+    assert info['sha256'] == hashlib.sha256(data).hexdigest()
+
+
+def test_only_the_archive_job_replaces_the_committed_copy(folder, monkeypatch):
+    serve(monkeypatch, {OLD: register('2026-12-20')})
+    run(folder, monkeypatch, date(2026, 12, 20), look_for_next=False)
+    assert copy_in_repository(folder)[0] == register('2026-12-01')
+
+
+def test_flags_with_white_space_are_read_like_plain_flags(folder, tmp_path):
+    """XML allows white space around the value. The check and every reader use triage.register_flag."""
+    plain = register()
+    padded = plain.replace(b'<Kaupan>1</Kaupan>', b'<Kaupan>\n  1 </Kaupan>').replace(b'<Saatavuushairio>0<', b'<Saatavuushairio> 0 <')
+    assert padded != plain
+    register_check.check(padded, TODAY, register_check.read(plain)[0])
+    wanted = {str(100000 + i) for i in range(8)}
+    seen = []
+    for name, data in (('plain.xml', plain), ('padded.xml', padded)):
+        path = tmp_path / name
+        path.write_bytes(data)
+        members, audit_members = {}, audit_groups.read_register(path)
+        products = build.register(path, wanted, wanted, members=members, day='2026-12-04')
+        seen.append((products, members, counts.holder_pass(path, wanted), ledger.rows_for('2026-12-04', build.read_snapshot(folder / 'data/snapshots/2026-12-04.txt'), path, folder / 'data/snapshots/2026-12-04.txt'),
+                     [(p['market'], p['shortage_flag']) for p in audit_members]))
+    (products, members, holders, rows, audit), padded_seen = seen
+    assert padded_seen[:3] == (products, members, holders) and padded_seen[4] == audit
+    assert holders[0]['Yritys']['on_market'] == PACKAGES and audit[0] == ('1', '0')
+    strip_hash = lambda out: [{k: v for k, v in r.items() if k != 'register_sha256'} for r in out]
+    assert strip_hash(padded_seen[3]) == strip_hash(rows)
+
+
+def test_the_repository_has_a_usable_committed_copy():
+    facts, info = fetch_register.load_baseline(date.today())
+    assert fetch_register.NAME.fullmatch(info['register_file']) and len(facts.vnrs) == info['vnr_count']
+
+
+def test_a_file_that_does_not_join_the_shortage_list_is_refused(folder, monkeypatch, capsys):
+    rows = ''.join(SNAPSHOT.splitlines(keepends=True)[1:]).replace('\n1000', '\n2000').replace('100000;', '200000;', 1)
+    (folder / 'data/snapshots/2026-12-05.txt').write_text(SNAPSHOT.splitlines(keepends=True)[0] + rows, encoding='utf-8')
+    serve(monkeypatch, {OLD: register()})
+    assert run(folder, monkeypatch)['register_status'] == 'fallback'
+    assert 'only 0 of 8 shortage rows join' in capsys.readouterr().out
 
 
 def test_the_calendar_does_not_choose_the_file(folder, monkeypatch):
@@ -291,10 +377,30 @@ def test_the_alert_step_opens_and_closes_the_new_file_entries(found, expected):
     assert result.stdout.splitlines() == expected
 
 
-def test_the_workflows_keep_and_restore_the_last_good_register():
+def test_the_workflows_use_the_committed_copy():
     archive, pages = ((ROOT / '.github/workflows' / name).read_text(encoding='utf-8') for name in ('archive.yml', 'pages.yml'))
-    order = [archive.index(text) for text in ('name: Check and archive source', 'actions/cache/restore@', 'fetch_register.py --check-next', 'actions/cache/save@')]
-    assert order == sorted(order)
-    assert "if: steps.register.outputs.register_status == 'ok'" in archive
+    assert 'fetch_register.py --check-next --update-baseline' in archive
+    assert 'actions/cache' not in archive + pages
+    assert archive.index('--check-baseline') < archive.index('git add data/register')
     assert "needs.archive.outputs.register_status == 'fallback'" in archive
-    assert pages.index('actions/cache/restore@') < pages.index('python scripts/fetch_register.py')
+
+
+@pytest.mark.parametrize('whole', [True, False])
+def test_the_commit_step_stages_only_a_whole_register_copy(tmp_path, whole):
+    bash = find_bash()
+    if not bash or not shutil.which('git'):
+        pytest.skip('needs a working bash and git')
+    workflow = (ROOT / '.github/workflows/archive.yml').read_text(encoding='utf-8')
+    block = workflow[workflow.index('# register copy guard start'):workflow.index('# register copy guard end')]
+    git(tmp_path, 'init', '-q')
+    git(tmp_path, 'config', 'core.autocrlf', 'false')
+    (tmp_path / 'data/register').mkdir(parents=True)
+    (tmp_path / 'data/register/baseline.json').write_text('old', encoding='utf-8')
+    git(tmp_path, 'add', 'data')
+    git(tmp_path, 'commit', '-q', '-m', 'base')
+    (tmp_path / 'data/register/baseline.json').write_text('new', encoding='utf-8')
+    # `python` stands for the --check-baseline call and answers as it would.
+    script = f'python() {{ return {0 if whole else 1}; }}\n' + '\n'.join(line.strip() for line in block.splitlines())
+    subprocess.run([bash, '-e', '-c', script], cwd=tmp_path, check=True, capture_output=True)
+    assert git(tmp_path, 'diff', '--cached', '--name-only').split() == (['data/register/baseline.json'] if whole else [])
+    assert (tmp_path / 'data/register/baseline.json').read_text(encoding='utf-8') == ('new' if whole else 'old')

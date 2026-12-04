@@ -90,6 +90,13 @@ def medicine_name(substances):
     return ' + '.join(names) if len(names) <= MAX_NAMED_SUBSTANCES else ''
 
 
+def register_flag(element, path):
+    """A yes/no field of a register record (`Kaupan`, `Saatavuushairio`) without the white space XML allows around the value; None when the
+    element is absent. Every reader of these fields, the structure check included, uses this: " 1" must never read as "not 1"."""
+    text = element.findtext(path)
+    return None if text is None else text.strip()
+
+
 def on_market(p, day):
     """Whether a register package was on the market on `day`, from its market entry and exit dates; the market flag decides when no date is given."""
     entry, exit_ = p.get('entry') or '', p.get('exit') or ''

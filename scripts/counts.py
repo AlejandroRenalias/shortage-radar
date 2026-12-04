@@ -29,7 +29,7 @@ from pathlib import Path
 from build import ROOT, group_key, read_snapshot, register
 from ledger import LEDGER, read_rows, run_day, sha256, snapshot_candidates
 from source_age import register_date
-from triage import on_market
+from triage import on_market, register_flag
 
 
 def holder_name(text):
@@ -44,7 +44,7 @@ def holder_pass(path, wanted):
         if el.tag == 'Pakkaus':
             ref, vnr = el.get('Laakevalmiste-ref'), el.findtext('VNR-numero')
             # A VNR written twice in the register counts once, as in the ledger, which counts packages by VNR.
-            if el.findtext('Kaupanolo/Kaupan') == '1' and not (vnr and vnr in seen):
+            if register_flag(el, 'Kaupanolo/Kaupan') == '1' and not (vnr and vnr in seen):
                 market[ref] += 1
                 seen.add(vnr)
             if vnr in wanted:
