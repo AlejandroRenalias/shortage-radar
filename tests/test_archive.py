@@ -122,6 +122,7 @@ def test_later_steps_still_run_after_a_same_day_refetch(repository, monkeypatch,
     monkeypatch.setattr(ledger, 'ROOT', root)
     monkeypatch.setattr(build, 'ROOT', root)
     (root / 'data/source/register.xml').write_text('<Perusrekisteri><Ajopvm>2026-11-02</Ajopvm></Perusrekisteri>', encoding='utf-8')
+    monkeypatch.setattr(ledger, 'require_join', lambda *args: None)  # the register here is empty; the join rule has its own tests
     assert ledger.record('2026-11-02', tmp_path / 'ledger', root / 'data/source/register.xml') == 720
 
 

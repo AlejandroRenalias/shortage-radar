@@ -8,6 +8,9 @@ changing that name (docs/internals.md, "Basic register"). The calendar is not us
 - Every download gets the full check (scripts/register_check.py), which includes the overlap with that copy. When the file
   cannot be downloaded or fails, the copy is used, with its own run date. With no usable copy nothing is accepted: the
   run stops and no register is left on disk.
+- The copy is used only when every VNR of the latest shortage snapshot is in it (register_check.require_join). Otherwise the
+  run stops the same way: the archive job still saves the snapshot and records nothing derived from a register, and a site
+  build stops, so the last published site stays.
 - With `--check-next` (the archive job) the run also looks for a file named for a later year, checks it the same way and
   reports the result. That file is never used.
 - With `--update-baseline` (the archive job) a checked download replaces the committed copy when `refresh_due` says so.
@@ -28,7 +31,7 @@ from zoneinfo import ZoneInfo
 
 from archive import ROOT, download
 from build import read_snapshot
-from register_check import RegisterInvalid, check
+from register_check import RegisterInvalid, RegisterJoinError, check, require_join
 from source_age import STALE_DAYS, iso_day
 
 MIN_BYTES = 1_000_000
@@ -173,7 +176,14 @@ def main(today=None, look_for_next=False, update_baseline=False):
         print(f'{name}: run date {facts.run_date}, file modified {modified}')
     except Exception as failure:
         error = failure
-        if baseline:
+        usable = bool(baseline)
+        if usable:
+            try:
+                require_join(shortages, baseline.known)
+            except RegisterJoinError as refused:
+                usable = False
+                error = RegisterSourceError(f'{type(failure).__name__}: {failure}; the committed copy cannot be used for this shortage list: {refused}')
+        if usable:
             with lzma.open(ROOT / BASELINE) as source, temporary.open('wb') as copy:
                 shutil.copyfileobj(source, copy)
             temporary.replace(target)

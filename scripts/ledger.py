@@ -6,8 +6,8 @@ short; null when there is no group), the `register_date` of the basic register u
 (`shortages_sha256`, `register_sha256`) so a row can be tied to the files it came from.
 
 A VNR with several notices in the file gets one row: the notice with the latest notification date (then the latest start date, then the company).
-The job can run several times a day. The first run of a day writes its rows; later runs on that day add nothing, so a day is
-never listed twice. The month file is never written in place: the earlier rows and the whole new day go to a temporary file, which is
+The job can run several times a day. The first run of a day that can write its rows does; later runs on that day add nothing, so a day is
+never listed twice. No rows are written when a VNR of the snapshot is not in the register (register_check.require_join). The month file is never written in place: the earlier rows and the whole new day go to a temporary file, which is
 flushed to disk, checked and renamed over the month file. A day is never changed afterwards, so rows written before `critical` was renamed `no_alternative`
 keep the old name in `impact`; the two names are one level. The ledger describes only what the files said on the day; a gap in the
 dates means the job did not record those days.
@@ -24,6 +24,7 @@ from zoneinfo import ZoneInfo
 
 from build import ROOT, load_snapshots, register
 from record_triage import register_date
+from register_check import require_join
 from triage import canonical_impact, level
 
 LEDGER = ROOT / 'data/ledger'
@@ -114,6 +115,7 @@ def snapshot_candidates(day, folder):
 def rows_for(day, rows, register_path, shortage_path):
     vnrs = {r['NordicArticleNumber'] for r in rows}
     products = register(register_path, vnrs, vnrs, day=day)
+    require_join(vnrs, products)  # no rows at all rather than a false one; a later run of the day writes them
     hashes = {'shortages_sha256': sha256(shortage_path), 'register_sha256': sha256(register_path)}
     # One row for each VNR: when a VNR has several notices, the one with the latest notification date wins, then the latest
     # start date, then the company name, so the same file always gives the same row.

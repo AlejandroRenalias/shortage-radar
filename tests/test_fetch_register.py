@@ -20,6 +20,7 @@ import build
 import counts
 import fetch_register
 import ledger
+import record_triage
 import register_check
 import source_age
 import validate_daily
@@ -303,12 +304,93 @@ def test_the_repository_has_a_usable_committed_copy():
     assert fetch_register.NAME.fullmatch(info['register_file']) and len(facts.vnrs) == info['vnr_count']
 
 
-def test_a_file_that_does_not_join_the_shortage_list_is_refused(folder, monkeypatch, capsys):
+def test_a_file_that_does_not_join_the_shortage_list_is_refused(folder, monkeypatch):
     rows = ''.join(SNAPSHOT.splitlines(keepends=True)[1:]).replace('\n1000', '\n2000').replace('100000;', '200000;', 1)
     (folder / 'data/snapshots/2026-12-05.txt').write_text(SNAPSHOT.splitlines(keepends=True)[0] + rows, encoding='utf-8')
     serve(monkeypatch, {OLD: register()})
-    assert run(folder, monkeypatch)['register_status'] == 'fallback'
-    assert 'only 0 of 8 shortage rows join' in capsys.readouterr().out
+    with pytest.raises(fetch_register.RegisterSourceError, match='only 0 of 8 shortage rows join.*committed copy cannot be used.*8 of the 8 VNRs'):
+        run(folder, monkeypatch)
+    assert not (folder / 'data/source/register.xml').exists()
+
+
+def shortage_list_with_a_new_package(folder):
+    """40 rows of today: 39 VNRs the committed copy has and one, 100040, that only a register of today has."""
+    header, row = SNAPSHOT.splitlines(keepends=True)[:2]
+    rows = ''.join(row.replace('100000;', f'{v};', 1) for v in [*range(100000, 100039), 100040])
+    (folder / 'data/snapshots/2026-12-04.txt').write_text(header + rows, encoding='utf-8')
+
+
+def history_writers(folder):
+    """The three steps of the archive job that keep register-derived history, as it calls them."""
+    book, path = folder / 'data/ledger', folder / 'data/source/register.xml'
+    return {'triage': lambda: record_triage.record(folder / 'data/triage-counts.json', path),
+            'ledger': lambda: ledger.record('2026-12-04', book, path),
+            'counts': lambda: counts.record('2026-12-04', book, path, folder / 'data/snapshots')}
+
+
+def nothing_recorded(folder):
+    return not (folder / 'data/triage-counts.json').exists() and not [p for p in (folder / 'data/ledger').rglob('*') if p.is_file()]
+
+
+def assert_the_day_is_recorded(folder, monkeypatch):
+    monkeypatch.setattr(record_triage, 'ROOT', folder)
+    steps = history_writers(folder)
+    assert steps['triage']()['total'] == 40 and steps['ledger']() == 40 and steps['counts']() > 0
+    results = validate_daily.run('2026-12-04', ledger_folder=folder / 'data/ledger', register_path=folder / 'data/source/register.xml',
+                                 snapshot_folder=folder / 'data/snapshots')
+    assert 'FAIL' not in {r.status for r in results}
+    assert all(r['group'] for r in ledger.read_rows(folder / 'data/ledger'))
+
+
+def test_one_vnr_missing_from_the_committed_copy_records_nothing_and_a_later_run_does(folder, monkeypatch):
+    shortage_list_with_a_new_package(folder)
+    snapshot = (folder / 'data/snapshots/2026-12-04.txt').read_bytes()
+    serve(monkeypatch, {})  # outage
+    with pytest.raises(fetch_register.RegisterSourceError, match=r'UNUSABLE.*1 of the 40 VNRs of the shortage snapshot are not in the register \(100040\)'):
+        run(folder, monkeypatch)
+    assert outputs(folder)['register_status'] == 'failed' and not (folder / 'data/source/register.xml').exists()
+    for step in history_writers(folder).values():
+        with pytest.raises((OSError, ValueError)):
+            step()
+    assert nothing_recorded(folder) and (folder / 'data/snapshots/2026-12-04.txt').read_bytes() == snapshot
+    checks = validate_daily.run('2026-12-04', ledger_folder=folder / 'data/ledger', register_path=folder / 'data/source/register.xml',
+                                snapshot_folder=folder / 'data/snapshots')
+    assert [(r.number, r.status) for r in checks] == [(0, 'FAIL')]  # the data-validation alert
+    # Later the same day Fimea answers again.
+    serve(monkeypatch, {OLD: register(number=PACKAGES + 1, kept=PACKAGES + 1)})
+    assert run(folder, monkeypatch)['register_status'] == 'ok'
+    assert_the_day_is_recorded(folder, monkeypatch)
+
+
+def test_a_download_missing_one_vnr_is_used_but_records_nothing(folder, monkeypatch):
+    """The same rule for a fresh download: it passes the file check (95%), the history waits for a register that has every package."""
+    shortage_list_with_a_new_package(folder)
+    serve(monkeypatch, {OLD: register()})
+    assert run(folder, monkeypatch)['register_status'] == 'ok'
+    monkeypatch.setattr(record_triage, 'ROOT', folder)
+    steps = history_writers(folder)
+    for name in ('triage', 'ledger'):
+        with pytest.raises(register_check.RegisterJoinError, match='100040'):
+            steps[name]()
+    with pytest.raises(counts.CountsInputError):
+        steps['counts']()
+    assert nothing_recorded(folder)
+    serve(monkeypatch, {OLD: register(number=PACKAGES + 1, kept=PACKAGES + 1)})
+    run(folder, monkeypatch)
+    assert_the_day_is_recorded(folder, monkeypatch)
+
+
+def test_a_site_build_stops_when_the_committed_copy_misses_one_vnr(folder, monkeypatch):
+    """GitHub Pages and Cloudflare: the fetch fails and leaves no register, so nothing is built and the published site stays."""
+    shortage_list_with_a_new_package(folder)
+    serve(monkeypatch, {})
+    with pytest.raises(fetch_register.RegisterSourceError, match='1 of the 40 VNRs'):
+        run(folder, monkeypatch, look_for_next=False)
+    with pytest.raises(FileNotFoundError):
+        build.build()
+    assert not (folder / 'site').exists()
+    pages = (ROOT / '.github/workflows/pages.yml').read_text(encoding='utf-8')
+    assert re.search(r'- run: python scripts/fetch_register.py\n\s+- run: python scripts/build.py\n', pages)
 
 
 def test_the_calendar_does_not_choose_the_file(folder, monkeypatch):

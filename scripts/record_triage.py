@@ -7,6 +7,7 @@ snapshot date. A later run on the same date replaces that date's entry.
 import json
 
 from build import ROOT, load_snapshots, register
+from register_check import require_join
 from source_age import register_date
 from triage import ALIASES, LEVELS, counts, one_per_vnr, with_aliases
 
@@ -19,6 +20,7 @@ NOTE = ('Impact triage counts of the latest snapshot, computed with the basic re
 def entry(day, rows, register_path):
     vnrs = {r['NordicArticleNumber'] for r in rows}
     products = register(register_path, vnrs, vnrs)
+    require_join(vnrs, products)  # the file is not touched: a missing package would be counted as having no group
     current = [dict({'other_packages_count': 0}, **products.get(r['NordicArticleNumber'], {}), **r) for r in one_per_vnr(rows)]
     return dict({'date': day, 'register_date': register_date(register_path), 'total': len(current)}, **with_aliases(counts(current)))
 
