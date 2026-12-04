@@ -359,9 +359,34 @@ const UI_PATHS = {
   nogroup: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.500 12h7"/>',
   vet: '<circle cx="6.500" cy="10.500" r="1.800"/><circle cx="10" cy="6" r="1.800"/><circle cx="14.500" cy="6" r="1.800"/><circle cx="18" cy="10.500" r="1.800"/><path d="M12 12c-2.500 0-4.500 2.800-4.500 5 0 1.500 1.200 2.500 2.500 2.500.8 0 1.300-.4 2-.4s1.200.4 2 .4c1.300 0 2.500-1 2.500-2.500 0-2.200-2-5-4.500-5z"/>',
   chevron: '<path d="m9 6 6 6-6 6"/>',
-  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>'
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  external: '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>'
 };
 function uiIcon(name, size = 20) { return `<svg class="uicon" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" focusable="false">${UI_PATHS[name]}</svg>`; }
+
+// ---- Links by VNR to two outside services
+// Plain links only: the site never requests anything from these services and never shows what they say. The two address formats were
+// checked by hand; the services do not document them. A VNR is six digits with its leading zeros; without one there is no link.
+function padVnr(value) { const v = String(value ?? '').trim(); return /^[0-9]{1,6}$/.test(v) && Number(v) > 0 ? v.padStart(6, '0') : ''; }
+function apteekkiUrl(value) { const v = padVnr(value); return v ? `https://www.apteekki.fi/laakehaku.html?ehto=${v}` : ''; }
+function farmastoUrl(value) { const v = padVnr(value); return v ? `https://www.farmasto.fi/search?q=${v}` : ''; }
+const OUTSIDE = 'target="_blank" rel="noopener"';
+// The small link of one package in a list of interchangeable packages: only the name of the service, so the list says nothing about stock.
+// The accessible name adds which package it is for.
+function stockLink(p) {
+  const url = apteekkiUrl(p.vnr), t = copy[language];
+  if (!url) return '';
+  const what = [nameWithStrength(p) || p.name, packText(p), `VNR ${padVnr(p.vnr)}`].filter(Boolean).join(', ');
+  return `<a class="stock-link" href="${esc(url)}" ${OUTSIDE} aria-label="${esc(t.linkStockSmallLabel(what))}"><span>Apteekki.fi</span>${uiIcon('external', 16)}</a>`;
+}
+// The two cards of one package, in the style of the Research card on the Trends page.
+function serviceLinksMarkup(value) {
+  const t = copy[language];
+  if (!padVnr(value)) return '';
+  const card = (url, icon, service, action, note) => `<a class="path path-go" href="${esc(url)}" ${OUTSIDE}>${uiIcon(icon, 28)}<span class="path-body"><strong>${service}</strong><span>${esc(t.linksOpens)}</span></span>`
+    + `<span class="btn"><span>${esc(action)}</span><span aria-hidden="true">→</span></span><span class="path-note">${esc(note)}</span></a>`;
+  return `<section class="vnr-links" aria-label="${esc(t.linksLabel)}">${card(apteekkiUrl(value), 'pharmacy', 'Apteekki.fi', t.linkStockButton, t.linkStockNote)}${card(farmastoUrl(value), 'info', 'Farmasto', t.linkInfoButton, t.linkInfoNote)}</section>`;
+}
 
 // ---- Status, sorting and filters
 const DAY = 86400000;
