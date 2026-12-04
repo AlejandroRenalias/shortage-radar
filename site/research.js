@@ -43,7 +43,9 @@ function validCompanies(c, last) {
   return ok && sum(c.top.map(r => r.listed)) === c.top_packages && c.top_packages <= last.count;
 }
 function validGroups(g, last) {
-  return sameKeys(g, ['in_groups', 'no_group', 'count', 'top_packages', 'single']) && Object.values(g).every(isCount) && g.in_groups + g.no_group === last.count
+  // `unknown` (packages that are not in the register) is there only when there is one.
+  const keys = ['in_groups', 'no_group', 'count', 'top_packages', 'single', ...('unknown' in g ? ['unknown'] : [])];
+  return sameKeys(g, keys) && Object.values(g).every(isCount) && g.in_groups + g.no_group + (g.unknown || 0) === last.count
     && g.top_packages <= g.in_groups && g.single <= g.count && g.count <= g.in_groups && (g.count > 0 || g.in_groups === 0);
 }
 function validData(d) {
@@ -154,6 +156,7 @@ function concentrationCard(d) {
   // The largest groups: at most ten, and never more than there are. With no group the sentence is left out.
   add(c, el('h3', null, t.rsConCompanies), list, el('p', null, t.rsConShare(n(co.top.length), n(co.top_packages), n(last), n(co.count))), el('p', 'note', t.rsConNote),
     el('h3', null, t.rsGroupsTitle), g.count > 0 ? el('p', null, t.rsGroupsText(n(g.in_groups), n(g.count), n(Math.min(g.count, TOP_GROUPS)), n(g.top_packages), n(g.single), n(g.no_group))) : null,
+    g.unknown ? el('p', null, t.rsGroupsUnknown(n(g.unknown))) : null,
     el('p', 'note', t.rsNotListed), archiveLine(d));
   return c;
 }

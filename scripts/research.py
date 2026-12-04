@@ -16,7 +16,7 @@ from collections import Counter
 from pathlib import Path
 
 from gaps import MAX_GAP_DAYS, add_capture, days_between, is_gap
-from triage import one_per_vnr
+from triage import UNKNOWN, one_per_vnr
 
 V = 1
 META_KEYS = ('archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked')
@@ -94,10 +94,11 @@ def now_parts(current, counts):
         rows.append({'company': name, 'listed': n, 'register_total': on_market if listed == n and on_market >= n else None})
     sizes = Counter(e['substitution_group'] for e in current if e.get('substitution_group'))
     ordered = sorted(sizes.values(), reverse=True)
+    unknown = sum(e.get('impact') == UNKNOWN for e in current)  # not in the register: nothing is said about its group
     return {'categories': items,
             'companies': {'count': len(by_company), 'top': rows, 'top_packages': sum(r['listed'] for r in rows)},
-            'groups': {'in_groups': sum(sizes.values()), 'no_group': len(current) - sum(sizes.values()), 'count': len(sizes), 'top_packages': sum(ordered[:TOP_GROUPS]),
-                       'single': sum(1 for n in ordered if n == 1)}}
+            'groups': dict({'in_groups': sum(sizes.values()), 'no_group': len(current) - sum(sizes.values()) - unknown, 'count': len(sizes), 'top_packages': sum(ordered[:TOP_GROUPS]),
+                            'single': sum(1 for n in ordered if n == 1)}, **({'unknown': unknown} if unknown else {}))}
 
 
 def build_research(events, history, meta, current, counts=None):
@@ -156,7 +157,7 @@ def differences(doc, site):
         why.append('companies')
     if any(r['register_total'] is not None and r['register_total'] < r['listed'] for r in doc['companies']['top']):
         why.append('denominator')
-    if doc['groups'] != again['groups'] or doc['groups']['in_groups'] + doc['groups']['no_group'] != len(notices):
+    if doc['groups'] != again['groups'] or doc['groups']['in_groups'] + doc['groups']['no_group'] + doc['groups'].get('unknown', 0) != len(notices):
         why.append('groups')
     return sorted(set(why))
 

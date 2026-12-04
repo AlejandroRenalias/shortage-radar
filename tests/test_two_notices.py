@@ -72,7 +72,7 @@ def test_group_page_tally_and_rows_count_a_package_once():
 def test_the_recorded_triage_counts_count_a_package_once(monkeypatch, tmp_path):
     snapshots, packages = fixture()
     monkeypatch.setattr(record_triage, 'register', lambda *args: {})
-    monkeypatch.setattr(record_triage, 'require_join', lambda *args: None)  # no register here; the join rule has its own tests
     monkeypatch.setattr(record_triage, 'register_date', lambda path: DAYS[1])
     entry = record_triage.entry(DAYS[1], snapshots[1][1], tmp_path / 'register.xml')
-    assert entry['total'] == sum(entry[k] for k in ('substitute', 'no_alternative', 'nogroup', 'vet')) == packages
+    # No register here: every package is `unknown`, and still counted once.
+    assert entry['total'] == entry['unknown'] == packages and entry['nogroup'] == 0

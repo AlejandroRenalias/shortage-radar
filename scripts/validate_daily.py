@@ -6,7 +6,8 @@ prints one line for each check (`::error::` for FAIL, `::warning::` for WARN) an
 updates the `data-validation` entry of the data-pipeline issue (scripts/pipeline_alert.py) and closes it when the checks pass again.
 A WARN is written to the run log and does not open the issue.
 
-1. Every ledger VNR joins to the register (VNR or old VNR).                                  FAIL
+1. Every ledger VNR joins to the register (VNR or old VNR). Every VNR that does not, and every  FAIL
+   row recorded as `unknown`, is named.
 2. `alternatives` is the same for all packages of a group; null exactly when the group is empty. FAIL
 3. No duplicate (date, vnr) in the month file.                                               FAIL
 4. The row count is within 10% of the previous recorded day.                                 WARN
@@ -33,12 +34,12 @@ import counts as daily_counts
 from build import ROOT, group_key, read_snapshot, register
 from ledger import LEDGER, read_rows, run_day, sha256, snapshot_candidates
 from source_age import STALE_DAYS, iso_day
-from triage import LEVELS
+from triage import LEVELS, UNKNOWN
 
 ROW_CHANGE_LIMIT = 0.10
 # The last day whose ledger rows carry the old level name `critical` (the rename to `no_alternative` first shows on 25 Nov 2026).
 LAST_CRITICAL_DAY = '2026-11-24'
-ALLOWED_IMPACT = set(LEVELS)
+ALLOWED_IMPACT = {*LEVELS, UNKNOWN}
 EXAMPLES = 5
 
 Result = namedtuple('Result', 'number name status message')
@@ -57,8 +58,12 @@ def verdict(number, name, bad, fail_status, ok='ok', problem=''):
 
 
 def check_join(rows, joined):
-    """1. Every ledger VNR is a VNR or old VNR of a register package. `joined` is the set of the VNRs that did."""
-    return verdict(1, 'ledger VNRs join to the register', {r['vnr'] for r in rows} - set(joined), 'FAIL', f'{len(rows)} rows join', 'not in the register:')
+    """1. Every ledger VNR is a VNR or old VNR of a register package. `joined` is the set of the VNRs that did. This is the coverage alert, so it
+    names every VNR, not only the first examples; a row recorded as `unknown` is one of them whatever the register on disk says now."""
+    missing = sorted(({r['vnr'] for r in rows} - set(joined)) | {r['vnr'] for r in rows if r['impact'] == UNKNOWN})
+    if missing:
+        return Result(1, 'ledger VNRs join to the register', 'FAIL', f'not in the register: {len(missing)}: {", ".join(missing)}')
+    return Result(1, 'ledger VNRs join to the register', 'PASS', f'{len(rows)} rows join')
 
 
 def check_alternatives_per_group(rows):
@@ -218,12 +223,18 @@ def run(day, ledger_folder=LEDGER, register_path=ROOT / 'data/source/register.xm
     counts_path = daily_counts.counts_folder(ledger_folder) / f'{day}.jsonl'
     results.append(check_counts(rows, [json.loads(line) for line in counts_path.read_text(encoding='utf-8').splitlines()] if counts_path.exists() else None))
     hashes = {r['register_sha256'] for r in rows}
+    # Rows recorded as unknown are reported even when check 1 cannot be judged against the register on disk.
+    unjudged = not register_path.exists() or (hashes != {sha256(register_path)} and not force_register)
+    if unjudged and any(r['impact'] == UNKNOWN for r in rows):
+        results.append(check_join(rows, {r['vnr'] for r in rows}))
     if not register_path.exists():
         for n, name in ((1, 'ledger VNRs join to the register'), (5, '`alternatives` at most the other packages of the group')):
-            results.append(Result(n, name, 'SKIP', 'no register file'))
+            if not any(r.number == n for r in results):
+                results.append(Result(n, name, 'SKIP', 'no register file'))
     elif hashes != {sha256(register_path)} and not force_register:
         for n, name in ((1, 'ledger VNRs join to the register'), (5, '`alternatives` at most the other packages of the group')):
-            results.append(Result(n, name, 'SKIP', 'the register file is not the one the ledger rows were made with (a later run of the day downloaded a newer one)'))
+            if not any(r.number == n for r in results):
+                results.append(Result(n, name, 'SKIP', 'the register file is not the one the ledger rows were made with (a later run of the day downloaded a newer one)'))
     else:
         joined, others = register_facts(rows, register_path, day)
         results += [check_join(rows, joined), check_other_packages(rows, others)]

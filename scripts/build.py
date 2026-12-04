@@ -21,7 +21,7 @@ from pages import render_pages
 from removed import removed_index
 from slices import package_shards, summary
 from source_age import register_date
-from triage import is_available_alternative, level, medicine_name, newly_critical, register_flag
+from triage import UNKNOWN, is_available_alternative, level, medicine_name, newly_critical, register_flag
 
 ROOT = Path(__file__).resolve().parents[1]
 # MAX_GAP_DAYS (scripts/gaps.py): captures further apart than this are not joined into one continuous series,
@@ -387,7 +387,7 @@ def build():
             search_words[e['NordicArticleNumber']] = e.pop('substance_fi')
         if e['removed_on'] is None:
             e.setdefault('other_packages_count', 0)
-            e['impact'] = level(e)
+            e['impact'] = level(e) if e['NordicArticleNumber'] in products else UNKNOWN
             e['medicine'] = medicine_name(e.get('substances', ''))
         else:
             e.pop('other_packages_count', None)

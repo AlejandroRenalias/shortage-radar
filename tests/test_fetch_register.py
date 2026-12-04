@@ -362,22 +362,46 @@ def test_one_vnr_missing_from_the_committed_copy_records_nothing_and_a_later_run
     assert_the_day_is_recorded(folder, monkeypatch)
 
 
-def test_a_download_missing_one_vnr_is_used_but_records_nothing(folder, monkeypatch):
-    """The same rule for a fresh download: it passes the file check (95%), the history waits for a register that has every package."""
+def test_a_download_missing_one_vnr_writes_the_day_with_that_package_unknown(folder, monkeypatch):
+    """A checked download needs the 95% join only: 39 of 40 packages are recorded as usual, the other as `unknown`, never as a real category."""
     shortage_list_with_a_new_package(folder)
     serve(monkeypatch, {OLD: register()})
     assert run(folder, monkeypatch)['register_status'] == 'ok'
     monkeypatch.setattr(record_triage, 'ROOT', folder)
     steps = history_writers(folder)
-    for name in ('triage', 'ledger'):
-        with pytest.raises(register_check.RegisterJoinError, match='100040'):
-            steps[name]()
-    with pytest.raises(counts.CountsInputError):
-        steps['counts']()
-    assert nothing_recorded(folder)
-    serve(monkeypatch, {OLD: register(number=PACKAGES + 1, kept=PACKAGES + 1)})
-    run(folder, monkeypatch)
-    assert_the_day_is_recorded(folder, monkeypatch)
+    triage_entry = steps['triage']()
+    assert (triage_entry['total'], triage_entry['unknown'], triage_entry['nogroup']) == (40, 1, 0)
+    assert sum(triage_entry[k] for k in ('substitute', 'no_alternative', 'nogroup', 'vet', 'unknown')) == 40
+    assert steps['ledger']() == 40
+    rows = {r['vnr']: r for r in ledger.read_rows(folder / 'data/ledger')}
+    assert [rows['100040'][k] for k in ('impact', 'group', 'alternatives')] == ['unknown', None, None]
+    assert all(r['group'] and r['impact'] != 'unknown' for v, r in rows.items() if v != '100040')
+    assert steps['counts']() > 0
+    day_file = folder / 'data/ledger/counts/2026-12-04.jsonl'
+    counts.check_file(day_file)
+    written = counts.read_days(folder / 'data/ledger')['2026-12-04']
+    assert [r for r in written if r['type'] == 'unknown'] == [{'date': '2026-12-04', 'type': 'unknown', 'vnr': '100040', 'register_date': '2026-12-04'}]
+    assert sum(r['listed'] for r in written if r['type'] == 'company') == 39
+    # The coverage alert names the package, also after a later download of the day replaced the register file.
+    for replaced in (False, True):
+        if replaced:
+            serve(monkeypatch, {OLD: register(number=PACKAGES + 1, kept=PACKAGES + 1)})
+            run(folder, monkeypatch)
+        results = validate_daily.run('2026-12-04', ledger_folder=folder / 'data/ledger', register_path=folder / 'data/source/register.xml',
+                                     snapshot_folder=folder / 'data/snapshots')
+        failed = [r for r in results if r.status == 'FAIL']
+        assert [r.number for r in failed] == [1] and failed[0].message == 'not in the register: 1: 100040'
+        assert [r.number for r in results].count(1) == 1
+
+
+def test_a_download_below_the_95_percent_join_is_not_used(folder, monkeypatch):
+    header, row = SNAPSHOT.splitlines(keepends=True)[:2]
+    rows = ''.join(row.replace('100000;', f'{v};', 1) for v in [*range(100000, 100037), 100040, 100041, 100042])
+    (folder / 'data/snapshots/2026-12-04.txt').write_text(header + rows, encoding='utf-8')
+    serve(monkeypatch, {OLD: register()})
+    with pytest.raises(fetch_register.RegisterSourceError, match='only 37 of 40 shortage rows join.*3 of the 40 VNRs'):
+        run(folder, monkeypatch)
+    assert not (folder / 'data/source/register.xml').exists()
 
 
 def test_a_site_build_stops_when_the_committed_copy_misses_one_vnr(folder, monkeypatch):

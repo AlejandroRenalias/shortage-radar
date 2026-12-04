@@ -83,7 +83,8 @@ def test_check_8_impact():
     assert status(v.check_impact_values([row(impact=i) for i in ('substitute', 'no_alternative', 'nogroup', 'vet')])) == 'PASS'
     assert status(v.check_impact_values([row(impact='critical', date='2026-11-24')])) == 'PASS'  # an old row
     assert status(v.check_impact_values([row(impact='critical', date='2026-11-25')])) == 'FAIL'  # a row after the rename
-    assert status(v.check_impact_values([row(impact='unknown')])) == 'FAIL'
+    assert status(v.check_impact_values([row(impact='unknown')])) == 'PASS'  # not in the register; check 1 reports it
+    assert status(v.check_impact_values([row(impact='other')])) == 'FAIL'
 
 
 def test_old_critical_is_read_as_no_alternative_in_one_shared_helper(tmp_path):

@@ -18,7 +18,7 @@ MIN_VNRS, MAX_VNRS = 14_000, 30_000
 # At least this share of the VNRs of the file in use must be in another file (as a VNR or an old VNR).
 MIN_OVERLAP = 0.90
 # The share of the latest shortage rows that must join for a download to be this register at all, the same limit as build.build().
-# It is not enough to record history or to use the committed copy: see require_join.
+# It is not enough to use the committed copy: see require_join.
 MIN_SHORTAGE_JOIN = 0.95
 
 # {record: {field: smallest share of the records that must have it}}. `a/b@c` is the attribute c of the child a/b.
@@ -49,9 +49,9 @@ class RegisterJoinError(RegisterInvalid):
 
 
 def require_join(shortage_vnrs, known):
-    """The one rule for what may be derived from a register and kept: every VNR of the run's shortage snapshot is in it, by its current or an
-    old number (the same as check 1 of validate_daily.py). One missing package would be recorded as having no substitution group.
-    The ledger, the triage record (the counts follow the ledger) and the use of the committed copy all ask this. `known`: the VNRs of the register."""
+    """The rule for using the committed copy (fetch_register.py): every VNR of the run's shortage snapshot is in it, by its current or an old
+    number. The copy is older than the snapshot can be, so a gap there means the copy is behind. A checked download needs only
+    MIN_SHORTAGE_JOIN; its unmatched packages are recorded as `unknown`. `known`: the VNRs of the register."""
     wanted = set(shortage_vnrs)
     missing = sorted(wanted - set(known))
     if missing:
