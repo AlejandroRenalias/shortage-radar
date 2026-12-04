@@ -121,20 +121,22 @@ function marketText(state, registerDate) {
   return (state === 'yes' ? t.mktYes : state === 'no' ? t.mktNo : t.mktUnknown)(date);
 }
 function labelMarkup(e, status, market = '') {
-  const t = copy[language], spec = [strengthShown(e), packText(e)].filter(Boolean), kind = formKind(e.form);
-  const tab = status === 'left' ? [t.medLeft, 'ended'] : [statusLabel(status), status === 'soon' ? 'soon' : status === 'unknown' ? 'unknown' : 'now'];
+  const t = copy[language], spec = [strengthShown(e), packText(e)].filter(Boolean);
+  const tab = status === 'left' ? t.medLeft : statusLabel(status);
   const line = statusText(e, status);
-  return `<article class="pkg pkg-${status === 'left' ? 'ended' : status} label"><p class="pkg-tab">${uiIcon(tab[1], 18)}<span>${esc(tab[0])}</span></p><div class="pkg-main"><span class="pkg-icon label-icon" title="${esc(kindLabel(kind))}">${formIcon(kind, 64)}</span><div class="pkg-id"><h1 class="pkg-name">${esc(e.name || t.unavailable)}</h1>`
+  // The name first, then the one box of the page (status), then the key facts: a side column on wide screens (style.css).
+  return `<article class="label pkg-${status === 'left' ? 'ended' : status}"><h1 class="pkg-name">${esc(e.name || t.unavailable)}</h1>`
     + (spec.length ? `<p class="form pkg-spec">${spec.map(x => `<span>${esc(x)}</span>`).join(' ')}</p>` : '')
-    + `<p class="pkg-kind">${[formText(e.form), groupName(e.atc)].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}${isVet(e) ? `<span class="vet">${esc(t.veterinary)}</span>` : ''}</p></div></div>`
-    + `<p class="status-line">${esc(line)}</p>${market ? `<p class="market-line">${esc(market)}</p>` : ''}${topDatesMarkup(e, status === 'left')}</article>`;
+    + `<p class="pkg-kind">${[formText(e.form), groupName(e.atc)].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</p>`
+    + `<div class="status-box"><p class="pkg-tab">${esc(tab)}</p><p class="status-line">${esc(line)}</p>${market ? `<p class="market-line">${esc(market)}</p>` : ''}<p class="no-stock">${esc(t.noStock)}</p></div></article>`
+    + topDatesMarkup(e, status === 'left');
 }
 // The things to do with this page: show it at the pharmacy, copy its address, follow the package.
 function actionsMarkup(pharmacyOk) {
   const t = copy[language];
   return `<section class="panel actions" aria-label="${esc(t.actionsLabel)}"><div class="action-row">`
-    + (pharmacyOk ? `<button type="button" class="btn pharm-btn" id="pharm-btn" aria-haspopup="dialog">${uiIcon('pharmacy', 20)}<span>${esc(t.pharmButton)}</span></button>` : '')
-    + `<button type="button" class="btn-quiet" id="copy-page">${uiIcon('copy', 18)}<span>${esc(t.copyPage)}</span></button> <span id="copy-status" role="status"></span></div>${followMarkup()}</section>`;
+    + (pharmacyOk ? `<button type="button" class="btn pharm-btn" id="pharm-btn" aria-haspopup="dialog">${esc(t.pharmButton)}</button>` : '')
+    + `<button type="button" class="btn-quiet" id="copy-page">${esc(t.copyPage)}</button> <span id="copy-status" role="status"></span></div>${followMarkup()}</section>`;
 }
 // "Show at the pharmacy": a white full-screen view of what the page already has, for the person behind the counter. No request, no new data.
 // A data file that the page's own rules call old (the banner of renderChrome) gets no button; a mixed or unreadable one never gets this far.
@@ -303,7 +305,8 @@ function altSections(rows, classes) {
 // The one short line above the table, from `alternative_pack_size` (scripts/pack_size.py). It never says that a pharmacy has a package.
 function altSummary(e, level, rows) {
   const t = copy[language], size = e.alternative_pack_size;
-  if (level === 'vet') return `${t.impactCard_vet} ${t.impactText_vet}`;
+  // "Ask your veterinarian" is said once, under "What to do".
+  if (level === 'vet') return t.impactText_vet;
   if (level === 'nogroup') return t.altSumNogroup;
   if (level === 'unknown') return t.altSumNoRegister;
   if (level === 'no_alternative') return t.altSumNone(rows.some(row => row.short));
@@ -327,9 +330,10 @@ function altMethods(e, level, extra) {
 function impactMarkup(e, groups, extra = {}) {
   const t = copy[language], level = impactOf(e), code = e.substitution_group, group = (code && groups && groups[code]) || {available: [], short: []};
   const rows = level === 'vet' ? [] : altRows(e, group);
-  const table = rows.length ? altSections(rows, extra.classes || {}) + `<p class="alt-stock">${esc(t.altStockLine(extra.registerDate ? dateText(extra.registerDate) : ''))}</p>` : '';
-  const groupLink = code && level !== 'vet' ? `<p class="group-link"><a class="btn" href="group.html?g=${encodeURIComponent(code)}"><span>${esc(t.grpPackages)}</span>${uiIcon('arrow', 20)}</a></p>` : '';
-  const summary = `<p class="impact impact-${level}">${uiIcon(level, 20)}<span>${esc(altSummary(e, level, rows))}</span></p>`;
+  const dated = t.altRegisterDate(extra.registerDate ? dateText(extra.registerDate) : '');
+  const table = rows.length ? altSections(rows, extra.classes || {}) + (dated ? `<p class="alt-stock">${esc(dated)}</p>` : '') : '';
+  const groupLink = code && level !== 'vet' ? `<p class="group-link"><a href="group.html?g=${encodeURIComponent(code)}">${esc(t.grpPackages)}</a></p>` : '';
+  const summary = `<p class="impact impact-${level}">${esc(altSummary(e, level, rows))}</p>`;
   return `<section class="panel impact-panel" aria-labelledby="impact-title"><h2 id="impact-title">${esc(t.impactQuestion)}</h2>${summary}${table}${groupLink}${level === 'vet' ? '' : altMethods(e, level, extra)}</section>`;
 }
 // The two safety paragraphs stay in view; the company contact and the link are folded. "Ask your pharmacy" is said by the alternatives panel
@@ -357,6 +361,11 @@ function mixedMarkup() {
   return `<section class="not-found"><a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(t.medBack)}</span></a><h1>${esc(t.myUnchecked)}</h1><p class="lead">${esc(t.mixedBuild)}</p>`
     + `<p><a href="shortages.html">${esc(t.nfSearch)}</a></p><p><a href="https://fimea.fi/en/about_us/open-data">Fimea</a></p></section>`;
 }
+// Other notices of the same package. The sentence about a passed start is added once, unless the status line already says it.
+function otherNotices(events, now) {
+  const t = copy[language], rest = events.slice(1), passed = !startPassed(events[0]) && rest.some(x => startPassed(x, now));
+  return `<section class="panel"><h2>${esc(t.otherNotice)}</h2>${passed ? `<p class="note">${esc(t.startPassed)}</p>` : ''}<div class="pkg-list">${rest.map(x => pkgCard(x, now)).join('')}</div></section>`;
+}
 function render() {
   const t = copy[language], root = $('medicine');
   if (mixed) { document.title = `${t.myUnchecked} | ${t.brand}`; root.innerHTML = mixedMarkup(); return; }
@@ -371,7 +380,7 @@ function render() {
   // Top to bottom: the package and its key facts, the alternatives, the timeline, the other services, then what is read less often.
   root.innerHTML = `<div class="med-flow"><a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(t.medBack)}</span></a>${labelMarkup(e, status, market)}${left ? '' : impactMarkup(e, shard.groups, extra)}`
     + timelineMarkup(e, left, {foldEarlier: true})
-    + (events.length > 1 ? `<section class="panel"><h2>${esc(t.otherNotice)}</h2><div class="pkg-list">${events.slice(1).map(x => pkgCard(x, now)).join('')}</div></section>` : '')
+    + (events.length > 1 ? otherNotices(events, now) : '')
     + `${serviceLinksMarkup(vnrOf)}${actionsMarkup(pharmacyOk)}${whatMarkup(e, status)}<div id="history-slot" class="hist-slot"></div>${detailsMarkup(e)}`
     + `<p class="source-note">${esc(sourceLine(e, left, shard.snapshot_date))} <a href="https://fimea.fi/en/about_us/open-data">${esc(t.sourceLink)}</a></p></div>`;
   fillHistory();

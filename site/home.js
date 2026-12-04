@@ -58,7 +58,10 @@ function renderHome() {
     $('triage-vet').parentElement.hidden = !counts.vet;
   }
   $('shelf').innerHTML = data ? shelfMarkup(data.forms) : '';
-  $('newest').innerHTML = data ? sortPackages(data.newest, '', now).slice(0, 3).map(e => pkgCard(e, now)).join('') : '';
+  const newest = data ? sortPackages(data.newest, '', now).slice(0, 3) : [];
+  $('newest').innerHTML = newest.map(e => pkgCard(e, now)).join('');
+  $('list-note').hidden = !newest.length;
+  $('list-note-start').hidden = !newest.some(e => startPassed(e, now));
   $('facts').innerHTML = data ? factsMarkup() : '';
   const shown = weekShown();
   $('facts-since').textContent = shown ? t.factsSince(dateText(shown.from)) : data && week ? t.mixedBuild : '';

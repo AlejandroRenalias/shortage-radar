@@ -117,7 +117,7 @@ test('rows: name, strength, pack, company, VNR, a plain mark, listed first; only
   assert.match(rows[1], /048600/);
 });
 
-test('the page has one h1 then h2 only, the code is small text, the two fixed lines are always there, and no row needs a wide table', () => {
+test('the page has one h1 then h2 only, the code is small text, the stock line is said once, and no row needs a wide table', () => {
   const shot = page(GROUP(0, [], [pack('1', 'A', true)])), html = nb(shot.html), title = nb(shot.title);
   assert.equal((html.match(/<h1/g) || []).length, 1);
   assert.equal((html.match(/<h2/g) || []).length, 1);
@@ -125,9 +125,9 @@ test('the page has one h1 then h2 only, the code is small text, the two fixed li
   assert.match(html, /<h1 class="grp-title">Isotretinoin 20 mg, capsule<\/h1><p class="grp-code">Group 0733<\/p>/);
   assert.match(text(html), /This is not a stock check\. Ask your pharmacy\./);
   assert.match(text(html), /Fimea shortage list of 25 Nov 2026\. Register of 24 Nov 2026\./);
-  // The stock line is at the top, right after the summary, and again at the end.
+  // The stock line is at the top, right after the summary, and only there.
   assert.ok(html.indexOf('grp-summary') < html.indexOf('grp-stock-top') && html.indexOf('grp-stock-top') < html.indexOf('grp-alt'));
-  assert.equal((html.match(/Ask your pharmacy/g) || []).length, 2);
+  assert.equal((html.match(/Ask your pharmacy/g) || []).length, 1);
   assert.equal(title, 'Isotretinoin 20 mg, capsule | Shortage Radar');
   const fi = page(GROUP(0, [], [pack('1', 'A', true)]), 'fi');
   assert.match(text(fi.html), /Ryhmä 0733/);

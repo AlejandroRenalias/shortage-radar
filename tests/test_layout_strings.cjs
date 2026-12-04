@@ -77,7 +77,7 @@ test('the medicine page keeps every sentence for a listed, upcoming and left pac
       const expected = MEDICINE[lang].all.concat(state === 'left' ? [] : MEDICINE[lang].current, MEDICINE[lang][state]);
       has(html, expected, `${lang} ${state}`);
       for (const s of [run(ctx, 'statusText(event, lookup(vnr, shard).state)'), t.whatUrgent, run(ctx, "sourceLine(event, lookup(vnr, shard).state === 'left', '2026-11-30')"), t.sourceLink]) assert.ok(html.includes(run(ctx, 'esc')(s)), `${lang} ${state}: ${s}`);
-      if (state !== 'left') assert.ok(html.includes(run(ctx, 'esc')(t.impactText_substitute)) && html.indexOf('class="group-link"><a class="btn"') > 0);
+      if (state !== 'left') assert.ok(html.includes(run(ctx, 'esc')(t.impactText_substitute)) && html.indexOf('class="group-link"><a href="group.html?g=') > 0);
       assert.doesNotMatch(html, /<details[^>]* open/);
     }
     // A past estimate is said in the top card too.
@@ -93,7 +93,7 @@ const GROUP_LINES = {
   fi: ['Fimean saatavuushäiriölistalla 25.11.2026', '(rekisteri 24.11.2026)', 'Sivu ei näytä apteekkien varastotietoja. Kysy apteekista.', 'Fimean saatavuushäiriölista 25.11.2026. Rekisteri 24.11.2026.', 'Fimean saatavuushäiriölistalla', 'Ei Fimean saatavuushäiriölistalla']
 };
 
-test('the group page keeps its dates, its two stock lines and the narrow-group warnings, with neutral marks', () => {
+test('the group page keeps its dates, its one stock line and the narrow-group warnings, with neutral marks', () => {
   const pack = (vnr, listed) => ({vnr, name: 'Testol', strength: '5 mg', pack_label: {en: '30', fi: '30'}, company: 'Firma Oy', listed, alt: !listed, link: vnr});
   for (const lang of ['en', 'fi']) {
     const [ctx] = env(['group.js'], lang);
@@ -101,7 +101,7 @@ test('the group page keeps its dates, its two stock lines and the narrow-group w
       ctx.g = {heading: {substance: 'Testol', strength: '5 mg', form: 'tabletti'}, counts: {listed: 1, alternatives: n, companies: n ? 1 : 0}, alt_companies: n ? ['Firma Oy'] : [], packages: [pack('111111', true), pack('222222', false)]};
       const html = run(ctx, "code='0042'; foundMarkup(g, {snapshot_date:'2026-11-25', source_metadata:{register_date:'2026-11-24'}})");
       has(html, GROUP_LINES[lang], `${lang} ${n}`);
-      assert.equal(text(html).split(GROUP_LINES[lang][2]).length - 1, 2, 'at the top and at the end');
+      assert.equal(text(html).split(GROUP_LINES[lang][2]).length - 1, 1, 'once, at the top');
       if (n < 2) has(html, [run(ctx, `copy[language].grpAlt${n}`)], `${lang} ${n}`);
       if (n) has(html, [run(ctx, "copy[language].grpAllFrom('Firma Oy')")], `${lang} ${n}`);
     }

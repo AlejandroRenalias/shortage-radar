@@ -21,12 +21,12 @@ const anchors = (html, host) => (html.match(/<a [^>]*>/g) || []).filter(a => a.i
 const hrefs = (html, host) => anchors(html, host).map(a => a.match(/href="([^"]*)"/)[1]);
 
 const TEXTS = {
-  en: {opens: 'Opens another service in a new tab.', stock: 'Check pharmacy stock', info: 'Search official medicine information',
+  en: {opens: 'The links open another service in a new tab.', stock: 'Check pharmacy stock', info: 'Search official medicine information',
     infoNote: 'If the search shows nothing, include packages that are no longer on the market (Farmasto’s “Ei kaupan” filter).',
-    note: 'Stock information comes from participating pharmacies and can be delayed. Ask your pharmacy.'},
-  fi: {opens: 'Avaa toisen palvelun uuteen välilehteen.', stock: 'Tarkista lääkkeen saatavuus apteekeissa', info: 'Hae virallisia lääketietoja',
+    note: 'Stock information comes from participating pharmacies and can be delayed.'},
+  fi: {opens: 'Linkit avaavat toisen palvelun uuteen välilehteen.', stock: 'Tarkista lääkkeen saatavuus apteekeissa', info: 'Hae virallisia lääketietoja',
     infoNote: 'Jos haku ei näytä tuloksia, ota mukaan myös pakkaukset, jotka eivät enää ole kaupan (Farmaston ”Ei kaupan” -suodatin).',
-    note: 'Saatavuustiedot tulevat palveluun osallistuvilta apteekeilta ja voivat päivittyä viiveellä. Kysy apteekista.'}
+    note: 'Saatavuustiedot tulevat palveluun osallistuvilta apteekeilta ja voivat päivittyä viiveellä.'}
 };
 
 test('the addresses use six digits with leading zeros, and there is none without a VNR', () => {
@@ -56,7 +56,7 @@ function medicinePage(lang, event, groups) {
   return get('medicine').innerHTML;
 }
 
-test('the medicine page has the two cards after the timeline, and each says it opens another service', () => {
+test('the medicine page has the two text links after the timeline, and says once that they open another service', () => {
   for (const lang of ['en', 'fi']) {
     for (const event of [EVENT, {...EVENT, removed_on: '2026-12-01'}]) {
       const html = medicinePage(lang, event, GROUPS), t = TEXTS[lang];
@@ -64,14 +64,16 @@ test('the medicine page has the two cards after the timeline, and each says it o
       assert.deepEqual(hrefs(block, 'apteekki.fi'), ['https://www.apteekki.fi/laakehaku.html?ehto=011111']);
       assert.deepEqual(hrefs(block, 'farmasto.fi'), ['https://www.farmasto.fi/search?q=011111']);
       for (const a of anchors(block, 'apteekki.fi').concat(anchors(block, 'farmasto.fi'))) {
-        assert.match(a, /class="path path-go"/);
+        assert.match(a, /class="ext-link"/);
         assert.match(a, /target="_blank" rel="noopener"/);
       }
-      const [stock, info] = block.split('</a>');
-      for (const s of ['Apteekki.fi', t.opens, t.stock, t.note]) assert.ok(text(stock).includes(s), `${lang}: ${s}`);
-      for (const s of ['Farmasto', t.opens, t.info, t.infoNote]) assert.ok(text(info).includes(s), `${lang}: ${s}`);
-      assert.ok(stock.indexOf('class="btn"') < stock.indexOf('class="path-note"'), 'the stock note is under the button');
-      assert.ok(info.indexOf('class="btn"') < info.indexOf('class="path-note"'), 'the search note is under the button');
+      const [stock, info] = block.split('<li>').slice(1);
+      for (const s of ['Apteekki.fi', t.stock, t.note]) assert.ok(text(stock).includes(s), `${lang}: ${s}`);
+      for (const s of ['Farmasto', t.info, t.infoNote]) assert.ok(text(info).includes(s), `${lang}: ${s}`);
+      assert.ok(stock.indexOf('class="ext-link"') < stock.indexOf('class="path-note"'), 'the stock note is under the link');
+      assert.ok(info.indexOf('class="ext-link"') < info.indexOf('class="path-note"'), 'the search note is under the link');
+      assert.equal(text(block).split(t.opens).length - 1, 1, 'said once for both');
+      assert.doesNotMatch(block, /class="btn|→/);
       // After the alternatives and the timeline.
       assert.ok(html.indexOf('id="tl-title"') > 0 && html.indexOf('id="tl-title"') < html.indexOf('class="vnr-links"'));
       if (!event.removed_on) assert.ok(html.indexOf('impact-panel') < html.indexOf('id="tl-title"'));

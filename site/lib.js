@@ -379,13 +379,14 @@ function stockLink(p) {
   const what = [nameWithStrength(p) || p.name, packText(p), `VNR ${padVnr(p.vnr)}`].filter(Boolean).join(', ');
   return `<a class="stock-link" href="${esc(url)}" ${OUTSIDE} aria-label="${esc(t.linkStockSmallLabel(what))}"><span>Apteekki.fi</span>${uiIcon('external', 16)}</a>`;
 }
-// The two cards of one package, in the style of the Research card on the Trends page.
+// The two services of one package: plain text links with the external-link mark, each with its own note. That they open in a new tab is said once.
 function serviceLinksMarkup(value) {
   const t = copy[language];
   if (!padVnr(value)) return '';
-  const card = (url, icon, service, action, note) => `<a class="path path-go" href="${esc(url)}" ${OUTSIDE}>${uiIcon(icon, 28)}<span class="path-body"><strong>${service}</strong><span>${esc(t.linksOpens)}</span></span>`
-    + `<span class="btn"><span>${esc(action)}</span><span aria-hidden="true">→</span></span><span class="path-note">${esc(note)}</span></a>`;
-  return `<section class="vnr-links" aria-label="${esc(t.linksLabel)}">${card(apteekkiUrl(value), 'pharmacy', 'Apteekki.fi', t.linkStockButton, t.linkStockNote)}${card(farmastoUrl(value), 'info', 'Farmasto', t.linkInfoButton, t.linkInfoNote)}</section>`;
+  const item = (url, service, action, note) => `<li><a class="ext-link" href="${esc(url)}" ${OUTSIDE}><span>${esc(action)} (${service})</span>${uiIcon('external', 16)}</a>`
+    + `<p class="path-note">${esc(note)}</p></li>`;
+  return `<section class="vnr-links" aria-labelledby="links-title"><h2 id="links-title">${esc(t.linksLabel)}</h2><ul>${item(apteekkiUrl(value), 'Apteekki.fi', t.linkStockButton, t.linkStockNote)}${item(farmastoUrl(value), 'Farmasto', t.linkInfoButton, t.linkInfoNote)}</ul>`
+    + `<p class="links-opens">${esc(t.linksOpens)}</p></section>`;
 }
 
 // ---- Status, sorting and filters
@@ -439,14 +440,14 @@ function impactOf(e) {
   if (IMPACT_LEVELS.includes(named) || named === 'unknown') return named;
   return isVet(e) ? 'vet' : !e.substitution_group ? 'nogroup' : e.other_packages_count > 0 ? 'substitute' : 'no_alternative';
 }
-// The plain label with its reason, for a package card and the medicine page.
+// The alternatives line of a package card: the short label and, when packages are found, their number. What the label means is written
+// once on the page that holds the cards (listNote), never in the card.
 function impactLine(e) {
-  const level = impactOf(e), t = copy[language];
-  return level === 'substitute' ? t.impactCard_substitute(e.other_packages_count || 0) : t['impactCard_' + level];
+  const level = impactOf(e), label = copy[language]['impactChip_' + level], n = e.other_packages_count || 0;
+  return level === 'substitute' && n ? `${label} (${numberText(n)})` : label;
 }
-function impactBadge(e, tag = 'p') {
-  const level = impactOf(e);
-  return `<${tag} class="impact impact-${level}">${uiIcon(level, 20)}<span>${esc(impactLine(e))}</span><span class="impact-chip">${esc(copy[language]['impactChip_' + level])}</span></${tag}>`;
+function impactBadge(e) {
+  return `<p class="impact impact-${impactOf(e)}">${esc(impactLine(e))}</p>`;
 }
 // Strengths of one medicine side by side: "10/20/30 mg" when they share a unit, else listed in order.
 function mergedStrengths(list) {
@@ -528,7 +529,7 @@ function pastRow(e, level = 3) {
   return `<article class="pkg pkg-past"><p class="pkg-tab">${uiIcon('ended', 18)}<span>${esc(t.pastStatus)}</span></p>`
     + `<div class="pkg-main"><span class="pkg-icon" title="${esc(kindLabel(formKind(e.form)))}">${formIcon(formKind(e.form), 40)}</span><div class="pkg-id"><h${level} class="pkg-name"><a href="${esc(resultHref(e))}">${esc(e.name || t.unavailable)}</a></h${level}>`
     + (spec.length ? `<p class="form pkg-spec">${spec.map(x => `<span>${esc(x)}</span>`).join(' ')}</p>` : '')
-    + `<ul class="past-notes">${pastNotes(e).map(x => `<li>${esc(x)}</li>`).join('')}</ul><p class="past-open">${esc(t.pastOpen)}${uiIcon('chevron', 16)}</p></div></div></article>`;
+    + `<ul class="past-notes">${pastNotes(e).map(x => `<li>${esc(x)}</li>`).join('')}</ul></div></div></article>`;
 }
 
 // ---- Package card: the shelf label. Status tab, pictogram, name, strength and pack, form and group, dates.
@@ -542,11 +543,12 @@ function pkgCard(e, now = todayUTC(), level = 3, medicine = false, groupLink = f
   const t = copy[language], start = parsedDate(e.UnavailableFrom), end = parsedDate(e.EndingDate), status = statusOf(e, now);
   const late = status === 'now' && end && end.valueOf() < now;
   const spec = [strengthShown(e), packText(e)].filter(Boolean), kind = formKind(e.form), formName = formText(e.form), group = groupName(e.atc);
-  const startNote = !start ? '' : status === 'soon' ? (startPassed(e, now) ? t.startPassed : '') : t.daysAgo(daysBetween(start.valueOf(), now));
+  // The short label only: the sentence about a passed start is written once on the page that holds the cards.
+  const startNote = !start ? '' : status === 'soon' ? (startPassed(e, now) ? t.startPassedShort : '') : t.daysAgo(daysBetween(start.valueOf(), now));
   return `<article class="pkg pkg-${status}"><p class="pkg-tab">${uiIcon(status === 'soon' ? 'soon' : status === 'unknown' ? 'unknown' : 'now', 18)}<span>${esc(statusLabel(status))}</span></p>`
     + `<div class="pkg-main"><span class="pkg-icon" title="${esc(kindLabel(kind))}">${formIcon(kind, 40)}</span><div class="pkg-id"><h${level} class="pkg-name"><a href="${esc(resultHref(e, medicine))}">${esc(e.name || t.unavailable)}</a></h${level}>`
     + (spec.length ? `<p class="form pkg-spec">${spec.map(x => `<span>${esc(x)}</span>`).join(' ')}</p>` : '')
-    + `<p class="pkg-kind">${[formName, group].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}${isVet(e) ? `<span class="vet">${esc(t.veterinary)}</span>` : ''}</p></div></div>`
+    + `<p class="pkg-kind">${[formName, group].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}${isVet(e) && e.removed_on ? `<span class="vet">${esc(t.veterinary)}</span>` : ''}</p></div></div>`
     + `<dl class="pkg-dates"><div><dt>${esc(status === 'soon' ? t.startsLabel : t.fromLabel)}</dt><dd>${esc(dateText(e.UnavailableFrom))}${startNote ? `<small>${esc(startNote)}</small>` : ''}</dd></div>`
     + `<div><dt>${esc(t.backLabel)}</dt><dd>${end ? esc(dateText(e.EndingDate)) : esc(t.notKnown)}${late ? `<small class="late">${esc(lateText(e, t))}</small>` : ''}</dd></div></dl>`
     + (e.removed_on ? '' : impactBadge(e))
@@ -588,7 +590,7 @@ function timelineMarkup(e, archive, opts = {}) {
   const base = copy[language], t = opts.notice ? {...base, tlLastListed: base.mdLastListed, tlGone: base.mdGone, tlListedFrom: base.mdListedFrom, tlListedAtFirst: base.mdListedAtFirst, tlListedOne: base.mdListedOne} : base;
   const now = archive ? parsedDate(e.last_seen).valueOf() : todayUTC(), model = timelineModel(e, now);
   const items = {
-    start: [t.tlStart, dateText(e.UnavailableFrom), !archive && model.daysSinceStart !== null ? t.tlDuration(model.daysSinceStart) : !archive && model.startPassed ? t.startPassed : ''],
+    start: [t.tlStart, dateText(e.UnavailableFrom), !archive && model.daysSinceStart !== null ? t.tlDuration(model.daysSinceStart) : !archive && model.startPassed ? t.startPassedShort : ''],
     today: [archive ? t.tlLastListed : t.tlToday, dateText(new Date(now).toISOString().slice(0, 10)), archive && e.removed_on ? t.tlGone(dateText(e.removed_on)) : ''],
     end: [t.tlEnd, dateText(e.EndingDate), model.late ? t.tlPast(model.daysPastEstimate) : model.estimatePast ? t.estimatePassed : !archive && model.daysToEstimate !== null ? t.tlRemaining(model.daysToEstimate) : '']
   };

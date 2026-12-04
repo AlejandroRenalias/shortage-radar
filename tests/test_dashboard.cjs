@@ -249,7 +249,7 @@ test('a package on the list now is never also shown as past, and a past package 
 
 test('cards have exactly three states with the agreed sentences, the data date and no stock or substitute claims', () => {
   const [env] = patientEnv();
-  const card = (q, lang) => { setLanguage(env, lang); return vm.runInContext(`answerFor(${JSON.stringify(q)}, ${JSON.stringify(names)}, ${JSON.stringify(gone)}, ${JSON.stringify(index)}).map(cardMarkup).join('')`, env); };
+  const card = (q, lang) => { setLanguage(env, lang); return vm.runInContext(`resultsMarkup(answerFor(${JSON.stringify(q)}, ${JSON.stringify(names)}, ${JSON.stringify(gone)}, ${JSON.stringify(index)}))`, env); };
   const text = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
   const short = text(card('galantamiini', 'en')), shortFi = text(card('galantamiini', 'fi'));
   for (const piece of ['Fimea lists a shortage.', 'Galantamin Orion 16 mg', '28 capsules', 'Reported start 20 Jun 2024', 'Company’s estimated end Not known', 'Ask your pharmacy.', 'Source: Fimea, updated 25 Nov 2026']) assert.ok(short.includes(piece), piece);
@@ -264,8 +264,8 @@ test('cards have exactly three states with the agreed sentences, the data date a
   // A name that is in the register but has no shortage: the "not on the list" card, never "not found" or "unavailable".
   const never = text(card('panadol', 'en')), neverFi = text(card('panadol', 'fi'));
   // The shared sentence and the source come first, then each name with its own status.
-  assert.match(never, /This does not show if the pharmacy has it\. Source: Fimea, updated 25 Nov 2026 Panadol Not on Fimea’s list now\./);
-  assert.match(neverFi, /Tämä ei kerro, onko lääkettä apteekissa\. Lähde: Fimea, päivitetty 25\.11\.2026 Panadol Ei Fimean listalla nyt\./);
+  assert.match(never, /This does not show if the pharmacy has it\. Panadol Not on Fimea’s list now\. .*Source: Fimea, updated 25 Nov 2026 ?$/);
+  assert.match(neverFi, /Tämä ei kerro, onko lääkettä apteekissa\. Panadol Ei Fimean listalla nyt\. .*Lähde: Fimea, päivitetty 25\.11\.2026 ?$/);
   for (const html of [never, neverFi]) assert.doesNotMatch(html, /did not find|Emme löytäneet|Earlier on the list|Oli aiemmin/);
   vm.runInContext("snapshotDate='2026-01-02'", env);
   assert.ok(text(card('xqzvt', 'en')).includes('updated 2 Jan 2026'));
@@ -378,7 +378,8 @@ test('cards link to the medicine page, with labelled dates and a structured name
   setLanguage(context, 'fi');
   assert.match(context.pkgCard(unseen, laterNow), /<small class="late">Arviopäivä on ohi<\/small>/); assert.doesNotMatch(context.pkgCard(unseen, laterNow), /Yhä listalla/);
   setLanguage(context, 'en');
-  assert.match(context.pkgCard({name:'T', atc:'Q02'}, NOW), /<span class="vet">Veterinary<\/span>/);
+  assert.match(context.pkgCard({name:'T', atc:'Q02'}, NOW), /<p class="impact impact-vet">Veterinary<\/p>/);
+  assert.match(context.pkgCard({name:'T', atc:'Q02', removed_on:'2026-11-10'}, NOW), /<span class="vet">Veterinary<\/span>/);
 });
 
 test('Finnish substance aliases and diacritics match English records', () => {
@@ -818,14 +819,14 @@ test('the pages keep the head tags, the one search, the report link and the cita
   assert.doesNotMatch(Object.values(pages).join(''), /https?:\/\/(?!shortage-radar\.pages\.dev|fimea|(?:www\.)?ema\.europa|creativecommons|web\.archive|github)/);
 });
 
-test('every current card carries one impact label with its reason, in both languages', () => {
+test('every current card carries one short alternatives line, and no explanation, in both languages', () => {
   const record = {name:'Test', UnavailableFrom:'2026-11-06', EndingDate:'2026-12-01', atc:'N02'};
   const cases = [
-    [{substitution_group:'0042', other_packages_count:5}, 'substitute', {en:'Other packages in its substitution group meet the check (5): the register marks them as on the market and not short, and they are not on the shortage list. Ask your pharmacy if one is in stock.', fi:'Vaihtokelpoisuusryhmän muut pakkaukset täyttävät tarkistuksen (5): rekisteri merkitsee ne kaupan oleviksi eikä rekisterissä ole pakkaukselle merkintää saatavuushäiriöstä, eivätkä ne ole saatavuushäiriölistalla. Kysy apteekista, onko jotakin varastossa.'}],
-    [{substitution_group:'0042', other_packages_count:1}, 'substitute', {en:'Other packages in its substitution group meet the check (1): the register marks them as on the market and not short, and they are not on the shortage list. Ask your pharmacy if one is in stock.', fi:'Vaihtokelpoisuusryhmän muut pakkaukset täyttävät tarkistuksen (1): rekisteri merkitsee ne kaupan oleviksi eikä rekisterissä ole pakkaukselle merkintää saatavuushäiriöstä, eivätkä ne ole saatavuushäiriölistalla. Kysy apteekista, onko jotakin varastossa.'}],
-    [{substitution_group:'0042', other_packages_count:0}, 'no_alternative', {en:'No interchangeable package found in the data: no other package in its substitution group meets the check (on the market and not short in the register, and not on the shortage list). This does not mean there is no treatment. Talk to your pharmacist or doctor before your medicine runs out.', fi:'Aineistosta ei löydy vaihtokelpoista pakkausta: mikään ryhmän muu pakkaus ei täytä tarkistusta (rekisterin mukaan kaupan eikä häiriötä, eikä saatavuushäiriölistalla). Tämä ei tarkoita, ettei hoitoa olisi. Kysy apteekista tai lääkäriltä, ennen kuin lääkkeesi loppuu.'}],
-    [{other_packages_count:0}, 'nogroup', {en:'No substitution group. Ask your pharmacist.', fi:'Ei vaihtokelpoisuusryhmää. Kysy apteekista.'}],
-    [{atc:'QN02', substitution_group:'0042', other_packages_count:3}, 'vet', {en:'Veterinary medicine. Ask your veterinarian or pharmacy.', fi:'Eläinlääke. Kysy eläinlääkäriltä tai apteekista.'}],
+    [{substitution_group:'0042', other_packages_count:5}, 'substitute', {en:'Interchangeable package found in the data (5)', fi:'Vaihtokelpoinen pakkaus löytyy aineistosta (5)'}],
+    [{substitution_group:'0042', other_packages_count:1}, 'substitute', {en:'Interchangeable package found in the data (1)', fi:'Vaihtokelpoinen pakkaus löytyy aineistosta (1)'}],
+    [{substitution_group:'0042', other_packages_count:0}, 'no_alternative', {en:'No interchangeable package found in the data', fi:'Aineistosta ei löydy vaihtokelpoista pakkausta'}],
+    [{other_packages_count:0}, 'nogroup', {en:'No substitution group', fi:'Ei vaihtokelpoisuusryhmää'}],
+    [{atc:'QN02', substitution_group:'0042', other_packages_count:3}, 'vet', {en:'Veterinary', fi:'Eläinlääke'}],
   ];
   for (const lang of ['en', 'fi']) {
     setLanguage(context, lang);
@@ -833,7 +834,12 @@ test('every current card carries one impact label with its reason, in both langu
       const html = context.pkgCard({...record, ...extra}, NOW);
       assert.equal(context.impactOf({...record, ...extra}), level);
       assert.equal((html.match(/class="impact /g) || []).length, 1);
-      assert.ok(html.includes(`<p class="impact impact-${level}">`) && html.includes(`<span>${text[lang]}</span>`), `${lang} ${level}`);
+      assert.ok(html.includes(`<p class="impact impact-${level}">${text[lang]}</p>`), `${lang} ${level}`);
+      // The explanation of a label belongs to the page, once (.list-note), never to a card.
+      for (const key of ['impactCard_', 'impactText_']) {
+        const long = vm.runInContext(`copy.${lang}['${key}${level}']`, context);
+        if (long) assert.ok(!html.includes(typeof long === 'function' ? long(extra.other_packages_count || 0) : long), `${lang} ${level} ${key}`);
+      }
     }
     // The level built into the data wins; a package that left the list has no label.
     assert.equal(context.impactOf({...record, impact:'no_alternative', other_packages_count:4, substitution_group:'1'}), 'no_alternative');
@@ -956,8 +962,9 @@ test('veterinary packages are told to ask the veterinarian or pharmacy, not give
   const human = env.whatMarkup({atc:'N02BA', Company:'Oy', other_packages_count:3}, 'now');
   assert.doesNotMatch(human, /<p>Ask your pharmacy/);
   assert.match(env.whatMarkup({atc:'N02BA', Company:'Oy', other_packages_count:0}, 'left'), /<p>Ask your pharmacy\./);
+  // "Ask your veterinarian" is said once on the page, under "What to do"; the alternatives line says why there is no table.
   const vetImpact = env.impactMarkup({atc:'QN02BA', NordicArticleNumber:'123456'}, {});
-  assert.match(vetImpact, /Ask your veterinarian or pharmacy/); assert.doesNotMatch(vetImpact, /Substitution group /);
+  assert.match(vetImpact, /Substitution groups are for human medicines/); assert.doesNotMatch(vetImpact, /Ask your veterinarian|Substitution group /);
 });
 
 test('an ended record names the capture it was last seen in and the capture it was absent in, not the file date', () => {
@@ -1022,7 +1029,7 @@ test('a package that left the list shows when it was listed, not days until the 
   assert.doesNotMatch(html, /until the estimate|so far|Today/);
   assert.match(env.timelineMarkup({...gone, listed_at_first_capture:true}, true), /Already on the list in our first capture on 3 Nov 2026; last listed 18 Nov 2026\./);
   const label = env.labelMarkup(gone, 'left');
-  assert.match(label, /No longer on the list/); assert.match(label, /last listed on 18 Nov 2026/);
+  assert.match(label, /<p class="pkg-tab">No longer on the list<\/p>/); assert.match(label, /last listed on 18 Nov 2026/);
   vm.runInContext("language='fi'", env);
   assert.match(env.timelineMarkup(gone, true), /Listalla tilannekuvissamme 3\.11\.2026–18\.11\.2026\./);
 });
@@ -1215,8 +1222,7 @@ test('a past package shows when it was last seen in a capture, never as supply r
   assert.match(nb(elvanse), /<span>40 mg<\/span> <span>30 capsules<\/span>/);
   assert.match(elvanse, /Earlier on the list: last seen 15 Sep 2026 \(capture\)/);
   assert.match(elvanse, /Not on the list in the capture of 23 Sep 2026/);
-  assert.match(elvanse, /See the archived page/);
-  assert.doesNotMatch(elvanse, /class="impact|Shortage now|Starting soon/);
+  assert.doesNotMatch(elvanse, /class="impact|Shortage now|Starting soon|See the archived page/);   // the name is the link
   setLanguage(context, 'fi');
   assert.match(context.pastRow(REMOVED[0]), /Aiemmin listalla: viimeksi nähty 15\.9\.2026 \(tilannekuva\)/);
   setLanguage(context, 'en');
@@ -1292,10 +1298,10 @@ test('the wording about earlier listings never says supply returned or the medic
   }
 });
 
-test('a result carries a short impact chip next to the full label, and the compact phone rules hide the intro and the callout while searching', () => {
+test('a result carries its short alternatives line, and the compact phone rules hide the intro and the callout while searching', () => {
   setLanguage(context, 'en');
   const html = context.pkgCard({name:'Test', UnavailableFrom:'2026-11-06', EndingDate:'2026-12-01', atc:'N02', substitution_group:'42', other_packages_count:0}, NOW);
-  assert.match(html, /<span class="impact-chip">No interchangeable package found in the data<\/span>/);
+  assert.match(html, /<p class="impact impact-no_alternative">No interchangeable package found in the data<\/p>/);
   const css = read('style.css');
   for (const selector of ['html[data-searching] .page-head .lead', 'html[data-searching] #search-hint', 'html[data-searching] .crit-callout']) assert.ok(css.includes(selector), selector);
   assert.match(css, /@media \(max-width:719px\)\{\s*html\[data-searching\] \.page-head\{/);
@@ -1406,7 +1412,7 @@ test('the safety wording: one label for an interchangeable package, no "usually"
   assert.match(pages['professionals.html'], /<h2 id="triage-title" data-i18n="impactQuestion">Interchangeable packages in the data<\/h2>/);
 });
 
-test('the phone chip states only what the register shows, in both languages', () => {
+test('the card line states only what the register shows, in both languages', () => {
   const copy = vm.runInContext('copy', context);
   assert.equal(copy.en.impactChip_substitute, 'Interchangeable package found in the data');
   assert.equal(copy.fi.impactChip_substitute, 'Vaihtokelpoinen pakkaus löytyy aineistosta');
@@ -1414,7 +1420,7 @@ test('the phone chip states only what the register shows, in both languages', ()
     assert.doesNotMatch(copy[lang]['impactChip_' + level], /usually|yleensä|available|saatavilla|substitute|can give/i, `${lang} ${level}`);
     setLanguage(context, lang);
     const html = context.pkgCard({name:'T', UnavailableFrom:'2026-11-06', atc: level === 'vet' ? 'QN02' : 'N02', substitution_group: level === 'nogroup' ? '' : '42', other_packages_count: level === 'substitute' ? 2 : 0}, NOW);
-    assert.ok(html.includes(`<span class="impact-chip">${copy[lang]['impactChip_' + level]}</span>`), `${lang} ${level}`);
+    assert.ok(html.includes(`<p class="impact impact-${level}">${copy[lang]['impactChip_' + level]}${level === 'substitute' ? ' (2)' : ''}</p>`), `${lang} ${level}`);
   }
   setLanguage(context, 'en');
 });
@@ -1468,7 +1474,7 @@ test('an unknown medicine address shows a helpful state, and the copy of both la
   env.render();
   assert.match(get('medicines').innerHTML, /Lääkettä ei löytynyt/); assert.match(get('medicines').innerHTML, /action="shortages\.html"/);
   const en = Object.keys(vm.runInContext('copy.en', context)).filter(k => /^md|_medicines$/.test(k)), fi = Object.keys(vm.runInContext('copy.fi', context)).filter(k => /^md|_medicines$/.test(k));
-  assert.deepEqual(en, fi); assert.equal(en.length, 26);
+  assert.deepEqual(en, fi); assert.equal(en.length, 28);
 });
 
 test('search results open the medicine page when the build made one, else the package page; past shortages keep working', () => {
@@ -1514,20 +1520,23 @@ test('a notice that left the list is not the package leaving it: the wording say
   assert.doesNotMatch(html, /absent on 15 Sep 2026/);
 });
 
-test('each notice names its own source and captures, and the page-level line is only the latest file date', () => {
+test('a notice that left names its own captures; current notices share the one source line of the page', () => {
   const [env, get] = pageEnv(['medicines.js']);
   vm.runInContext("language='en'", env);
   const ended = mdEvent('222222', {removed_on: '2026-11-10', last_seen: '2026-11-09'});
   vm.runInContext(`page = ${JSON.stringify(mdPage)}`, env);
   assert.match(env.noticeSource(ended, '2026-11-24'), /last seen in the capture of 9 Nov 2026, absent on 10 Nov 2026/);
   assert.doesNotMatch(env.noticeSource(ended, '2026-11-24'), /24 Nov/);
-  assert.match(env.noticeSource(mdEvent('111111'), '2026-11-24'), /data of 24 Nov 2026/);
+  assert.equal(env.noticeSource(mdEvent('111111')), '');
   vm.runInContext("language='fi'", env);
   assert.match(env.noticeSource({...ended, removed_after_gap: true}, '2026-11-24'), /ei listalla seuraavassa tilannekuvassa 10\.11\.2026.*ei ole tiedossa/);
   vm.runInContext("language='en'", env); env.render();
   const html = get('medicines').innerHTML;
   assert.match(html, /The latest file we hold is of 24 Nov 2026; each notice names its own captures/);
-  assert.equal((html.match(/class="note md-notice-source"/g) || []).length, 3, 'one source line for each of the three notices');
+  const left = mdPage.packages.flatMap(p => p.events).filter(e => e.removed_on).length;
+  assert.equal((html.match(/class="note md-notice-source"/g) || []).length, left, 'a source line only where the captures differ');
+  assert.equal((html.match(/Leaving the list does not show that supply returned\./g) || []).length, left ? 1 : 0, 'said once for all notices that left');
+  assert.equal((html.match(/The company reports the start and end dates\./g) || []).length, 1);
 });
 
 test('a search result opens its own package on the medicine page, and falls back to the package page', async () => {

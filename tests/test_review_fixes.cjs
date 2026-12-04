@@ -29,7 +29,9 @@ test('C1: an upcoming notice does not become a shortage when its reported start 
     assert.match(card, /<dt>Expected start<\/dt>/);
   }
   assert.doesNotMatch(ctx.pkgCard(upcoming, BEFORE), /start date has passed/);
-  assert.match(ctx.pkgCard(upcoming, AFTER), /The reported start date has passed\. The data does not confirm that the shortage has started\./);
+  // The card has the short label; the sentence about what it means is on the page, once.
+  assert.match(ctx.pkgCard(upcoming, AFTER), /<small>The reported start date has passed<\/small>/);
+  assert.doesNotMatch(ctx.pkgCard(upcoming, AFTER), /does not confirm/);
   const model = ctx.timelineModel(upcoming, AFTER);
   assert.equal(model.status, 'soon'); assert.equal(model.startPassed, true); assert.equal(model.daysSinceStart, null);
   // A notice that the capture lists as started is still a reported shortage.

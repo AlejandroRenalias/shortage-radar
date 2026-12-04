@@ -57,10 +57,10 @@ function rowsMarkup(packages) {
   return `<ul class="grp-list">${shown.map(rowMarkup).join('')}</ul>`
     + (rest.length ? `<details class="alts-more grp-more"><summary>${esc(t.altAll(packages.length))}</summary><ul class="grp-list">${rest.map(rowMarkup).join('')}</ul></details>` : '');
 }
-// The same two lines at the end of every group page: not a stock check (it is also shown at the top of a found group), and the dates that this page is made from.
-function footMarkup(d) {
+// The end of every group page: the dates it is made from, and "not a stock check" unless the page already said it at the top (a found group).
+function footMarkup(d, stock = true) {
   const t = copy[language], register = sourceDays(d.source_metadata || {}).register;
-  return `<div class="grp-foot"><p class="grp-stock">${esc(t.grpStock)}</p><p class="source-note">${esc(t.grpCoverage(dateText(d.snapshot_date), register ? dateText(register) : t.dateUnknown))}</p></div>`;
+  return `<div class="grp-foot">${stock ? `<p class="grp-stock">${esc(t.grpStock)}</p>` : ''}<p class="source-note">${esc(t.grpCoverage(dateText(d.snapshot_date), register ? dateText(register) : t.dateUnknown))}</p></div>`;
 }
 function back() { return `<a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(copy[language].medBack)}</span></a>`; }
 function foundMarkup(g, d) {
@@ -68,7 +68,7 @@ function foundMarkup(g, d) {
   return `${back()}<div class="grp-page"><h1 class="grp-title">${esc(groupTitle(g.heading))}</h1><p class="grp-code">${esc(t.grpCode(code))}</p>`
     + `<p class="grp-summary">${esc(t.grpSummary(c.listed, c.alternatives, c.companies, dateText(d.snapshot_date), register ? dateText(register) : ''))}</p>`
     + `<p class="grp-stock grp-stock-top">${esc(t.grpStock)}</p>${altMarkup(g)}`
-    + `<section aria-labelledby="grp-packages"><h2 id="grp-packages">${esc(t.grpPackages)}</h2>${rowsMarkup(g.packages)}</section>${footMarkup(d)}</div>`;
+    + `<section aria-labelledby="grp-packages"><h2 id="grp-packages">${esc(t.grpPackages)}</h2>${rowsMarkup(g.packages)}</section>${footMarkup(d, false)}</div>`;
 }
 // Three short answers, none with data of the group. Not a code at all (empty, too long, other characters): check the link. A well-formed code that is not in a usable file
 // of the data: the dated absence answer. Anything else (no usable file, or the build withheld the group): neutral, with no claim about shortages.

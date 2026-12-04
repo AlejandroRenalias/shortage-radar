@@ -55,18 +55,29 @@ test('the key facts show the reported start, the company estimate, the VNR and t
   assert.match(top, /<div class="fact-code"><dt>VNR<\/dt><dd>011111<\/dd><\/div><div class="fact-code"><dt>ATC<\/dt><dd>N02BE01<\/dd><\/div>/);
 });
 
-test('the market line says what the register marks, dated, and never speaks of pharmacy stock', () => {
+test('the market line says what the register marks, dated, and the page says once that it does not show stock', () => {
   const line = (lang, state) => text(page(lang, EVENT, GROUPS, {market: state ? {'011111': state} : {}}).match(/<p class="market-line">[\s\S]*?<\/p>/)[0]).trim();
-  assert.equal(line('fi', 'yes'), 'Perusrekisteri 29.11.2026: merkitty kaupan olevaksi. Tämä ei ole varastotieto.');
+  assert.equal(line('fi', 'yes'), 'Perusrekisteri 29.11.2026: merkitty kaupan olevaksi.');
+  // One sentence for the whole page, in the status box, whatever the register says and also when there is no table.
+  for (const [lang, sentence] of [['fi', 'Sivu ei näytä apteekkien varastotietoja.'], ['en', 'This page does not show pharmacy stock.']]) {
+    for (const event of [EVENT, {...EVENT, removed_on: '2026-12-01'}, {...EVENT, atc: 'QN02BE01', impact: 'vet'}]) {
+      for (const state of ['yes', 'no', '']) {
+        const html = page(lang, event, GROUPS, {market: state ? {'011111': state} : {}});
+        assert.equal(html.split(sentence).length - 1, 1, `${lang} ${state}`);
+        assert.ok(html.indexOf('class="status-box"') < html.indexOf(sentence) && html.indexOf(sentence) < html.indexOf('class="top-dates"'), 'in the status box');
+        assert.doesNotMatch(text(html), /ei ole varastotieto\.|This is not stock information/);
+      }
+    }
+  }
   assert.equal(line('fi', 'no'), 'Perusrekisteri 29.11.2026: ei merkitty kaupan olevaksi.');
   assert.equal(line('fi', ''), 'Perusrekisteri 29.11.2026: aineisto ei kerro, onko pakkaus kaupan.');
-  assert.equal(line('en', 'yes'), 'Register of 29 Nov 2026: marked as on the market. This is not stock information.');
+  assert.equal(line('en', 'yes'), 'Register of 29 Nov 2026: marked as on the market.');
   assert.equal(line('en', ''), 'Register of 29 Nov 2026: the data does not tell whether the package is on the market.');
 });
 
 const ANSWERS = [
-  ['same', {}, GROUPS, 'Sama pakkauskoko: 1 pakkaus ilman ilmoitettua häiriötä (1 myyntiluvan haltija). Muita kokoja: 1.', 'Same pack size: 1 package with no reported shortage (1 licence holder). Other sizes: 1.'],
-  ['same, a code missing', {other_packages_count: 3}, GROUPS, 'Sama pakkauskoko: ainakin 1 pakkaus ilman ilmoitettua häiriötä (1 myyntiluvan haltija). Muita kokoja: 1.', 'Same pack size: at least 1 package with no reported shortage (1 licence holder). Other sizes: 1.'],
+  ['same', {}, GROUPS, 'Sama pakkauskoko: 1 pakkaus ilman ilmoitettua häiriötä (1 myyntiluvan haltija). Muita kokoja: 1. Kysy apteekista.', 'Same pack size: 1 package with no reported shortage (1 licence holder). Other sizes: 1. Ask your pharmacy.'],
+  ['same, a code missing', {other_packages_count: 3}, GROUPS, 'Sama pakkauskoko: ainakin 1 pakkaus ilman ilmoitettua häiriötä (1 myyntiluvan haltija). Muita kokoja: 1. Kysy apteekista.', 'Same pack size: at least 1 package with no reported shortage (1 licence holder). Other sizes: 1. Ask your pharmacy.'],
   ['other only', {alternative_pack_size: 'other_size_only', same_size_alternatives: 0, other_size_alternatives: 2, same_size_holders: 0}, GROUPS,
     'Vain muita pakkauskokoja: 2 pakkausta ilman ilmoitettua häiriötä. Kysy apteekista.', 'Only other pack sizes: 2 packages with no reported shortage. Ask your pharmacy.'],
   ['unknown', {alternative_pack_size: 'unknown', same_size_alternatives: null, other_size_alternatives: null, same_size_holders: null}, GROUPS,
@@ -88,8 +99,10 @@ test('one short line for each answer of alternative_pack_size', () => {
 test('the table is split by pack size; a row without a known class is never under "other pack sizes"', () => {
   const html = page('fi');
   assert.deepEqual(sections(html), [{title: 'Sama pakkauskoko', rows: ['Otherol 5 mg', 'Shortol 5 mg']}, {title: 'Muut pakkauskoot', rows: ['Bigol 5 mg']}]);
-  assert.ok(text(panel(html)).includes('Muu pakkauskoko ei tarkoita, ettei lääkettä voisi vaihtaa. Kysy apteekista.'));
-  assert.ok(text(panel(html)).includes('Perusrekisteri 29.11.2026. Tämä ei ole varastotieto. Kysy apteekista.'));
+  assert.ok(text(panel(html)).includes('Muu pakkauskoko ei tarkoita, ettei lääkettä voisi vaihtaa.'));
+  assert.ok(text(panel(html)).includes('Perusrekisteri 29.11.2026.'));
+  // The ask is said once in the panel, by the line above the table.
+  assert.equal(text(panel(html).split('<details class="read-more">')[0]).split('Kysy apteekista').length - 1, 1);
   // Status for each row; only a package without a reported shortage has the Apteekki.fi link.
   const rows = panel(html).match(/<tr role="row"><td[\s\S]*?<\/tr>/g);
   assert.deepEqual(rows.map(r => [text(r.match(/class="alt-state">[\s\S]*?<\/td>/)[0].replace(/^[^>]*>/, '')).trim(), r.includes('stock-link')]),
@@ -126,7 +139,7 @@ test('the earlier estimates are folded with their number, and an ended package h
 });
 
 test('no new text promises stock, calls a package available, or says another size cannot be substituted', () => {
-  const keys = ['mktYes', 'mktNo', 'mktUnknown', 'altSumSame', 'altSumOther', 'altSumNone', 'altSumUnknown', 'altSumNogroup', 'altSumNoRegister', 'sizeSame', 'sizeOther', 'sizeUnknown', 'sizeOtherNote', 'altNoReport', 'altStockLine', 'sizeClassNote'];
+  const keys = ['mktYes', 'mktNo', 'mktUnknown', 'altSumSame', 'altSumOther', 'altSumNone', 'altSumUnknown', 'altSumNogroup', 'altSumNoRegister', 'sizeSame', 'sizeOther', 'sizeUnknown', 'sizeOtherNote', 'altNoReport', 'altRegisterDate', 'noStock', 'sizeClassNote'];
   for (const lang of ['en', 'fi']) {
     const [ctx] = env(lang), t = run(ctx, 'copy[language]');
     const all = keys.map(k => typeof t[k] === 'function' ? t[k](2, 1, 1, false) : t[k]).join(' ');

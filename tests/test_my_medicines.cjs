@@ -238,10 +238,12 @@ test('the page shows what changed and the status of each package, with the exact
   const text = textOf(page);
   assert.match(text, /What changed/);
   assert.match(text, /Alpha 10.mg.*Now on Fimea’s list \(capture of 1 Dec 2026\)/);
-  assert.match(text, /Beta 10.mg.*No longer on Fimea’s list in the capture of 1 Dec 2026\. This does not show if the pharmacy has it\./);
+  assert.match(text, /Beta 10.mg.*No longer on Fimea’s list in the capture of 1 Dec 2026\./);
+  assert.equal(text.split('does not show if a pharmacy has a package').length - 1, 1, 'the limit is said once for all packages and changes');
+  assert.doesNotMatch(text, /This does not show if the pharmacy has it\./);
   assert.match(text, /Gamma 10.mg.*Estimate changed from 31 Jan 2027 to 1 Mar 2027/);
   assert.match(text, /On Fimea’s shortage list/);
-  assert.match(text, /Not on Fimea’s shortage list in the capture of 1 Dec 2026\. This does not show if the pharmacy has it\./);
+  assert.match(text, /Not on Fimea’s shortage list in the capture of 1 Dec 2026\./);
   assert.match(text, /Could not check now/);
   assert.match(text, /Saved on this device\. Clearing the browser data removes it\. Safari on iPhone can remove it after 7 days without a visit\./);
   assert.equal(buttonsWith(page, 'Mark as seen').length, 1);
