@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import build
 import counts
 import ledger
+import validate_daily
 
 # Group 0042: 012345 (listed, Alfa), 012346 (Alfa, on market, not short), 012348 (Beta, on market, not short), 012349 (Beta, not on market).
 # Group 0043: 012350 (listed, Alfa, veterinary ATC is not used here: groups are human). 012351 listed in the file but flagged short too.
@@ -74,9 +75,35 @@ def test_group_rows_use_the_repo_rules_for_market_and_alternatives(tmp_path, mon
     groups = {r['group']: r for r in read(folder) if r['type'] == 'group'}
     assert sorted(groups) == ['0042', '0043']  # no row for the empty group of the veterinary package
     # Group 0042: 012346 and 012348 are alternatives (on the market, not short, not listed); 012349 is not on the market.
-    assert groups['0042'] == {'date': DAY, 'type': 'group', 'group': '0042', 'on_market': 3, 'listed': 1, 'alternatives': 2, 'register_date': DAY}
-    # Group 0043: both packages are listed, so none is an alternative.
-    assert groups['0043'] == {'date': DAY, 'type': 'group', 'group': '0043', 'on_market': 2, 'listed': 2, 'alternatives': 0, 'register_date': DAY}
+    # Licence holders: 012345 and 012346 are Alfa Oy, 012348 is Beta Oy ("Beta  Oy" with two spaces counts as Beta Oy). Holders on the market: Alfa and Beta.
+    # Holders not in shortage: the same two, from 012346 and 012348.
+    assert groups['0042'] == {'date': DAY, 'type': 'group', 'group': '0042', 'on_market': 3, 'listed': 1, 'alternatives': 2, 'holders_on_market': 2,
+                              'holders_not_in_shortage': 2, 'register_date': DAY}
+    # Group 0043: both packages are listed, so none is an alternative. Their holder, Alfa Oy, is a holder on the market but none not in shortage.
+    assert groups['0043'] == {'date': DAY, 'type': 'group', 'group': '0043', 'on_market': 2, 'listed': 2, 'alternatives': 0, 'holders_on_market': 1,
+                              'holders_not_in_shortage': 0, 'register_date': DAY}
+
+
+def test_licence_holders_not_in_shortage_are_the_holders_of_the_alternatives_only(tmp_path, monkeypatch):
+    register, folder = setup(tmp_path, monkeypatch)
+    # 012346 (Alfa Oy) is flagged short in the register but not in the shortage file: it is on the market, not an alternative.
+    register.write_text(REGISTER.replace('<VNR-numero>012346</VNR-numero><Kaupanolo><Kaupan>1</Kaupan></Kaupanolo><SaatavuushairioTiedot><Saatavuushairio>0',
+                                         '<VNR-numero>012346</VNR-numero><Kaupanolo><Kaupan>1</Kaupan></Kaupanolo><SaatavuushairioTiedot><Saatavuushairio>1', 1), encoding='utf-8')
+    day = build.helsinki_today()
+    rec(day, folder, register)
+    row = next(r for r in read(folder, day) if r['type'] == 'group' and r['group'] == '0042')
+    assert (row['on_market'], row['alternatives']) == (3, 1)  # 012348 is the only alternative
+    assert (row['holders_on_market'], row['holders_not_in_shortage']) == (2, 1)  # Alfa Oy is a holder on the market, Beta Oy the only one not in shortage
+    ledger_values, counts_values = group_alternatives(folder, day)
+    assert ledger_values == counts_values and counts_values['0042'] == 1
+
+
+def test_a_package_with_a_blank_holder_name_is_not_a_holder(tmp_path, monkeypatch):
+    register, folder = setup(tmp_path, monkeypatch)
+    register.write_text(REGISTER.replace('<Haltija>Beta  Oy</Haltija>', '<Haltija>   </Haltija>'), encoding='utf-8')
+    rec(DAY, folder, register)
+    row = next(r for r in read(folder) if r['type'] == 'group' and r['group'] == '0042')
+    assert (row['on_market'], row['holders_on_market'], row['holders_not_in_shortage']) == (3, 1, 1)  # only Alfa Oy is named
 
 
 def group_alternatives(folder, day):
@@ -313,7 +340,8 @@ def test_a_short_duplicate_of_a_vnr_in_another_holder_gives_the_same_alternative
     day = build.helsinki_today()
     rec(day, folder, register)
     row = next(r for r in read(folder, day) if r['type'] == 'group' and r['group'] == '0042')
-    assert row['alternatives'] == 2 and 'distinct_alternative_holders' not in row  # group rows have no holder field yet
+    # Delta Oy's short copy of 012346 is on the market but not an alternative; Alfa Oy's copy is one, so Delta Oy is a holder on the market only.
+    assert row['alternatives'] == 2 and (row['holders_on_market'], row['holders_not_in_shortage']) == (3, 2)
     ledger_values, counts_values = group_alternatives(folder, day)
     assert ledger_values == counts_values
 
@@ -336,11 +364,17 @@ def test_counts_use_the_newest_ledger_day_not_the_clock(tmp_path, monkeypatch):
 
 def test_counts_take_alternatives_from_the_ledger_rows_even_when_the_ledger_clock_passed_midnight(tmp_path, monkeypatch):
     register, folder = setup(tmp_path, monkeypatch)
-    # 012346 enters the market on 26 Nov. The ledger of 25 Nov joins the register after midnight (clock: 26 Nov), so it counts 012346; the counts of
-    # 25 Nov must not count again with the date 25 Nov.
+    # 012346 (Alfa Oy) enters the market on 26 Nov. The ledger of 25 Nov runs after midnight (clock: 26 Nov). The ledger and the counts must both use
+    # the archive date 25 Nov, so 012346 is not on the market that day: one alternative, from one holder (Beta Oy), and the holders on the market
+    # are Alfa Oy (012345) and Beta Oy (012348). Before the fix the ledger used the clock and counted 012346 as well.
     register.write_text(REGISTER.replace('<VNR-numero>012346</VNR-numero><Kaupanolo><Kaupan>1</Kaupan>', '<VNR-numero>012346</VNR-numero><Kaupanolo><Kaupan>1</Kaupan><Kauppaantulopaiva>2026-11-26</Kauppaantulopaiva>', 1), encoding='utf-8')
     monkeypatch.setattr(build, 'helsinki_today', lambda: '2026-11-26')
     ledger.record('2026-11-25', folder, register)
     assert counts.record(None, folder, register) > 0
     ledger_values, counts_values = group_alternatives(folder, '2026-11-25')
-    assert ledger_values == counts_values and counts_values['0042'] == 2  # counting again with the date 25 Nov would give 1
+    assert ledger_values == counts_values and counts_values['0042'] == 1
+    row = next(r for r in read(folder, '2026-11-25') if r['type'] == 'group' and r['group'] == '0042')
+    assert (row['on_market'], row['alternatives'], row['holders_on_market'], row['holders_not_in_shortage']) == (2, 1, 2, 1)
+    # Check 9 of the daily checks agrees with the counts written for the same day.
+    ledger_rows = [r for r in ledger.read_rows(folder) if r['date'] == '2026-11-25']
+    assert validate_daily.check_counts(ledger_rows, read(folder, '2026-11-25')).status == 'PASS'

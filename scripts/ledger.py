@@ -113,7 +113,7 @@ def snapshot_candidates(day, folder):
 
 def rows_for(day, rows, register_path, shortage_path):
     vnrs = {r['NordicArticleNumber'] for r in rows}
-    products = register(register_path, vnrs, vnrs)
+    products = register(register_path, vnrs, vnrs, day=day)
     hashes = {'shortages_sha256': sha256(shortage_path), 'register_sha256': sha256(register_path)}
     # One row for each VNR: when a VNR has several notices, the one with the latest notification date wins, then the latest
     # start date, then the company name, so the same file always gives the same row.
