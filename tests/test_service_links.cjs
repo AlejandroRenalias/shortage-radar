@@ -43,7 +43,8 @@ test('the addresses use six digits with leading zeros, and there is none without
   }
 });
 
-const day = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+// Counted from the Helsinki calendar day, as the page counts (todayUTC in site/lib.js): the UTC day differs for two or three hours each night.
+const day = n => new Date(Date.parse(new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Helsinki'}).format(new Date())) + n * 86400000).toISOString().slice(0, 10);
 const EVENT = {NordicArticleNumber: '011111', name: 'Testol', strength: '5 mg', form: 'tabletti', atc: 'N02', Company: 'Firma Oy', substitution_group: '0042', impact: 'substitute',
   Valid: 'K', UnavailableFrom: day(-10), EndingDate: day(30), first_seen: '2026-01-02', last_seen: '2026-11-30', removed_on: null, spans: [], gaps: []};
 const item = (vnr, extra = {}) => ({vnr, name: 'Other', strength: '5 mg', pack_label: {en: '30 tablets', fi: '30 tablettia'}, company: 'Firma Oy', ...extra});

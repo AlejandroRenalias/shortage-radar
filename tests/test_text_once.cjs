@@ -21,7 +21,8 @@ function env(files, lang, current = null) {
 const run = (ctx, code) => vm.runInContext(code, ctx);
 const count = (hay, needle) => hay.split(needle).length - 1;
 const text = html => html.replace(/<[^>]+>/g, ' ').replace(/ /g, ' ').replace(/\s+/g, ' ');
-const day = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+// Counted from the Helsinki calendar day, as the page counts (todayUTC in site/lib.js): the UTC day differs for two or three hours each night.
+const day = n => new Date(Date.parse(new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Helsinki'}).format(new Date())) + n * 86400000).toISOString().slice(0, 10);
 const notice = (vnr, extra = {}) => ({NordicArticleNumber: vnr, name: 'Testol ' + vnr, strength: '5 mg', form: 'tabletti', atc: 'N02BE01', Company: 'Firma Oy',
   pack_label: {en: '30 tablets', fi: '30 tablettia'}, Valid: 'K', UnavailableFrom: day(-10), EndingDate: day(30), first_seen: '2026-01-02', last_seen: day(0), removed_on: null,
   substitution_group: '0042', impact: 'substitute', other_packages_count: 3, spans: [], gaps: [], ...extra});

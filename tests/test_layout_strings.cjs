@@ -19,7 +19,8 @@ const run = (ctx, code) => vm.runInContext(code, ctx);
 const text = html => html.replace(/<[^>]+>/g, ' ').replace(/[  ]/g, ' ').replace(/\s+/g, ' ');
 const has = (html, sentences, label) => { for (const s of sentences) assert.ok(text(html).includes(s), `${label}: ${s}\n${text(html)}`); };
 
-const day = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+// Counted from the Helsinki calendar day, as the page counts (todayUTC in site/lib.js): the UTC day differs for two or three hours each night.
+const day = n => new Date(Date.parse(new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Helsinki'}).format(new Date())) + n * 86400000).toISOString().slice(0, 10);
 const base = {NordicArticleNumber: '111111', name: 'Testol', strength: '5 mg', form: 'tabletti', atc: 'N02', Company: 'Firma Oy', substitution_group: '0042', impact: 'substitute',
   first_seen: '2026-01-02', last_seen: '2026-11-30', removed_on: null, spans: [], gaps: []};
 const LISTED = {...base, Valid: 'K', UnavailableFrom: day(-10), EndingDate: day(30)};
