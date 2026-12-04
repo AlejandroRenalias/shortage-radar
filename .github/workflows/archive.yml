@@ -201,9 +201,44 @@ jobs:
       id-token: write
       actions: read
       issues: write
+  kanta:
+    # Saves each release of Kela's Pharmaceutical Database (scripts/kanta.py). A job of its own, after the archive has pushed: its
+    # failure, time-out or commit cannot stop or change the shortage archive, the ledger, the counts or the site build. The alert job reports it.
+    needs: archive
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Save new Kanta releases
+        timeout-minutes: 6
+        run: python scripts/kanta.py
+      - name: Commit Kanta releases
+        # Also after a failure above: the releases that were saved are kept.
+        if: always() && !cancelled()
+        run: |
+          if [ ! -f data/kanta/manifest.json ]; then exit 0; fi
+          rm -f data/kanta/.tmp-* data/kanta/*/.tmp-*
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add data/kanta
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m 'Save Kanta Pharmaceutical Database releases'
+          for attempt in 1 2 3; do
+            git pull --rebase origin "$GITHUB_REF_NAME"
+            if git push origin "HEAD:$GITHUB_REF_NAME"; then break; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+          done
   alert:
     if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-    needs: [archive, deploy]
+    needs: [archive, deploy, kanta]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     concurrency:
@@ -220,6 +255,8 @@ jobs:
           RESULT: ${{ needs.archive.result == 'success' && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') && 'success' || 'failure' }}
         run: |
           python scripts/pipeline_alert.py
+          # The Kanta job has an entry of its own; a time-out reads as cancelled, so everything but success and skipped is a failure.
+          if [ '${{ needs.kanta.result }}' != skipped ]; then PIPELINE=kanta RESULT=${{ needs.kanta.result == 'success' && 'success' || 'failure' }} python scripts/pipeline_alert.py; fi
           if [ '${{ needs.archive.result }}' = success ]; then
             PIPELINE=archive-stale RESULT=success python scripts/pipeline_alert.py
             # The register step and the age check continue on error; their outcome opens or closes the issue entry here.
