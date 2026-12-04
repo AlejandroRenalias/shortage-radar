@@ -1,0 +1,72 @@
+[
+ {
+  "version": "2026.020",
+  "status": "ok",
+  "valid_from": "2026-10-01",
+  "valid_to": "2026-10-14",
+  "downloaded_at": "2026-12-04T18:51:50Z",
+  "source_url": "https://www.kanta.fi/kantafi-rest/kantafi-laaketietokanta/download/version?year=2026&ver=20",
+  "size_bytes": 1777472,
+  "sha256": "ea09e6446c6a5410059d7584ff4c4460b068bfbf20b4fa3c1642969b68a53e09",
+  "sha512": "7f107d3970b162500970c054b6b16715746770dc9b2d15c657008d153a4ea2c1eb66500686215953704e868eb8e0caf7a381a11ba59dbdacf43c389d1b6fcef5",
+  "file": "releases/laaketietokanta2022-export-2026.020.zip",
+  "extract": "extract/2026.020.csv",
+  "packages": 9598
+ },
+ {
+  "version": "2026.021",
+  "status": "ok",
+  "valid_from": "2026-10-15",
+  "valid_to": "2026-10-31",
+  "downloaded_at": "2026-12-04T18:51:57Z",
+  "source_url": "https://www.kanta.fi/kantafi-rest/kantafi-laaketietokanta/download/version?year=2026&ver=21",
+  "size_bytes": 1773237,
+  "sha256": "e468d58dd05c7a4a7fa2bbb781a024951d07a3fcc767983b0721fd004cb1a7fb",
+  "sha512": "3a0d9b0a18880075b4a791e6733309b564b573e0e2fbd77393318678341f694511550218d817b93a4ba44cea4d35172ec1656c92d6bbf586797f62003db16eb9",
+  "file": "releases/laaketietokanta2022-export-2026.021.zip",
+  "extract": "extract/2026.021.csv",
+  "packages": 9570
+ },
+ {
+  "version": "2026.022",
+  "status": "ok",
+  "valid_from": "2026-11-01",
+  "valid_to": "2026-11-14",
+  "downloaded_at": "2026-12-04T18:52:04Z",
+  "source_url": "https://www.kanta.fi/kantafi-rest/kantafi-laaketietokanta/download/version?year=2026&ver=22",
+  "size_bytes": 1768171,
+  "sha256": "1acc496208d76c88f7b2fc7bbe84f86473a4af4ee0f7abb6af772d7390a3d971",
+  "sha512": "6d827508f3dc796a10b07d735b6a018d81556e4a36dd9a48c893709dc958e6681fa6d86d5213765a870b5c3ef0dcc5c058622fd758f822312105288b7a6eab7c",
+  "file": "releases/laaketietokanta2022-export-2026.022.zip",
+  "extract": "extract/2026.022.csv",
+  "packages": 9578
+ },
+ {
+  "version": "2026.023",
+  "status": "ok",
+  "valid_from": "2026-11-15",
+  "valid_to": "2026-11-30",
+  "downloaded_at": "2026-12-04T18:52:08Z",
+  "source_url": "https://www.kanta.fi/kantafi-rest/kantafi-laaketietokanta/download/version?year=2026&ver=23",
+  "size_bytes": 1766511,
+  "sha256": "b51cc030e3964ecc0c493d8fc94ff1fe22530023a091d20771bc51fd602087bd",
+  "sha512": "68f40a14019859751bae0c21402a66c0e541656953c338ac7eee6defc5ed19d60af577402e386f651b573b65e98eb12e15e835ec76560014af0ad1a079ca0302",
+  "file": "releases/laaketietokanta2022-export-2026.023.zip",
+  "extract": "extract/2026.023.csv",
+  "packages": 9573
+ },
+ {
+  "version": "2026.024",
+  "status": "ok",
+  "valid_from": "2026-12-01",
+  "valid_to": "2026-12-14",
+  "downloaded_at": "2026-12-04T18:52:14Z",
+  "source_url": "https://www.kanta.fi/kantafi-rest/kantafi-laaketietokanta/download/version?year=2026&ver=24",
+  "size_bytes": 1773030,
+  "sha256": "4050c403925226309f25801f620433c0d44d63caad9933ca9787e8e1119272dd",
+  "sha512": "95da48291c2b72093ceaab83740b8ab9e7eee9d8737a034b6a012e97da64fc571c5bb39d6389ce10501119c76d4b23ddd741d2d3717b510b78d8543505894e1c",
+  "file": "releases/laaketietokanta2022-export-2026.024.zip",
+  "extract": "extract/2026.024.csv",
+  "packages": 9609
+ }
+]
