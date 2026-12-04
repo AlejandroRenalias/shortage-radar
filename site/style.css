@@ -51,9 +51,8 @@ img,svg{max-width:100%}
 /* Header and navigation */
 .site-header{position:sticky;top:0;z-index:30;background:var(--surface);border-bottom:1px solid var(--line)}
 .header-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:var(--header-h)}
-.brand{display:flex;align-items:center;gap:10px;color:var(--ink);font-weight:500;font-size:1.1875rem;text-decoration:none;min-height:44px}
-.brand:hover{text-decoration:underline}
-.mark{border-radius:9px}
+.brand{display:flex;align-items:center;color:var(--ink);font-weight:700;font-size:1.25rem;letter-spacing:-.015em;text-decoration:none;min-height:44px}
+.brand:hover{color:var(--green-dark)}
 /* Tab bar. Below 720px: a full-width bar fixed to the bottom edge, same surface, border and font as the header. From 720px the links sit in the header instead (see the media queries below). */
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:var(--surface);border-top:1px solid var(--line)}
 .nav a{--cut:var(--surface);position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:var(--nav-h);padding:7px 1px 6px;color:var(--muted);font-size:.72rem;font-weight:400;line-height:1.1;text-decoration:none;text-align:center;hyphens:manual;overflow-wrap:normal;-webkit-tap-highlight-color:transparent;transition:color .15s ease}
@@ -74,9 +73,12 @@ img,svg{max-width:100%}
 }
 @keyframes tab-mark{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
 @keyframes tab-fade{from{opacity:.4}to{opacity:1}}
-.lang{display:inline-flex;border:1.5px solid var(--line-strong);border-radius:999px;padding:2px}
-.lang button{font:inherit;font-size:.9375rem;font-weight:400;min-height:40px;min-width:44px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:var(--ink);cursor:pointer}
-.lang button[aria-pressed="true"]{background:var(--ink);color:#fff}
+/* The language choice is plain text with a rule between the two; the chosen one is bold. */
+.lang{display:inline-flex}
+.lang button{font:inherit;font-size:.9375rem;font-weight:400;min-height:44px;min-width:44px;padding:0 10px;border:0;background:transparent;color:var(--muted);cursor:pointer}
+.lang button+button{border-left:1px solid var(--line)}
+.lang button:hover{color:var(--ink);text-decoration:underline;text-underline-offset:4px}
+.lang button[aria-pressed="true"]{color:var(--ink);font-weight:700;text-decoration:none}
 .stale{background:var(--amber-tint);color:#6b2d04;border-bottom:1px solid #f2d3a8}
 .stale[hidden]{display:none}
 .stale .wrap{display:flex;gap:10px;align-items:center;padding:10px 0}
@@ -519,22 +521,23 @@ html:not(.js) .needs-js{display:none}
 @media (min-width:720px){
   :root{--nav-h:0px}
   body{padding-bottom:0}
-  .site-header .header-bar{display:grid;grid-template-columns:auto 1fr auto;gap:24px}
-  .nav{position:static;display:flex;justify-content:center;gap:4px;padding:0;background:transparent;border:0}
-  .nav a{--cut:var(--surface);flex-direction:row;justify-content:center;gap:8px;min-height:44px;padding:0 14px;border-radius:999px;color:var(--muted);font-size:1rem}
-  .nav a:hover{--cut:var(--mint)}
-  .nav a:focus-visible{outline-offset:2px;border-radius:999px}
-  .nav a[aria-current="page"]{--cut:var(--mint);background:var(--mint);font-weight:400;animation:none}
+  .site-header{background:var(--white)}
+  .site-header .header-bar{display:grid;grid-template-columns:auto 1fr auto;gap:36px;min-height:64px}
+  /* Wide screens: text links beside the name, the current page underlined on the header's own line. The icons stay in the phone's bottom bar. */
+  .nav{position:static;display:flex;align-self:stretch;justify-content:flex-start;gap:26px;padding:0;background:transparent;border:0}
+  .nav a{flex-direction:row;min-height:44px;padding:0;border-block:3px solid transparent;color:var(--text);font-size:.9375rem;white-space:nowrap}
+  .nav a:hover{background:transparent;color:var(--green-ink)}
+  .nav a:focus-visible{outline-offset:2px;border-radius:4px}
+  .nav a[aria-current="page"]{color:var(--ink);font-weight:700;border-bottom-color:var(--green-ink);animation:none}
   .nav-mark{display:none}
-  .ic-b{width:22px;height:22px}
+  .nav .uicon{display:none}
   :root{scroll-padding-bottom:16px}
 }
 /* Tablet widths: brand and language switch share the top row and the links drop to a row of their own, so nothing runs past the screen in English or Finnish */
 @media (min-width:720px) and (max-width:1099px){
   :root{--header-stick:106px}
-  .site-header .header-bar{grid-template-columns:minmax(0,1fr) auto;gap:0 16px;padding-block:6px}
-  .site-header .nav{grid-column:1 / -1;grid-row:2;flex-wrap:wrap;margin-top:2px}
-  .site-header .nav a{padding:0 12px}
+  .site-header .header-bar{grid-template-columns:minmax(0,1fr) auto;gap:0 16px;padding-top:6px}
+  .site-header .nav{grid-column:1 / -1;grid-row:2;flex-wrap:wrap;column-gap:24px}
 }
 @media (max-width:719px){
   .seg-impact{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s2)}
@@ -543,8 +546,8 @@ html:not(.js) .needs-js{display:none}
   .searchrow{gap:8px;padding-left:14px}
   .searchrow input{font-size:1rem}
   .searchrow .btn{padding:0 18px}
-  .brand{font-size:1.0625rem}
-  .lang button{min-width:40px;padding:0 10px}
+  .brand{font-size:1.125rem}
+  .lang button{padding:0 8px}
   .list-meta{flex-direction:column;align-items:flex-start}
   .list-meta .btn-quiet{margin-left:0}
 }

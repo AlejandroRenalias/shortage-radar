@@ -51,7 +51,6 @@ NAV_ICONS = {
     'follow': '<path d="M7 3.500h10a1 1 0 0 1 1 1V21l-6-4.200L6 21V4.500a1 1 0 0 1 1-1z"/>',
     'info': '<circle cx="12" cy="12" r="9.500"/><path class="c" d="M12 11v5.500"/><circle class="k" cx="12" cy="7.700" r="1.400"/>',
 }
-MARK = '<svg class="mark" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="9" fill="#00875a"/><path d="M16 8v16M8 16h16" stroke="#fff" stroke-width="3.500" stroke-linecap="round"/></svg>'
 
 
 def icon(name):
@@ -96,7 +95,7 @@ def header(current, prefix):
         bar = '<i class="nav-mark" aria-hidden="true"></i>' if key == current else ''
         links.append(f'<a href="{prefix}{meta["file"]}"{mark}>{bar}{icon(meta["icon"])}<span data-i18n="{meta["nav"]}">{NAV_LABELS[meta["nav"]]}</span></a>')
     return ('<header class="site-header"><div class="wrap header-bar">'
-            f'<a class="brand" href="{prefix}index.html">{MARK}<span data-i18n="brand">Shortage Radar</span></a>'
+            f'<a class="brand" href="{prefix}index.html"><span data-i18n="brand">Shortage Radar</span></a>'
             f'<nav class="nav" aria-label="Main menu" data-i18n-attr="aria-label=navLabel">{"".join(links)}</nav>'
             '<div class="lang needs-js" role="group" aria-label="Language" data-i18n-attr="aria-label=languageLabel"><button type="button" lang="fi" data-lang-btn="fi" aria-pressed="false">Suomi</button><button type="button" lang="en" data-lang-btn="en" aria-pressed="false">English</button></div>'
             '</div></header>\n'
@@ -106,7 +105,7 @@ def header(current, prefix):
 def footer(prefix):
     pages = ''.join(f'<li><a href="{prefix}{m["file"]}" data-i18n="{m["nav"]}">{NAV_LABELS[m["nav"]]}</a></li>' for m in PAGES.values() if m['nav'])
     return ('<footer class="site-footer"><div class="wrap foot"><div class="foot-about">'
-            f'<p class="foot-brand">{MARK}<span data-i18n="brand">Shortage Radar</span></p>'
+            f'<p class="foot-brand"><span data-i18n="brand">Shortage Radar</span></p>'
             '<p data-i18n="footerTag">Reported medicine shortages in Finland, from Fimea open data. Not medical advice.</p>'
             '<p><span data-i18n="footerAgency">Finnish Medicines Agency Fimea</span>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. <span data-i18n="footerTransform">Data was selected, joined and transformed.</span></p>'
             '<p data-i18n="footerEma">EU list of critical medicines: European Medicines Agency (EMA).</p>'
