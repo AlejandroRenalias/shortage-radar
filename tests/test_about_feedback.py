@@ -94,6 +94,21 @@ def test_the_privacy_text_names_both_hosts_in_both_languages():
     assert 'It is hosted on GitHub Pages' not in about + en and 'Sivusto on GitHub Pages' not in fi
 
 
+def test_the_privacy_text_claims_only_what_the_site_code_does_and_names_the_failure_reports():
+    # The Cloudflare address sends NEL and Report-To headers, so a browser can report failed requests to Cloudflare.
+    about = render_pages(749)['about.html']
+    en, fi = about_strings('privacyText')
+    assert en in about
+    assert en.startswith('The site code adds no tracking, analytics, ads or cookies. ')
+    assert fi.startswith('Sivuston oma koodi ei lisää seurantaa, analytiikkaa, mainoksia tai evästeitä. ')
+    assert 'such as your IP address. On the main address, your browser may send Cloudflare technical reports about failed requests. ' in en
+    assert 'kuten IP-osoitteesi. Kun käytät pääosoitetta, selaimesi voi lähettää Cloudflarelle teknisiä raportteja epäonnistuneista verkkopyynnöistä. ' in fi
+    for blanket in ('This site has no tracking', 'no other service'):
+        assert blanket not in en + about, blanket
+    for blanket in ('Sivustolla ei ole seurantaa', 'muihin palveluihin'):
+        assert blanket not in fi, blanket
+
+
 def test_the_limits_section_states_the_three_limits_in_both_languages():
     about = render_pages(749)['about.html']
     section = about[about.index('<section id="limits"'):about.index('<section id="downloads"')]
