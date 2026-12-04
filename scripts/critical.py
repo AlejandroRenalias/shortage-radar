@@ -19,6 +19,7 @@ from xml.sax.saxutils import escape
 
 from changes import date_text
 from gaps import MAX_GAP_DAYS, days_between as _days, is_gap
+from periods import first_key
 from triage import one_per_vnr
 from site_url import SITE_URL, page_url
 
@@ -238,44 +239,30 @@ def json_data(rows, meta, source_metadata, snapshot_date):
 
 
 def shortages(events, capture_days=()):
-    """Join the notices of a VNR that are one shortage: the notice edited (a changed start, end or notification date shows
-    up in the archive as a removal and a new notice in the same capture), and the notice that vanishes for some captures and
-    returns. Returns merged shortages, each with `edits`, `unseen` (stretches between captures that did not list it, which
-    are unknown) and `gaps` (spans between two captures further apart than MAX_GAP_DAYS, also unknown).
+    """One shortage for each event, oldest first. An event is a shortage period (scripts/periods.py), so nothing is joined here.
 
-    A gap in the captures is not a new start and not an end: nothing is known about those days.
+    Adds `edits` (how often the reported start date was edited in the period), `origin` (what names the shortage in the alert feeds:
+    its first notice, and for a notice that came back unchanged also the first capture of the return) and `gaps` (spans between two
+    captures further apart than MAX_GAP_DAYS, which are unknown).
+
+    A gap in the captures alone is not a new start and not an end: nothing is known about those days.
     """
-    out = []
-    by_vnr = {}
-    for e in sorted(events, key=lambda e: (e['first_seen'], e['UnavailableFrom'])):
-        by_vnr.setdefault(e['NordicArticleNumber'], []).append(e)
+    out, origins = [], set()
     days = sorted(capture_days)
-    for chain in by_vnr.values():
-        current = None
-        for e in chain:
-            identity = (e['UnavailableFrom'], e['DateOfTheNotification'], e['Company'])
-            if current is not None:
-                prev = current['_last']
-                edited = prev.get('vnr_listed_at_removal') and prev['removed_on'] == e['first_seen']
-                returned = prev['removed_on'] is not None and (prev['UnavailableFrom'], prev['DateOfTheNotification'], prev['Company']) == identity
-                if edited or returned:
-                    if edited:
-                        current['edits'] += 1
-                    else:
-                        current['unseen'].append({'from': prev['last_seen'], 'to': e['first_seen']})
-                    current.update({k: e[k] for k in ('Valid', 'UnavailableFrom', 'EndingDate', 'DateOfTheNotification', 'Company', 'last_seen', 'removed_on')}, _last=e)
-                    continue
-            current = {k: e[k] for k in EVENT_KEYS}
-            current.update(_last=e, edits=0, unseen=[], first_seen_after=e['first_seen_after'], origin=(e['NordicArticleNumber'], *identity))
-            out.append(current)
-    for n in out:
-        n.pop('_last')
+    for e in sorted(events, key=lambda e: (e['first_seen'], e['UnavailableFrom'])):
+        n = {k: e[k] for k in EVENT_KEYS}
+        origin = first_key(e)
+        if origin in origins:
+            origin = (*origin, e['first_seen'])
+        origins.add(first_key(e))
+        n.update(edits=len(e.get('start_changes', ())[1:]), first_seen_after=e['first_seen_after'], origin=origin)
         n['gaps'] = [{'from': a, 'to': b, 'days': _days(a, b)} for a, b in zip(days, days[1:]) if n['first_seen'] <= a and b <= n['last_seen'] and is_gap(a, b)]
         n['days_between_captures'] = _days(n['first_seen'], n['last_seen'])
         # The start is known only if the capture just before the first sighting is close: after a long gap the shortage may have begun any time in it.
         before = n['first_seen_after']
         n['start_gap_days'] = _days(before, n['first_seen']) if before else None
         n['start_unknown'] = n['listed_at_first_capture'] or before is None or is_gap(before, n['first_seen'])
+        out.append(n)
     return out
 
 
@@ -296,7 +283,7 @@ def history(events, matches, capture_days=()):
     out = {}
     for atc, notices in by_code.items():
         notices.sort(key=lambda n: (n['first_seen'], n['NordicArticleNumber']), reverse=True)
-        measured = [n['days_between_captures'] for n in notices if n['removed_on'] and not n['start_unknown'] and not n['gaps'] and not n['unseen']]
+        measured = [n['days_between_captures'] for n in notices if n['removed_on'] and not n['start_unknown'] and not n['gaps']]
         out[atc] = {'notices': notices, 'count': len(notices), 'listed_now': sum(1 for n in notices if n['removed_on'] is None),
                     'gone': sum(1 for n in notices if n['removed_on']), 'measured': len(measured),
                     'days_min': min(measured) if measured else None, 'days_median': median(measured) if measured else None, 'days_max': max(measured) if measured else None}
@@ -307,7 +294,7 @@ def new_alerts(events, matches, snapshots, since):
     """[(shortage, match)] for exact matches whose shortage first appeared in a capture after `since`: the alert feed, one for each shortage.
 
     A shortage listed in the first capture of the archive, or whose VNR was already listed in the capture before it, is not
-    new. A notice that was edited, or that vanished and returned, is the same shortage and is not new again.
+    new. An edit of the start date does not make a new shortage (scripts/periods.py).
     """
     listed = {day: {r['NordicArticleNumber'] for r in rows} for day, rows in snapshots}
     out = []
@@ -334,8 +321,7 @@ def _day_text(value):
 def alert_item(n, m, meta, sources=None):
     """One alert as plain facts: what appeared, when we first saw it, and the match.
 
-    The id comes from the first notice of the shortage (VNR, start, notification date, company), so it does not change when the
-    notice is edited or returns after missing from a capture.
+    The id comes from `origin` (shortages), so it does not change when the start date or the estimated end date is edited.
     """
     name = ' '.join(x for x in (m['name'], m['strength']) if x) or f"VNR {n['NordicArticleNumber']}"
     upcoming = n['Valid'] != 'K'

@@ -64,7 +64,7 @@ def test_first_capture_is_marked_and_windows_are_kept():
 
 
 def test_package_still_listed_is_flagged_on_removal():
-    changed = dict(row(), UnavailableFrom='2026-11-05')
+    changed = dict(row(), DateOfTheNotification='2026-11-04')
     result, _ = events([('2026-11-01', [row()]), ('2026-11-04', [changed])])
     assert result[0]['removed_on'] == '2026-11-04' and result[0]['vnr_listed_at_removal']
 

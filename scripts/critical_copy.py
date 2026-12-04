@@ -233,7 +233,6 @@ COPY = {
     'chart.strip.unknownstart': (', start unknown', ', alkamisajankohta ei tiedossa'),
     'chart.strip.gap': (', not observed between {a} and {b}', ', ei havaittu välillä {a}–{b}'),
     'chart.strip.gaptitle': ('Not observed between {a} and {b}', 'Ei havaittu välillä {a}–{b}'),
-    'chart.strip.unseentitle': ('Not listed in the captures {a} to {b}: unknown', 'Ei listalla tilannekuvissa {a}–{b}: ei tiedossa'),
 
     # --- the code page
     'tile.substance': ('Substance', 'Vaikuttava aine'),
@@ -282,13 +281,15 @@ COPY = {
     'hist.how': ('How to read this history', 'Miten tämä historia luetaan'),
     'hist.how1': ('“Start unknown” means the notice was already listed in the first capture, or the capture before its first sighting is more than {max} days earlier.',
                   '”Alkamisajankohta ei tiedossa” tarkoittaa, että ilmoitus oli jo listalla ensimmäisessä tilannekuvassa tai sen ensimmäistä havaintoa edeltävä tilannekuva on yli {max} päivää aiemmin.'),
-    'hist.how2': ('A notice that Fimea edited, or that was missing from some captures and came back, is counted as one shortage. '
+    'hist.how2': ('One shortage is one notice for one package (VNR). Its estimated end date can change. Its start date can change too, between captures at most 14 days apart. '
+                  'A new notification date or company is a new shortage, and so is a notice that comes back after a capture without it. '
                   'The archive is made of captures of Fimea’s file, not daily readings; before 21 Nov 2026 the captures come from the Internet Archive and have gaps. '
-                  'A gap in the captures is unknown time: it is not a new start and not an end. The start of a shortage is unknown when it was already listed in the first capture, or when the capture before its first sighting is more than 14 days earlier. '
+                  'A gap in the captures is unknown time: a gap alone is not a new start and not an end. The start of a shortage is unknown when it was already listed in the first capture, or when the capture before its first sighting is more than 14 days earlier. '
                   '“Last seen” is the last capture that listed the shortage. A shortage that is not listed any more is not proof that supply returned.',
-                  'Ilmoitus, jota Fimea on muokannut tai joka puuttui joistakin tilannekuvista ja palasi, lasketaan yhdeksi saatavuushäiriöksi. '
+                  'Yksi saatavuushäiriö on yksi ilmoitus yhdestä pakkauksesta (VNR). Sen arvioitu päättymispäivä voi muuttua. Myös sen alkamispäivä voi muuttua, kun tilannekuvien väli on enintään 14 päivää. '
+                  'Uusi ilmoituspäivä tai yritys tarkoittaa uutta saatavuushäiriötä, samoin ilmoitus, joka palaa sen jälkeen, kun se puuttui tilannekuvasta. '
                   'Arkisto koostuu Fimean tiedoston tilannekuvista, ei päivittäisistä lukemista; ennen 21.11.2026 tilannekuvat ovat peräisin Internet Archivesta ja niissä on aukkoja. '
-                  'Aukko tilannekuvissa on tuntematonta aikaa: se ei ole uusi alku eikä loppu. Saatavuushäiriön alkamisajankohta ei ole tiedossa, kun se oli jo listalla ensimmäisessä tilannekuvassa tai kun sen ensimmäistä havaintoa edeltävä tilannekuva on yli 14 päivää aiemmin. '
+                  'Aukko tilannekuvissa on tuntematonta aikaa: pelkkä aukko ei ole uusi alku eikä loppu. Saatavuushäiriön alkamisajankohta ei ole tiedossa, kun se oli jo listalla ensimmäisessä tilannekuvassa tai kun sen ensimmäistä havaintoa edeltävä tilannekuva on yli 14 päivää aiemmin. '
                   '”Viimeksi nähty” on viimeinen tilannekuva, jossa saatavuushäiriö oli listalla. Se, ettei saatavuushäiriö ole enää listalla, ei todista, että saatavuus on palautunut.'),
     'step.still': ('Still listed', 'Edelleen listalla'),
     'step.last': ('Last seen {date}', 'Viimeksi nähty {date}'),
@@ -296,10 +297,9 @@ COPY = {
     'step.first.gap': ('First seen {date}. Start unknown: no capture for {n} days before it.', 'Ensimmäisen kerran nähty {date}. Alkamisajankohta ei tiedossa: tilannekuvaa ei ole {n} päivältä ennen sitä.'),
     'step.first': ('First seen {date}', 'Ensimmäisen kerran nähty {date}'),
     'step.package': ('VNR {vnr}, {company}', 'VNR {vnr}, {company}'),
-    'step.edited': ('Notice edited {n} {word}; counted as one shortage.', 'Ilmoitusta muokattu {n} {word}; lasketaan yhdeksi saatavuushäiriöksi.'),
+    'step.edited': ('Reported start date edited {n} {word}; counted as one shortage.', 'Ilmoitettua alkamispäivää muutettu {n} {word}; lasketaan yhdeksi saatavuushäiriöksi.'),
     'step.time': ('time', 'kerran'),
     'step.times': ('times', 'kertaa'),
-    'step.unseen': ('Not listed in the captures between {a} and {b}: unknown.', 'Ei listalla tilannekuvissa {a}–{b}: ei tiedossa.'),
     'step.unobserved': ('Not observed between {a} and {b}.', 'Ei havaittu välillä {a}–{b}.'),
 }
 

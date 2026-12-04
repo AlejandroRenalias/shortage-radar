@@ -155,9 +155,6 @@ def timeline_strip(notices, archive_start, snapshot_date):
         for g in n['gaps']:
             gx0, gx1 = x(g['from']), x(g['to'])
             parts.append(f'<rect x="{gx0:.1f}" y="{y}" width="{max(gx1 - gx0, 2):.1f}" height="12" class="eu-tl-gap"><title{swap("chart.strip.gaptitle", a=g["from"], b=g["to"])}>{E(plain("chart.strip.gaptitle", 0, a=g["from"], b=g["to"]))}</title></rect>')
-        for u in n['unseen']:
-            ux0, ux1 = x(u['from']), x(u['to'])
-            parts.append(f'<rect x="{ux0:.1f}" y="{y}" width="{max(ux1 - ux0, 2):.1f}" height="12" class="eu-tl-gap"><title{swap("chart.strip.unseentitle", a=u["from"], b=u["to"])}>{E(plain("chart.strip.unseentitle", 0, a=u["from"], b=u["to"]))}</title></rect>')
     key = (f'<p class="eu-legend"><span><svg class="eu-key-svg" viewBox="0 0 24 10" width="24" height="10" aria-hidden="true"><rect width="24" height="10" rx="3" class="eu-tl-bar"/></svg>{t("chart.strip.listed")}</span>'
            f'<span><svg class="eu-key-svg" viewBox="0 0 24 10" width="24" height="10" aria-hidden="true"><rect x="1" y="1" width="22" height="8" rx="3" class="eu-tl-bar eu-tl-unknown"/></svg>{t("chart.strip.unknown")}</span>'
            f'<span><svg class="eu-key-svg" viewBox="0 0 24 10" width="24" height="10" aria-hidden="true"><rect width="24" height="12" class="eu-tl-gap"/></svg>{t("chart.strip.nocapture")}</span></p>')

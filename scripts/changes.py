@@ -5,6 +5,7 @@ from xml.sax.saxutils import escape
 
 from gaps import is_gap
 from packs import name_with_strength, strength_label
+from periods import first_key, notice_key
 from site_url import FEED_ID_URL, SITE_URL, page_url
 
 TAG_BASE = 'tag:alejandrorenalias.github.io,2026:shortage-radar/'
@@ -101,7 +102,8 @@ def _entry_text(e, lang, kind):
 
 
 def _entry_id(e, kind):
-    key = '|'.join([e['NordicArticleNumber'], e['UnavailableFrom'], e['DateOfTheNotification'], e['Company']])
+    # The arrival is named by the first notice of the period, so a later edit of the start date does not make a feed reader show it again.
+    key = '|'.join(first_key(e) if kind == 'new' else notice_key(e))
     return f"{TAG_BASE}{e['NordicArticleNumber']}/{hashlib.sha1(key.encode('utf-8')).hexdigest()[:10]}/{kind}"
 
 
