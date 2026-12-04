@@ -56,7 +56,7 @@ function medicinePage(lang, event, groups) {
   return get('medicine').innerHTML;
 }
 
-test('the medicine page has the two cards after the top card, and each says it opens another service', () => {
+test('the medicine page has the two cards after the timeline, and each says it opens another service', () => {
   for (const lang of ['en', 'fi']) {
     for (const event of [EVENT, {...EVENT, removed_on: '2026-12-01'}]) {
       const html = medicinePage(lang, event, GROUPS), t = TEXTS[lang];
@@ -72,9 +72,9 @@ test('the medicine page has the two cards after the top card, and each says it o
       for (const s of ['Farmasto', t.opens, t.info, t.infoNote]) assert.ok(text(info).includes(s), `${lang}: ${s}`);
       assert.ok(stock.indexOf('class="btn"') < stock.indexOf('class="path-note"'), 'the stock note is under the button');
       assert.ok(info.indexOf('class="btn"') < info.indexOf('class="path-note"'), 'the search note is under the button');
-      // Near the top: right after the card with the name and status, before the interchangeable packages.
-      assert.ok(html.indexOf('</article><section class="vnr-links"') > 0);
-      if (!event.removed_on) assert.ok(html.indexOf('class="vnr-links"') < html.indexOf('impact-panel'));
+      // After the alternatives and the timeline.
+      assert.ok(html.indexOf('id="tl-title"') > 0 && html.indexOf('id="tl-title"') < html.indexOf('class="vnr-links"'));
+      if (!event.removed_on) assert.ok(html.indexOf('impact-panel') < html.indexOf('id="tl-title"'));
     }
   }
 });
@@ -138,8 +138,9 @@ test('every package of the built data gets both links, and every listed alternat
       const small = (html.match(/<a class="stock-link"[^>]*>/g) || []).map(a => a.match(/ehto=(\d{6})"/)[1]);
       const found = run(ctx, 'lookup(vnr, shard)'), e = found.events[0];
       const group = found.state !== 'left' && run(ctx, 'impactOf')(e) === 'substitute' && (shard.groups || {})[e.substitution_group];
-      const want = group ? group.available.filter(p => p.vnr !== v && p.vnr !== e.current_vnr).map(p => p.vnr) : [];
-      assert.deepEqual(small, want, v);
+      // The table is split by pack size, so the rows are compared as a set; a VNR that the register writes twice is one row.
+      const want = group ? [...new Set(group.available.filter(p => p.vnr !== v && p.vnr !== e.current_vnr).map(p => p.vnr))] : [];
+      assert.deepEqual(small.slice().sort(), want.sort(), v);
       pages++; alternatives += small.length;
     }
   }

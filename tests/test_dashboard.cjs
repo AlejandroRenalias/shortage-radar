@@ -978,7 +978,7 @@ test('the medicine page shows the impact label with the other packages of the gr
     '0381': {available: [{vnr:'567362', name:'Seronil', strength:'20 mg', pack_label:{en:'30 capsules', fi:'30 kapselia'}, company:'Orion Corporation'}, {vnr:'138828', name:'Self', strength:'20 mg', pack_label:{en:'30', fi:'30'}, company:'X'}], short: []}};
   const critical = env.impactMarkup({NordicArticleNumber:'147881', atc:'N05AH04', substitution_group:'1299', other_packages_count:0, impact:'no_alternative'}, groups);
   assert.match(critical, /No interchangeable package found in the data: no other package in its substitution group meets the check \(on the market and not short in the register, and not on the shortage list\)\. This does not mean there is no treatment\. Talk to your pharmacist or doctor before your medicine runs out\./);
-  assert.match(critical, /No other package of its substitution group meets the check\. The packages below are on the list or flagged in the register, each with its reason\./);
+  assert.match(critical, /The official data has no other interchangeable package on the market without a reported shortage\./);
   assert.match(critical, /<strong>Ketipinor 200&nbsp;mg|<strong>Ketipinor 200\u00a0mg/); assert.match(critical, /Orion Corporation/); assert.match(critical, /<span class="alt-flag">On Fimea’s shortage list<\/span>/, 'each row states its own reason');
   assert.doesNotMatch(critical, /Quetiapin Hexal/, 'the package itself is not its own alternative');
   assert.match(critical, /Substitution group 1299\./); assert.match(critical, /href="about\.html#impact"/);
@@ -986,10 +986,10 @@ test('the medicine page shows the impact label with the other packages of the gr
   assert.match(substitute, /Other packages in its substitution group meet the check \(1\): the register marks them as on the market and not short, and they are not on the shortage list\. Ask your pharmacy if one is in stock\./);
   assert.match(substitute, /Packages in one group can differ in device, pack size or other ingredients\. The pharmacist checks which one fits you\./);
   assert.match(substitute, /Our reading of Fimea’s basic register, not Fimea’s statement\./);
-  assert.match(substitute, /<h3>Other packages on the market<\/h3>/); assert.match(substitute, /Seronil 20.mg<\/strong><span>30 capsules<\/span><span>Orion Corporation<\/span>/);
+  assert.match(substitute, /Seronil 20.mg<\/strong><span>30 capsules<\/span><\/td><td role="cell" class="alt-holder">Orion Corporation<\/td>/);
   assert.doesNotMatch(substitute, /<strong>Self/);
   const alone = env.impactMarkup({NordicArticleNumber:'111111', atc:'N01', substitution_group:'9999', other_packages_count:0, impact:'no_alternative'}, groups);
-  assert.match(alone, /The register lists no other package of its substitution group as on the market\./);
+  assert.match(alone, /The official data has no other interchangeable package on the market\. /);
   const nogroup = env.impactMarkup({NordicArticleNumber:'111111', atc:'L01', impact:'nogroup'}, groups);
   assert.match(nogroup, /No substitution group\. Ask your pharmacist\./); assert.doesNotMatch(nogroup, /Substitution group \d/);
 });
@@ -1400,7 +1400,7 @@ test('the safety wording: one label for an interchangeable package, no "usually"
     assert.match(html, lang === 'en' ? /no other package in its substitution group meets the check \(on the market and not short in the register, and not on the shortage list\)/ : /mikään ryhmän muu pakkaus ei täytä tarkistusta/, lang);
     assert.match(html, lang === 'en' ? /<h2 id="impact-title">Interchangeable packages in the data<\/h2>/ : /<h2 id="impact-title">Vaihtokelpoiset pakkaukset aineistossa<\/h2>/, lang);
     assert.match(html, /Atrovent Eco/);
-    assert.match(html, lang === 'en' ? /Also listed or flagged in the register/ : /Myös listalla tai merkitty rekisterissä/, lang);
+    assert.match(html, lang === 'en' ? /<span class="alt-flag">On Fimea’s shortage list<\/span>/ : /<span class="alt-flag">Fimean saatavuushäiriölistalla<\/span>/, lang);
   }
   vm.runInContext("language='en'", atro);
   assert.match(pages['professionals.html'], /<h2 id="triage-title" data-i18n="impactQuestion">Interchangeable packages in the data<\/h2>/);

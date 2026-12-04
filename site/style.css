@@ -166,8 +166,6 @@ select{font:inherit;min-height:44px;width:100%;border:1.5px solid var(--line-str
 /* A package's own link to Apteekki.fi in a list of interchangeable packages */
 .stock-link{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-size:.9375rem;color:var(--green-ink)}
 .stock-link .uicon{flex:none}
-.alts .stock-link{flex-basis:100%}
-.alts .stock-link span{color:inherit}
 
 /* Package card: a shelf label with a quiet status line and a form pictogram */
 .pkg-list{display:grid;gap:var(--s3)}
@@ -233,8 +231,9 @@ select{font:inherit;min-height:44px;width:100%;border:1.5px solid var(--line-str
 
 /* Medicine page */
 .back{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-top:8px;font-weight:400}
-.med-layout{display:grid;gap:16px;padding-bottom:24px}
-.med-main,.med-side{display:grid;gap:16px;align-content:start;min-width:0}
+.med-flow{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;max-width:760px;margin-inline:auto;padding-bottom:24px}
+.med-flow>*{min-width:0}
+.med-flow>.back{justify-self:start;margin-bottom:-8px}
 .panel{background:var(--white);border:1px solid var(--line);border-radius:var(--r);padding:var(--s5) var(--s4) var(--s4);min-width:0}
 @media (min-width:720px){.panel{padding:var(--s5)}}
 .panel h2{margin-bottom:10px}
@@ -267,6 +266,18 @@ select{font:inherit;min-height:44px;width:100%;border:1.5px solid var(--line-str
 .top-dates dt{font-size:.875rem;color:var(--muted);line-height:1.35}
 .top-dates dd{margin:2px 0 0;color:var(--ink);font-weight:500}
 .top-dates dd.top-note{font-size:.875rem;font-weight:400;color:var(--muted);line-height:1.35}
+.label .top-dates{margin-bottom:var(--s4)}
+.top-dates .fact-code dd{font-size:clamp(1.0625rem,5.4vw,1.375rem);font-weight:700;line-height:1.25;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;user-select:all}
+@media (max-width:339px){.top-dates .fact-code dd{font-size:1rem}}
+@media (min-width:720px){.top-dates{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.label .status-line{padding-bottom:0}
+.market-line{margin:var(--s2) 0 0;padding:0 16px;font-size:.9375rem;line-height:1.4;color:var(--muted)}
+.action-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3)}
+.actions .follow{padding:var(--s3) 0 0}
+.read-more{margin-top:var(--s2)}
+.read-more>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:.9375rem;font-weight:500;color:var(--green-ink)}
+.read-more p{font-size:.9375rem;line-height:1.45}
+.what .read-more>div p:last-child{margin-bottom:0}
 .history .hist-facts{margin:0;display:grid;gap:0}
 .hist-fact{display:grid;align-content:start;gap:2px;padding:var(--s3) 0;border-top:1px solid var(--line)}
 .hist-facts:first-of-type .hist-fact:first-child{border-top:0;padding-top:0}
@@ -368,11 +379,27 @@ select{font:inherit;min-height:44px;width:100%;border:1.5px solid var(--line-str
 .impact .uicon{color:var(--lvl);margin-top:1px}
 .impact-panel .impact{border:1px solid var(--lvl-line);border-left:4px solid var(--lvl);border-radius:10px;margin:0 0 12px;font-size:1.0625rem;padding:12px 14px}
 .impact-panel h3{margin:16px 0 6px}
-.alts{list-style:none;margin:0;padding:0;display:grid;gap:0}
-.alts li{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px;padding:8px 0;border-top:1px solid var(--line)}
-.alts li:first-child{border-top:0}
-.alts span{color:var(--muted);font-size:.9375rem}
-.alts .alt-flag{color:var(--text);font-size:.8125rem;font-weight:400;border:1px solid var(--line-strong);border-radius:999px;padding:0 9px}
+.alt-note,.alt-stock{margin:0 0 var(--s2);font-size:.9375rem;line-height:1.4;color:var(--muted)}
+.alt-stock{margin:var(--s3) 0 0}
+/* The table of other packages: columns on a wide screen, one block for each package on a phone. */
+.alt-table{width:100%;border-collapse:collapse;font-size:.9375rem;line-height:1.35}
+.alt-table th{text-align:left;font-weight:400;color:var(--muted);font-size:.875rem;padding:0 var(--s3) var(--s1) 0}
+.alt-table td{padding:var(--s2) var(--s3) var(--s2) 0;border-top:1px solid var(--line);vertical-align:top}
+.alt-pack,.alt-holder{overflow-wrap:anywhere}
+.alt-table :is(th,td):last-child{padding-right:0}
+.alt-pack strong,.alt-pack span{display:block}
+.alt-pack span,.alt-holder{color:var(--muted)}
+.alt-table .stock-link{min-height:44px;margin-top:-10px;white-space:nowrap}
+.alt-table .alt-flag{display:inline-block;font-size:.8125rem;border:1px solid var(--line-strong);border-radius:12px;padding:0 9px}
+@media (min-width:720px){.alt-pack{width:30%}.alt-holder{width:24%}.alt-state{width:34%}}
+@media (max-width:719px){
+  .alt-table,.alt-table tbody{display:block}
+  .alt-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .alt-table tr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:var(--s3);padding:var(--s2) 0;border-top:1px solid var(--line)}
+  .alt-table td{display:block;padding:0;border:0}
+  .alt-pack,.alt-holder{grid-column:1/-1}
+  .alt-table .stock-link{margin:0}
+}
 .alts-more summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:400;color:var(--green-ink)}
 
 /* Home triage: three rows, each with its share of the human packages as a bar. The critical row is the quiet but clear way in. */
@@ -448,7 +475,6 @@ select{font:inherit;min-height:44px;width:100%;border:1.5px solid var(--line-str
 html:not(.js) .needs-js{display:none}
 .pkg .ask{margin:0;padding:0 16px 14px;color:var(--muted);font-size:.9375rem}
 .callout{padding:12px 14px;background:var(--mint);border-left:4px solid var(--green);border-radius:0 8px 8px 0;font-weight:400}
-.label .status-line{padding-bottom:16px}
 
 /* Home: forms as a flat list of links, then the newest packages */
 .shelf-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2);min-height:320px}
@@ -522,7 +548,6 @@ html:not(.js) .needs-js{display:none}
   .home-section{padding-block:var(--s6)}
   .rail{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible;margin-inline:0;padding-inline:0;min-height:260px;row-gap:0}
   .rail .pkg{flex:none;grid-template-rows:subgrid;grid-row:span 5;row-gap:0}
-  .med-layout{grid-template-columns:minmax(0,1.7fr) minmax(280px,1fr);gap:24px}
   .about-layout{grid-template-columns:260px minmax(0,1fr);gap:48px}
   .toc{position:sticky;top:calc(var(--header-stick) + 16px);align-self:start}
   .pkg-list{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -964,7 +989,6 @@ html:not([lang="fi"]) .l-fi-only{display:none}
 .rs-table:focus-visible{outline:3px solid var(--green);outline-offset:2px}
 @media (min-width:900px){.rs{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}.rs>.state{grid-column:1/-1}.rs-card:first-child{grid-column:1/-1}}
 /* "Show at the pharmacy" (medicine.js): the button under the name and the white full-screen view. Black on white in every setting. */
-.pharm-open-row{margin-top:calc(-1 * var(--s2));padding:0 var(--s4) var(--s2)}
 .pharm-btn{min-height:44px}
 .pharm-btn .uicon{flex:none}
 html.pharm-open,html.pharm-open body{overflow:hidden}

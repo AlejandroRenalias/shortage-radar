@@ -11,7 +11,7 @@ Credit to use: *Source: Pharmaceutical Database, Kela (Kanta Services), CC BY 4.
 
 - The pack-size fields of the site's JSON and CSV files and of the daily ledger are **changed data** too: Shortage Radar compares the substitution codes of packages that Fimea's data makes alternatives. Credit them in the same way: *Source: Pharmaceutical Database, Kela (Kanta Services), CC BY 4.0; selected, converted and joined by Shortage Radar.*
 
-Kela does not endorse this project. No page shows these data yet.
+Kela does not endorse this project. The medicine page shows the pack-size classes, with this credit under "Read more".
 
 ## Use
 

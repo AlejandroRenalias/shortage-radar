@@ -545,13 +545,13 @@ test('Follow button follows the list when another tab changes it', () => {
   assert.equal(map.get(KEY), 'broken', 'reading never overwrites');
 });
 
-test('the markup of the button is in the label card, with the one short line and the link', () => {
+test('the markup of the button is in the actions panel, with the one short line and the link', () => {
   const page = medicinePage(storageOf());
-  const html = page.run(`labelMarkup(${JSON.stringify(ev('111111'))}, 'now')`);
+  const html = page.run('actionsMarkup(true)');
   assert.match(html, /<button type="button" class="btn-quiet follow-btn" id="follow-btn" aria-pressed="false">Follow this package<\/button>/);
   assert.match(html, /Saved in this browser, no account\. If you follow/);
   assert.match(html, /<a class="follow-link" id="follow-link" href="my\.html" hidden>My medicines<\/a>/);
-  assert.ok(html.indexOf('pkg-name') < html.indexOf('follow-btn'), 'after the title');
+  assert.ok(html.indexOf('pharm-btn') < html.indexOf('follow-btn'), 'after the pharmacy button');
 });
 
 // ---- the badge on the home page

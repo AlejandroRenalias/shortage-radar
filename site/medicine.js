@@ -87,40 +87,54 @@ function historyMarkup(c, d) {
 function loadHistory(v) {
   return fetchJson(`h/${v.slice(-2)}.json`).then(d => { if (validHistoryShard(d, v)) historyShard = d; }, () => {}).then(() => { historySettled = true; fillHistory(); });
 }
-// Fills the slot under the timeline, near the end of the page. It does nothing until the page's data and the card's request have both settled, and leaves it empty unless the answer is whole and agrees.
+// Fills the slot near the end of the page. It does nothing until the page's data and the card's request have both settled, and leaves it empty unless the answer is whole and agrees.
 function fillHistory() {
   const slot = $('history-slot');
   if (!slot || !shard || !historySettled) return;
   const c = historyShard && validVnr(vnr) ? historyShard.packages[vnr] : null;
   slot.innerHTML = c && agrees(c, shard, historyShard) ? historyMarkup(c, historyShard) : '';
 }
+// The register's full view of the package, folded at the end of the page.
 function detailsMarkup(e) {
   const t = copy[language];
   const rows = [[t.substance, e.substances], [t.strength, strengthText(e)], [t.pack, packText(e)], [t.form, formText(e.form)], [t.formRaw, e.form], [t.group, groupName(e.atc)], ['ATC', e.atc], [t.company, e.Company], [t.vnr, e.NordicArticleNumber], [t.reported, e.DateOfTheNotification ? dateText(e.DateOfTheNotification) : '']];
-  return `<section class="panel" aria-labelledby="det-title"><h2 id="det-title">${esc(t.detailsTitle)}</h2><dl class="details">${rows.filter(([, v]) => v).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></section>`;
+  return `<section class="panel det"><details class="hist-fold"><summary><h2>${esc(t.detailsTitle)}</h2>${uiIcon('chevron', 20)}</summary><dl class="details">${rows.filter(([, v]) => v).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></details></section>`;
 }
 // The one wording of a package's status: the label on the page and the pharmacy view show the same sentence.
 function statusText(e, status) {
   const t = copy[language];
   return {now: t.medNow, soon: startPassed(e) ? `${t.medSoon} ${t.startPassed}` : t.medSoon, unknown: t.medUnknown, left: t.medLeftText(dateText(e.last_seen))}[status];
 }
-// The reported start and the company's estimate in the top card, with the same words and notes as the timeline. A record that left the list is counted to its last capture.
+// The key facts of the top card: the reported start and the company's estimate, with the same words and notes as the timeline, then the package
+// number and the ATC code. A record that left the list is counted to its last capture.
 function topDatesMarkup(e, left) {
   const t = copy[language], model = timelineModel(e, left ? parsedDate(e.last_seen).valueOf() : todayUTC());
   const startNote = !left && model.daysSinceStart !== null ? t.tlDuration(model.daysSinceStart) : '';
   const endNotes = model.late ? [t.tlPast(model.daysPastEstimate), lateText(e, t)] : model.estimatePast ? [t.estimatePassed] : !left && model.daysToEstimate !== null ? [t.tlRemaining(model.daysToEstimate)] : [];
-  const cell = (label, date, notes) => `<div><dt>${esc(label)}</dt><dd>${esc(date)}</dd>${notes.map(x => `<dd class="top-note">${esc(x)}</dd>`).join('')}</div>`;
-  return `<dl class="top-dates">${cell(t.tlStart, e.UnavailableFrom ? dateText(e.UnavailableFrom) : t.notKnown, startNote ? [startNote] : [])}${cell(t.tlEnd, e.EndingDate ? dateText(e.EndingDate) : t.notKnown, endNotes)}</dl>`;
+  const cell = (label, value, notes, code) => `<div${code ? ' class="fact-code"' : ''}><dt>${esc(label)}</dt><dd>${esc(value)}</dd>${notes.map(x => `<dd class="top-note">${esc(x)}</dd>`).join('')}</div>`;
+  return `<dl class="top-dates">${cell(t.tlStart, e.UnavailableFrom ? dateText(e.UnavailableFrom) : t.notKnown, startNote ? [startNote] : [])}${cell(t.tlEnd, e.EndingDate ? dateText(e.EndingDate) : t.notKnown, endNotes)}`
+    + `${cell(t.vnr, e.NordicArticleNumber || t.notKnown, [], true)}${cell('ATC', e.atc || t.notKnown, [], true)}</dl>`;
 }
-function labelMarkup(e, status, pharmacyOk) {
+// The register's marketing flag of the package (scripts/triage.py market_state), dated. 'yes' is not a statement about pharmacy stock.
+function marketText(state, registerDate) {
+  const t = copy[language], date = registerDate ? dateText(registerDate) : '';
+  return (state === 'yes' ? t.mktYes : state === 'no' ? t.mktNo : t.mktUnknown)(date);
+}
+function labelMarkup(e, status, market = '') {
   const t = copy[language], spec = [strengthShown(e), packText(e)].filter(Boolean), kind = formKind(e.form);
   const tab = status === 'left' ? [t.medLeft, 'ended'] : [statusLabel(status), status === 'soon' ? 'soon' : status === 'unknown' ? 'unknown' : 'now'];
   const line = statusText(e, status);
   return `<article class="pkg pkg-${status === 'left' ? 'ended' : status} label"><p class="pkg-tab">${uiIcon(tab[1], 18)}<span>${esc(tab[0])}</span></p><div class="pkg-main"><span class="pkg-icon label-icon" title="${esc(kindLabel(kind))}">${formIcon(kind, 64)}</span><div class="pkg-id"><h1 class="pkg-name">${esc(e.name || t.unavailable)}</h1>`
     + (spec.length ? `<p class="form pkg-spec">${spec.map(x => `<span>${esc(x)}</span>`).join(' ')}</p>` : '')
     + `<p class="pkg-kind">${[formText(e.form), groupName(e.atc)].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}${isVet(e) ? `<span class="vet">${esc(t.veterinary)}</span>` : ''}</p></div></div>`
-    + (pharmacyOk ? `<div class="pharm-open-row"><button type="button" class="btn pharm-btn" id="pharm-btn" aria-haspopup="dialog">${uiIcon('pharmacy', 20)}<span>${esc(t.pharmButton)}</span></button></div>` : '')
-    + `<p class="status-line">${esc(line)}</p>${topDatesMarkup(e, status === 'left')}${followMarkup()}</article>`;
+    + `<p class="status-line">${esc(line)}</p>${market ? `<p class="market-line">${esc(market)}</p>` : ''}${topDatesMarkup(e, status === 'left')}</article>`;
+}
+// The things to do with this page: show it at the pharmacy, copy its address, follow the package.
+function actionsMarkup(pharmacyOk) {
+  const t = copy[language];
+  return `<section class="panel actions" aria-label="${esc(t.actionsLabel)}"><div class="action-row">`
+    + (pharmacyOk ? `<button type="button" class="btn pharm-btn" id="pharm-btn" aria-haspopup="dialog">${uiIcon('pharmacy', 20)}<span>${esc(t.pharmButton)}</span></button>` : '')
+    + `<button type="button" class="btn-quiet" id="copy-page">${uiIcon('copy', 18)}<span>${esc(t.copyPage)}</span></button> <span id="copy-status" role="status"></span></div>${followMarkup()}</section>`;
 }
 // "Show at the pharmacy": a white full-screen view of what the page already has, for the person behind the counter. No request, no new data.
 // A data file that the page's own rules call old (the banner of renderChrome) gets no button; a mixed or unreadable one never gets this far.
@@ -260,29 +274,70 @@ function toggleFollow() {
 }
 // Why a package is not offered as an alternative: its notice on the list (upcoming ones named apart) or, off the list, the register's flag.
 const altReason = (p, t) => !p.listed ? t.altRegister : p.upcoming_start ? t.altUpcoming(dateText(p.upcoming_start)) : t.altListed;
-// The other packages of the group, from the register: name and strength, pack and company. `stock` adds each package's link to Apteekki.fi.
-function altList(items, limit, stock = false) {
-  const t = copy[language], li = p => `<li><strong>${esc(nameWithStrength(p) || p.name)}</strong>${packText(p) ? `<span>${esc(packText(p))}</span>` : ''}${p.company ? `<span>${esc(p.company)}</span>` : ''}${p.listed === undefined ? '' : `<span class="alt-flag">${esc(altReason(p, t))}</span>`}${stock ? stockLink(p) : ''}</li>`;
-  const shown = items.slice(0, limit), rest = items.slice(limit);
-  return `<ul class="alts">${shown.map(li).join('')}</ul>` + (rest.length ? `<details class="alts-more"><summary>${esc(t.altAll(items.length))}</summary><ul class="alts">${rest.map(li).join('')}</ul></details>` : '');
+// One row for each other package of the group: those that meet the check first (they have the Apteekki.fi link), then those on the shortage list
+// or flagged in the register, each with its reason. A VNR that the register writes twice is one row.
+function altRows(e, group) {
+  const rows = new Map(), own = [e.NordicArticleNumber, e.current_vnr];
+  for (const [list, short] of [[group.available, false], [group.short, true]]) {
+    for (const p of list || []) if (!own.includes(p.vnr) && !rows.has(p.vnr || p)) rows.set(p.vnr || p, {p, short});
+  }
+  return [...rows.values()];
 }
-// Can the pharmacy give a substitute? The label, its reason and the packages that make it checkable.
-function impactMarkup(e, groups) {
+function altTable(rows, caption, limit = 6) {
+  const t = copy[language];
+  const tr = ({p, short}) => `<tr role="row"><td role="cell" class="alt-pack"><strong>${esc(nameWithStrength(p) || p.name)}</strong>${packText(p) ? `<span>${esc(packText(p))}</span>` : ''}</td>`
+    + `<td role="cell" class="alt-holder">${esc(p.company)}</td><td role="cell" class="alt-state">${short ? `<span class="alt-flag">${esc(altReason(p, t))}</span>` : `<span>${esc(t.altNoReport)}</span>`}</td>`
+    + `<td role="cell" class="alt-link">${short ? '' : stockLink(p)}</td></tr>`;
+  const table = list => `<table role="table" class="alt-table"><caption class="sr-only">${esc(caption)}</caption><thead role="rowgroup"><tr role="row">${[t.thPackage, t.thHolder, t.thShortage].map(x => `<th role="columnheader" scope="col">${esc(x)}</th>`).join('')}<th role="columnheader" scope="col"><span class="sr-only">Apteekki.fi</span></th></tr></thead><tbody role="rowgroup">${list.map(tr).join('')}</tbody></table>`;
+  const rest = rows.slice(limit);
+  return table(rows.slice(0, limit)) + (rest.length ? `<details class="alts-more"><summary>${esc(t.altAll(rows.length))}</summary>${table(rest)}</details>` : '');
+}
+// The rows split by Kela's pack-size class (p/NN.json `pack_sizes`). A package without a known class is never put under "other pack sizes".
+function altSections(rows, classes) {
+  const t = copy[language], of = ({p}) => classes[p.vnr] === 'same' || classes[p.vnr] === 'other' ? classes[p.vnr] : 'unknown';
+  return [['same', t.sizeSame, ''], ['other', t.sizeOther, t.sizeOtherNote], ['unknown', t.sizeUnknown, '']].map(([key, title, note]) => {
+    const list = rows.filter(row => of(row) === key);
+    return list.length ? `<h3>${esc(title)}</h3>${note ? `<p class="alt-note">${esc(note)}</p>` : ''}${altTable(list, title)}` : '';
+  }).join('');
+}
+// The one short line above the table, from `alternative_pack_size` (scripts/pack_size.py). It never says that a pharmacy has a package.
+function altSummary(e, level, rows) {
+  const t = copy[language], size = e.alternative_pack_size;
+  if (level === 'vet') return `${t.impactCard_vet} ${t.impactText_vet}`;
+  if (level === 'nogroup') return t.altSumNogroup;
+  if (level === 'unknown') return t.altSumNoRegister;
+  if (level === 'no_alternative') return t.altSumNone(rows.some(row => row.short));
+  const same = e.same_size_alternatives, other = e.other_size_alternatives, total = e.other_packages_count || 0;
+  // Alternatives without a code are in neither count, so the same-size count is then "at least" (docs/internals.md).
+  if (size === 'same_size' && same > 0) return t.altSumSame(same, e.same_size_holders, other, same + other < total);
+  if (size === 'other_size_only' && other > 0) return t.altSumOther(other);
+  return t.altSumUnknown(total);
+}
+// Why the line says what it says: the check, the pack-size class, the sources and their dates. Folded under "Read more".
+function altMethods(e, level, extra) {
+  const t = copy[language], code = e.substitution_group, kanta = extra.kanta;
+  const texts = [t['impactCard_' + level] && (level === 'substitute' ? t.impactCard_substitute(e.other_packages_count || 0) : t['impactCard_' + level]), t['impactText_' + level],
+    level === 'substitute' || level === 'no_alternative' ? t.sizeClassNote : '',
+    level === 'substitute' && kanta && kanta.used ? t.kelaNote(kanta.version, dateText(kanta.valid_from), dateText(kanta.valid_to)) : ''].filter(Boolean);
+  return `<details class="read-more"><summary>${esc(t.readMore)}</summary><div>${texts.map(x => `<p>${esc(x)}</p>`).join('')}`
+    + `<p>${code ? `${esc(t.groupCode(code))}. ` : ''}${esc(t.altNote)} <a href="about.html#impact">${esc(t.impactLink)}</a></p></div></details>`;
+}
+// Can the pharmacy give a substitute? One line, the other packages of the group by pack size, and the explanations folded.
+// `extra`: {classes: {vnr: 'same'|'other'}, registerDate, kanta} from the package's data file.
+function impactMarkup(e, groups, extra = {}) {
   const t = copy[language], level = impactOf(e), code = e.substitution_group, group = (code && groups && groups[code]) || {available: [], short: []};
-  const others = list => (list || []).filter(p => p.vnr !== e.NordicArticleNumber && p.vnr !== e.current_vnr);
-  const available = others(group.available), short = others(group.short);
-  const text = t['impactText_' + level];
-  const reason = level === 'no_alternative' ? `<p>${esc(short.length ? t.impactCriticalShort : t.impactCriticalAlone)}</p>` : '';
-  const lists = (level === 'substitute' && available.length ? `<h3>${esc(t.altTitle)}</h3>${altList(available, 6, true)}` : '') + (short.length && level !== 'vet' ? `<h3>${esc(t.altShort)}</h3>${altList(short, 6)}` : '');
+  const rows = level === 'vet' ? [] : altRows(e, group);
+  const table = rows.length ? altSections(rows, extra.classes || {}) + `<p class="alt-stock">${esc(t.altStockLine(extra.registerDate ? dateText(extra.registerDate) : ''))}</p>` : '';
   const groupLink = code && level !== 'vet' ? `<p class="group-link"><a class="btn" href="group.html?g=${encodeURIComponent(code)}"><span>${esc(t.grpPackages)}</span>${uiIcon('arrow', 20)}</a></p>` : '';
-  return `<section class="panel impact-panel" aria-labelledby="impact-title"><h2 id="impact-title">${esc(t.impactQuestion)}</h2>${impactBadge(e)}<p>${esc(text)}</p>${reason}${lists}${groupLink}`
-    + `<p class="note">${code && level !== 'vet' ? `${esc(t.groupCode(code))}. ` : ''}${esc(t.altNote)} <a href="about.html#impact">${esc(t.impactLink)}</a></p></section>`;
+  const summary = `<p class="impact impact-${level}">${uiIcon(level, 20)}<span>${esc(altSummary(e, level, rows))}</span></p>`;
+  return `<section class="panel impact-panel" aria-labelledby="impact-title"><h2 id="impact-title">${esc(t.impactQuestion)}</h2>${summary}${table}${groupLink}${level === 'vet' ? '' : altMethods(e, level, extra)}</section>`;
 }
-// "Ask your pharmacy" is said once: by the impact panel for a current package, else by the opening sentence of the advice.
+// The two safety paragraphs stay in view; the company contact and the link are folded. "Ask your pharmacy" is said by the alternatives panel
+// for a current package, else by the opening sentence of the advice.
 function whatMarkup(e, status) {
   const t = copy[language], asked = status !== 'left';
   const advice = isVet(e) ? t.whatTextVet : asked ? t.whatTextRest : t.whatText;
-  return `<section class="panel what" aria-labelledby="what-title"><h2 id="what-title">${esc(t.whatTitle)}</h2><p>${esc(advice)}</p>${isVet(e) ? '' : `<p>${esc(t.whatUrgent)}</p>`}<p class="more-info">${esc(t.moreInfo(e.Company))} <a href="${esc(t.moreInfoUrl)}">${esc(t.moreInfoLink)}</a></p><p><a href="about.html#what-to-do">${esc(t.whatLink)}</a></p></section>`;
+  return `<section class="panel what" aria-labelledby="what-title"><h2 id="what-title">${esc(t.whatTitle)}</h2><p>${esc(advice)}</p>${isVet(e) ? '' : `<p>${esc(t.whatUrgent)}</p>`}<details class="read-more"><summary>${esc(t.readMore)}</summary><div><p class="more-info">${esc(t.moreInfo(e.Company))} <a href="${esc(t.moreInfoUrl)}">${esc(t.moreInfoLink)}</a></p><p><a href="about.html#what-to-do">${esc(t.whatLink)}</a></p></div></details></section>`;
 }
 // An ended record names the captures that bound it, not the date of today's file.
 function sourceLine(e, left, snapshotDate) {
@@ -310,12 +365,15 @@ function render() {
   if (found.state === 'missing') return notFound(root);
   const events = found.events, e = events[0], left = found.state === 'left', status = found.state, now = todayUTC();
   document.title = `${e.name || t.unavailable} | ${t.brand}`;
-  const pharmacyOk = !staleData(shard);
-  root.innerHTML = `<a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(t.medBack)}</span></a><div class="med-layout"><div class="med-main">${labelMarkup(e, status, pharmacyOk)}${serviceLinksMarkup(e.NordicArticleNumber)}${left ? '' : impactMarkup(e, shard.groups)}${whatMarkup(e, status)}`
+  const pharmacyOk = !staleData(shard), meta = shard.source_metadata || {}, registerDate = sourceDays(meta).register, vnrOf = e.NordicArticleNumber;
+  const market = marketText((shard.market || {})[vnrOf], registerDate);
+  const extra = {classes: (shard.pack_sizes || {})[vnrOf], registerDate, kanta: meta.kanta};
+  // Top to bottom: the package and its key facts, the alternatives, the timeline, the other services, then what is read less often.
+  root.innerHTML = `<div class="med-flow"><a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(t.medBack)}</span></a>${labelMarkup(e, status, market)}${left ? '' : impactMarkup(e, shard.groups, extra)}`
+    + timelineMarkup(e, left, {foldEarlier: true})
     + (events.length > 1 ? `<section class="panel"><h2>${esc(t.otherNotice)}</h2><div class="pkg-list">${events.slice(1).map(x => pkgCard(x, now)).join('')}</div></section>` : '')
-    + `${timelineMarkup(e, left)}<div id="history-slot" class="hist-slot"></div>`
-    + `</div><aside class="med-side">${detailsMarkup(e)}<section class="panel share" aria-labelledby="share-title"><h2 id="share-title">${esc(t.shareTitle)}</h2><button type="button" class="btn" id="copy-page">${uiIcon('copy', 18)}<span>${esc(t.copyPage)}</span></button> <span id="copy-status" role="status"></span></section>`
-    + `<p class="source-note">${esc(sourceLine(e, left, shard.snapshot_date))} <a href="https://fimea.fi/en/about_us/open-data">${esc(t.sourceLink)}</a></p></aside></div>`;
+    + `${serviceLinksMarkup(vnrOf)}${actionsMarkup(pharmacyOk)}${whatMarkup(e, status)}<div id="history-slot" class="hist-slot"></div>${detailsMarkup(e)}`
+    + `<p class="source-note">${esc(sourceLine(e, left, shard.snapshot_date))} <a href="https://fimea.fi/en/about_us/open-data">${esc(t.sourceLink)}</a></p></div>`;
   fillHistory();
   if (pharmacyOk) $('pharm-btn').addEventListener('click', () => openPharmacy(pharmacyModel(e, status, shard.snapshot_date)));
   $('follow-btn').addEventListener('click', toggleFollow);

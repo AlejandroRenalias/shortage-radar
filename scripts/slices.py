@@ -1,7 +1,8 @@
 """Small data files for single pages, so a page does not download the whole archive.
 
 `p/NN.json` holds every event (current or gone) of the packages whose VNR ends in NN, for the medicine page.
-It also holds, for the substitution groups of its current packages, the other packages in each group.
+It also holds, for the substitution groups of its current packages, the other packages in each group; for the medicine page,
+`market` (is the package marked as on the market in the register) and `pack_sizes` (which of those other packages share its pack-size class).
 `summary.json` holds the counts and a few packages that the home, trends and about pages need.
 """
 from collections import Counter
@@ -19,7 +20,7 @@ def shard_name(vnr):
     return vnr[-2:]
 
 
-def package_shards(events, meta, groups=None):
+def package_shards(events, meta, groups=None, market=None, pack_sizes=None):
     """Return {'00': {...meta, 'events': [...], 'groups': {...}}, ..., '99': ...}; every shard exists so the page never meets a missing file."""
     groups = groups or {}
     shards = {f'{n:02d}': dict(meta, events=[], groups={}) for n in range(100)}
@@ -29,6 +30,11 @@ def package_shards(events, meta, groups=None):
         g = e.get('substitution_group')
         if not e.get('removed_on') and g in groups:
             shard['groups'][g] = groups[g]
+    for key, values in (('market', market), ('pack_sizes', pack_sizes)):
+        for shard in shards.values():
+            shard[key] = {}
+        for vnr, value in (values or {}).items():
+            shards[shard_name(vnr)][key][vnr] = value
     return shards
 
 
