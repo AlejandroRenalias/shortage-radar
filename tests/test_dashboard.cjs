@@ -1360,8 +1360,8 @@ test('the safety wording: one label for an interchangeable package, no "usually"
   assert.match(list, /data-i18n="impact_substitute">Interchangeable package found in the data</);
   assert.match(about, /Interchangeable package found in the data: another package in the same substitution group meets the check\./);
   assert.match(about, /Talk to your pharmacist or doctor before your medicine runs out\./);
-  assert.match(about, /GitHub receives the usual technical data of each page request, such as your IP address\./);
-  assert.match(copy.fi.privacyText, /GitHub saa jokaisesta sivupyynnöstä tavanomaiset tekniset tiedot, kuten IP-osoitteesi\./);
+  assert.match(about, /So Cloudflare \(main address\) or GitHub \(copy\) receives the usual technical data of each page request, such as your IP address\./);
+  assert.match(copy.fi.privacyText, /Siksi Cloudflare \(pääosoite\) tai GitHub \(kopio\) saa jokaisesta sivupyynnöstä tavanomaiset tekniset tiedot, kuten IP-osoitteesi\./);
   assert.doesNotMatch(copy.en.privacyText + copy.fi.privacyText, /Nothing is sent to anyone|Mitään ei lähetetä kenellekään/);
   // The advice on a medicine page: do not stop, change or start another product; the urgency line.
   for (const key of ['whatText', 'whatTextRest']) {

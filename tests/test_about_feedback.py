@@ -76,3 +76,44 @@ def test_about_states_the_alternative_rule_and_the_ema_reuse_notice():
     assert 'https://www.ema.europa.eu/en/about-us/about-website/legal-notice' in about and 'href="critical-methods.html"' in about
     assert 'ei ole saatavuushäiriötä' in js and 'ei ole nykyisessä saatavuushäiriötiedostossa' in js
     assert 'Which shortages are on the EU list' not in js and 'saatavuushäiriöt ovat EU:n' not in js
+
+
+def about_strings(key):
+    """The English and the Finnish text of one key."""
+    js = (ROOT / 'site/i18n.js').read_text(encoding='utf-8')
+    en, fi = re.findall(rf'^    {key}: "(.*)",\r?$', js, re.M)
+    return en, fi
+
+
+def test_the_privacy_text_names_both_hosts_in_both_languages():
+    about = render_pages(749)['about.html']
+    en, fi = about_strings('privacyText')
+    assert en in about
+    assert 'shortage-radar.pages.dev, is hosted on Cloudflare Pages, and a copy is on GitHub Pages' in en
+    assert 'shortage-radar.pages.dev toimii Cloudflare Pages -palvelussa' in fi and 'kopio GitHub Pages -palvelussa' in fi
+    assert 'It is hosted on GitHub Pages' not in about + en and 'Sivusto on GitHub Pages' not in fi
+
+
+def test_the_limits_section_states_the_three_limits_in_both_languages():
+    about = render_pages(749)['about.html']
+    section = about[about.index('<section id="limits"'):about.index('<section id="downloads"')]
+    assert '<details' not in section   # shown without a click
+    expected = {
+        'limitsUnlisted': (('do not have to be reported', 'parallel-distributed and veterinary', 'without a VNR number is not on the list'),
+                           ('ei tarvitse ilmoittaa', 'Rinnakkaisjaeltujen', 'eläinlääkkeiden', 'ei ole VNR-numeroa, ei näy listalla')),
+        'limitsSuspected': (('suspected shortages that are not in the open data file', 'uncertain availability'),
+                            ('epäiltyjä saatavuushäiriöitä', 'epävarma saatavuus')),
+        # Our observation, not a rule of Fimea.
+        'limitsEndDate': (('We have seen', 'can leave the list', 'does not prove that supply came back'),
+                          ('Olemme havainneet', 'voi poistua listalta', 'ei todista, että saatavuus on palannut')),
+    }
+    for key, phrases in expected.items():
+        texts = about_strings(key)
+        assert f'<li data-i18n="{key}">{texts[0]}</li>' in section, key
+        for text, wanted in zip(texts, phrases):
+            for phrase in wanted:
+                assert phrase in text, (key, phrase)
+    assert 'Fimea' not in about_strings('limitsEndDate')[0]
+    # The paragraph below the list is the same in the page and in the English copy, and does not repeat the third item.
+    paragraph = about_strings('aboutLimits')[0]
+    assert f'data-i18n="aboutLimits">{paragraph}</p>' in section and 'leaves the list is not proof' not in paragraph
