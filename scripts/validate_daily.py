@@ -14,7 +14,8 @@ A WARN is written to the run log and does not open the issue.
 6. `register_date` of the day's rows equals the ledger `date`, or is at most STALE_DAYS old. WARN when older.
 7. The ledger VNR set equals the snapshot's VNR set and `shortages_sha256` is the snapshot's hash. FAIL
 8. `impact` is one of the allowed values (`critical` only in rows of days up to LAST_CRITICAL_DAY). FAIL
-9. The day's counts file (scripts/counts.py) exists and its group `alternatives` equal the ledger's for every group. FAIL
+9. The day's counts file (scripts/counts.py) exists, its group `alternatives` equal the ledger's for every group, and its licence holder fields
+   (`holders_on_market`, `holders_not_in_shortage`, when the file has them) are consistent with the group's packages. FAIL
 
 The register changes about once a day. A later run of the same day may have downloaded a newer register than the one the ledger rows
 were made with (their `register_sha256`); checks 1 and 5 compare with the register, so they are SKIP then (`--force-register` runs them anyway).
@@ -135,16 +136,37 @@ def check_impact_values(month_rows):
     return verdict(8, 'impact values allowed', bad, 'FAIL', 'ok', 'not allowed:')
 
 
+def holder_problems(counts_rows):
+    """The licence holder fields of the group rows that carry them (a day file written before they existed has none, and is not judged on them):
+    `holders_on_market` is at least 1 when the group has marketed packages, `holders_not_in_shortage` is at least 1 when it has alternatives,
+    and `holders_not_in_shortage` never exceeds `holders_on_market`, because its packages are a part of the marketed ones."""
+    bad = []
+    for r in counts_rows:
+        if r.get('type') != 'group' or 'holders_on_market' not in r:
+            continue
+        g, on, alt, h, n = r['group'], r['on_market'], r['alternatives'], r['holders_on_market'], r['holders_not_in_shortage']
+        if on >= 1 and h < 1:
+            bad.append(f'group {g}: {on} marketed packages but {h} licence holders')
+        if alt >= 1 and n < 1:
+            bad.append(f'group {g}: {alt} alternatives but {n} licence holders not in shortage')
+        if n > h:
+            bad.append(f'group {g}: {n} licence holders not in shortage, more than the {h} on the market')
+    return bad
+
+
 def check_counts(rows, counts_rows):
-    """9. The counts of the day give the same `alternatives` for every group as the ledger rows (`counts_rows` is None when the day has no counts file)."""
+    """9. The counts of the day give the same `alternatives` for every group as the ledger rows, and their licence holder fields make sense
+    (`counts_rows` is None when the day has no counts file)."""
+    name = 'counts agree with the ledger and licence holder counts are consistent'
     if counts_rows is None:
-        return Result(9, 'counts agree with the ledger', 'FAIL', 'the day has no counts file (the counts step did not write it)')
+        return Result(9, name, 'FAIL', 'the day has no counts file (the counts step did not write it)')
     ledger_values = {r['group']: r['alternatives'] for r in rows if r['group']}
     groups = [r['group'] for r in counts_rows if r.get('type') == 'group']
     counts_values = {r['group']: r['alternatives'] for r in counts_rows if r.get('type') == 'group'}
     bad = [f'group {g} has {groups.count(g)} counts rows' for g in sorted(set(groups)) if groups.count(g) > 1]
     bad += [f'group {g}: ledger {ledger_values.get(g)}, counts {counts_values.get(g)}' for g in sorted(set(ledger_values) | set(counts_values)) if ledger_values.get(g, 'none') != counts_values.get(g, 'none')]
-    return verdict(9, 'counts agree with the ledger', bad, 'FAIL', f'{len(counts_values)} groups equal', 'different:')
+    bad += holder_problems(counts_rows)
+    return verdict(9, name, bad, 'FAIL', f'{len(counts_values)} groups equal', 'different:')
 
 
 def helsinki_today():

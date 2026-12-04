@@ -3,3 +3,7 @@ data/register/*.xz binary
 data/snapshots/*.txt -text whitespace=cr-at-eol
 
 data/snapshots/imported/*.txt -text whitespace=cr-at-eol
+
+# Original Kanta releases are kept byte for byte.
+data/kanta/releases/*.zip binary
+data/kanta/extract/*.csv text eol=lf

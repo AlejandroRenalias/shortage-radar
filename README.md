@@ -38,6 +38,6 @@ How the archive, impact levels, pages and EU list matching work: [`docs/internal
 
 ## Licence and citation
 
-Code is licensed under the [MIT License](LICENSE). Fimea data is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Fonts are under the SIL Open Font License; see [`site/fonts`](site/fonts/).
+Code is licensed under the [MIT License](LICENSE). Fimea data is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Saved releases of the Pharmaceutical Database are from Kela, CC BY 4.0; the extracts are changed data (see [`data/kanta`](data/kanta/README.md)). Fonts are under the SIL Open Font License; see [`site/fonts`](site/fonts/).
 
 Suggested citation: Alejandro Renalias, *Shortage Radar*, https://shortage-radar.pages.dev/ (data dated [data date], accessed [date]); data from the Finnish Medicines Agency Fimea, CC BY 4.0, selected, joined and transformed; earlier captures from the Internet Archive.

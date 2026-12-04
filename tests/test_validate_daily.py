@@ -104,7 +104,8 @@ def setup(tmp_path, monkeypatch):
     (tmp_path / 'data/snapshots').mkdir(parents=True)
     (tmp_path / 'data/snapshots/2026-11-22.txt').write_text(SNAPSHOT, encoding='utf-8')
     register = tmp_path / 'register.xml'
-    register.write_text(REGISTER, encoding='utf-8')
+    # Every marketed package names its licence holder (check 9 expects one for a group with marketed packages).
+    register.write_text(REGISTER.replace('<Kauppanimi>Example</Kauppanimi>', '<Kauppanimi>Example</Kauppanimi><Myyntilupa><Haltija>Alfa Oy</Haltija></Myyntilupa>', 1), encoding='utf-8')
     monkeypatch.setattr(build, 'ROOT', tmp_path)
     monkeypatch.setattr(ledger, 'ROOT', tmp_path)
     monkeypatch.setattr(counts, 'ROOT', tmp_path)
@@ -264,3 +265,28 @@ def test_validation_after_midnight_checks_the_newest_ledger_day(tmp_path, monkey
     assert f'Daily validation for {DAY}: 0 failed' in capsys.readouterr().out
     # An explicit day with no rows still fails.
     assert v.main(['--day', '2026-11-24', '--register', str(register)]) == 1
+
+
+def group_count_row(**changes):
+    """A counts group row for group 0042 with the licence holder fields; `changes` replace fields."""
+    base = {'date': DAY, 'type': 'group', 'group': '0042', 'on_market': 3, 'listed': 1, 'alternatives': 2, 'holders_on_market': 2,
+            'holders_not_in_shortage': 2, 'register_date': DAY}
+    return dict(base, **changes)
+
+
+# 9 counts: the licence holder fields
+def test_check_9_licence_holder_fields_must_make_sense():
+    ledger_rows = [row('012346', group='0042', alternatives=2)]
+    assert status(v.check_counts(ledger_rows, [group_count_row()])) == 'PASS'
+    assert status(v.check_counts(ledger_rows, [group_count_row(holders_on_market=0)])) == 'FAIL'  # marketed packages but no holder
+    assert status(v.check_counts(ledger_rows, [group_count_row(holders_not_in_shortage=0)])) == 'FAIL'  # alternatives but no holder
+    assert status(v.check_counts(ledger_rows, [group_count_row(holders_not_in_shortage=3)])) == 'FAIL'  # more than the holders on the market
+    failing = v.check_counts(ledger_rows, [group_count_row(holders_on_market=0)])
+    assert 'group 0042: 3 marketed packages but 0 licence holders' in failing.message
+
+
+def test_check_9_does_not_judge_a_day_file_written_before_the_holder_fields_existed():
+    ledger_rows = [row('012346', group='0042', alternatives=2)]
+    old = {k: value for k, value in group_count_row().items() if not k.startswith('holders_')}
+    assert status(v.check_counts(ledger_rows, [old])) == 'PASS'
+    assert status(v.check_counts(ledger_rows, [dict(old, alternatives=3)])) == 'FAIL'  # the old check still runs

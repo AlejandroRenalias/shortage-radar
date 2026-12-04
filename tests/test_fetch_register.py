@@ -397,7 +397,7 @@ def test_the_commit_step_stages_only_a_whole_register_copy(tmp_path, whole):
     (tmp_path / 'data/register').mkdir(parents=True)
     (tmp_path / 'data/register/baseline.json').write_text('old', encoding='utf-8')
     git(tmp_path, 'add', 'data')
-    git(tmp_path, 'commit', '-q', '-m', 'base')
+    git(tmp_path, '-c', 'user.name=test', '-c', 'user.email=test@example.invalid', 'commit', '-q', '-m', 'base')
     (tmp_path / 'data/register/baseline.json').write_text('new', encoding='utf-8')
     # `python` stands for the --check-baseline call and answers as it would.
     script = f'python() {{ return {0 if whole else 1}; }}\n' + '\n'.join(line.strip() for line in block.splitlines())

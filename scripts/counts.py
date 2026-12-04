@@ -12,8 +12,11 @@ A day has two kinds of rows, `type` "company" and `type` "group", in this order:
   `listed` (packages on the shortage list, one for each VNR), `on_market` (register packages with `Kaupan` 1), each also split in
   `_human` and `_vet` (veterinary: ATC starting with Q, as in triage.level), and `register_date`.
 - group: one row for each substitution group with at least one listed package: `on_market` (packages of the group on the market by
-  triage.on_market on that day), `listed`, `alternatives` (the value the ledger writes for the group, read from the ledger rows of the day) and
-  `register_date`. A group row has no holder field yet: a later change records the alternative holders in the ledger step.
+  triage.on_market on that day), `listed`, `alternatives` (the value the ledger writes for the group, read from the ledger rows of the day),
+  `holders_on_market` (distinct licence holders, `Myyntilupa/Haltija`, of the packages counted in `on_market`), `holders_not_in_shortage`
+  (distinct licence holders of the packages counted in `alternatives`: on the market, not in the shortage file, as triage.is_available_alternative
+  says) and `register_date`. The two holder fields are new from the day they were first written; a day file without them was written before
+  that, and its rows are not changed. A licence holder is the marketing-authorisation holder, not a factory or an ingredient supplier.
 
 No second definition is made here: the market and alternative rules are the ones in scripts/triage.py.
 """
@@ -29,11 +32,17 @@ from pathlib import Path
 from build import ROOT, group_key, read_snapshot, register
 from ledger import LEDGER, read_rows, run_day, sha256, snapshot_candidates
 from source_age import register_date
-from triage import on_market, register_flag
+from triage import is_available_alternative, on_market, register_flag
 
 
 def holder_name(text):
     return ' '.join((text or '').split())
+
+
+def holder_count(packs):
+    """The number of distinct licence holders of `packs` (register packages from build.register, each with `company`, the holder text).
+    A package with no holder text names no holder and is not counted."""
+    return len({holder_name(p.get('company')) for p in packs} - {''})
 
 
 def holder_pass(path, wanted):
@@ -100,8 +109,12 @@ def rows_for(day, rows, register_path, ledger_rows):
     for group in sorted(group_alternatives):
         packs = members.get(group, [])
         listed_vnrs = {p['vnr'] for p in packs if ({p['vnr']} | p['old']) & shortage_vnrs}
-        out.append({'date': day, 'type': 'group', 'group': group, 'on_market': len({p['vnr'] for p in packs if on_market(p, day)}), 'listed': len(listed_vnrs),
-                    'alternatives': group_alternatives[group], 'register_date': ran})
+        marketed = [p for p in packs if on_market(p, day)]
+        # The same packages as `alternatives`: the rule of triage.is_available_alternative, with the register's flags as the ledger reads them.
+        not_in_shortage = [p for p in packs if is_available_alternative(p, shortage_vnrs, day, True)]
+        out.append({'date': day, 'type': 'group', 'group': group, 'on_market': len({p['vnr'] for p in marketed}), 'listed': len(listed_vnrs),
+                    'alternatives': group_alternatives[group], 'holders_on_market': holder_count(marketed), 'holders_not_in_shortage': holder_count(not_in_shortage),
+                    'register_date': ran})
     return out
 
 
