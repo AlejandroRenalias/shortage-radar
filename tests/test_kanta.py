@@ -87,7 +87,7 @@ def test_a_release_is_saved_as_the_original_zip_with_a_manifest_entry_and_an_ext
     assert entry['sha256'] == hashlib.sha256(data).hexdigest() and entry['sha512'] == hashlib.sha512(data).hexdigest()
     assert entry['size_bytes'] == len(data) and entry['packages'] == 3
     assert entry['source_url'] == kanta.BASE + 'download/version?year=2026&ver=24'
-    assert entry['downloaded_at'].endswith('Z')
+    assert entry['downloaded_at'].endswith('Z') and entry['status'] == 'ok' and 'reason' not in entry
 
 
 def test_the_extract_keeps_values_as_written_and_a_missing_code_stays_empty(tmp_path, monkeypatch):
@@ -128,29 +128,119 @@ def test_a_version_with_a_lost_file_is_saved_again(tmp_path, monkeypatch):
     assert len(extract(tmp_path, '2026.024')) == 3 and len(saved(tmp_path)) == 1
 
 
-BAD = {
-    'not the published hash': (release('2026.024'), '0' * 128, 'SHA-512'),
-    'no hash': (release('2026.024'), '<html>error</html>', 'not a SHA-512'),
-    'another version inside': (release('2026.023'), None, 'says version'),
-    'dates reversed': (release('2026.024', '2026-12-14', '2026-12-01'), None, 'ends before'),
-    'no dates': (release('2026.024', '', ''), None, 'isoformat'),
-    'not a zip': (b'{"status": 500}', None, 'zip'),
-    'repeated VNR': (release('2026.024', packages=(package('159979'), package('159979'))), None, 'VNR'),
-    'short VNR': (release('2026.024', packages=(package('15997'),)), None, 'VNR'),
-    'a field gone everywhere': (release('2026.024', packages=(package('159979', code=None),)), None, 'substitution_code'),
+def files(folder):
+    return sorted(path.name for path in folder.rglob('*') if path.is_file())
+
+
+# The download itself cannot be trusted: nothing of it is kept.
+UNVERIFIED = {
+    'not the published hash': ('0' * 128, 'SHA-512'),
+    'no hash': ('<html>error</html>', 'not a SHA-512'),
 }
 
 
-@pytest.mark.parametrize('case', BAD)
-def test_a_bad_release_is_not_saved_and_the_others_still_are(tmp_path, monkeypatch, capsys, case):
-    data, published, message = BAD[case]
-    serve(monkeypatch, {'2026.023': release('2026.023'), '2026.024': data}, {'2026.024': published} if published else None)
+@pytest.mark.parametrize('case', UNVERIFIED)
+def test_an_unverified_download_is_not_saved_and_the_others_still_are(tmp_path, monkeypatch, capsys, case):
+    published, message = UNVERIFIED[case]
+    serve(monkeypatch, {'2026.023': release('2026.023'), '2026.024': release('2026.024')}, {'2026.024': published})
     with pytest.raises(SystemExit, match='2026.024'):
         kanta.main(tmp_path)
     assert message in capsys.readouterr().out
     assert [entry['version'] for entry in saved(tmp_path)] == ['2026.023']
-    assert sorted(path.name for path in tmp_path.rglob('*') if path.is_file()) == [
-        '2026.023.csv', 'laaketietokanta2022-export-2026.023.zip', 'manifest.json']
+    assert files(tmp_path) == ['2026.023.csv', 'laaketietokanta2022-export-2026.023.zip', 'manifest.json']
+
+
+# The download matches its hash, the content does not pass: the original is kept.
+BAD = {
+    'another version inside': (release('2026.023'), 'says version'),
+    'dates reversed': (release('2026.024', '2026-12-14', '2026-12-01'), 'ends before'),
+    'no dates': (release('2026.024', '', ''), 'isoformat'),
+    'not a zip': (b'{"status": 500}', 'zip'),
+    'repeated VNR': (release('2026.024', packages=(package('159979'), package('159979'))), 'VNR'),
+    'short VNR': (release('2026.024', packages=(package('15997'),)), 'VNR'),
+    'a field gone everywhere': (release('2026.024', packages=(package('159979', code=None),)), 'substitution_code'),
+}
+
+
+@pytest.mark.parametrize('case', BAD)
+def test_a_failed_content_check_saves_the_original_with_a_failed_status_and_no_extract(tmp_path, monkeypatch, capsys, case):
+    data, message = BAD[case]
+    serve(monkeypatch, {'2026.023': release('2026.023'), '2026.024': data})
+    with pytest.raises(SystemExit, match='2026.024'):
+        kanta.main(tmp_path)
+    assert message in capsys.readouterr().out
+    good, bad = saved(tmp_path)
+    assert good['status'] == 'ok'
+    assert bad['status'] == 'validation_failed' and message in bad['reason']
+    assert (bad['valid_from'], bad['valid_to'], bad['extract'], bad['packages']) == (None, None, None, None)
+    assert (tmp_path / bad['file']).read_bytes() == data
+    assert bad['sha256'] == hashlib.sha256(data).hexdigest() and bad['sha512'] == hashlib.sha512(data).hexdigest()
+    assert files(tmp_path) == ['2026.023.csv', 'laaketietokanta2022-export-2026.023.zip', 'laaketietokanta2022-export-2026.024.zip', 'manifest.json']
+
+
+def test_delisting_does_not_clear_the_failure_and_nothing_is_downloaded_again(tmp_path, monkeypatch, capsys):
+    releases = {'2026.024': BAD['a field gone everywhere'][0]}
+    serve(monkeypatch, releases)
+    with pytest.raises(SystemExit):
+        kanta.main(tmp_path)
+    first = (tmp_path / 'manifest.json').read_bytes()
+    asked = serve(monkeypatch, releases)  # still listed
+    with pytest.raises(SystemExit, match='2026.024'):
+        kanta.main(tmp_path)
+    assert asked == [kanta.BASE + 'files']
+    del releases['2026.024']
+    releases['2026.025'] = release('2026.025')
+    capsys.readouterr()
+    for _ in range(2):
+        serve(monkeypatch, releases)
+        with pytest.raises(SystemExit, match='2026.024'):
+            kanta.main(tmp_path)
+    assert '2026.024: the original is saved' in capsys.readouterr().out
+    assert [(e['version'], e['status']) for e in saved(tmp_path)] == [('2026.024', 'validation_failed'), ('2026.025', 'ok')]
+    assert saved(tmp_path)[0] == json.loads(first)[0]
+
+
+def test_after_a_fix_in_the_code_a_delisted_original_gets_its_extract(tmp_path, monkeypatch):
+    data = release('2026.024')
+    releases = {'2026.024': data}
+    serve(monkeypatch, releases)
+
+    def broken(root):
+        raise ValueError('an optional column is absent')
+    with monkeypatch.context() as patch:
+        patch.setattr(kanta, 'rows', broken)
+        with pytest.raises(SystemExit):
+            kanta.main(tmp_path)
+    (failed,) = saved(tmp_path)
+    assert failed['status'] == 'validation_failed' and not (tmp_path / 'extract').exists()
+    del releases['2026.024']
+    releases['2026.025'] = release('2026.025')
+    asked = serve(monkeypatch, releases)
+    kanta.main(tmp_path)  # succeeds, so the alert closes
+    assert not any(url.endswith('ver=24') for url in asked)
+    entry = saved(tmp_path)[0]
+    assert (entry['status'], entry['valid_from'], entry['valid_to'], entry['packages']) == ('ok', '2026-12-01', '2026-12-14', 3)
+    assert 'reason' not in entry and entry['downloaded_at'] == failed['downloaded_at'] and entry['sha256'] == failed['sha256']
+    assert len(extract(tmp_path, '2026.024')) == 3 and (tmp_path / entry['file']).read_bytes() == data
+
+
+@pytest.mark.parametrize('damage', ['changed', 'lost'])
+def test_a_failed_original_that_is_damaged_after_delisting_stays_unresolved(tmp_path, monkeypatch, damage):
+    releases = {'2026.024': BAD['a field gone everywhere'][0]}
+    serve(monkeypatch, releases)
+    with pytest.raises(SystemExit):
+        kanta.main(tmp_path)
+    path = tmp_path / saved(tmp_path)[0]['file']
+    if damage == 'changed':
+        path.write_bytes(release('2026.024'))  # would pass, but it is not the file that was verified
+    else:
+        path.unlink()
+    del releases['2026.024']
+    releases['2026.025'] = release('2026.025')
+    serve(monkeypatch, releases)
+    with pytest.raises(SystemExit, match='2026.024'):
+        kanta.main(tmp_path)
+    assert saved(tmp_path)[0]['status'] == 'validation_failed' and not (tmp_path / 'extract/2026.024.csv').exists()
 
 
 def test_a_much_larger_release_is_not_saved(tmp_path, monkeypatch, capsys):

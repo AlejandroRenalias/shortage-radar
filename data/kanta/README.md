@@ -15,7 +15,9 @@ Kela does not endorse this project. Nothing on the site uses these files yet.
 
 `scripts/kanta.py` writes them, in the `kanta` job of the archive workflow.
 
-`manifest.json`, one entry for each saved version: `version`, `valid_from` and `valid_to` (both from the file), `downloaded_at` (UTC), `source_url`, `size_bytes`, `sha256`, `sha512` (equal to the value Kanta publishes), `file`, `extract` and `packages` (rows in the extract).
+`manifest.json`, one entry for each saved version: `version`, `status`, `valid_from` and `valid_to` (both from the file), `downloaded_at` (UTC), `source_url`, `size_bytes`, `sha256`, `sha512` (equal to the value Kanta publishes), `file`, `extract` and `packages` (rows in the extract).
+
+**Use only entries with `status` `ok`.** A file that matches the published hash and is under the size limit is always saved. If it then fails a content check, `status` is `validation_failed`, `reason` says why, `valid_from`, `valid_to`, `extract` and `packages` are `null`, and there is no CSV. Each run checks these saved files again, also after Kanta stops listing them. The alert stays open until they pass; after a fix in the script, the next run writes the extract.
 
 **The newest version is not always the current one.** Kela publishes a release before its price period starts. Choose by `valid_from` and `valid_to`. A corrected release for a period gets a new version number.
 
