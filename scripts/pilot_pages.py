@@ -23,7 +23,7 @@ from datetime import date, datetime
 from html import escape
 
 from packs import strength_label
-from pages import MARK, PAGES, PREVIEW, PREVIEW_ALT, asset, icon
+from pages import PAGES, PREVIEW, PREVIEW_ALT, asset, icon
 from pilot_list import FOLDER, PILOT, path
 from site_url import page_url
 from source_age import HELSINKI, iso_day, stale_reasons
@@ -315,7 +315,7 @@ def document(entry, body, meta, day=None):
             + ''.join(f'<script src="{asset("../", name)}" defer></script>' for name in ('i18n.js', 'lib.js', 'laake.js'))
             + '</head>\n<body>\n'
             f'<a class="skip-link" href="#main">{T["skip"]}</a>\n'
-            f'<header class="site-header"><div class="wrap header-bar"><a class="brand" href="../index.html">{MARK}<span>{T["brand"]}</span></a>'
+            f'<header class="site-header"><div class="wrap header-bar"><a class="brand" href="../index.html"><span>{T["brand"]}</span></a>'
             f'<nav class="nav" aria-label="{T["navLabel"]}">{nav}</nav></div></header>\n{stale_banner(meta)}\n'
             '<main id="main" tabindex="-1">\n<div class="wrap med-single">\n'
             f'<p><a class="back" href="../shortages.html">← {T["medBack"]}</a></p>\n'
@@ -326,7 +326,7 @@ def document(entry, body, meta, day=None):
             f'<p class="grp-stock">{T["noticeTitle"]} {T["ptInfoStock"]}</p>'
             f'<p class="source-note">{T["ptInfoSource"]} {T["footerTransform"]} <a href="{FIMEA_DATA}">Fimean avoin data: {T["sourceLink"].lower()}</a> · <a href="{LICENCE}">CC BY 4.0</a></p></section>\n'
             '</div>\n</main>\n'
-            f'<footer class="site-footer"><div class="wrap foot"><div class="foot-about"><p class="foot-brand">{MARK}<span>{T["brand"]}</span></p><p>{T["footerTag"]}</p>'
+            f'<footer class="site-footer"><div class="wrap foot"><div class="foot-about"><p class="foot-brand"><span>{T["brand"]}</span></p><p>{T["footerTag"]}</p>'
             f'<p>{T["footerAgency"]}, <a href="{LICENCE}">CC BY 4.0</a>. {T["footerTransform"]}</p>'
             f'<p class="foot-feedback"><a href="../about.html#feedback">{T["footerFeedback"]}</a></p></div>'
             f'<div><h2 class="foot-title">{T["footerPages"]}</h2><ul>{foot_links}</ul></div></div></footer>\n</body></html>\n')
