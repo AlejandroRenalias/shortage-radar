@@ -260,9 +260,9 @@ function toggleFollow() {
 }
 // Why a package is not offered as an alternative: its notice on the list (upcoming ones named apart) or, off the list, the register's flag.
 const altReason = (p, t) => !p.listed ? t.altRegister : p.upcoming_start ? t.altUpcoming(dateText(p.upcoming_start)) : t.altListed;
-// The other packages of the group, from the register: name and strength, pack and company.
-function altList(items, limit) {
-  const t = copy[language], li = p => `<li><strong>${esc(nameWithStrength(p) || p.name)}</strong>${packText(p) ? `<span>${esc(packText(p))}</span>` : ''}${p.company ? `<span>${esc(p.company)}</span>` : ''}${p.listed === undefined ? '' : `<span class="alt-flag">${esc(altReason(p, t))}</span>`}</li>`;
+// The other packages of the group, from the register: name and strength, pack and company. `stock` adds each package's link to Apteekki.fi.
+function altList(items, limit, stock = false) {
+  const t = copy[language], li = p => `<li><strong>${esc(nameWithStrength(p) || p.name)}</strong>${packText(p) ? `<span>${esc(packText(p))}</span>` : ''}${p.company ? `<span>${esc(p.company)}</span>` : ''}${p.listed === undefined ? '' : `<span class="alt-flag">${esc(altReason(p, t))}</span>`}${stock ? stockLink(p) : ''}</li>`;
   const shown = items.slice(0, limit), rest = items.slice(limit);
   return `<ul class="alts">${shown.map(li).join('')}</ul>` + (rest.length ? `<details class="alts-more"><summary>${esc(t.altAll(items.length))}</summary><ul class="alts">${rest.map(li).join('')}</ul></details>` : '');
 }
@@ -273,7 +273,7 @@ function impactMarkup(e, groups) {
   const available = others(group.available), short = others(group.short);
   const text = t['impactText_' + level];
   const reason = level === 'no_alternative' ? `<p>${esc(short.length ? t.impactCriticalShort : t.impactCriticalAlone)}</p>` : '';
-  const lists = (level === 'substitute' && available.length ? `<h3>${esc(t.altTitle)}</h3>${altList(available, 6)}` : '') + (short.length && level !== 'vet' ? `<h3>${esc(t.altShort)}</h3>${altList(short, 6)}` : '');
+  const lists = (level === 'substitute' && available.length ? `<h3>${esc(t.altTitle)}</h3>${altList(available, 6, true)}` : '') + (short.length && level !== 'vet' ? `<h3>${esc(t.altShort)}</h3>${altList(short, 6)}` : '');
   const groupLink = code && level !== 'vet' ? `<p class="group-link"><a class="btn" href="group.html?g=${encodeURIComponent(code)}"><span>${esc(t.grpPackages)}</span>${uiIcon('arrow', 20)}</a></p>` : '';
   return `<section class="panel impact-panel" aria-labelledby="impact-title"><h2 id="impact-title">${esc(t.impactQuestion)}</h2>${impactBadge(e)}<p>${esc(text)}</p>${reason}${lists}${groupLink}`
     + `<p class="note">${code && level !== 'vet' ? `${esc(t.groupCode(code))}. ` : ''}${esc(t.altNote)} <a href="about.html#impact">${esc(t.impactLink)}</a></p></section>`;
@@ -311,7 +311,7 @@ function render() {
   const events = found.events, e = events[0], left = found.state === 'left', status = found.state, now = todayUTC();
   document.title = `${e.name || t.unavailable} | ${t.brand}`;
   const pharmacyOk = !staleData(shard);
-  root.innerHTML = `<a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(t.medBack)}</span></a><div class="med-layout"><div class="med-main">${labelMarkup(e, status, pharmacyOk)}${left ? '' : impactMarkup(e, shard.groups)}${whatMarkup(e, status)}`
+  root.innerHTML = `<a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(t.medBack)}</span></a><div class="med-layout"><div class="med-main">${labelMarkup(e, status, pharmacyOk)}${serviceLinksMarkup(e.NordicArticleNumber)}${left ? '' : impactMarkup(e, shard.groups)}${whatMarkup(e, status)}`
     + (events.length > 1 ? `<section class="panel"><h2>${esc(t.otherNotice)}</h2><div class="pkg-list">${events.slice(1).map(x => pkgCard(x, now)).join('')}</div></section>` : '')
     + `${timelineMarkup(e, left)}<div id="history-slot" class="hist-slot"></div>`
     + `</div><aside class="med-side">${detailsMarkup(e)}<section class="panel share" aria-labelledby="share-title"><h2 id="share-title">${esc(t.shareTitle)}</h2><button type="button" class="btn" id="copy-page">${uiIcon('copy', 18)}<span>${esc(t.copyPage)}</span></button> <span id="copy-status" role="status"></span></section>`

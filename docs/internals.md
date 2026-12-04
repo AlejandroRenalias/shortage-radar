@@ -2,6 +2,12 @@
 
 Detail moved out of the README: how the archive, impact levels, pages and EU critical-medicine matching work. Nothing was changed except the title.
 
+## Links to other services
+
+A package page links by VNR to Apteekki.fi (`https://www.apteekki.fi/laakehaku.html?ehto=<VNR>`, pharmacy stock) and Farmasto (`https://www.farmasto.fi/search?q=<VNR>`, official medicine information). The interchangeable packages of the package and group pages have the Apteekki.fi link. Both address formats were checked by hand on 4 Dec 2026; neither service documents them. The site only links: it requests nothing from these services, no test calls them, and it shows no stock status of its own.
+
+**Known limit.** Farmasto's search shows only marketed packages by default, so the link of a package that is not marketed can open with no result.
+
 ## How it works
 
 A scheduled job downloads and validates Fimea's shortage file and saves a dated snapshot when its contents change. The site joins package records to the current basic register by VNR and builds a static site. It can be searched by medicine, strength, substance, ATC, company or VNR; it includes veterinary products. Earlier copies from the Internet Archive extend the timeline. The download links on the site provide the current dataset.
