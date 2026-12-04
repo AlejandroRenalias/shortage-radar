@@ -11,6 +11,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import critical as C
+from build import HEADER, events as build_events
 import fetch_critical
 from critical_pages import render_critical
 
@@ -179,28 +180,32 @@ def test_history_counts_shortages_and_marks_what_is_last_seen():
     assert '' not in history   # unmatched VNRs have no code
 
 
-def test_an_edited_notice_is_one_shortage():
-    """Changing the start or notification date shows in the archive as a removal and a new notice in the same capture."""
-    first = event('111111', '2026-11-02', '2026-11-09', removed='2026-11-10', edited=True)
-    second = event('111111', '2026-11-10', '2026-11-23', first_after='2026-11-09', start='2026-11-05', notified='2026-11-09', end='2026-12-20')
-    merged = C.shortages([second, first], ['2026-11-02', '2026-11-09', '2026-11-10', '2026-11-23'])
-    assert len(merged) == 1
-    n = merged[0]
-    assert (n['edits'], n['first_seen'], n['last_seen'], n['removed_on']) == (1, '2026-11-02', '2026-11-23', None)
-    assert n['EndingDate'] == '2026-12-20' and n['UnavailableFrom'] == '2026-11-05'       # the latest values
-    events, products, details = fixture()
-    matches = matches_of([first, second], products, details)
-    assert C.history([first, second], matches, ['2026-11-02', '2026-11-23'])['A02BC05']['count'] == 1
-    # Two notices of one VNR that are not an edit stay two shortages.
-    other = event('111111', '2026-11-15', '2026-11-23', start='2026-11-14', notified='2026-11-14')
-    assert len(C.shortages([event('111111', '2026-11-02', '2026-11-12', removed='2026-11-13'), other], [])) == 2
+def history_of(captures):
+    """The events of `captures` [(day, [(start, notified)])] for VNR 111111, made by build.events, and the capture days."""
+    rows = [(day, [dict(zip(HEADER, ['111111', 'K', start, '2026-12-20', notified, day, 'Company'])) for start, notified in listed]
+             or [dict(zip(HEADER, ['999999', 'K', day, '2026-12-20', day, day, 'Company']))]) for day, listed in captures]
+    found, _ = build_events(rows)
+    return [e for e in found if e['NordicArticleNumber'] == '111111'], [d for d, _ in rows]
+
+
+def test_a_start_date_edit_is_one_shortage_and_a_new_notification_date_is_a_new_one():
+    events, days = history_of([('2026-11-02', [('2026-11-01', '2026-10-01')]), ('2026-11-09', [('2026-11-05', '2026-10-01')]), ('2026-11-10', [('2026-11-05', '2026-11-10')])])
+    first, second = C.shortages(events, days)
+    assert (first['edits'], first['first_seen'], first['last_seen'], first['removed_on'], first['UnavailableFrom']) == (1, '2026-11-02', '2026-11-09', '2026-11-10', '2026-11-05')
+    assert (second['edits'], second['first_seen'], second['removed_on']) == (0, '2026-11-10', None)
+    _, products, details = fixture()
+    assert C.history(events, matches_of(events, products, details), days)['A02BC05']['count'] == 2
+
+
+def test_notices_are_not_joined_across_a_long_gap_or_a_missing_capture():
+    # The shape of 2024 to 2026: another notice on the far side of a long gap is another shortage.
+    events, days = history_of([('2024-11-18', [('2024-01-01', '2024-01-01')]), ('2026-09-15', [('2026-08-01', '2026-08-01')])])
+    assert len(C.shortages(events, days)) == 2
+    events, days = history_of([('2026-11-02', [('2026-11-01', '2026-10-01')]), ('2026-11-05', []), ('2026-11-09', [('2026-11-01', '2026-10-01')])])
+    assert [n['first_seen'] for n in C.shortages(events, days)] == ['2026-11-02', '2026-11-09']
 
 
 def test_a_gap_in_the_captures_is_unknown_not_a_new_start():
-    gone = event('111111', '2026-11-02', '2026-11-05', removed='2026-11-06')
-    back = event('111111', '2026-11-09', '2026-11-12', first_after='2026-11-06')   # same notice after one missing capture
-    merged = C.shortages([gone, back], ['2026-11-02', '2026-11-05', '2026-11-06', '2026-11-09', '2026-11-12'])
-    assert len(merged) == 1 and merged[0]['unseen'] == [{'from': '2026-11-05', 'to': '2026-11-09'}] and merged[0]['first_seen'] == '2026-11-02'
     # A long stretch without captures inside a shortage is a gap, and the length is left out of the statistics.
     long = event('333333', '2026-09-15', '2026-11-12', removed='2026-11-13')
     n = C.shortages([long], ['2026-09-15', '2026-11-12', '2026-11-13'])[0]
@@ -229,25 +234,25 @@ def test_alerts_are_new_exact_matches_only():
     assert C.new_alerts([first], matches, snapshots, '2026-11-15') == []
 
 
-def test_alert_id_is_stable_when_a_notice_vanishes_for_one_capture_and_returns(tmp_path):
-    gone = event('111111', '2026-11-16', '2026-11-17', removed='2026-11-18')
-    back = event('111111', '2026-11-20', '2026-11-23', first_after='2026-11-18')
-    events, products, details = fixture()
-    matches = matches_of([gone, back], products, details)
-    snapshots = [('2026-11-15', []), ('2026-11-16', []), ('2026-11-17', []), ('2026-11-18', []), ('2026-11-20', []), ('2026-11-23', [])]
-    alerts = C.new_alerts([gone, back], matches, snapshots, '2026-11-10')
-    assert len(alerts) == 1 and alerts[0][0]['first_seen'] == '2026-11-16'          # the return is not a new shortage
-    # Even if the same shortage reaches the feed twice, the id is the same and the feed keeps one entry.
-    twice = alerts + alerts
-    items = C.alert_items(twice, EU['meta'])
-    assert len(items) == 1 and items[0]['id'] == C.alert_item(alerts[0][0], alerts[0][1], EU['meta'])['id']
+def test_alert_id_survives_a_start_date_edit_and_a_return_is_its_own_alert(tmp_path):
+    a, b = ('2026-11-01', '2026-10-01'), ('2026-11-03', '2026-10-01')
+    captures = [('2026-11-15', []), ('2026-11-16', [a]), ('2026-11-17', [a])]
+    before, days = history_of(captures)
+    after, later = history_of(captures + [('2026-11-18', [b]), ('2026-11-19', []), ('2026-11-20', [a])])
+    _, products, details = fixture()
+    matches = matches_of(after, products, details)
+    snapshots = lambda days, events: [(d, [{'NordicArticleNumber': '111111'} for e in events if e['first_seen'] <= d <= e['last_seen']]) for d in days]
+    (n, m), = C.new_alerts(before, matches, snapshots(days, before), '2026-11-10')
+    items = C.alert_items(C.new_alerts(after, matches, snapshots(later, after), '2026-11-10'), EU['meta'])
+    # The edit on 18 Nov keeps the id; the notice that comes back on 20 Nov is a new shortage with another id.
+    assert [i['date'] for i in items] == ['2026-11-20', '2026-11-16'] and len({i['id'] for i in items}) == 2
+    assert items[1]['id'] == C.alert_item(n, m, EU['meta'])['id']
+    twice = [(n, m), (n, m)]
+    assert len(C.alert_items(twice, EU['meta'])) == 1
     C.write_outputs(tmp_path, [], EU['meta'], {}, '2026-11-23', twice)
     rss_ids = [g.text for g in ET.parse(tmp_path / 'critical-feed.xml').getroot().iter('guid')]
     json_ids = [i['id'] for i in json.loads((tmp_path / 'critical-feed.json').read_text(encoding='utf-8'))['items']]
     assert len(rss_ids) == 1 and rss_ids == json_ids
-    # An edit of the notice later does not change the id.
-    edited = dict(alerts[0][0], UnavailableFrom='2026-12-01', EndingDate='2027-01-01')
-    assert C.alert_item(edited, alerts[0][1], EU['meta'])['id'] == items[0]['id']
 
 
 def test_upcoming_alerts_say_so():
@@ -463,15 +468,13 @@ def test_route_icon_uses_the_real_route_group():
     assert charts.route_counts(rows) == {'injection': 0, 'oral': 0, 'eye': 1, 'other': 0}
 
 
-def test_timeline_strip_hatches_a_notice_that_vanished_for_a_capture():
+def test_timeline_strip_hatches_only_the_gaps_in_the_captures():
     import critical_charts as charts
     n = {'name': 'Esomep', 'strength': '', 'first_seen': '2026-09-15', 'last_seen': '2026-11-20', 'removed_on': None, 'listed_at_first_capture': False, 'start_unknown': False,
-         'gaps': [], 'unseen': [{'from': '2026-10-01', 'to': '2026-10-10'}]}
+         'gaps': [{'from': '2026-10-01', 'to': '2026-10-20', 'days': 19}]}
     svg = charts.timeline_strip([n], '2026-09-15', '2026-11-23')
     assert svg.count('class="eu-tl-gap"><title') == 1     # the legend swatch has the class too, but no title
-    assert 'Not listed in the captures 2026-10-01 to 2026-10-10: unknown' in svg
-    steady = dict(n, unseen=[])
-    assert 'class="eu-tl-gap"><title' not in charts.timeline_strip([steady], '2026-09-15', '2026-11-23')
+    assert 'class="eu-tl-gap"><title' not in charts.timeline_strip([dict(n, gaps=[])], '2026-09-15', '2026-11-23')
 
 
 def test_long_urls_wrap_in_the_notes_and_other_credit_text():

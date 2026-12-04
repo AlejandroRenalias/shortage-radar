@@ -17,6 +17,7 @@ from gaps import MAX_GAP_DAYS, add_capture, days_between, gaps_of, is_gap
 from group_pages import discard_groups, publish_groups
 from medicine_pages import build_pages
 from packs import pack_label
+from periods import continued, notice_key
 from pages import render_pages
 from removed import removed_index
 from slices import package_shards, summary
@@ -69,7 +70,7 @@ def read_snapshot(path):
             raise ValueError(f'{path}: malformed row {row}')
         if any(not row[k].strip() for k in HEADER):
             raise ValueError(f'{path}: empty required field')
-        key = tuple(row[k] for k in ('NordicArticleNumber', 'UnavailableFrom', 'DateOfTheNotification', 'Company'))
+        key = notice_key(row)
         if key in seen:
             raise ValueError(f'{path}: duplicate event identity {key}')
         seen.add(key)
@@ -245,7 +246,9 @@ def name_index(names, day=''):
 
 
 def events(snapshots):
-    """Track events across captures.
+    """Track events across captures. One event is one shortage period (scripts/periods.py says which notices of two captures are the
+    same period). Its row is that of its latest capture; `end_changes` and `start_changes` list each estimated end date and reported
+    start date it has had, with the capture that first showed it.
 
     Captures are days or weeks apart, so every start and end is a window:
     an event began after `first_seen_after` (None for the first capture) and
@@ -260,30 +263,33 @@ def events(snapshots):
     active, all_events, history = {}, [], []
     previous_day = None
     for day, rows in snapshots:
-        # Fimea can publish multiple notifications for a VNR. Notification date
-        # and start date distinguish them; exact duplicates are rejected.
-        seen = set()
+        # Fimea can publish multiple notifications for a VNR. Exact duplicates are rejected.
+        seen = {}
         for row in rows:
-            key = (row['NordicArticleNumber'], row['UnavailableFrom'], row['DateOfTheNotification'], row['Company'])
+            key = notice_key(row)
             if key in seen:
                 raise ValueError(f'{day}: duplicate event identity {key}')
-            seen.add(key)
-            if key not in active:
-                e = dict(row, first_seen=day, first_seen_after=previous_day, listed_at_first_capture=previous_day is None, last_seen=day, first_estimated_end=row['EndingDate'], end_changes=[{'seen': day, 'date': row['EndingDate']}], removed_on=None, spans=[])
-                active[key] = e
+            seen[key] = row
+        links = continued(active.keys(), seen.keys(), previous_day, day)
+        # Taken out of `active` before any is put back: what is left there is not listed any more.
+        carried = {key: active.pop(old) for key, old in links.items()}
+        for key, row in seen.items():
+            e = carried.get(key)
+            if e is None:
+                e = carried[key] = dict(row, first_seen=day, first_seen_after=previous_day, listed_at_first_capture=previous_day is None, last_seen=day, first_estimated_end=row['EndingDate'], end_changes=[{'seen': day, 'date': row['EndingDate']}], start_changes=[{'seen': day, 'date': row['UnavailableFrom']}], removed_on=None, spans=[])
                 all_events.append(e)
                 add_capture(e['spans'], None, day)
             else:
-                e = active[key]
-                if e['EndingDate'] != row['EndingDate']:
-                    e['end_changes'].append({'seen': day, 'date': row['EndingDate']})
+                for changes, field in ((e['end_changes'], 'EndingDate'), (e['start_changes'], 'UnavailableFrom')):
+                    if e[field] != row[field]:
+                        changes.append({'seen': day, 'date': row[field]})
                 e.update(row, last_seen=day)
                 add_capture(e['spans'], previous_day, day)
         listed = {key[0] for key in seen}
-        for key in set(active) - seen:
-            e = active.pop(key)
-            # A changed start date or notification date shows up as a removal plus a new event.
+        for key, e in active.items():
+            # A changed notification date or company shows up as a removal plus a new event.
             e.update(removed_on=day, vnr_listed_at_removal=key[0] in listed, removed_after_gap=is_gap(e['last_seen'], day))
+        active = carried
         history.append({'date': day, 'count': len(listed), 'gap_days': days_between(previous_day, day) if previous_day else None})
         previous_day = day
     for e in all_events:

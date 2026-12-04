@@ -217,9 +217,8 @@ def timeline_item(n):
     notes = []
     if n['edits']:
         notes.append(t('step.edited', n=n['edits'], word=(plain('step.time' if n['edits'] == 1 else 'step.times', 0), plain('step.time' if n['edits'] == 1 else 'step.times', 1))))
-    notes += [t('step.unseen', a=day(u['from']), b=day(u['to'])) for u in n['unseen']]
     unobserved = ''.join(f'<p class="note">{t("step.unobserved", a=day(g["from"]), b=day(g["to"]))}</p>' for g in n['gaps'])
-    between = t('unknown') if (n['gaps'] or n['unseen']) else str(n['days_between_captures'])
+    between = t('unknown') if n['gaps'] else str(n['days_between_captures'])
     name = " ".join(x for x in (n["name"], n["strength"]) if x)
     return (f'<li class="eu-step"><div class="eu-step-head"><strong>{E(name)}</strong> {chip(n["match_type"])}</div>'
             f'<p class="eu-step-line">{first} · {seen}</p>{unobserved}'

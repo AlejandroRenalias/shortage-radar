@@ -19,8 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 META = {'archive_start': '2026-01-01', 'snapshot_date': '2026-01-13', 'generated_at': '2026-03-01T04:00:00+00:00'}
 
 
-def row(vnr='111111', ending='2027-01-01', start='2026-01-01'):
-    return dict(zip(HEADER, [vnr, 'K', start, ending, '2026-01-01', '2026-01-01', 'Company']))
+def row(vnr='111111', ending='2027-01-01', start='2026-01-01', notified='2026-01-01'):
+    return dict(zip(HEADER, [vnr, 'K', start, ending, notified, '2026-01-01', 'Company']))
 
 
 def after(day, n):
@@ -118,8 +118,8 @@ def test_a_package_that_left_the_list(tmp_path):
 
 
 def test_two_notices_of_one_package_in_a_row_are_one_time(tmp_path):
-    # The start date changes: the old notice ends and a new one starts in the next capture. The package was listed in every capture.
-    c, es, _ = cards_of(tmp_path, [('2026-01-01', [row(start='2026-01-01')]), ('2026-01-05', [row(start='2026-01-03')]), ('2026-01-09', [row(start='2026-01-03')])])
+    # The notification date changes: the old notice ends and a new one starts in the next capture. The package was listed in every capture.
+    c, es, _ = cards_of(tmp_path, [('2026-01-01', [row()]), ('2026-01-05', [row(notified='2026-01-04')]), ('2026-01-09', [row(notified='2026-01-04')])])
     assert len(es) == 2 and c['notices'] == 2 and c['times'] == 1 and c['episodes'][0]['captures'] == 3
 
 
@@ -299,7 +299,7 @@ def reference(snaps, limit=14):
         step = (date.fromisoformat(ds[i]) - date.fromisoformat(ds[i - 1])).days
         for v, r in at[i].items():
             p = at[i - 1].get(v)
-            if p and step <= limit and (p['UnavailableFrom'], p['DateOfTheNotification'], p['Company']) == (r['UnavailableFrom'], r['DateOfTheNotification'], r['Company']) and p['EndingDate'] != r['EndingDate']:
+            if p and step <= limit and (p['DateOfTheNotification'], p['Company']) == (r['DateOfTheNotification'], r['Company']) and p['EndingDate'] != r['EndingDate']:
                 out[v]['deltas'].append((date.fromisoformat(r['EndingDate']) - date.fromisoformat(p['EndingDate'])).days)
     return out
 
@@ -334,7 +334,8 @@ def test_the_archive_up_to_25_nov_2026_gives_the_phase_0_numbers():
     repeats = [c for c in found.values() if c['times'] >= 2]
     first_only = [c for c in repeats if c['episodes'][0]['first_seen'] == c['episodes'][0]['last_seen'] == snaps[0][0]]
     assert (len(found), len(repeats), len(first_only), sum(c['times'] for c in found.values()), max(c['times'] for c in found.values())) == (1733, 76, 30, 1810, 3)
-    assert sum(c['end']['changes'] for c in found.values()) == 735
+    # 735 before a start-date edit kept the period (scripts/periods.py); the 10 more are end date moves made in the same capture as such an edit.
+    assert sum(c['end']['changes'] for c in found.values()) == 745
     assert found['437717']['times'] == 3
 
 
