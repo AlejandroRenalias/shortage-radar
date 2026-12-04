@@ -21,9 +21,11 @@ const anchors = (html, host) => (html.match(/<a [^>]*>/g) || []).filter(a => a.i
 const hrefs = (html, host) => anchors(html, host).map(a => a.match(/href="([^"]*)"/)[1]);
 
 const TEXTS = {
-  en: {opens: 'Opens another service in a new tab.', stock: 'Check pharmacy stock', info: 'Official medicine information',
+  en: {opens: 'Opens another service in a new tab.', stock: 'Check pharmacy stock', info: 'Search official medicine information',
+    infoNote: 'If the search shows nothing, include packages that are no longer on the market (Farmasto’s “Ei kaupan” filter).',
     note: 'Stock information comes from participating pharmacies and can be delayed. Ask your pharmacy.'},
-  fi: {opens: 'Avaa toisen palvelun uuteen välilehteen.', stock: 'Tarkista apteekkien saatavuus', info: 'Viralliset lääketiedot',
+  fi: {opens: 'Avaa toisen palvelun uuteen välilehteen.', stock: 'Tarkista lääkkeen saatavuus apteekeissa', info: 'Hae virallisia lääketietoja',
+    infoNote: 'Jos haku ei näytä tuloksia, ota mukaan myös pakkaukset, jotka eivät enää ole kaupan (Farmaston ”Ei kaupan” -suodatin).',
     note: 'Saatavuustiedot tulevat palveluun osallistuvilta apteekeilta ja voivat päivittyä viiveellä. Kysy apteekista.'}
 };
 
@@ -67,9 +69,9 @@ test('the medicine page has the two cards after the top card, and each says it o
       }
       const [stock, info] = block.split('</a>');
       for (const s of ['Apteekki.fi', t.opens, t.stock, t.note]) assert.ok(text(stock).includes(s), `${lang}: ${s}`);
-      for (const s of ['Farmasto', t.opens, t.info]) assert.ok(text(info).includes(s), `${lang}: ${s}`);
+      for (const s of ['Farmasto', t.opens, t.info, t.infoNote]) assert.ok(text(info).includes(s), `${lang}: ${s}`);
       assert.ok(stock.indexOf('class="btn"') < stock.indexOf('class="path-note"'), 'the stock note is under the button');
-      assert.ok(!info.includes('path-note'));
+      assert.ok(info.indexOf('class="btn"') < info.indexOf('class="path-note"'), 'the search note is under the button');
       // Near the top: right after the card with the name and status, before the interchangeable packages.
       assert.ok(html.indexOf('</article><section class="vnr-links"') > 0);
       if (!event.removed_on) assert.ok(html.indexOf('class="vnr-links"') < html.indexOf('impact-panel'));

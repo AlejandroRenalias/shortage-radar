@@ -384,8 +384,8 @@ function serviceLinksMarkup(value) {
   const t = copy[language];
   if (!padVnr(value)) return '';
   const card = (url, icon, service, action, note) => `<a class="path path-go" href="${esc(url)}" ${OUTSIDE}>${uiIcon(icon, 28)}<span class="path-body"><strong>${service}</strong><span>${esc(t.linksOpens)}</span></span>`
-    + `<span class="btn"><span>${esc(action)}</span><span aria-hidden="true">→</span></span>${note ? `<span class="path-note">${esc(note)}</span>` : ''}</a>`;
-  return `<section class="vnr-links" aria-label="${esc(t.linksLabel)}">${card(apteekkiUrl(value), 'pharmacy', 'Apteekki.fi', t.linkStockButton, t.linkStockNote)}${card(farmastoUrl(value), 'info', 'Farmasto', t.linkInfoButton, '')}</section>`;
+    + `<span class="btn"><span>${esc(action)}</span><span aria-hidden="true">→</span></span><span class="path-note">${esc(note)}</span></a>`;
+  return `<section class="vnr-links" aria-label="${esc(t.linksLabel)}">${card(apteekkiUrl(value), 'pharmacy', 'Apteekki.fi', t.linkStockButton, t.linkStockNote)}${card(farmastoUrl(value), 'info', 'Farmasto', t.linkInfoButton, t.linkInfoNote)}</section>`;
 }
 
 // ---- Status, sorting and filters
