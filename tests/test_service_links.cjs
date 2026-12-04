@@ -1,0 +1,161 @@
+// Links by VNR to Apteekki.fi and Farmasto: how the addresses are built, and where they stand on the medicine and group pages.
+// Nothing here requests anything from either service. The last test reads the built data and is skipped when it is not there;
+// the pages-build job of .github/workflows/test.yml builds it and runs this file.
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const read = name => fs.readFileSync('site/' + name, 'utf8');
+
+function env(script, lang) {
+  const elements = {};
+  const get = id => elements[id] ||= {textContent: '', innerHTML: '', hidden: true, dataset: {}, addEventListener() {}, setAttribute() {}};
+  const document = {getElementById: get, documentElement: {dataset: {}, classList: {remove() {}}}, querySelector: () => null, querySelectorAll: () => []};
+  const ctx = vm.createContext({Intl, Date, URLSearchParams, matchMedia: () => ({matches: false}), document, navigator: {language: 'en'}, localStorage: {getItem: () => null, setItem() {}}, fetch: () => new Promise(() => {}), location: {search: ''}});
+  vm.runInContext(['i18n.js', 'lib.js', script].map(read).join('\n') + `\nlanguage='${lang}';`, ctx);
+  return [ctx, get];
+}
+const run = (ctx, code) => vm.runInContext(code, ctx);
+const text = html => html.replace(/<[^>]+>/g, ' ').replace(/ /g, ' ').replace(/\s+/g, ' ');
+const anchors = (html, host) => (html.match(/<a [^>]*>/g) || []).filter(a => a.includes(`href="https://www.${host}/`));
+const hrefs = (html, host) => anchors(html, host).map(a => a.match(/href="([^"]*)"/)[1]);
+
+const TEXTS = {
+  en: {opens: 'Opens another service in a new tab.', stock: 'Check pharmacy stock', info: 'Search official medicine information',
+    infoNote: 'If the search shows nothing, include packages that are no longer on the market (Farmasto’s “Ei kaupan” filter).',
+    note: 'Stock information comes from participating pharmacies and can be delayed. Ask your pharmacy.'},
+  fi: {opens: 'Avaa toisen palvelun uuteen välilehteen.', stock: 'Tarkista lääkkeen saatavuus apteekeissa', info: 'Hae virallisia lääketietoja',
+    infoNote: 'Jos haku ei näytä tuloksia, ota mukaan myös pakkaukset, jotka eivät enää ole kaupan (Farmaston ”Ei kaupan” -suodatin).',
+    note: 'Saatavuustiedot tulevat palveluun osallistuvilta apteekeilta ja voivat päivittyä viiveellä. Kysy apteekista.'}
+};
+
+test('the addresses use six digits with leading zeros, and there is none without a VNR', () => {
+  const [ctx] = env('medicine.js', 'en');
+  assert.equal(run(ctx, "apteekkiUrl('384561')"), 'https://www.apteekki.fi/laakehaku.html?ehto=384561');
+  assert.equal(run(ctx, "farmastoUrl('384561')"), 'https://www.farmasto.fi/search?q=384561');
+  assert.equal(run(ctx, "apteekkiUrl('008641')"), 'https://www.apteekki.fi/laakehaku.html?ehto=008641');
+  assert.equal(run(ctx, "apteekkiUrl('8641')"), 'https://www.apteekki.fi/laakehaku.html?ehto=008641');
+  assert.equal(run(ctx, 'farmastoUrl(8641)'), 'https://www.farmasto.fi/search?q=008641');
+  assert.equal(run(ctx, "farmastoUrl(' 8641 ')"), 'https://www.farmasto.fi/search?q=008641');
+  for (const none of ["''", 'undefined', 'null', "'  '", "'000000'", '0', "'1234567'", "'12a456'", "'-12345'", "'12 456'", "'123456&x=1'"]) {
+    for (const f of ['apteekkiUrl', 'farmastoUrl', 'serviceLinksMarkup']) assert.equal(run(ctx, `${f}(${none})`), '', `${f}(${none})`);
+    assert.equal(run(ctx, `stockLink({vnr: ${none}, name: 'X'})`), '', `stockLink ${none}`);
+  }
+});
+
+const day = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+const EVENT = {NordicArticleNumber: '011111', name: 'Testol', strength: '5 mg', form: 'tabletti', atc: 'N02', Company: 'Firma Oy', substitution_group: '0042', impact: 'substitute',
+  Valid: 'K', UnavailableFrom: day(-10), EndingDate: day(30), first_seen: '2026-01-02', last_seen: '2026-11-30', removed_on: null, spans: [], gaps: []};
+const item = (vnr, extra = {}) => ({vnr, name: 'Other', strength: '5 mg', pack_label: {en: '30 tablets', fi: '30 tablettia'}, company: 'Firma Oy', ...extra});
+const GROUPS = {'0042': {available: [item('022222'), item('3333'), item('')], short: [item('044444', {listed: true})]}};
+
+function medicinePage(lang, event, groups) {
+  const [ctx, get] = env('medicine.js', lang);
+  ctx.event = event; ctx.groups = groups;
+  run(ctx, "vnr=event.NordicArticleNumber; shard={events:[event], groups, snapshot_date:'2026-11-30', generated_at:'x', source_metadata:{}}; render()");
+  return get('medicine').innerHTML;
+}
+
+test('the medicine page has the two cards after the top card, and each says it opens another service', () => {
+  for (const lang of ['en', 'fi']) {
+    for (const event of [EVENT, {...EVENT, removed_on: '2026-12-01'}]) {
+      const html = medicinePage(lang, event, GROUPS), t = TEXTS[lang];
+      const block = html.match(/<section class="vnr-links"[\s\S]*?<\/section>/)[0];
+      assert.deepEqual(hrefs(block, 'apteekki.fi'), ['https://www.apteekki.fi/laakehaku.html?ehto=011111']);
+      assert.deepEqual(hrefs(block, 'farmasto.fi'), ['https://www.farmasto.fi/search?q=011111']);
+      for (const a of anchors(block, 'apteekki.fi').concat(anchors(block, 'farmasto.fi'))) {
+        assert.match(a, /class="path path-go"/);
+        assert.match(a, /target="_blank" rel="noopener"/);
+      }
+      const [stock, info] = block.split('</a>');
+      for (const s of ['Apteekki.fi', t.opens, t.stock, t.note]) assert.ok(text(stock).includes(s), `${lang}: ${s}`);
+      for (const s of ['Farmasto', t.opens, t.info, t.infoNote]) assert.ok(text(info).includes(s), `${lang}: ${s}`);
+      assert.ok(stock.indexOf('class="btn"') < stock.indexOf('class="path-note"'), 'the stock note is under the button');
+      assert.ok(info.indexOf('class="btn"') < info.indexOf('class="path-note"'), 'the search note is under the button');
+      // Near the top: right after the card with the name and status, before the interchangeable packages.
+      assert.ok(html.indexOf('</article><section class="vnr-links"') > 0);
+      if (!event.removed_on) assert.ok(html.indexOf('class="vnr-links"') < html.indexOf('impact-panel'));
+    }
+  }
+});
+
+test('each interchangeable package has its own Apteekki.fi link; one without a VNR, and the listed or flagged ones, have none', () => {
+  for (const lang of ['en', 'fi']) {
+    const html = medicinePage(lang, EVENT, GROUPS);
+    const panel = html.match(/<section class="panel impact-panel"[\s\S]*?<\/section>/)[0];
+    assert.deepEqual(hrefs(panel, 'apteekki.fi'), ['https://www.apteekki.fi/laakehaku.html?ehto=022222', 'https://www.apteekki.fi/laakehaku.html?ehto=003333']);
+    for (const a of anchors(panel, 'apteekki.fi')) {
+      assert.match(a, /class="stock-link"/);
+      assert.match(a, /target="_blank" rel="noopener"/);
+    }
+    assert.match(anchors(panel, 'apteekki.fi')[1], /aria-label="[^"]*VNR 003333[^"]*"/);
+    // The visible text is the name of the service only.
+    assert.deepEqual([...panel.matchAll(/<a class="stock-link"[^>]*>([\s\S]*?)<\/a>/g)].map(m => text(m[1]).trim()), ['Apteekki.fi', 'Apteekki.fi']);
+    assert.equal(anchors(panel, 'farmasto.fi').length, 0);
+  }
+});
+
+test('on the group page each package that is not on the list has its Apteekki.fi link, and a listed row stays one link to its page', () => {
+  const [ctx, get] = env('group.js', 'fi');
+  const row = (vnr, listed) => ({vnr, name: 'Testol', strength: '5 mg', pack_label: {en: '30 tablets', fi: '30 tablettia'}, company: 'Firma Oy', listed, alt: !listed, link: listed ? vnr : ''});
+  ctx.group = {heading: {substance: 'Testol', strength: '5 mg', form: 'tabletti'}, counts: {listed: 1, alternatives: 2, companies: 1}, alt_companies: ['Firma Oy'], packages: [row('011111', true), row('022222', false), row('', false)]};
+  run(ctx, "code='0042'; ready=true; shard={v:1, groups:{'0042':group}, snapshot_date:'2026-11-30', source_metadata:{}}; render()");
+  const html = get('group').innerHTML, rows = html.split('<li class="grp-row').slice(1);
+  assert.equal(rows.length, 3);
+  assert.equal(anchors(rows[0], 'apteekki.fi').length, 0);
+  assert.equal((rows[0].match(/<a /g) || []).length, 1);
+  assert.deepEqual(hrefs(rows[1], 'apteekki.fi'), ['https://www.apteekki.fi/laakehaku.html?ehto=022222']);
+  assert.match(anchors(rows[1], 'apteekki.fi')[0], /target="_blank" rel="noopener"/);
+  assert.equal((rows[2].match(/<a /g) || []).length, 0);
+});
+
+// The links say nothing about stock: whatever the notice, the cards read the same. Only the fixed texts name stock, and none says a package is or is not there.
+test('the cards do not change with the shortage status, and no new text states a stock status', () => {
+  for (const lang of ['en', 'fi']) {
+    const blocks = [EVENT, {...EVENT, Valid: 'E', UnavailableFrom: day(5)}, {...EVENT, removed_on: '2026-12-01'}, {...EVENT, impact: 'no_alternative'}]
+      .map(e => medicinePage(lang, e, GROUPS).match(/<section class="vnr-links"[\s\S]*?<\/section>/)[0]);
+    assert.equal(new Set(blocks).size, 1);
+    const [ctx] = env('medicine.js', lang);
+    const t = run(ctx, 'copy[language]');
+    const own = ['linksLabel', 'linksOpens', 'linkStockButton', 'linkStockNote', 'linkInfoButton'].map(k => t[k]).concat(t.linkStockSmallLabel('X')).join(' ');
+    assert.doesNotMatch(own, /\b(un)?available\b|in stock|out of stock|varastossa|saatavilla|saatavissa|loppu/i);
+  }
+});
+
+const built = fs.existsSync('site/p') && fs.existsSync('site/g');
+test('every package of the built data gets both links, and every listed alternative its Apteekki.fi link', {skip: !built && 'site/p and site/g are not built'}, () => {
+  const [ctx, get] = env('medicine.js', 'fi');
+  let pages = 0, alternatives = 0;
+  for (const file of fs.readdirSync('site/p')) {
+    const shard = JSON.parse(read('p/' + file));
+    ctx.data = shard;
+    for (const v of new Set(shard.events.map(e => e.NordicArticleNumber))) {
+      run(ctx, `vnr='${v}'; shard=data; render()`);
+      const html = get('medicine').innerHTML;
+      assert.match(v, /^\d{6}$/);
+      const block = html.match(/<section class="vnr-links"[\s\S]*?<\/section>/)[0];
+      assert.deepEqual(hrefs(block, 'apteekki.fi').concat(hrefs(block, 'farmasto.fi')), [`https://www.apteekki.fi/laakehaku.html?ehto=${v}`, `https://www.farmasto.fi/search?q=${v}`], v);
+      const small = (html.match(/<a class="stock-link"[^>]*>/g) || []).map(a => a.match(/ehto=(\d{6})"/)[1]);
+      const found = run(ctx, 'lookup(vnr, shard)'), e = found.events[0];
+      const group = found.state !== 'left' && run(ctx, 'impactOf')(e) === 'substitute' && (shard.groups || {})[e.substitution_group];
+      const want = group ? group.available.filter(p => p.vnr !== v && p.vnr !== e.current_vnr).map(p => p.vnr) : [];
+      assert.deepEqual(small, want, v);
+      pages++; alternatives += small.length;
+    }
+  }
+  assert.ok(pages > 500 && alternatives > 500, `${pages} pages, ${alternatives} alternative links`);
+  const [group, root] = env('group.js', 'fi');
+  let rows = 0;
+  for (const file of fs.readdirSync('site/g')) {
+    const data = JSON.parse(read('g/' + file));
+    group.data = data;
+    for (const [code, entry] of Object.entries(data.groups)) {
+      if (entry.withheld) continue;
+      run(group, `code='${code}'; ready=true; shard=data; render()`);
+      const got = hrefs(root('group').innerHTML, 'apteekki.fi');
+      assert.deepEqual(got, entry.packages.filter(p => p.alt).map(p => `https://www.apteekki.fi/laakehaku.html?ehto=${p.vnr}`), code);
+      rows += got.length;
+    }
+  }
+  assert.ok(rows > 500, `${rows} group rows`);
+});

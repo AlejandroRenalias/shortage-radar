@@ -111,7 +111,9 @@ test('rows: name, strength, pack, company, VNR, a plain mark, listed first; only
   assert.match(rows[0], /^[^<]*<a class="grp-open" href="medicine\.html\?vnr=034370">[\s\S]*<\/a><\/li>/, 'the whole row is the link');
   assert.match(rows[0], /034370<\/p>/);
   assert.match(rows[1], /Not on Fimea’s shortage list/);
-  assert.doesNotMatch(rows[1], /<a /);
+  // A package without a page: no link to a page, only its link to Apteekki.fi.
+  assert.doesNotMatch(rows[1], /grp-open|href="medicine/);
+  assert.deepEqual(rows[1].match(/href="[^"]*"/g), ['href="https://www.apteekki.fi/laakehaku.html?ehto=048600"']);
   assert.match(rows[1], /048600/);
 });
 

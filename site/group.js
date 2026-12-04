@@ -47,7 +47,7 @@ function rowMarkup(p) {
   const mark = p.listed ? `<p class="grp-mark grp-on">${uiIcon('now', 18)}<span>${esc(t.grpOnList)}</span></p>` : `<p class="grp-mark grp-off"><span>${esc(t.grpOffList)}</span></p>`;
   // A package with a page: the whole row is the link.
   const body = `<div class="grp-body">${mark}<p class="grp-name">${esc(nameWithStrength(p) || p.name)}</p>`
-    + (spec.length ? `<p class="grp-spec">${spec.map(x => `<span>${esc(x)}</span>`).join('')}</p>` : '') + `<p class="grp-vnr"><span>${esc(t.vnr)}</span> ${esc(p.vnr)}</p></div>`;
+    + (spec.length ? `<p class="grp-spec">${spec.map(x => `<span>${esc(x)}</span>`).join('')}</p>` : '') + `<p class="grp-vnr"><span>${esc(t.vnr)}</span> ${esc(p.vnr)}</p>${p.alt ? stockLink(p) : ''}</div>`;
   return `<li class="grp-row${p.listed ? ' is-listed' : ''}">${p.link ? `<a class="grp-open" href="medicine.html?vnr=${encodeURIComponent(p.link)}">${body}${uiIcon('chevron', 22)}</a>` : body}</li>`;
 }
 // Packages on the shortage list come first (the data is in that order). A long group shows the listed ones and the first others; the rest opens on request.
