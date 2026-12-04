@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import build
 import counts
 import ledger
+import validate_daily
 
 # Group 0042: 012345 (listed, Alfa), 012346 (Alfa, on market, not short), 012348 (Beta, on market, not short), 012349 (Beta, not on market).
 # Group 0043: 012350 (listed, Alfa, veterinary ATC is not used here: groups are human). 012351 listed in the file but flagged short too.
@@ -363,11 +364,17 @@ def test_counts_use_the_newest_ledger_day_not_the_clock(tmp_path, monkeypatch):
 
 def test_counts_take_alternatives_from_the_ledger_rows_even_when_the_ledger_clock_passed_midnight(tmp_path, monkeypatch):
     register, folder = setup(tmp_path, monkeypatch)
-    # 012346 enters the market on 26 Nov. The ledger of 25 Nov joins the register after midnight (clock: 26 Nov), so it counts 012346; the counts of
-    # 25 Nov must not count again with the date 25 Nov.
+    # 012346 (Alfa Oy) enters the market on 26 Nov. The ledger of 25 Nov runs after midnight (clock: 26 Nov). The ledger and the counts must both use
+    # the archive date 25 Nov, so 012346 is not on the market that day: one alternative, from one holder (Beta Oy), and the holders on the market
+    # are Alfa Oy (012345) and Beta Oy (012348). Before the fix the ledger used the clock and counted 012346 as well.
     register.write_text(REGISTER.replace('<VNR-numero>012346</VNR-numero><Kaupanolo><Kaupan>1</Kaupan>', '<VNR-numero>012346</VNR-numero><Kaupanolo><Kaupan>1</Kaupan><Kauppaantulopaiva>2026-11-26</Kauppaantulopaiva>', 1), encoding='utf-8')
     monkeypatch.setattr(build, 'helsinki_today', lambda: '2026-11-26')
     ledger.record('2026-11-25', folder, register)
     assert counts.record(None, folder, register) > 0
     ledger_values, counts_values = group_alternatives(folder, '2026-11-25')
-    assert ledger_values == counts_values and counts_values['0042'] == 2  # counting again with the date 25 Nov would give 1
+    assert ledger_values == counts_values and counts_values['0042'] == 1
+    row = next(r for r in read(folder, '2026-11-25') if r['type'] == 'group' and r['group'] == '0042')
+    assert (row['on_market'], row['alternatives'], row['holders_on_market'], row['holders_not_in_shortage']) == (2, 1, 2, 1)
+    # Check 9 of the daily checks agrees with the counts written for the same day.
+    ledger_rows = [r for r in ledger.read_rows(folder) if r['date'] == '2026-11-25']
+    assert validate_daily.check_counts(ledger_rows, read(folder, '2026-11-25')).status == 'PASS'
