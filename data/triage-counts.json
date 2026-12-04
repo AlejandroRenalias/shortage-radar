@@ -1,5 +1,5 @@
 {
- "note": "Impact triage counts of the latest snapshot, computed with the basic register of the day it was recorded. substitute: other packages in the substitution group are on the market and not short; no_alternative: a group without such packages; nogroup: no substitution group; vet: veterinary medicines. `critical` is the old name of no_alternative, kept with the same value for one release.",
+ "note": "Impact triage counts of the latest snapshot, computed with the basic register of the day it was recorded. substitute: other packages in the substitution group are on the market and not short; no_alternative: a group without such packages; nogroup: no substitution group; vet: veterinary medicines; unknown (only when there is one): not in the register. `critical` is the old name of no_alternative, kept with the same value for one release.",
  "counts": [
   {
    "date": "2026-11-22",
