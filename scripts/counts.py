@@ -34,17 +34,7 @@ from pathlib import Path
 from build import ROOT, group_key, read_snapshot, register
 from ledger import LEDGER, read_rows, run_day, sha256, snapshot_candidates
 from source_age import register_date
-from triage import UNKNOWN, is_available_alternative, on_market, register_flag
-
-
-def holder_name(text):
-    return ' '.join((text or '').split())
-
-
-def holder_count(packs):
-    """The number of distinct licence holders of `packs` (register packages from build.register, each with `company`, the holder text).
-    A package with no holder text names no holder and is not counted."""
-    return len({holder_name(p.get('company')) for p in packs} - {''})
+from triage import UNKNOWN, holder_count, holder_name, is_available_alternative, on_market, register_flag
 
 
 def holder_pass(path, wanted):

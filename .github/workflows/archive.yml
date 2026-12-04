@@ -38,6 +38,7 @@ jobs:
       next_register: ${{ steps.register.outputs.next_register }}
       age: ${{ steps.age.outputs.status }}
       validation: ${{ steps.validate.outputs.status }}
+      kanta_check: ${{ steps.kanta_check.outputs.status }}
       check_date: ${{ steps.record_date.outcome }}
     steps:
       # The tip of the branch, not the commit that started the run: a queued run or a rerun must build on the data that earlier
@@ -89,8 +90,18 @@ jobs:
           TZ: Europe/Helsinki
           LEDGER_DAY: ${{ steps.check.outputs.date }}
         run: python scripts/counts.py
+      - name: Check the Kanta release for pack sizes
+        # Whether the saved Kanta release can be used today (scripts/pack_size.py). It only reads. A failure stops nothing: the pack-size
+        # values are then `unknown`, and the alert job opens the kanta-pack-size entry.
+        id: kanta_check
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          TZ: Europe/Helsinki
+          LEDGER_DAY: ${{ steps.check.outputs.date }}
+        run: python scripts/pack_size.py
       - name: Validate the daily ledger
-        # Nine checks on the day's ledger rows and counts (scripts/validate_daily.py). It only reads: a failed check changes and deletes no data, writes the message in this log and
+        # Ten checks on the day's ledger rows and counts (scripts/validate_daily.py). It only reads: a failed check changes and deletes no data, writes the message in this log and
         # lets the alert job open the data-validation entry of the pipeline issue. It runs before the commit and before anything is published.
         id: validate
         continue-on-error: true
@@ -287,6 +298,9 @@ jobs:
             # Stale opens the alert, fresh closes it; unknown (a missing or unreadable date, or a step that did not finish) leaves it as it is.
             if [ '${{ needs.archive.outputs.age }}' = stale ]; then PIPELINE=source-stale RESULT=failure python scripts/pipeline_alert.py; fi
             if [ '${{ needs.archive.outputs.age }}' = fresh ]; then PIPELINE=source-stale RESULT=success python scripts/pipeline_alert.py; fi
+            # The Kanta release of the day cannot be used (or the check could not run); a step that did not finish leaves the entry as it is.
+            if [ '${{ needs.archive.outputs.kanta_check }}' = fail ]; then PIPELINE=kanta-pack-size RESULT=failure python scripts/pipeline_alert.py; fi
+            if [ '${{ needs.archive.outputs.kanta_check }}' = pass ]; then PIPELINE=kanta-pack-size RESULT=success python scripts/pipeline_alert.py; fi
             # A failed daily check (or a check that could not run) opens the data-validation entry; passing checks close it; a step that did not finish leaves it as it is.
             if [ '${{ needs.archive.outputs.validation }}' = fail ] || [ '${{ needs.archive.outputs.validation }}' = error ]; then PIPELINE=data-validation RESULT=failure python scripts/pipeline_alert.py; fi
             if [ '${{ needs.archive.outputs.validation }}' = pass ]; then PIPELINE=data-validation RESULT=success python scripts/pipeline_alert.py; fi

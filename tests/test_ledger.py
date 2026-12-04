@@ -36,7 +36,10 @@ def test_rows_carry_group_impact_alternatives_register_date_and_hashes(tmp_path,
     assert ledger.record('2026-11-23', folder, register) == 2
     first, second = read(folder, '2026-11.jsonl')
     assert first == {'date': '2026-11-23', 'vnr': '012345', 'group': '0042', 'impact': 'substitute', 'alternatives': 1, 'register_date': '2026-11-23',
-                     'shortages_sha256': ledger.sha256(tmp_path / 'data/snapshots/2026-11-22.txt'), 'register_sha256': ledger.sha256(register)}
+                     'shortages_sha256': ledger.sha256(tmp_path / 'data/snapshots/2026-11-22.txt'), 'register_sha256': ledger.sha256(register),
+                     # No saved Kanta release here: the pack-size fields say so, and the rest of the row is as before.
+                     'alternative_pack_size': 'unknown', 'same_size_alternatives': None, 'other_size_alternatives': None, 'same_size_holders': None,
+                     'kanta_version': None, 'kanta_sha256': None}
     assert (second['vnr'], second['group'], second['impact'], second['alternatives']) == ('012347', '', 'nogroup', None)
 
 

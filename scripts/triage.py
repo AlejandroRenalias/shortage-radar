@@ -50,6 +50,16 @@ def one_per_vnr(notices):
     return [e for _, e in chosen.values()]
 
 
+def holder_name(text):
+    return ' '.join((text or '').split())
+
+
+def holder_count(packs):
+    """The number of distinct licence holders of `packs` (register packages from build.register, each with `company`, the holder text).
+    A package with no holder text names no holder and is not counted."""
+    return len({holder_name(p.get('company')) for p in packs} - {''})
+
+
 def level(e):
     """The impact level of one current shortage (a dict with `atc`, `substitution_group` and `other_packages_count`)."""
     if (e.get('atc') or '').startswith('Q'):

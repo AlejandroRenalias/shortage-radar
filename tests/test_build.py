@@ -144,7 +144,7 @@ def test_build_gate_and_csv(tmp_path, monkeypatch):
     raw = (tmp_path / 'site/shortages.csv').read_bytes()
     assert raw.startswith(b'\xef\xbb\xbf')
     records = list(csv.DictReader(raw.decode('utf-8-sig').splitlines()))
-    assert list(records[0]) == ['VNR', 'current VNR', 'name', 'strength', 'form', 'pack', 'active substances', 'ATC', 'company', 'start date', 'estimated end date', 'notification date', 'veterinary', 'other packages on market', 'substitution group', 'impact', 'source credit']
+    assert list(records[0]) == ['VNR', 'current VNR', 'name', 'strength', 'form', 'pack', 'active substances', 'ATC', 'company', 'start date', 'estimated end date', 'notification date', 'veterinary', 'other packages on market', 'substitution group', 'impact', 'source credit', 'alternative pack size', 'same size alternatives', 'other size alternatives', 'same size holders']
     # The credit goes with every copy of the data: Fimea, the licence and the note that the data was changed.
     assert 'CC BY 4.0' in records[0]['source credit'] and 'Fimea' in records[0]['source credit'] and 'changed the data' in records[0]['source credit']
     for name in ('data.json', 'current.json', 'source.json', 'history.json'):
