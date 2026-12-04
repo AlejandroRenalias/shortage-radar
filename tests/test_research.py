@@ -248,7 +248,7 @@ def new_lines(lang):
     en_part, fi_part = i18n.split('\n  fi: {', 1)
     part = en_part if lang == 'en' else fi_part
     lines = re.findall(r'^    ("?(?:rs[A-Za-z_-]*|title_research|desc_research|trendsResearch\w+)"?): (.+),\s*$', part, re.M)
-    assert len(lines) == 52, len(lines)
+    assert len(lines) == 53, len(lines)
     return lines
 
 

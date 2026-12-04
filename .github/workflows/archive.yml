@@ -34,6 +34,8 @@ jobs:
       changed: ${{ steps.commit.outputs.changed }}
       pages_current: ${{ steps.pages_status.outputs.current }}
       register: ${{ steps.register.outcome }}
+      register_status: ${{ steps.register.outputs.register_status }}
+      next_register: ${{ steps.register.outputs.next_register }}
       age: ${{ steps.age.outputs.status }}
       validation: ${{ steps.validate.outputs.status }}
       check_date: ${{ steps.record_date.outcome }}
@@ -64,11 +66,11 @@ jobs:
         # and does not stay quiet: the alert job opens the pipeline issue for it (register-source).
         id: register
         continue-on-error: true
-        timeout-minutes: 5
+        timeout-minutes: 10
         env:
           TZ: Europe/Helsinki
         run: |
-          python scripts/fetch_register.py
+          python scripts/fetch_register.py --check-next --update-baseline
           python scripts/record_triage.py
       - name: Record daily ledger
         # LEDGER_DAY (this step and the two after it) is the day of the successful check above (its output `date`), chosen once for the run.
@@ -153,6 +155,18 @@ jobs:
           done
           # counts guard end
           if [ -d data/ledger ]; then git add data/ledger; fi
+          # register copy guard start
+          # The committed register copy is staged only when it is a whole, matching pair; a half-written one is undone.
+          if [ -d data/register ]; then
+            rm -f data/register/.tmp-*
+            if python scripts/fetch_register.py --check-baseline; then
+              git add data/register
+            else
+              echo "::error::data/register is not a usable register copy and is not committed"
+              git checkout -- data/register
+            fi
+          fi
+          # register copy guard end
           # `changed` (which asks for a GitHub Pages deployment) means changed data, not the check date alone.
           data_changed=false
           git diff --cached --quiet || data_changed=true
@@ -260,7 +274,13 @@ jobs:
           if [ '${{ needs.archive.result }}' = success ]; then
             PIPELINE=archive-stale RESULT=success python scripts/pipeline_alert.py
             # The register step and the age check continue on error; their outcome opens or closes the issue entry here.
-            PIPELINE=register-source RESULT=${{ needs.archive.outputs.register == 'failure' && 'failure' || 'success' }} python scripts/pipeline_alert.py
+            PIPELINE=register-source RESULT=${{ (needs.archive.outputs.register == 'failure' || needs.archive.outputs.register_status == 'fallback') && 'failure' || 'success' }} python scripts/pipeline_alert.py
+            # A register file of a later year: one entry says a person can approve it, the other that it failed the checks. No clear answer changes nothing.
+            case '${{ needs.archive.outputs.next_register }}' in
+              ready) PIPELINE=register-new-ready RESULT=failure python scripts/pipeline_alert.py; PIPELINE=register-new-invalid RESULT=success python scripts/pipeline_alert.py ;;
+              invalid) PIPELINE=register-new-invalid RESULT=failure python scripts/pipeline_alert.py; PIPELINE=register-new-ready RESULT=success python scripts/pipeline_alert.py ;;
+              none) PIPELINE=register-new-ready RESULT=success python scripts/pipeline_alert.py; PIPELINE=register-new-invalid RESULT=success python scripts/pipeline_alert.py ;;
+            esac
             # A date that could not be stored leaves the Cloudflare Pages site with an old check date; a skipped step changes nothing.
             if [ '${{ needs.archive.outputs.check_date }}' = failure ]; then PIPELINE=check-date RESULT=failure python scripts/pipeline_alert.py; fi
             if [ '${{ needs.archive.outputs.check_date }}' = success ]; then PIPELINE=check-date RESULT=success python scripts/pipeline_alert.py; fi

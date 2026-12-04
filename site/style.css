@@ -363,7 +363,7 @@ select{font:inherit;min-height:44px;width:100%;border:1.5px solid var(--line-str
 /* Impact: can the pharmacy give a substitute? Calm colours, and always an icon and words with them. */
 .impact-substitute{--lvl:var(--sub);--lvl-tint:var(--sub-tint);--lvl-line:var(--sub-line)}
 .impact-critical,.impact-no_alternative{--lvl:var(--crit);--lvl-tint:var(--crit-tint);--lvl-line:var(--crit-line)}
-.impact-nogroup,.impact-vet{--lvl:var(--nog);--lvl-tint:var(--nog-tint);--lvl-line:var(--nog-line)}
+.impact-nogroup,.impact-vet,.impact-unknown{--lvl:var(--nog);--lvl-tint:var(--nog-tint);--lvl-line:var(--nog-line)}
 .impact{display:flex;align-items:flex-start;gap:var(--s2);margin:0;padding:var(--s3) var(--s4);background:var(--lvl-tint);border-top:1px solid var(--lvl-line);color:var(--text);font-size:.9375rem;font-weight:400;line-height:1.4}
 .impact .uicon{color:var(--lvl);margin-top:1px}
 .impact-panel .impact{border:1px solid var(--lvl-line);border-left:4px solid var(--lvl);border-radius:10px;margin:0 0 12px;font-size:1.0625rem;padding:12px 14px}

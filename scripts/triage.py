@@ -9,6 +9,8 @@ basic register:
   (Named `critical` until the release that introduced `no_alternative`; `critical` is still read and written as an alias, see ALIASES.)
 - `nogroup`: the package has no substitution group, so a pharmacy cannot change it on its own.
 - `vet`: a veterinary medicine (ATC starting with Q). Substitution groups are for human medicines.
+- `unknown` (UNKNOWN): the register in use does not have the package, so nothing is said about it. The caller sets it; `level` is only
+  asked about packages that are in the register. It is counted only where there is such a package.
 
 The register is current only, so the history of "newly critical" groups is rebuilt from the shortage
 captures with today's group membership and the market dates the register gives for each package.
@@ -16,6 +18,8 @@ captures with today's group membership and the market dates the register gives f
 from gaps import is_gap
 
 LEVELS = ('substitute', 'no_alternative', 'nogroup', 'vet')
+# Not a level: the package is not in the register. Never counted as `nogroup` or any level.
+UNKNOWN = 'unknown'
 # The old name of a level, still accepted when reading and still written next to the new key in counts. Remove after one release.
 ALIASES = {'critical': 'no_alternative'}
 MAX_NAMED_SUBSTANCES = 2
@@ -64,7 +68,8 @@ def canonical_impact(value):
 def counts(current):
     out = dict.fromkeys(LEVELS, 0)
     for e in current:
-        out[canonical_impact(e.get('impact') or level(e))] += 1
+        key = canonical_impact(e.get('impact') or level(e))
+        out[key] = out.get(key, 0) + 1
     return out
 
 
@@ -88,6 +93,13 @@ def medicine_name(substances):
             names.append(name)
     # A mixture of many substances is better named by its product name.
     return ' + '.join(names) if len(names) <= MAX_NAMED_SUBSTANCES else ''
+
+
+def register_flag(element, path):
+    """A yes/no field of a register record (`Kaupan`, `Saatavuushairio`) without the white space XML allows around the value; None when the
+    element is absent. Every reader of these fields, the structure check included, uses this: " 1" must never read as "not 1"."""
+    text = element.findtext(path)
+    return None if text is None else text.strip()
 
 
 def on_market(p, day):

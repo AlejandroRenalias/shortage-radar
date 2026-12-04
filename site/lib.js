@@ -435,7 +435,8 @@ function impactCount(counts, level) {
 }
 function impactOf(e) {
   const named = impactName(e.impact);
-  if (IMPACT_LEVELS.includes(named)) return named;
+  // `unknown`: the package is not in the register. It is not a level and is never worked out from the empty fields.
+  if (IMPACT_LEVELS.includes(named) || named === 'unknown') return named;
   return isVet(e) ? 'vet' : !e.substitution_group ? 'nogroup' : e.other_packages_count > 0 ? 'substitute' : 'no_alternative';
 }
 // The plain label with its reason, for a package card and the medicine page.

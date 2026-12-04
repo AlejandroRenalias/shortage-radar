@@ -6,8 +6,8 @@ short; null when there is no group), the `register_date` of the basic register u
 (`shortages_sha256`, `register_sha256`) so a row can be tied to the files it came from.
 
 A VNR with several notices in the file gets one row: the notice with the latest notification date (then the latest start date, then the company).
-The job can run several times a day. The first run of a day writes its rows; later runs on that day add nothing, so a day is
-never listed twice. The month file is never written in place: the earlier rows and the whole new day go to a temporary file, which is
+The job can run several times a day. The first run of a day that can write its rows does; later runs on that day add nothing, so a day is
+never listed twice. A VNR that the register does not have is written with `impact` `unknown`, `group` null and `alternatives` null. The month file is never written in place: the earlier rows and the whole new day go to a temporary file, which is
 flushed to disk, checked and renamed over the month file. A day is never changed afterwards, so rows written before `critical` was renamed `no_alternative`
 keep the old name in `impact`; the two names are one level. The ledger describes only what the files said on the day; a gap in the
 dates means the job did not record those days.
@@ -24,7 +24,7 @@ from zoneinfo import ZoneInfo
 
 from build import ROOT, load_snapshots, register
 from record_triage import register_date
-from triage import canonical_impact, level
+from triage import UNKNOWN, canonical_impact, level
 
 LEDGER = ROOT / 'data/ledger'
 MONTH_FILE = re.compile(r'\d{4}-\d{2}\.jsonl')
@@ -125,8 +125,10 @@ def rows_for(day, rows, register_path, shortage_path):
     out = []
     for _, r in chosen.values():
         product = dict({'other_packages_count': 0}, **products.get(r['NordicArticleNumber'], {}), **r)
-        group = product.get('substitution_group') or ''
-        out.append(dict({'date': day, 'vnr': r['NordicArticleNumber'], 'group': group, 'impact': level(product),
+        known = r['NordicArticleNumber'] in products
+        # `group` null: the register does not have the package, so its group is not known. '' says it has none.
+        group = (product.get('substitution_group') or '') if known else None
+        out.append(dict({'date': day, 'vnr': r['NordicArticleNumber'], 'group': group, 'impact': level(product) if known else UNKNOWN,
                          'alternatives': product['other_packages_count'] if group else None, 'register_date': register_date(register_path)}, **hashes))
     return sorted(out, key=lambda x: x['vnr'])
 

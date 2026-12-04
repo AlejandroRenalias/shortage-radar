@@ -227,5 +227,13 @@ test('the banned word list fails on available and worsening and passes plain cou
 test('the page has the same keys in English and Finnish', () => {
   const keys = lang => Object.keys(run(`copy.${lang}`)).filter(k => /^rs|_research$/.test(k)).sort();
   assert.deepEqual(keys('en'), keys('fi'));
-  assert.equal(keys('en').length, 49);
+  assert.equal(keys('en').length, 50);
+});
+
+test('packages that are not in the register are a count of their own, never part of "no group"', async () => {
+  const x = sample();
+  x.groups = {in_groups: 600, no_group: 119, count: 400, top_packages: 80, single: 250, unknown: 1};
+  assert.match((await flow(x)).text, /119 packages have no group\..*Packages not found in the medicine register: 1\. Their group is not known\./);
+  x.groups.no_group = 120;   // the unknown package counted twice
+  assert.match((await flow(x)).text, UNAVAILABLE);
 });

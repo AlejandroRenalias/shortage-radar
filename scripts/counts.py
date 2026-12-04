@@ -6,7 +6,9 @@ day writes that day; later runs on the same day add nothing, the same rule as th
 The rows of a day are made from the shortage file and the register that the ledger rows of that day were made from (their SHA-256), never from
 newer files. The day is written to a temporary file and renamed, so a file with a day's name is always a whole day.
 
-A day has two kinds of rows, `type` "company" and `type` "group", in this order: companies by name, then groups by code.
+A day has rows of `type` "company" and `type` "group", in this order: companies by name, then groups by code. Last, only on a day that has
+them, one row of `type` "unknown" (`vnr`, `register_date`) for each listed package that the register does not have: it is in no company
+and no group row.
 
 - company: one row for each register holder (`Myyntilupa/Haltija`) with at least one package on the shortage list:
   `listed` (packages on the shortage list, one for each VNR), `on_market` (register packages with `Kaupan` 1), each also split in
@@ -32,7 +34,7 @@ from pathlib import Path
 from build import ROOT, group_key, read_snapshot, register
 from ledger import LEDGER, read_rows, run_day, sha256, snapshot_candidates
 from source_age import register_date
-from triage import is_available_alternative, on_market
+from triage import UNKNOWN, is_available_alternative, on_market, register_flag
 
 
 def holder_name(text):
@@ -53,7 +55,7 @@ def holder_pass(path, wanted):
         if el.tag == 'Pakkaus':
             ref, vnr = el.get('Laakevalmiste-ref'), el.findtext('VNR-numero')
             # A VNR written twice in the register counts once, as in the ledger, which counts packages by VNR.
-            if el.findtext('Kaupanolo/Kaupan') == '1' and not (vnr and vnr in seen):
+            if register_flag(el, 'Kaupanolo/Kaupan') == '1' and not (vnr and vnr in seen):
                 market[ref] += 1
                 seen.add(vnr)
             if vnr in wanted:
@@ -115,6 +117,7 @@ def rows_for(day, rows, register_path, ledger_rows):
         out.append({'date': day, 'type': 'group', 'group': group, 'on_market': len({p['vnr'] for p in marketed}), 'listed': len(listed_vnrs),
                     'alternatives': group_alternatives[group], 'holders_on_market': holder_count(marketed), 'holders_not_in_shortage': holder_count(not_in_shortage),
                     'register_date': ran})
+    out += [{'date': day, 'type': 'unknown', 'vnr': r['vnr'], 'register_date': ran} for r in sorted(ledger_rows, key=lambda r: r['vnr']) if r['impact'] == UNKNOWN]
     return out
 
 
@@ -132,7 +135,7 @@ def counts_folder(folder=LEDGER):
 
 def check_file(path):
     """Raises ValueError when a counts file is not a complete day: it must be UTF-8, end with a newline, hold only JSON rows of the kind
-    `company` or `group`, and every row must carry the date in the file's name. The archive job runs this before it stages a new file."""
+    `company`, `group` or `unknown`, and every row must carry the date in the file's name. The archive job runs this before it stages a new file."""
     try:
         text = path.read_bytes().decode('utf-8')
     except UnicodeDecodeError as error:
@@ -142,7 +145,7 @@ def check_file(path):
     for number, line in enumerate(text.splitlines(), 1):
         try:
             row = json.loads(line)
-            ok = row['type'] in ('company', 'group') and row['date'] == path.stem
+            ok = row['type'] in ('company', 'group', 'unknown') and row['date'] == path.stem
         except (ValueError, KeyError, TypeError):
             ok = False
         if not ok:
