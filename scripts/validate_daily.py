@@ -1,6 +1,6 @@
 """Daily validation of the ledger, run by the archive job right after the ledger step and before anything is published.
 
-Nine checks read the day's ledger rows (and the month file, the register and the snapshot they came from). A check is FAIL, WARN or
+Ten checks read the day's ledger rows (and the month file, the register and the snapshot they came from). A check is FAIL, WARN or
 PASS; SKIP means it could not be judged (see check 1 and 5). A failed check never deletes or changes data: this script only reads,
 prints one line for each check (`::error::` for FAIL, `::warning::` for WARN) and exits 1 when a check failed. The archive job then opens or
 updates the `data-validation` entry of the data-pipeline issue (scripts/pipeline_alert.py) and closes it when the checks pass again.
@@ -17,6 +17,10 @@ A WARN is written to the run log and does not open the issue.
 8. `impact` is one of the allowed values (`critical` only in rows of days up to LAST_CRITICAL_DAY). FAIL
 9. The day's counts file (scripts/counts.py) exists, its group `alternatives` equal the ledger's for every group, and its licence holder fields
    (`holders_on_market`, `holders_not_in_shortage`, when the file has them) are consistent with the group's packages. FAIL
+10. The pack-size fields (scripts/pack_size.py): every human package has one of the four values and a veterinary one has none; the    FAIL
+    counts fit the value, the impact level and `alternatives`; `other_size_only` only when every alternative has a code; without a
+    Kanta release every value is `unknown`. SKIP for a day whose rows were all written before the fields existed. A Kanta release that
+    cannot be used is not a failure here: it gives `unknown`, and scripts/pack_size.py reports it.
 
 The register changes about once a day. A later run of the same day may have downloaded a newer register than the one the ledger rows
 were made with (their `register_sha256`); checks 1 and 5 compare with the register, so they are SKIP then (`--force-register` runs them anyway).
@@ -25,7 +29,7 @@ import argparse
 import json
 import os
 import sys
-from collections import namedtuple
+from collections import Counter, namedtuple
 from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -33,6 +37,7 @@ from zoneinfo import ZoneInfo
 import counts as daily_counts
 from build import ROOT, group_key, read_snapshot, register
 from ledger import LEDGER, read_rows, run_day, sha256, snapshot_candidates
+from pack_size import FIELDS, NONE, OTHER_SIZE_ONLY, SAME_SIZE, VALUES
 from source_age import STALE_DAYS, iso_day
 from triage import LEVELS, UNKNOWN
 
@@ -174,6 +179,46 @@ def check_counts(rows, counts_rows):
     return verdict(9, name, bad, 'FAIL', f'{len(counts_values)} groups equal', 'different:')
 
 
+def pack_size_problem(r):
+    """What is wrong with the pack-size fields of one ledger row, or None. `r` has them all."""
+    value, counts = r['alternative_pack_size'], [r[name] for name in FIELDS[1:]]
+    if r['impact'] == 'vet':
+        return None if value is None and counts == [None] * 3 else 'a veterinary package with a pack-size value'
+    if value not in VALUES:
+        return f'value {value!r}'
+    if value == UNKNOWN:
+        return None if counts == [None] * 3 else 'unknown with counts'
+    if not r.get('kanta_sha256'):
+        return f'{value} without a Kanta release'
+    if not all(type(n) is int and n >= 0 for n in counts):
+        return f'{value} with counts {counts}'
+    same, other, holders = counts
+    if value == NONE:
+        ok = r['impact'] == 'no_alternative' and r['alternatives'] == 0 and counts == [0, 0, 0]
+    else:
+        ok = r['impact'] == 'substitute' and isinstance(r['alternatives'], int)
+        if value == SAME_SIZE:
+            ok = ok and same >= 1 and same + other <= r['alternatives'] and 1 <= holders <= same
+        elif value == OTHER_SIZE_ONLY:
+            # Every alternative has a code and none is the package's own: a missing code never gives this value.
+            ok = ok and same == 0 and holders == 0 and 1 <= other == r['alternatives']
+    return None if ok else f"{value} with impact {r['impact']}, alternatives {r['alternatives']}, counts {counts}"
+
+
+def check_pack_size(rows):
+    """10. The pack-size fields of the day's rows (see the module text)."""
+    name = 'pack-size fields consistent'
+    if not any('alternative_pack_size' in r for r in rows):
+        return Result(10, name, 'SKIP', 'the rows of the day were written before the pack-size fields')
+    bad = []
+    for r in rows:
+        problem = pack_size_problem(r) if all(field in r for field in FIELDS) else 'fields missing'
+        if problem:
+            bad.append(f"{r['vnr']} ({problem})")
+    found = Counter(r.get('alternative_pack_size') for r in rows if r['impact'] != 'vet')
+    return verdict(10, name, bad, 'FAIL', ', '.join(f'{value} {found[value]}' for value in VALUES), 'inconsistent:')
+
+
 def helsinki_today():
     return datetime.now(ZoneInfo('Europe/Helsinki')).date().isoformat()
 
@@ -206,7 +251,7 @@ def register_facts(rows, register_path, day):
 
 
 def run(day, ledger_folder=LEDGER, register_path=ROOT / 'data/source/register.xml', snapshot_folder=ROOT / 'data/snapshots', force_register=False):
-    """The results of the eight checks for the ledger rows of `day`. Reads only; changes nothing."""
+    """The results of the checks for the ledger rows of `day`. Reads only; changes nothing."""
     month_rows = read_rows(ledger_folder, canonical=False)
     rows = [r for r in month_rows if r['date'] == day]
     if not rows:
@@ -220,6 +265,7 @@ def run(day, ledger_folder=LEDGER, register_path=ROOT / 'data/source/register.xm
     snap = snapshot_for(rows, day, snapshot_folder)
     results.append(check_snapshot(rows, *snap) if snap else Result(7, 'ledger matches the snapshot', 'FAIL', f'no snapshot dated on or before {day}'))
     results.append(check_impact_values(month))
+    results.append(check_pack_size(rows))
     counts_path = daily_counts.counts_folder(ledger_folder) / f'{day}.jsonl'
     results.append(check_counts(rows, [json.loads(line) for line in counts_path.read_text(encoding='utf-8').splitlines()] if counts_path.exists() else None))
     hashes = {r['register_sha256'] for r in rows}

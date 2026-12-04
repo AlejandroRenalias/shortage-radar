@@ -16,6 +16,7 @@ from changes import _shift, feeds, week_summary
 from gaps import MAX_GAP_DAYS, add_capture, days_between, gaps_of, is_gap
 from group_pages import discard_groups, publish_groups
 from medicine_pages import build_pages
+from pack_size import FIELDS as PACK_SIZE_FIELDS, assess as assess_pack_sizes
 from packs import pack_label
 from periods import continued, notice_key
 from pages import render_pages
@@ -40,6 +41,13 @@ def fimea_credit(sources):
             f"Register: Fimea, file {sources.get('register_file') or 'Perusrekisteri (year not recorded)'}, {modified('register_last_modified')}. "
             f"Fimea data is licensed under CC BY 4.0 ({CC_BY}). Shortage Radar selected, joined and changed the data; Fimea does not endorse the result. "
             "The impact column or field is Shortage Radar's own reading of Fimea's files, not a Fimea field.")
+
+
+def kela_credit(release):
+    """The credit that follows fimea_credit when Kanta data was used for the pack-size fields (data/kanta/README.md)."""
+    return (f"Pack-size fields ({', '.join(PACK_SIZE_FIELDS)}): substitution codes from the Pharmaceutical Database (L\u00e4\u00e4ketietokanta), "
+            f"Kela (Kanta Services), release {release.version}, valid {release.valid_from} to {release.valid_to}, CC BY 4.0 ({CC_BY}). "
+            "Shortage Radar selected, converted, joined and changed the data; Kela does not endorse the result.")
 
 
 def week_file(week, metadata):
@@ -384,7 +392,8 @@ def build():
     members = {}
     details = {}
     names = {'trade': Counter(), 'substances': Counter(), 'strengths': {}}
-    products = register(ROOT / 'data/source/register.xml', {e['NordicArticleNumber'] for e in es}, current_vnrs, members, details, None, names)
+    day = helsinki_today()  # one day for the register's alternatives and for the choice of the Kanta release
+    products = register(ROOT / 'data/source/register.xml', {e['NordicArticleNumber'] for e in es}, current_vnrs, members, details, day, names)
     search_words = {}
     for e in es:
         e.update(products.get(e['NordicArticleNumber'], {}))
@@ -408,6 +417,15 @@ def build():
     if register_metadata.exists():
         metadata.update(json.loads(register_metadata.read_text(encoding='utf-8')))
     metadata['source_credit'] = fimea_credit(metadata)
+    # Pack-size classes of the alternatives (scripts/pack_size.py). Without a usable Kanta release every value is `unknown` and the build goes on.
+    pack_sizes, release = assess_pack_sizes(day, current_vnrs, products, members, group_key, ROOT / 'data/kanta')
+    for e in current:
+        e.update(pack_sizes[e['NordicArticleNumber']])
+    metadata['kanta'] = {'used': release.ok, 'version': release.version if release.ok else None, 'valid_from': release.valid_from, 'valid_to': release.valid_to}
+    if release.ok:
+        metadata['source_credit'] += ' ' + kela_credit(release)
+    else:
+        print(f'::warning::Kanta not used, alternative_pack_size is unknown: {ascii(release.reason)}')
     # The register's own run date: the history reads the register's flags only for the capture of that day.
     register_path = ROOT / 'data/source/register.xml'
     critical = critical_events(snapshots, members, products, metadata.get('register_date') or (register_date(register_path) if register_path.exists() else None))
@@ -420,12 +438,12 @@ def build():
               'newly_critical': critical, 'triage_counts': read_triage_counts()}
     output['generated_at'] = shard_meta['generated_at']
     output['last_checked'] = shard_meta['last_checked']
-    csv_columns = ['VNR', 'current VNR', 'name', 'strength', 'form', 'pack', 'active substances', 'ATC', 'company', 'start date', 'estimated end date', 'notification date', 'veterinary', 'other packages on market', 'substitution group', 'impact', 'source credit']
+    csv_columns = ['VNR', 'current VNR', 'name', 'strength', 'form', 'pack', 'active substances', 'ATC', 'company', 'start date', 'estimated end date', 'notification date', 'veterinary', 'other packages on market', 'substitution group', 'impact', 'source credit', *(name.replace('_', ' ') for name in PACK_SIZE_FIELDS)]
     with (ROOT / 'site/shortages.csv').open('w', encoding='utf-8-sig', newline='') as f:
         writer = csv.writer(f)
         writer.writerow(csv_columns)
         for e in current:
-            writer.writerow([e['NordicArticleNumber'], e.get('current_vnr', ''), e.get('name', ''), e.get('strength', ''), e.get('form', ''), e.get('pack', ''), e.get('substances', ''), e.get('atc', ''), e['Company'], e['UnavailableFrom'], e['EndingDate'], e['DateOfTheNotification'], 'yes' if e.get('atc', '').startswith('Q') else 'no' if e.get('atc') else '', e.get('other_packages_count', 0) if e.get('substitution_group') else '', e.get('substitution_group', ''), e['impact'], metadata['source_credit']])
+            writer.writerow([e['NordicArticleNumber'], e.get('current_vnr', ''), e.get('name', ''), e.get('strength', ''), e.get('form', ''), e.get('pack', ''), e.get('substances', ''), e.get('atc', ''), e['Company'], e['UnavailableFrom'], e['EndingDate'], e['DateOfTheNotification'], 'yes' if e.get('atc', '').startswith('Q') else 'no' if e.get('atc') else '', e.get('other_packages_count', 0) if e.get('substitution_group') else '', e.get('substitution_group', ''), e['impact'], metadata['source_credit'], *(e[name] for name in PACK_SIZE_FIELDS)])
     (ROOT / 'site/data.json').write_text(json.dumps(output, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     current_data = {k: output[k] for k in ('archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked')}
     current_data['events'] = [dict(e, substance_fi=search_words[e['NordicArticleNumber']]) if search_words.get(e['NordicArticleNumber']) else e for e in current]

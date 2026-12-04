@@ -13,10 +13,11 @@ A notice joined to the register only by an old VNR is not placed: the page lists
 import json
 
 from audit_groups import group_lookup, group_packages, read_register
+from pack_size import FIELDS as PACK_SIZE_FIELDS
 from triage import one_per_vnr
 
-# Event fields that belong to the package page, not to a medicine page: Fimea's substitution code and our impact label built on it.
-NOT_FOR_MEDICINE_PAGE = ('substitution_group', 'other_packages_count', 'impact')
+# Event fields that belong to the package page, not to a medicine page: Fimea's substitution group and what we build on it.
+NOT_FOR_MEDICINE_PAGE = ('substitution_group', 'other_packages_count', 'impact', *PACK_SIZE_FIELDS)
 META_KEYS = ('archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked')
 
 

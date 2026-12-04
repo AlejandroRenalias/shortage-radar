@@ -122,7 +122,7 @@ def results(register, folder, snaps, **kw):
 def test_run_passes_on_a_ledger_written_by_the_ledger_script(tmp_path, monkeypatch):
     register, folder, snaps = setup(tmp_path, monkeypatch)
     found = results(register, folder, snaps)
-    assert {n: r.status for n, r in found.items()} == dict.fromkeys(range(1, 10), 'PASS')
+    assert {n: r.status for n, r in found.items()} == dict.fromkeys(range(1, 11), 'PASS')
 
 
 def test_run_reports_without_changing_any_file(tmp_path, monkeypatch):

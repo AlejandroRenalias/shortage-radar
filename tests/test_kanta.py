@@ -280,7 +280,9 @@ def job(name):
 
 def test_kanta_is_a_job_of_its_own_that_nothing_else_depends_on_except_the_alert():
     assert 'python scripts/kanta.py' in job('kanta') and 'needs: archive\n' in job('kanta') and 'if: always() && !cancelled()' in job('kanta')
-    assert 'kanta' not in job('archive') and 'kanta' not in job('deploy') and 'kanta' not in workflow('pages.yml')
+    # The archive job only reads the saved releases (scripts/pack_size.py): it never downloads or commits them and does not wait for them.
+    assert 'scripts/kanta.py' not in job('archive') and 'data/kanta' not in job('archive') and 'needs.kanta' not in job('archive')
+    assert 'kanta' not in job('deploy') and 'kanta' not in workflow('pages.yml')
     alert = job('alert')
     assert 'needs: [archive, deploy, kanta]' in alert and 'PIPELINE=kanta' in alert
     # The archive result and its entry do not depend on the Kanta job.

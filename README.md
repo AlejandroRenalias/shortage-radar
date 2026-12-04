@@ -27,6 +27,7 @@ Open `http://localhost:8000/` to preview the static site.
 
 - [Fimea open data](https://fimea.fi/en/about_us/open-data): the shortage file (`Shortages.txt`).
 - [Fimea basic register of medicinal products](https://fimea.fi/en/databases_and_registers/basic-register-xml): joined to the shortage file by VNR.
+- [Pharmaceutical Database (Lääketietokanta) of Kela](https://www.kanta.fi/jarjestelmakehittajat/laaketietokanta), CC BY 4.0: substitution codes, only to tell pack-size classes apart. Selected, converted and joined; Kela does not endorse the result.
 - [Internet Archive](https://web.archive.org/): earlier captures of the shortage file and RSS feed.
 - [EU Union list of critical medicines](https://www.ema.europa.eu/en/human-regulatory-overview/post-authorisation/medicine-shortages-and-availability-issues/union-list-critical-medicines): pinned copy in `data/critical/eu-list.csv`.
 
@@ -38,6 +39,6 @@ How the archive, impact levels, pages and EU list matching work: [`docs/internal
 
 ## Licence and citation
 
-Code is licensed under the [MIT License](LICENSE). Fimea data is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Saved releases of the Pharmaceutical Database are from Kela, CC BY 4.0; the extracts are changed data (see [`data/kanta`](data/kanta/README.md)). Fonts are under the SIL Open Font License; see [`site/fonts`](site/fonts/).
+Code is licensed under the [MIT License](LICENSE). Fimea data is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Saved releases of the Pharmaceutical Database are from Kela, CC BY 4.0; the extracts and the pack-size fields are changed data (see [`data/kanta`](data/kanta/README.md)). Fonts are under the SIL Open Font License; see [`site/fonts`](site/fonts/).
 
 Suggested citation: Alejandro Renalias, *Shortage Radar*, https://shortage-radar.pages.dev/ (data dated [data date], accessed [date]); data from the Finnish Medicines Agency Fimea, CC BY 4.0, selected, joined and transformed; earlier captures from the Internet Archive.

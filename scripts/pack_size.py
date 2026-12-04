@@ -1,0 +1,170 @@
+"""Does an available alternative of a listed package have the same pack-size class? One definition for the site data, the ledger and the checks.
+
+Fimea's substitution group does not look at pack sizes. Kela's Pharmaceutical Database (Kanta, scripts/kanta.py) has a substitution code
+(`Substituutiokoodi`): the substitution group and a pack-size class. Only that code and Kanta's substitution group (to check it) are read from
+Kanta. Which packages are alternatives comes from Fimea alone (triage.is_available_alternative): no shortage date and no marketing status is
+taken from Kanta.
+
+`alternative_pack_size` of a listed package:
+
+- `same_size`: at least one available alternative has the package's own substitution code.
+- `other_size_only`: there are available alternatives, every one of them has a code, and none has the package's code.
+- `none`: the package has a substitution group, and there is no available alternative in it (triage level `no_alternative`).
+- `unknown`: it cannot be told. Kanta cannot be used for the day; or the package is not in the register or has no substitution group; or the
+  package has no code; or no alternative has its code and at least one alternative has no code.
+- None: a veterinary medicine, for which substitution groups do not apply.
+
+A missing code is never read as a different pack-size class. Another class does not mean that the package cannot be substituted.
+
+Kanta is used for a day only when all of these hold; otherwise every human package is `unknown`, and nothing else changes:
+
+1. A saved release with status `ok` has a validity period that covers the day. Of several, the highest version (a correction gets a new number).
+2. The saved original has the SHA-256 and SHA-512 of the manifest, and the validity dates in it are those of the manifest.
+3. At least MIN_MATCHED of the listed human packages are found in it by VNR.
+4. For every listed human package found in it, its substitution group is the register's group (or both have none).
+
+Run as a script, this is the daily Kanta check of the archive job: it prints the result and the counts, and exits 1 when Kanta cannot be used.
+"""
+import hashlib
+import os
+import sys
+from collections import Counter, namedtuple
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+import kanta
+from triage import UNKNOWN, holder_count, is_available_alternative, level
+
+SAME_SIZE = 'same_size'
+OTHER_SIZE_ONLY = 'other_size_only'
+NONE = 'none'
+VALUES = (SAME_SIZE, OTHER_SIZE_ONLY, NONE, UNKNOWN)
+# The new fields of a listed package, in the order of the CSV columns. The three counts are None unless the value is same_size,
+# other_size_only or none.
+FIELDS = ('alternative_pack_size', 'same_size_alternatives', 'other_size_alternatives', 'same_size_holders')
+# All 705 listed human packages were found in release 2026.024; the same limit as for the register join.
+MIN_MATCHED = 0.95
+
+# ok False: `reason` says why and `packages` is empty. Else `packages` is {vnr: (substitution group, substitution code)}.
+Release = namedtuple('Release', 'ok reason version valid_from valid_to sha256 packages')
+
+
+def unusable(reason, version=None):
+    return Release(False, reason, version, None, None, None, {})
+
+
+def load(day, folder=kanta.FOLDER):
+    """The release that covers `day`, read from its saved original after the hash check (checks 1 and 2). Never raises."""
+    version = None
+    try:
+        covering = [e for e in kanta.manifest(folder).values() if e['status'] == 'ok' and e['valid_from'] <= day <= e['valid_to']]
+        if not covering:
+            return unusable(f'no saved release with status ok covers {day}')
+        entry = max(covering, key=lambda e: tuple(int(x) for x in e['version'].split('.')))
+        version = entry['version']
+        data = (folder / entry['file']).read_bytes()
+        if hashlib.sha256(data).hexdigest() != entry['sha256'] or hashlib.sha512(data).hexdigest() != entry['sha512']:
+            return unusable('the saved release does not match the hash in the manifest', version)
+        # The rows come from the hash-checked original, not from the extract, which has no hash of its own.
+        start, end, rows = kanta.read_release(data, version)
+        if (start, end) != (entry['valid_from'], entry['valid_to']):
+            return unusable(f'the release says it is valid {start} to {end}, the manifest says {entry["valid_from"]} to {entry["valid_to"]}', version)
+        columns = [kanta.COLUMNS.index(name) for name in ('vnr', 'substitution_group', 'substitution_code')]
+        packages = {row[columns[0]]: (_clean(row[columns[1]]), _clean(row[columns[2]])) for row in rows}
+        return Release(True, '', version, start, end, entry['sha256'], packages)
+    except Exception as error:  # whatever is wrong with Kanta, the shortage data goes on without it
+        return unusable(f'{type(error).__name__}: {error}', version)
+
+
+def _clean(text):
+    return ' '.join((text or '').split())
+
+
+def _entry(release, product, vnr):
+    """The Kanta (group, code) of a listed package, by the register's current VNR first (the listed one can be an old VNR); None if not there."""
+    return release.packages.get(product.get('current_vnr') or vnr) or release.packages.get(vnr)
+
+
+def verify(release, listed, products, group_key):
+    """Checks 3 and 4 against the listed packages of the day. Returns the release, or an unusable one with the reason."""
+    if not release.ok:
+        return release
+    human = [v for v in sorted(listed) if v in products and level(products[v]) != 'vet']
+    found = {v: entry for v in human if (entry := _entry(release, products[v], v))}
+    if not human or len(found) < MIN_MATCHED * len(human):
+        return unusable(f'only {len(found)} of {len(human)} listed human packages are in the release', release.version)
+    different = [v for v, (group, _) in found.items() if group != (group_key(products[v]) or '')]
+    if different:
+        return unusable(f'the substitution group differs from the register for {len(different)} listed packages: {", ".join(different[:10])}', release.version)
+    return release
+
+
+def fields_for(release, vnr, product, listed, members, day, group_key):
+    """The FIELDS of one listed package. `product` is its entry of build.register (None when the register does not have it), `members` the
+    {group: [package]} that build.register filled, `listed` the VNRs of the shortage file, `day` the day the register was read for."""
+    out = dict.fromkeys(FIELDS)
+    if product is not None and level(product) == 'vet':
+        return out
+    out['alternative_pack_size'] = UNKNOWN
+    group = group_key(product) if product is not None else None
+    if not release.ok or not group:
+        return out
+    # The same packages as `other_packages_count`: the rule and the day of build.register.
+    own = {vnr, product.get('current_vnr')}
+    available = [p for p in members.get(group, []) if p['vnr'] not in own and is_available_alternative(p, listed, day, True)]
+    vnrs = {p['vnr'] for p in available}
+    if not vnrs:
+        return dict(zip(FIELDS, (NONE, 0, 0, 0)))
+    mine = _entry(release, product, vnr)
+    if not mine or not mine[1] or mine[0] != group:
+        return out
+    # A code counts only when Kanta puts the package in the same group as the register; otherwise it is as good as missing.
+    codes = {v: release.packages[v][1] for v in vnrs if v in release.packages and release.packages[v][0] == group}
+    same = {v for v in vnrs if codes.get(v) == mine[1]}
+    other = {v for v in vnrs if codes.get(v) and codes[v] != mine[1]}
+    if not same and len(other) < len(vnrs):
+        return out
+    return dict(zip(FIELDS, (SAME_SIZE if same else OTHER_SIZE_ONLY, len(same), len(other), holder_count([p for p in available if p['vnr'] in same]))))
+
+
+def assess(day, listed, products, members, group_key, folder=kanta.FOLDER):
+    """({vnr: FIELDS} for every VNR of `listed`, the verified release). `group_key` is build.group_key."""
+    listed = set(listed)
+    release = verify(load(day, folder), listed, products, group_key)
+    try:
+        found = {v: fields_for(release, v, products.get(v), listed, members, day, group_key) for v in listed}
+    except Exception as error:  # never stop the shortage data
+        release = unusable(f'{type(error).__name__}: {error}', release.version)
+        found = {v: fields_for(release, v, products.get(v), listed, members, day, group_key) for v in listed}
+    return found, release
+
+
+def main():
+    """The daily Kanta check: the latest snapshot against the register on disk and the release that covers today."""
+    from build import ROOT, group_key, load_snapshots, register
+    day = os.environ.get('LEDGER_DAY') or datetime.now(ZoneInfo('Europe/Helsinki')).date().isoformat()
+    try:
+        rows = load_snapshots()[0][-1][1]
+        listed = {r['NordicArticleNumber'] for r in rows}
+        members = {}
+        products = register(ROOT / 'data/source/register.xml', listed, listed, members=members, day=day)
+        found, release = assess(day, listed, products, members, group_key, ROOT / 'data/kanta')
+    except Exception as error:  # a check that cannot run says nothing about Kanta
+        release = unusable(f'the check could not run: {type(error).__name__}: {error}')
+        found = {}
+    status = 'pass' if release.ok else 'fail'
+    if release.ok:
+        counts = Counter(f['alternative_pack_size'] for f in found.values() if f['alternative_pack_size'])
+        print(f'Kanta {release.version} (valid {release.valid_from} to {release.valid_to}) passed for {day}: '
+              + ', '.join(f'{value} {counts[value]}' for value in VALUES))
+    else:
+        print(f'::error::Kanta is not used for {day}, alternative_pack_size is unknown: {release.reason}')
+    if os.environ.get('GITHUB_OUTPUT'):
+        with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as f:
+            f.write(f'status={status}\n')
+    print(f'status={status}')
+    return 0 if release.ok else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

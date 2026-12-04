@@ -9,7 +9,7 @@ The newest release can be the one for the NEXT price period: use `valid_from` an
 A file that matches the published hash and is under the size limit is always saved, because it may not be available later. If it
 then fails a content check, its status is `validation_failed`, with the reason, and it has no extract. Each run checks such saved
 files again, also when Kanta no longer lists them, and exits with an error until all pass. A file with a wrong hash or over the
-limit is not saved. One version that fails does not stop the others. Nothing on the site reads these files.
+limit is not saved. One version that fails does not stop the others. scripts/pack_size.py reads the saved originals for the pack-size fields.
 Interface description (SHA-512, `/files`, `/download/version`):
 https://www.kanta.fi/documents/d/guest/laaketietokanta-rajapintakuvaus
 Data: Kela, CC BY 4.0 (data/kanta/README.md).
@@ -23,9 +23,9 @@ import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
 from datetime import date, datetime, timezone
+from pathlib import Path
 
-from archive import ROOT
-
+ROOT = Path(__file__).resolve().parents[1]
 BASE = 'https://www.kanta.fi/kantafi-rest/kantafi-laaketietokanta/'
 FOLDER = ROOT / 'data/kanta'
 NS = '{http://www.kanta.fi/skeemat/laaketietokanta/2022}'
