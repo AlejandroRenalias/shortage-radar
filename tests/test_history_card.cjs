@@ -383,3 +383,35 @@ test('without a usable card, a notice with a gap or one that left still says whe
   await run(other, "loadHistory('437717')");
   assert.match(slot('history-slot').innerHTML, /Seen on the list: 15 Sep–20 Oct 2026\. There is no data between 20 Oct 2026 and 30 Nov 2026\./);
 });
+
+test('a failed history file keeps the first-capture caveat: the listing may have begun before the first capture', async () => {
+  const fail = () => Promise.resolve({ok: false, status: 503, json: () => Promise.reject(Error('503'))});
+  const caveat = {en: 'Already on the list in the first capture of the archive. When that listing began is unknown.', fi: 'Jo listalla arkiston ensimmäisessä kaappauksessa. Listauksen alkamisajankohta ei ole tiedossa.'};
+  const shownFor = async (events, lang) => {
+    const [ctx, get] = env(fail);
+    ready(ctx, {shard: pageOf(events)});
+    run(ctx, `language='${lang}'`);
+    await run(ctx, "loadHistory('437717')");
+    assert.equal(run(ctx, 'historyShard'), null);
+    return get('history-slot').innerHTML;
+  };
+  const base = {NordicArticleNumber: '437717', Valid: 'K', UnavailableFrom: '2024-09-02', gaps: []};
+  // Listed in the first capture only, then gone (as VNR 094000).
+  const left = {...base, first_seen: '2024-11-18', last_seen: '2024-11-18', removed_on: '2026-09-15', removed_after_gap: true, listed_at_first_capture: true, spans: [{first_seen: '2024-11-18', last_seen: '2024-11-18'}]};
+  for (const lang of ['en', 'fi']) {
+    const html = await shownFor([left], lang);
+    assert.equal(html.split(caveat[lang]).length - 1, 1, `${lang}: ${html}`);
+    assert.match(html, /<h2 id="hist-title">/);
+    assert.doesNotMatch(html, /hist-fact/, 'no numbers from a file that failed');
+  }
+  // The flag alone is enough, also for a notice with no gap that is still listed.
+  const plain = {...base, first_seen: '2026-11-01', last_seen: '2026-11-30', removed_on: null, listed_at_first_capture: true, spans: [{first_seen: '2026-11-01', last_seen: '2026-11-30'}]};
+  assert.ok((await shownFor([plain], 'en')).includes(caveat.en));
+  // An older notice of the package carries the flag: the caveat stays, and the first capture is named with the current notice's captures.
+  const current = {...base, first_seen: '2026-11-01', last_seen: '2026-11-30', removed_on: null, listed_at_first_capture: false, spans: [{first_seen: '2026-11-01', last_seen: '2026-11-30'}]};
+  const html = await shownFor([left, current], 'en');
+  assert.ok(html.includes(caveat.en), html);
+  assert.match(html, /Seen on the list: 18 Nov 2024 and 1 Nov–30 Nov 2026\. There is no data between 18 Nov 2024 and 15 Sep 2026\./);
+  // No notice with the flag, no gap, still listed: nothing, as before.
+  assert.equal(await shownFor([current], 'en'), '');
+});

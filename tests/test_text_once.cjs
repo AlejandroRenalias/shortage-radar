@@ -82,16 +82,31 @@ test('the shortage list shows the note with its cards, and the passed-start sent
 });
 
 // A browser can keep an older page, without the note, and still get the new scripts: the host serves a new file at the old address.
-function oldPage(files, current) {
+// `cached` names what the browser still has from before: `lib` (no showListNote), `texts` (no listNote). `html: 'new'` has the note in the page.
+function oldPage(files, current, cached = {}) {
   const elements = {}, inserted = [];
   const make = id => ({id, value: '', textContent: '', innerHTML: '', hidden: true, open: false, dataset: {}, className: '', parentElement: {hidden: false}, addEventListener() {}, setAttribute() {}, querySelector: () => ({}),
     parentNode: {insertBefore(node, before) { elements[node.id] = node; inserted.push([node.id, before.id]); }}});
-  const get = id => elements[id] || (id.startsWith('list-note') ? null : (elements[id] = make(id)));
+  const get = id => elements[id] || (id.startsWith('list-note') && cached.html !== 'new' ? null : (elements[id] = make(id)));
+  const source = name => {
+    let code = read(name);
+    if (name === 'lib.js' && cached.lib) {
+      const from = code.indexOf('// The one note above'), to = code.indexOf('// ---- Timeline model');
+      assert.ok(from > 0 && to > from);
+      code = code.slice(0, from) + code.slice(to);
+      assert.doesNotMatch(code, /showListNote/);
+    }
+    if (name === 'i18n.js' && cached.texts) {
+      code = code.replace(/^ {4}listNote: .*$/gm, '');
+      assert.doesNotMatch(code, /listNote:/);
+    }
+    return code;
+  };
   const document = {getElementById: get, createElement: () => make(''), documentElement: {dataset: {}, classList: {add() {}, remove() {}, toggle() {}}}, querySelector: () => ({}), querySelectorAll: () => []};
   const fetch = url => url === 'current.json' && current ? Promise.resolve({ok: true, json: () => Promise.resolve(current)}) : new Promise(() => {});
   const ctx = vm.createContext({Intl, Date, URL, URLSearchParams, setTimeout, clearTimeout, matchMedia: () => ({matches: false}), document, navigator: {language: 'en'},
     localStorage: {getItem: () => 'en', setItem() {}}, fetch, location: {search: '', href: 'http://x/shortages.html'}, history: {replaceState() {}}});
-  vm.runInContext(['i18n.js', 'lib.js', ...files].map(read).join('\n'), ctx);
+  vm.runInContext(['i18n.js', 'lib.js', ...files].map(source).join('\n'), ctx);
   return [ctx, get, inserted];
 }
 
@@ -119,6 +134,49 @@ test('old markup with new scripts: the professional page makes the missing note 
   assert.equal(get('list-note').hidden, false);
   assert.doesNotMatch(get('list-note').innerHTML, /does not confirm/);
   assert.notEqual(get('facts').innerHTML, '', 'the rest of the page is still drawn');
+});
+
+// The page scripts must work with any mix: a kept lib.js without showListNote, with or without the new texts, on an old or a new page.
+const PROS = `data = {newest: [${JSON.stringify(notice('111111', PASSED))}], longest: [], forms: {}, short_now: 1, expected_soon: 0, impact: null, total: 1, company_count: 1, snapshot_date: '${day(0)}'}; renderHome()`;
+const LIST = () => ({events: [notice('111111'), notice('222222', PASSED)], snapshot_date: day(0), generated_at: 'x', source_metadata: {}});
+async function drawn(script, cached) {
+  const [ctx, get, inserted] = oldPage([script], script === 'shortages.js' ? LIST() : null, cached);
+  if (script === 'home.js') run(ctx, PROS);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(run(ctx, 'typeof showListNote'), cached.lib ? 'undefined' : 'function');
+  return [get, inserted, script === 'shortages.js' ? 'list' : 'newest', script === 'shortages.js' ? 2 : 1];
+}
+
+test('old page, kept lib.js and new page scripts: the cards show and the script makes the note itself', async () => {
+  for (const script of ['shortages.js', 'home.js']) {
+    const [get, inserted, list, cards] = await drawn(script, {lib: true});
+    assert.equal(count(get(list).innerHTML, '<article class="pkg'), cards, script);
+    assert.deepEqual(inserted, [['list-note', list]], script);
+    assert.equal(get('list-note').hidden, false);
+    for (const s of STATEMENTS.en) assert.ok(get('list-note').innerHTML.includes(s), `${script}: ${s}`);
+    assert.ok(get('list-note').innerHTML.includes('does not confirm that the shortage has started'), script);
+  }
+});
+
+test('old page, kept lib.js and kept texts: the cards show, and no empty note is made', async () => {
+  for (const script of ['shortages.js', 'home.js']) {
+    const [get, inserted, list, cards] = await drawn(script, {lib: true, texts: true});
+    assert.equal(count(get(list).innerHTML, '<article class="pkg'), cards, script);
+    assert.deepEqual(inserted, [], script);
+  }
+});
+
+test('new page and kept lib.js: the note of the page is shown, with the passed-start line only when needed', async () => {
+  for (const texts of [false, true]) {
+    for (const script of ['shortages.js', 'home.js']) {
+      const [get, inserted, list, cards] = await drawn(script, {lib: true, texts, html: 'new'});
+      assert.equal(count(get(list).innerHTML, '<article class="pkg'), cards, script);
+      assert.deepEqual(inserted, [], script);
+      assert.equal(get('list-note').hidden, false, script);
+      assert.equal(get('list-note-start').hidden, false, script);
+      assert.equal(get('list-note').innerHTML, '', 'the page\u2019s own words are left alone');
+    }
+  }
 });
 
 test('search results ask the pharmacy, give the source and speak of past listings once, however many rows', () => {

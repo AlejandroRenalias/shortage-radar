@@ -83,14 +83,22 @@ function cardRanges(c) {
 // A notice that left the list after a stretch without captures: nothing is known about that stretch either.
 const removalGap = e => e && e.removed_after_gap && e.removed_on ? [{from: e.last_seen, to: e.removed_on}] : [];
 const histSection = inner => `<section class="panel history" aria-labelledby="hist-title"><details class="hist-fold"><summary><h2 id="hist-title">${esc(copy[language].histTitle)}</h2>${uiIcon('chevron', 20)}</summary>${inner}</details>`;
-// Without a usable card, the notice's own captures still say when it was seen, for a notice that left the list or has a gap.
+// Without a usable card, the notices' own captures still say when the package was seen: for a notice that left the list or has a gap, and for a
+// package with any notice already listed in the first capture. That listing may have begun earlier, and the section says so.
 function noticeHistory(found) {
   const e = found.events[0];
-  if (!e || !(found.state === 'left' || (e.gaps && e.gaps.length))) return '';
-  const spans = e.spans && e.spans.length ? e.spans : [{first_seen: e.first_seen, last_seen: e.last_seen}];
+  if (!e) return '';
+  const first = e.listed_at_first_capture ? e : shard.events.find(x => x.NordicArticleNumber === e.NordicArticleNumber && x.listed_at_first_capture);
+  if (!(first || found.state === 'left' || (e.gaps && e.gaps.length))) return '';
+  const spansOf = x => x.spans && x.spans.length ? x.spans : [{first_seen: x.first_seen, last_seen: x.last_seen}];
+  // When the first capture belongs to an older notice, its first run of captures and its gaps are named with the shown notice's own.
+  const older = first && first !== e ? first : null;
+  const spans = (older ? spansOf(older).slice(0, 1) : []).concat(spansOf(e));
   if (!spans.every(s => realDate(s.first_seen) && realDate(s.last_seen))) return '';
-  const text = seenText(spans.map(s => ({from: s.first_seen, to: s.last_seen})), (e.gaps || []).concat(removalGap(e)));
-  return `${histSection(`<p class="hist-seen">${esc(text)}</p>`)}</section>`;
+  const gaps = (older ? (older.gaps || []).concat(removalGap(older)) : []).concat(e.gaps || [], removalGap(e));
+  const unique = [...new Map(gaps.map(g => [`${g.from}|${g.to}`, g])).values()];
+  const text = seenText(spans.map(s => ({from: s.first_seen, to: s.last_seen})), unique);
+  return `${histSection(`<p class="hist-seen">${esc(text)}</p>${first ? `<p class="hist-seen">${esc(copy[language].histFirstArchive)}</p>` : ''}`)}</section>`;
 }
 // The card: when it was seen, three short facts (and the estimate when it has something to say), the two statements that always stay visible, and one closed disclosure with every explanation.
 function historyMarkup(c, d, notice) {
