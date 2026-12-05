@@ -146,15 +146,104 @@ test('the trend chart is drawn in pieces: no line crosses a gap; the review line
   }
 });
 
-test('categories: the top six have a small chart and a table column, the rest are one plain line; counts only, no verdict', async () => {
-  const f = await flow(sample());
-  assert.equal(f.root.find('svg').filter(s => s.getAttribute('class') === 'rs-spark').length, 6);
-  assert.ok(f.root.find('svg').filter(s => s.getAttribute('class') === 'rs-spark').every(s => s.getAttribute('role') === 'img' && /packages on 15 Sep 2026, \d+ packages on 17 Sep 2026\./.test(s.getAttribute('aria-label'))));
-  assert.match(f.text, /N · Nervous system300 listed now/);
-  assert.match(f.text, /Other categories: B 6, D 4\./);
+// A file with a capture every day from 8 Oct to 5 Dec 2026 (59 captures). The latest capture is 5 Dec, so the 8-week comparison uses 10 Oct.
+// Each top category has a count that changes in a straight line from its 10 Oct value to its latest value; the total rises by one each day.
+const dn = s => Date.parse(s + 'T00:00:00Z') / 864e5;
+const iso = n => new Date(n * 864e5).toISOString().slice(0, 10);
+const MIX = [['N', 175, 191], ['C', 91, 93], ['L', 94, 93], ['J', 53, 53], ['G', 60, 51], ['A', 55, 48]];
+const REST = [['B', 47], ['D', 47], ['H', 47], ['M', 47], ['R', 41]];
+function mixFile(days) {
+  const total = s => 700 + dn(s) - dn('2026-10-08'), last = days[days.length - 1];
+  const at = (start, now, s) => Math.round(start + (now - start) * Math.min(Math.max(dn(s) - dn('2026-10-10'), 0), 56) / 56);
+  const gaps = [];
+  for (let i = 1; i < days.length; i++) if (dn(days[i]) - dn(days[i - 1]) > 14) gaps.push({from: days[i - 1], to: days[i], days: dn(days[i]) - dn(days[i - 1])});
+  const runFirst = gaps.length ? gaps[gaps.length - 1].to : days[0];
+  const categories = [...MIX.map(([code, start, now]) => ({code, now, series: days.map(s => at(start, now, s))})), ...REST.map(([code, now]) => ({code, now, series: null}))];
+  return {
+    v: 1, archive_start: days[0], snapshot_date: last, source_metadata: {}, generated_at: '2026-12-05T05:00:00+00:00', last_checked: null,
+    archive: {captures: days.length, first: days[0], last},
+    trend: {max_gap_days: 14, days: days.map(s => ({date: s, count: total(s)})), gaps, run: {first: runFirst, last, days: dn(last) - dn(runFirst), captures: days.filter(s => s >= runFirst).length}},
+    categories, companies: {count: 30, top: [{company: 'Acme Oy', listed: 50, register_total: 200}, {company: 'Beta Oy', listed: 40, register_total: null}], top_packages: 90},
+    groups: {in_groups: 600, no_group: 158, count: 400, top_packages: 80, single: 250}, counts_day: last,
+  };
+}
+const every = (from, to) => Array.from({length: dn(to) - dn(from) + 1}, (_, k) => iso(dn(from) + k));
+const FULL = every('2026-10-08', '2026-12-05');
+const rowsOf = f => f.root.find('li').filter(li => li.className === 'rs-cat');
+const lines = f => f.root.find('svg').filter(s => s.getAttribute('class') === 'rs-line-svg');
+
+test('categories: each row has its count, its change over 8 weeks with the old value, and a small line with its own scale', async () => {
+  const f = await flow(mixFile(FULL));
+  assert.equal(rowsOf(f).length, 6);
+  assert.match(f.text, /8 weeks: 10 Oct – 5 Dec\. Each row has its own scale\./);
+  assert.match(f.text, /N · Nervous system191 listed now↑ \+16 in 8 weeks10 Oct: 175/);
+  assert.match(f.text, /C · Cardiovascular system93 listed now↑ \+2 in 8 weeks10 Oct: 91/);
+  assert.match(f.text, /L · Cancer and immune system medicines93 listed now↓ −1 in 8 weeks10 Oct: 94/);
+  assert.match(f.text, /J · Anti-infectives for systemic use53 listed nowno change in 8 weeks10 Oct: 53/);
+  assert.match(f.text, /G · Genito-urinary system and sex hormones51 listed now↓ −9 in 8 weeks10 Oct: 60/);
+  assert.match(f.text, /A · Alimentary tract and metabolism48 listed now↓ −7 in 8 weeks10 Oct: 55/);
+  assert.match(f.text, /Other categories: B 47, D 47, H 47, M 47, R 41\./);
+  // Direction colour: red-brown for more, green-grey for fewer, muted for none.
+  const spans = f.root.find('span').filter(s => /rs-cat-delta/.test(s.className));
+  assert.deepEqual(spans.map(s => s.className).sort(), ['rs-cat-delta rs-down', 'rs-cat-delta rs-down', 'rs-cat-delta rs-down', 'rs-cat-delta rs-flat', 'rs-cat-delta rs-up', 'rs-cat-delta rs-up']);
+  // One line per row, each with a dot on the latest capture, and the start and end values written at its ends.
+  assert.equal(lines(f).length, 6);
+  for (const s of lines(f)) {
+    assert.equal(s.find('polyline').length, 1);
+    assert.equal(s.find('circle').length, 1);
+    assert.equal(s.getAttribute('role'), 'img');
+  }
+  assert.match(f.text, /175191/);
+});
+
+test('each row line uses its own scale: the first capture of the window sits at the bottom and the latest at the top, with the dot on the latest', async () => {
+  const f = await flow(mixFile(FULL));
+  const n = lines(f)[0];                                            // N: 175 on 10 Oct, 191 on 5 Dec
+  const pts = n.find('polyline')[0].getAttribute('points').split(' ').map(p => p.split(',').map(Number));
+  assert.equal(pts.length, 57);                                     // the window runs from 10 Oct to 5 Dec: 57 captures
+  assert.equal(pts[0][1], 42);                                      // the bottom of the drawing (48 - 6)
+  assert.equal(pts[pts.length - 1][1], 6);                          // the top of the drawing
+  assert.deepEqual(n.find('circle')[0].attrs.cy, '6.0');
+});
+
+test('no 8-week comparison: a gap since 8 weeks ago, or no capture within 3 days of it, shows no change and no invented line', async () => {
+  // A gap of 18 days starts before 10 Oct: the 10 Oct capture is not connected to the latest run, so no change is shown.
+  const gapped = FULL.filter(s => s < '2026-10-20' || s > '2026-11-05');
+  const f = await flow(mixFile(gapped));
+  assert.equal(rowsOf(f).length, 6);
+  assert.equal((f.text.match(/No 8-week comparison/g) || []).length, 6);
+  assert.equal(lines(f).length, 0);
+  assert.match(f.text, /8 weeks: no capture from about 8 weeks ago\. Each row has its own scale\./);
+  assert.doesNotMatch(f.text, /in 8 weeks|10 Oct: /);
+  // The nearest capture is 4 days from 10 Oct (6 Oct and 14 Oct): outside the 3-day tolerance, so no comparison.
+  const near = await flow(mixFile(['2026-10-06', ...every('2026-10-14', '2026-12-05')]));
+  assert.equal((near.text.match(/No 8-week comparison/g) || []).length, 6);
+  assert.equal(lines(near).length, 0);
+  // The old sample (captures in September only) has no capture near 8 weeks ago either.
+  const old = await flow(sample());
+  assert.equal((old.text.match(/No 8-week comparison/g) || []).length, 6);
+});
+
+test('a capture 2 days from 8 weeks ago is used: the comparison and the old value name that capture day', async () => {
+  const f = await flow(mixFile(every('2026-10-12', '2026-12-05')));   // 12 Oct is 2 days after 10 Oct
+  assert.match(f.text, /8 weeks: 12 Oct – 5 Dec\./);
+  assert.match(f.text, /N · Nervous system191 listed now↑ \+15 in 8 weeks12 Oct: 176/);   // 175 + 16 × 2/56 rounds to 176
+});
+
+test('the category card in Finnish: the period line, the change words with the old value, and the safety sentence', async () => {
+  const f = await flow(mixFile(FULL), 'fi');
+  assert.match(f.text, /8 viikkoa: 10\.10\.–5\.12\. Jokaisella rivillä on oma asteikko\./);
+  assert.match(f.text, /N · Hermosto191 listalla nyt↑ \+16 kahdeksassa viikossa10\.10\.: 175/);
+  assert.match(f.text, /J · Infektiolääkkeet systeemiseen käyttöön53 listalla nytei muutosta kahdeksassa viikossa10\.10\.: 53/);
+  assert.match(f.text, /Erotus kahden tallennuspäivän välillä, ei ennuste\. Pienempi määrä ei osoita, että saatavuus on palautunut\./);
+  assert.match(f.text, /Ryhmät noudattavat ATC-koodin ensimmäistä kirjainta\./);
+});
+
+test('categories: the top six have a small line and a table column, the rest are one plain line; counts only, no verdict', async () => {
+  const f = await flow(mixFile(FULL));
   const table = f.root.find('table')[0];
-  assert.deepEqual(table.find('th').map(h => h.textContent), ['Date', 'All packages', 'N', 'L', 'C', 'G', 'J', 'A']);
-  assert.equal(table.find('tr').length, 1 + 4);
+  assert.deepEqual(table.find('th').map(h => h.textContent), ['Date', 'All packages', 'N', 'C', 'L', 'J', 'G', 'A']);
+  assert.equal(table.find('tr').length, 1 + 59);
 });
 
 test('concentration: a company ratio only with a total; otherwise the count and "total not known"; groups are numbers only; the stock line is there', async () => {
@@ -203,17 +292,24 @@ test('heading levels: h2 for each answer, h3 only inside the last one, nothing d
 const BANNED = [/\bavailable\b/i, /\bunavailable\b/i, /\bavailability\b/i, /\bsupply\b/i, /\bin stock\b/i, /\bshortage ended\b/i, /\bresolved\b/i, /\bback on the market\b/i, /\bsafe\b/i, /\bsubstitute\b/i,
   /\bworsening\b/i, /\bimproving\b/i, /\bgetting (worse|better)\b/i, /\bworse\b/i, /\bbetter\b/i, /\bsame day\b/i, /\bremoved on\b/i, /\bleft the list on\b/i];
 const BANNED_FI = [/\bsaatavilla\b/i, /\bsaatavuus\b/i, /\bvarastossa\b/i, /\bturvallinen\b/i, /\bkorvaava\b/i, /\bparantunut\b/i, /\bhuonontunut\b/i, /\bparanemassa\b/i, /\bsaman päivän\b/i, /\bpahenemassa\b/i, /\bratkennut\b/i];
+// The one exception: the safety sentence of the category card ("a smaller count does not show that supply returned") is kept word for word, as on the other pages.
+const SAFETY = [
+  'A smaller count does not show that supply returned.',
+  'Pienempi määrä ei osoita, että saatavuus on palautunut.',
+];
+const withoutSafety = text => SAFETY.reduce((t, s) => t.split(s).join(''), text);
 test('the rendered page has no banned word in English or Finnish, and no ranking of medicines', async () => {
   for (const [lang, words] of [['en', BANNED], ['fi', BANNED_FI]]) {
-    const f = await flow(sample(), lang);
+    const f = await flow(mixFile(FULL), lang);
     assert.ok(f.text.length > 800);
-    for (const w of words) assert.doesNotMatch(f.text, w, `${lang} ${w}`);
+    const text = withoutSafety(f.text);
+    for (const w of words) assert.doesNotMatch(text, w, `${lang} ${w}`);
     for (const label of f.root.all().map(n => n.getAttribute('aria-label')).filter(Boolean)) for (const w of words) assert.doesNotMatch(label, w, `${lang} ${w}`);
     assert.doesNotMatch(f.text, /top 10|ten most|medicines? (with|that)/i);
   }
   // Every key of the page, with sample arguments, in both languages.
   for (const lang of ['en', 'fi']) for (const [k, v] of Object.entries(run(`copy.${lang}`)).filter(([k]) => /^rs|_research$/.test(k))) {
-    const text = typeof v === 'function' ? v('1', '2', '3', '4', '5', '6') : v;
+    const text = withoutSafety(typeof v === 'function' ? v('1', '2', '3', '4', '5', '6') : v);
     for (const w of lang === 'en' ? BANNED : BANNED_FI) assert.doesNotMatch(text, w, `${lang} ${k}`);
   }
 });
@@ -227,7 +323,7 @@ test('the banned word list fails on available and worsening and passes plain cou
 test('the page has the same keys in English and Finnish', () => {
   const keys = lang => Object.keys(run(`copy.${lang}`)).filter(k => /^rs|_research$/.test(k)).sort();
   assert.deepEqual(keys('en'), keys('fi'));
-  assert.equal(keys('en').length, 50);
+  assert.equal(keys('en').length, 57);
 });
 
 test('packages that are not in the register are a count of their own, never part of "no group"', async () => {

@@ -90,22 +90,26 @@ function categoryName(code) {
   const t = copy[language];
   return `${code} · ${t['rsAtc_' + code] || t.rsAtcUnknown}`;
 }
-// A line chart of counts for the capture days of `list` ({date, count}); the line stops at a gap longer than `maxGap`. 0 is the bottom of the scale.
+// A line chart of counts for the capture days of `list` ({date, count}); the line stops at a gap longer than `maxGap`. 0 is the bottom of the scale,
+// unless `opts.own` is set: then the lowest count of the list is the bottom, so the line uses the whole height. `opts.dot` marks the last capture.
 function lineChart(list, maxGap, opts) {
-  const w = opts.width, h = opts.height, pad = opts.pad, top = Math.max(1, ...list.map(x => x.count));
+  const w = opts.width, h = opts.height, pad = opts.pad, counts = list.map(x => x.count);
+  const low = opts.own ? Math.min(...counts) : 0, top = Math.max(low + 1, ...counts);
   const segments = runsOf(list.map(x => x.date), maxGap).runs.map(r => list.filter(x => r.includes(x.date)));
   const gapWidth = opts.gap, room = w - 2 * pad - gapWidth * (segments.length - 1);
   const spans = segments.map(s => Math.max(1, dayNumber(s[s.length - 1].date) - dayNumber(s[0].date))), whole = sum(spans);
-  const y = n => h - pad - (h - 2 * pad) * n / top;
-  const svg = svgEl('svg', {viewBox: `0 0 ${w} ${h}`, class: opts.cls, preserveAspectRatio: 'none'});
-  let x0 = pad;
+  const y = n => h - pad - (h - 2 * pad) * (n - low) / (top - low);
+  const svg = svgEl('svg', {viewBox: `0 0 ${w} ${h}`, class: opts.cls, preserveAspectRatio: opts.par || 'none'});
+  let x0 = pad, end = null;
   segments.forEach((s, i) => {
     const width = room * spans[i] / whole, x = p => s.length === 1 ? x0 + width / 2 : x0 + width * (dayNumber(p.date) - dayNumber(s[0].date)) / (dayNumber(s[s.length - 1].date) - dayNumber(s[0].date));
     if (s.length > 1) add(svg, svgEl('polyline', {points: s.map(p => `${x(p).toFixed(1)},${y(p.count).toFixed(1)}`).join(' '), fill: 'none', stroke: '#0c5159', 'stroke-width': opts.stroke, 'vector-effect': 'non-scaling-stroke'}));
     else add(svg, svgEl('circle', {cx: x(s[0]).toFixed(1), cy: y(s[0].count).toFixed(1), r: opts.stroke + 0.5, fill: '#0c5159'}));
+    end = {x: x(s[s.length - 1]), y: y(s[s.length - 1].count)};
     x0 += width;
     if (i < segments.length - 1) { add(svg, svgEl('rect', {x: x0, y: pad, width: gapWidth, height: h - 2 * pad, fill: '#e7decb'})); x0 += gapWidth; }
   });
+  if (opts.dot && end) add(svg, svgEl('circle', {cx: end.x.toFixed(1), cy: end.y.toFixed(1), r: 3.5, fill: '#0c5159'}));
   return svg;
 }
 function tableOf(head, rows) {
@@ -118,23 +122,47 @@ function tableFold(summary, table) {
   return add(el('details', 'data-table'), el('summary', null, summary), add(el('div', 'rs-table', null, {tabindex: '0'}), table));
 }
 
-function categoriesCard(d) {
-  const t = copy[language], n = numberText, max = d.categories[0].now, top = d.categories.slice(0, TOP_SERIES), rest = d.categories.slice(TOP_SERIES), days = d.trend.days;
-  const c = card('rs-cat-title', t.rsCatTitle), list = el('ul', 'rs-cats');
-  const runFrom = d.trend.run.first, since = days.filter(x => x.date >= runFrom), offset = days.length - since.length;
-  top.forEach(cat => {
-    const name = categoryName(cat.code), mine = since.map((x, i) => ({date: x.date, count: cat.series[offset + i]}));
-    const bar = svgEl('svg', {class: 'rs-bar', viewBox: '0 0 100 3', preserveAspectRatio: 'none', 'aria-hidden': 'true', focusable: 'false'});
-    add(bar, svgEl('rect', {class: 'track', width: 100, height: 3}), svgEl('rect', {class: 'part', width: (100 * cat.now / max).toFixed(2), height: 3}));
-    const spark = lineChart(mine, d.trend.max_gap_days, {width: 120, height: 32, pad: 3, gap: 6, stroke: 1.5, cls: 'rs-spark'});
-    spark.setAttribute('role', 'img');
-    spark.setAttribute('aria-label', t.rsCatSpark(name, dateText(mine[0].date), dateText(mine[mine.length - 1].date), n(mine[0].count), n(mine[mine.length - 1].count)));
-    add(list, add(el('li', 'rs-cat'), add(el('div', 'rs-cat-head'), el('span', 'rs-cat-name', name), el('strong', null, t.rsCatNow(n(cat.now)))), bar, spark));
+// Short day for the category card: "10.10." in Finnish, "10 Oct" in English.
+function shortDate(s) {
+  const d = parsedDate(s);
+  if (!d) return '—';
+  return language === 'fi' ? `${d.getUTCDate()}.${d.getUTCMonth() + 1}.` : `${d.getUTCDate()} ${months[d.getUTCMonth()]}`;
+}
+// The index of the capture for the 8-week comparison: the capture nearest 8 weeks before the latest one, when it is within 3 days of that day
+// and no gap lies between it and the latest capture. -1 when there is no such capture: then no change is shown and nothing is estimated.
+const MIX_DAYS = 56, MIX_TOLERANCE_DAYS = 3;
+function baseIndex(d) {
+  const days = d.trend.days, target = dayNumber(days[days.length - 1].date) - MIX_DAYS;
+  let best = -1;
+  days.forEach((x, i) => {
+    const off = Math.abs(dayNumber(x.date) - target);
+    if (off <= MIX_TOLERANCE_DAYS && (best < 0 || off < Math.abs(dayNumber(days[best].date) - target))) best = i;
   });
-  add(c, el('p', 'note', t.rsCatLead), list);
+  return best >= 0 && days[best].date >= d.trend.run.first ? best : -1;
+}
+function categoriesCard(d) {
+  const t = copy[language], n = numberText, top = d.categories.slice(0, TOP_SERIES), rest = d.categories.slice(TOP_SERIES), days = d.trend.days;
+  const base = baseIndex(d), from = base < 0 ? null : days[base].date, latest = days[days.length - 1].date;
+  const c = card('rs-cat-title', t.rsCatTitle), list = el('ul', 'rs-cats');
+  add(c, el('p', 'note rs-period', from ? t.rsCatLead(shortDate(from), shortDate(latest)) : t.rsCatLeadNone));
+  top.forEach(cat => {
+    const name = categoryName(cat.code), row = add(el('li', 'rs-cat'), el('div', 'rs-cat-name', name), el('p', 'rs-cat-now', t.rsCatNow(n(cat.now))));
+    if (base < 0) { add(row, el('p', 'rs-cat-change rs-flat', t.rsCatNoBase)); add(list, row); return; }
+    const old = cat.series[base], diff = cat.now - old, way = diff > 0 ? 'rs-up' : diff < 0 ? 'rs-down' : 'rs-flat';
+    const delta = diff > 0 ? t.rsCatUp(n(diff)) : diff < 0 ? t.rsCatDown(n(-diff)) : t.rsCatSame;
+    add(row, add(el('div', 'rs-cat-change'), el('span', `rs-cat-delta ${way}`, delta), el('span', 'rs-cat-old', `${shortDate(from)}: ${n(old)}`)));
+    // The line of this row only: its own scale, the count on the first day at the left and on the latest day at the right, and a dot on the latest day.
+    const mine = days.slice(base).map((x, k) => ({date: x.date, count: cat.series[base + k]}));
+    const chart = lineChart(mine, d.trend.max_gap_days, {width: 240, height: 48, pad: 6, gap: 10, stroke: 2, cls: 'rs-line-svg', own: true, dot: true, par: 'xMidYMid meet'});
+    chart.setAttribute('role', 'img');
+    chart.setAttribute('aria-label', t.rsCatSpark(name, dateText(from), dateText(latest), n(old), n(cat.now)));
+    add(row, add(el('div', 'rs-cat-line'), el('span', 'rs-end', n(old)), chart, el('span', 'rs-end rs-end-last', n(cat.now))));
+    add(list, row);
+  });
+  add(c, list);
   if (rest.length) add(c, el('p', 'note', t.rsCatOthers(rest.map(x => `${x.code} ${n(x.now)}`).join(', '))));
   const rows = days.map((x, i) => [dateText(x.date), n(x.count), ...top.map(cat => n(cat.series[i]))]);
-  add(c, tableFold(t.rsCatTable, tableOf([t.rsThDate, t.rsThAll, ...top.map(x => x.code)], rows)), archiveLine(d));
+  add(c, el('p', 'note rs-safety', `${t.rsCatSafety} ${t.rsCatAtc}`), tableFold(t.rsCatTable, tableOf([t.rsThDate, t.rsThAll, ...top.map(x => x.code)], rows)), archiveLine(d));
   return c;
 }
 function trendCard(d) {
