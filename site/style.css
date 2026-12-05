@@ -124,9 +124,6 @@ select{font:inherit;min-height:48px;width:100%;border:2px solid var(--line-stron
 .fact dd{margin:0}
 .fact-num{font-size:clamp(1.75rem,1.4rem + 1.4vw,2.25rem);font-weight:500;line-height:1.15;font-variant-numeric:tabular-nums;color:var(--text)}
 .fact-note{color:var(--muted);font-size:.9375rem;max-width:36ch}
-.facts-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--s1) var(--s4);margin-bottom:var(--s2)}
-.facts-head h2{font-size:1.375rem}
-.facts-head p{margin:0;color:var(--muted)}
 /* A package's own link to Apteekki.fi in a list of interchangeable packages */
 .stock-link{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-size:.9375rem;color:var(--green-ink)}
 .stock-link .uicon{flex:none}
@@ -219,39 +216,19 @@ select{font:inherit;min-height:48px;width:100%;border:2px solid var(--line-stron
 .not-found .bigsearch{margin:20px 0}
 
 /* Trends */
-.trend-grid{display:grid;gap:16px;padding-bottom:24px}
-.chart svg{display:block;width:100%;height:170px}
-.chart-labels{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 16px;color:var(--muted);font-size:.9375rem;font-variant-numeric:tabular-nums}
 .data-table{margin-top:12px}
 .data-table summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:400;color:var(--green-ink)}
 .data-table table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:.9375rem}
 .data-table th,.data-table td{text-align:left;padding:8px 10px 8px 0;border-top:1px solid var(--line)}
 #chart-table{max-height:340px;overflow:auto}
-.mini-facts{margin:0}
-.mini-facts .fact,.mini-facts .fact:first-child{padding:var(--s3) 0;border-left:0;border-top:1px solid var(--line)}
-.mini-facts .fact:first-child{border-top:0;padding-top:0}
-.mini-facts .fact-num{font-size:1.75rem}
-.barrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;margin-bottom:8px}
-.bar-label{overflow-wrap:anywhere}
-.barrow strong{font-variant-numeric:tabular-nums}
-.bar-svg{grid-column:1/-1;width:100%;height:6px;border-radius:3px;overflow:hidden}
-.longest{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
-.longest li{display:flex;justify-content:space-between;gap:12px;padding-bottom:14px;border-bottom:1px solid var(--line)}
-.longest li:last-child{border-bottom:0;padding-bottom:0}
-.longest li>div{min-width:0;overflow-wrap:anywhere}
-.longest small{display:block;color:var(--muted);font-size:.9375rem}
-.duration{font-weight:400;white-space:nowrap;font-variant-numeric:tabular-nums}
-.big-note{font-size:1.1875rem;font-weight:400}
 .how-count{margin-top:14px;padding:14px 16px;background:var(--surface);border-radius:var(--r)}
 .examples{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .examples span{display:block;color:var(--muted);font-size:.9375rem}
-.citation{padding:14px 16px;background:var(--surface);border-radius:var(--r);overflow-wrap:anywhere;font-size:.9375rem}
-.cite[hidden]{display:none}
 
 /* Space kept for content that arrives after the data loads, so the page does not jump */
 .pkg-list:has(#loading){min-height:1400px}
-#chart{min-height:300px}#rss-note{min-height:215px}#history-note{min-height:175px}#week{min-height:590px}#longest-list{min-height:820px}#atc{min-height:750px}#end-changes-text{min-height:170px}#end-changes-note{min-height:280px}
-@media (min-width:760px){#chart{min-height:280px}#rss-note{min-height:100px}#history-note{min-height:90px}#week{min-height:0}#longest-list{min-height:620px}#atc{min-height:670px}#end-changes-text{min-height:0}#end-changes-note{min-height:0}}
+#chart{min-height:300px}#week{min-height:540px}
+@media (min-width:760px){#chart{min-height:280px}#week{min-height:0}}
 
 /* About */
 .about-layout{display:grid;gap:20px;padding-bottom:32px}
@@ -289,8 +266,6 @@ select{font:inherit;min-height:48px;width:100%;border:2px solid var(--line-stron
 .fold>div{padding-bottom:8px}
 .prose .fold:last-child{border-bottom:1px solid var(--line)}
 
-
-
 /* Impact: can the pharmacy give a substitute? Calm colours, and always an icon and words with them. */
 .impact-substitute{--lvl:var(--sub);--lvl-tint:var(--sub-tint);--lvl-line:var(--sub-line)}
 .impact-critical,.impact-no_alternative{--lvl:var(--crit);--lvl-tint:var(--crit-tint);--lvl-line:var(--crit-line)}
@@ -318,23 +293,6 @@ select{font:inherit;min-height:48px;width:100%;border:2px solid var(--line-stron
   .alt-table .stock-link{margin:0}
 }
 .alts-more summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:400;color:var(--green-ink)}
-
-
-@media (max-width:599px){
-}
-}
-
-/* Trends: groups that newly have no interchangeable product */
-.crit-events{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:0}
-.crit-events li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;padding:10px 0;border-top:1px solid var(--line)}
-.crit-events li:first-child{border-top:0}
-.crit-events small{display:block;color:var(--muted);font-size:.9375rem}
-.crit-when{color:var(--muted);font-size:.9375rem;font-variant-numeric:tabular-nums}
-#triage-record table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:.9375rem}
-#triage-record th,#triage-record td{text-align:left;padding:8px 10px 8px 0;border-top:1px solid var(--line);vertical-align:bottom}
-#triage-record .data-table{overflow-x:auto}
-
-/* About: the four labels */
 
 [hidden]{display:none!important}
 html:not(.js) .needs-js{display:none}
@@ -376,8 +334,6 @@ html:not(.js) .needs-js{display:none}
   .facts{grid-template-columns:repeat(3,minmax(0,1fr));gap:0 32px;min-height:110px}
   .fact{border-top:0;border-left:1px solid var(--line);padding:16px 0 16px 24px}
   .fact:first-child{border-left:0;padding-left:0}
-  .trend-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .panel-wide{grid-column:1/-1}
   .foot{grid-template-columns:2fr 1fr 1fr}
   .foot-about{grid-column:auto;margin-bottom:0}
 }
@@ -1300,10 +1256,10 @@ html.js .el-table .el-detail:not(.open){display:none}
 .tr-week dd{margin:0}
 .tr-week .fact-num{font-family:var(--head);font-size:23px;font-weight:600;color:var(--ink)}
 .tr-week .fact-note{font-size:16px;line-height:1.5;color:var(--muted);max-width:none}
-.tr-table{width:100%;border-collapse:collapse;font-size:16.5px;line-height:1.4}
-.tr-table th,.tr-table td{text-align:left;vertical-align:top;padding:11px var(--s3) 11px 0;border-bottom:1px solid var(--line)}
+.pg .tr-table{width:100%;border-collapse:collapse;font-size:16.5px;line-height:1.4}
+.pg .tr-table th,.pg .tr-table td{text-align:left;vertical-align:top;padding:11px var(--s3) 11px 0;border-top:0;border-bottom:1px solid var(--line)}
 .tr-table thead th{font-size:15px;color:var(--muted);font-weight:700;vertical-align:bottom;hyphens:auto}
-.tr-table .pg-n:last-child{padding-right:0}
+.pg .tr-table .pg-n:last-child{padding-right:0}
 .tr-table thead th.pg-n{white-space:normal}
 .tr-table small{display:block;font-size:16px;line-height:1.5;color:var(--muted)}
 .tr-table a{overflow-wrap:break-word}
@@ -1313,9 +1269,9 @@ html.js .el-table .el-detail:not(.open){display:none}
 #new-crit .tr-table{margin-bottom:var(--s4)}
 .tr-scroll{overflow-x:auto;margin-bottom:var(--s4)}
 .tr-scroll .tr-record{margin:0}
-.tr-scroll .tr-record th,.tr-scroll .tr-record td{padding-right:var(--s2)}
+.pg .tr-scroll .tr-record th,.pg .tr-scroll .tr-record td{padding-right:var(--s2)}
 @media (max-width:759px){
-  .tr-table{font-size:16px}
+  .pg .tr-table{font-size:16px}
   .tr-table td{overflow-wrap:anywhere}
   .tr-table td.pg-n{white-space:normal}
   /* The five columns keep whole words and scroll inside their own box */
@@ -1325,7 +1281,7 @@ html.js .el-table .el-detail:not(.open){display:none}
   .tr-stack thead{position:absolute;left:-9999px}
   .tr-stack,.tr-stack tbody,.tr-stack tr,.tr-stack td{display:block;width:100%}
   .tr-stack tr{border-bottom:1px solid var(--line);padding:var(--s3) 0}
-  .tr-stack td{border:0;padding:2px 0}
+  .pg .tr-stack td{border:0;padding:2px 0}
 }
 
 /* For professionals: on a wide screen the forms and the next pages in a left column, the numbers beside them; on a phone they follow. */
