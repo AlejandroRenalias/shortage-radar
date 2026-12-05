@@ -260,7 +260,7 @@ def home(count, impact=None, soon=0, as_of=''):
 <p class="triage-vet"><a href="shortages.html?impact=vet" id="triage-vet">{vet_line}</a></p>
 </section></div></section>
 <section class="wrap home-section needs-js" aria-labelledby="shelf-title"><h2 id="shelf-title" data-i18n="shelfTitle">Browse by form</h2><p class="note" data-i18n="shelfIntro">Pick a form to see its shortages.</p><ul class="shelf-grid" id="shelf"></ul></section>
-<section class="wrap home-section newest needs-js" aria-labelledby="newest-title"><h2 id="newest-title" data-i18n="heroNewest">Newest on the list</h2><div id="newest" class="rail"></div></section>
+<section class="wrap home-section newest needs-js" aria-labelledby="newest-title"><h2 id="newest-title" data-i18n="heroNewest">Newest on the list</h2>{list_note()}<div id="newest" class="rail"></div></section>
 <section class="wrap home-section facts-block needs-js" aria-labelledby="facts-title">
 <div class="facts-head"><h2 id="facts-title">This week</h2><p id="facts-since"></p></div>
 <dl class="facts" id="facts"></dl>
@@ -272,6 +272,17 @@ def home(count, impact=None, soon=0, as_of=''):
 <a class="path" href="about.html#what-to-do"><svg class="uicon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false"><path d="M12 4v16M4 12h16"/><rect x="3" y="3" width="18" height="18" rx="5"/></svg><span><strong data-i18n="pathAdvice">What to do if your medicine is short</strong><span data-i18n="pathAdviceText">Short steps for patients and relatives.</span></span></a>
 </section>
 {load_error()}'''
+
+
+# The explanation of the package cards, once for each page that shows cards; the card itself carries only its own facts. The script shows it
+# when there are cards, and the second line only when a card has a passed start date.
+LIST_NOTE = ('This list is not stock information: ask your pharmacy. The number in brackets counts packages of the same substitution group that the register marks as on the market, that have no shortage flag in the basic register and that are not listed in Fimea’s shortage file. '
+             'If no interchangeable package is found in the data, this does not mean there is no treatment: talk to your pharmacist or doctor before your medicine runs out. For a veterinary medicine, ask your veterinarian or pharmacy.')
+
+
+def list_note():
+    return (f'<div class="list-note" id="list-note" hidden><p><span data-i18n="listNote">{escape(LIST_NOTE)}</span> <a href="about.html#impact" data-i18n="impactLink">What the impact label means</a></p>'
+            '<p id="list-note-start" data-i18n="startPassed" hidden>The reported start date has passed. The data does not confirm that the shortage has started.</p></div>')
 
 
 def pilot_links():
@@ -310,9 +321,10 @@ def shortages():
 </div>
 <div class="wrap results needs-js">
 <p class="crit-callout" id="crit-callout" hidden><svg class="uicon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">{IMPACT_ICONS['no_alternative']}</svg><span id="crit-callout-text"></span> <a href="shortages.html?impact=no_alternative" id="crit-show" data-i18n="critShow">Show them by medicine</a></p>
-<p class="crit-intro" id="crit-intro" data-i18n="critIntro" hidden>One row for each medicine and form. Open a row to see its packages. Talk to your pharmacist or doctor about these medicines before your medicine runs out.</p>
+<p class="crit-intro" id="crit-intro" data-i18n="critIntro" hidden>One row for each medicine and form. Open a row to see its packages.</p>
 <p class="note tile-note" id="tile-note" hidden></p>
 <div class="list-meta"><p id="result-count" aria-live="polite" aria-atomic="true"></p><button type="button" class="btn-quiet" id="copy-link" data-i18n="copyLink">Copy search link</button><span id="copy-status" role="status"></span></div>
+{list_note()}
 <div id="list" class="pkg-list"><p class="state" id="loading">Loading…</p></div>
 <div class="more"><p id="more-count"></p><button type="button" class="btn" id="more" data-i18n="more" hidden>Show more</button></div>
 {load_error()}

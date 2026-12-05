@@ -17,15 +17,22 @@ function registerMarkup(m) {
     + `<p class="note md-ours">${esc(t.mdReading)}</p></section>`;
 }
 // Our reading of one notice: its status line and its timeline, with the stretches that were not observed.
-// A notice that left the list is not the package leaving: the package can have another notice on the list. Each notice names its own captures.
-function noticeSource(e, snapshotDate) {
+// A notice that left the list is not the package leaving: the package can have another notice on the list. A notice that left names its own captures;
+// a current one is dated by the source line at the foot of the page, which is written once.
+function noticeSource(e) {
   const t = copy[language];
-  return !e.removed_on ? t.sourceNote(dateText(snapshotDate)) : e.removed_after_gap ? t.mdSourceGap(dateText(e.last_seen), dateText(e.removed_on)) : t.sourceNoteEnded(dateText(e.last_seen), dateText(e.removed_on));
+  return !e.removed_on ? '' : e.removed_after_gap ? t.mdSourceGap(dateText(e.last_seen), dateText(e.removed_on)) : t.mdSourceEnded(dateText(e.last_seen), dateText(e.removed_on));
 }
-function readingMarkup(e) {
-  const t = copy[language], status = noticeStatus(e);
-  const line = {now: t.medNow, soon: startPassed(e) ? `${t.medSoon} ${t.startPassed}` : t.medSoon, unknown: t.medUnknown, left: t.mdLeftText(dateText(e.last_seen))}[status];
-  return `<p class="status-line">${esc(line)}</p>${timelineMarkup(e, status === 'left', {bare: true, level: 5, notice: true})}<p class="note md-notice-source">${esc(noticeSource(e, page ? page.snapshot_date : ''))}</p>`;
+// `tab`: the package's status tab is right above, so a current notice does not say its status a second time.
+function readingMarkup(e, tab = false) {
+  const t = copy[language], status = noticeStatus(e), source = noticeSource(e);
+  const line = tab && (status === 'now' || status === 'soon') ? '' : {now: t.medNow, soon: t.medSoon, unknown: t.medUnknown, left: t.mdLeftText(dateText(e.last_seen))}[status];
+  return `${line ? `<p class="status-line">${esc(line)}</p>` : ''}${timelineMarkup(e, status === 'left', {bare: true, level: 5, notice: true})}${source ? `<p class="note md-notice-source">${esc(source)}</p>` : ''}`;
+}
+// What more than one notice would repeat, once above the packages.
+function sharedNotes(packages) {
+  const t = copy[language], notices = packages.flatMap(p => p.events);
+  return [notices.some(e => e.removed_on) ? t.mdLeftNote : '', notices.some(e => !e.removed_on && startPassed(e)) ? t.startPassed : ''].filter(Boolean).map(x => `<p class="note md-shared">${esc(x)}</p>`).join('');
 }
 function factsMarkup(e, vnr, withPack) {
   const t = copy[language];
@@ -40,7 +47,7 @@ function packageMarkup(pkg) {
   return `<article class="panel med-pkg is-${status}${pkg.vnr === selectedVnr ? ' is-selected' : ''}" aria-labelledby="${id}"><p class="pkg-tab md-tab pkg-${status === 'left' ? 'ended' : status}">${uiIcon(tab[1], 18)}<span>${esc(tab[0])}</span></p>`
     + `<h3 id="${id}" class="med-pkg-name">${packText(first) ? `${esc(packText(first))} <span class="md-vnr">${esc(t.mdVnr(pkg.vnr))}</span>` : esc(t.mdVnr(pkg.vnr))}</h3><p class="md-link"><a href="medicine.html?vnr=${esc(pkg.vnr)}">${esc(t.mdPackagePage)}</a></p>`
     + `<section class="md-src md-src-fimea" aria-label="${esc(t.mdFimea)}"><h4>${esc(t.mdFimea)}</h4>${factsMarkup(first, pkg.vnr, true)}</section>`
-    + `<section class="md-src md-src-ours" aria-label="${esc(t.mdOurs)}"><h4>${esc(t.mdOurs)}</h4>${readingMarkup(first)}${more}</section></article>`;
+    + `<section class="md-src md-src-ours" aria-label="${esc(t.mdOurs)}"><h4>${esc(t.mdOurs)}</h4>${readingMarkup(first, true)}${more}</section></article>`;
 }
 function notFound(root) {
   const t = copy[language];
@@ -58,7 +65,7 @@ function render() {
   root.innerHTML = `<a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(t.medBack)}</span></a><div class="med-single"><h1 class="md-title">${esc(title)}</h1>`
     + `<p class="md-sub">${[formText(m.form), (m.substances || []).join(', ')].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</p>`
     + registerMarkup(m)
-    + `<section aria-labelledby="md-pk"><h2 id="md-pk">${esc(t.mdPackagesTitle)}</h2><p class="note">${esc(t.mdPackagesNote)}</p><div class="med-pkgs">${page.packages.map(packageMarkup).join('')}</div></section>`
+    + `<section aria-labelledby="md-pk"><h2 id="md-pk">${esc(t.mdPackagesTitle)}</h2><p class="note">${esc(t.mdPackagesNote)}</p>${sharedNotes(page.packages)}<div class="med-pkgs">${page.packages.map(packageMarkup).join('')}</div></section>`
     + `<p class="source-note">${esc(t.mdSourceNote(dateText(page.snapshot_date)))} <a href="https://fimea.fi/en/about_us/open-data">${esc(t.sourceLink)}</a></p></div>`;
   // A search result opens at its own package, once.
   const heading = !scrolled && selectedVnr && $('pk-' + selectedVnr);

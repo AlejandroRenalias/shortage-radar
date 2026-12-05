@@ -238,10 +238,12 @@ test('the page shows what changed and the status of each package, with the exact
   const text = textOf(page);
   assert.match(text, /What changed/);
   assert.match(text, /Alpha 10.mg.*Now on Fimea’s list \(capture of 1 Dec 2026\)/);
-  assert.match(text, /Beta 10.mg.*No longer on Fimea’s list in the capture of 1 Dec 2026\. This does not show if the pharmacy has it\./);
+  assert.match(text, /Beta 10.mg.*No longer on Fimea’s list in the capture of 1 Dec 2026\./);
+  assert.equal(text.split('does not show if a pharmacy has a package').length - 1, 1, 'the limit is said once for all packages and changes');
+  assert.doesNotMatch(text, /This does not show if the pharmacy has it\./);
   assert.match(text, /Gamma 10.mg.*Estimate changed from 31 Jan 2027 to 1 Mar 2027/);
   assert.match(text, /On Fimea’s shortage list/);
-  assert.match(text, /Not on Fimea’s shortage list in the capture of 1 Dec 2026\. This does not show if the pharmacy has it\./);
+  assert.match(text, /Not on Fimea’s shortage list in the capture of 1 Dec 2026\./);
   assert.match(text, /Could not check now/);
   assert.match(text, /Saved on this device\. Clearing the browser data removes it\. Safari on iPhone can remove it after 7 days without a visit\./);
   assert.equal(buttonsWith(page, 'Mark as seen').length, 1);
@@ -493,7 +495,7 @@ test('Follow button: follow, following, unfollow; saves only the number and the 
   const btn = page.doc.roots['follow-btn'], note = page.doc.roots['follow-note'], link = page.doc.roots['follow-link'];
   page.run('syncFollow()');
   assert.equal(btn.textContent, 'Follow this package'); assert.equal(btn.attrs['aria-pressed'], 'false'); assert.equal(btn.disabled, false);
-  assert.equal(note.textContent, 'Saved in this browser, no account. If you follow, the browser asks the site host for public package data files based on your list.'); assert.equal(link.hidden, true);
+  assert.equal(note.textContent, 'Saved in this browser, no account. The browser requests public package data based on your list.'); assert.equal(link.hidden, true);
   page.run('toggleFollow()');
   assert.equal(btn.textContent, 'Following'); assert.equal(btn.attrs['aria-pressed'], 'true'); assert.equal(link.hidden, false);
   const s = saved(storage);
@@ -545,13 +547,13 @@ test('Follow button follows the list when another tab changes it', () => {
   assert.equal(map.get(KEY), 'broken', 'reading never overwrites');
 });
 
-test('the markup of the button is in the label card, with the one short line and the link', () => {
+test('the markup of the button is in the actions panel, with the one short line and the link', () => {
   const page = medicinePage(storageOf());
-  const html = page.run(`labelMarkup(${JSON.stringify(ev('111111'))}, 'now')`);
+  const html = page.run("actionsMarkup('111111')");
   assert.match(html, /<button type="button" class="btn-quiet follow-btn" id="follow-btn" aria-pressed="false">Follow this package<\/button>/);
-  assert.match(html, /Saved in this browser, no account\. If you follow/);
+  assert.match(html, /Saved in this browser, no account\. The browser requests/);
   assert.match(html, /<a class="follow-link" id="follow-link" href="my\.html" hidden>My medicines<\/a>/);
-  assert.ok(html.indexOf('pkg-name') < html.indexOf('follow-btn'), 'after the title');
+  assert.doesNotMatch(html, /pharm-btn/, 'the pharmacy button is the main action near the top of the page, not here');
 });
 
 // ---- the badge on the home page
@@ -824,7 +826,7 @@ test('3. the Follow button is disabled with a reason when the package state cann
   // A good package is unchanged.
   const good = medicinePage(storageOf());
   good.run('syncFollow()'); assert.equal(good.doc.roots['follow-btn'].disabled, false);
-  assert.equal(good.doc.roots['follow-note'].textContent, 'Saved in this browser, no account. If you follow, the browser asks the site host for public package data files based on your list.');
+  assert.equal(good.doc.roots['follow-note'].textContent, 'Saved in this browser, no account. The browser requests public package data based on your list.');
 });
 
 // ---- 4. a full storage must not hide a real change
@@ -912,7 +914,7 @@ test('the Follow button on the medicine page uses the same build binding', () =>
   const loading = medicinePage(storageOf(), shardOf([ev('111111')]), undefined);
   loading.run('followBuildId = undefined; syncFollow()');
   assert.equal(loading.doc.roots['follow-btn'].disabled, true);
-  assert.equal(loading.doc.roots['follow-note'].textContent, 'Saved in this browser, no account. If you follow, the browser asks the site host for public package data files based on your list.');
+  assert.equal(loading.doc.roots['follow-note'].textContent, 'Saved in this browser, no account. The browser requests public package data based on your list.');
   // Once it has loaded and matches, following works.
   loading.run("followBuildId = 'B1'; syncFollow()");
   assert.equal(loading.doc.roots['follow-btn'].disabled, false);

@@ -19,7 +19,8 @@ const run = (ctx, code) => vm.runInContext(code, ctx);
 const text = html => html.replace(/<[^>]+>/g, ' ').replace(/[  ]/g, ' ').replace(/\s+/g, ' ');
 const has = (html, sentences, label) => { for (const s of sentences) assert.ok(text(html).includes(s), `${label}: ${s}\n${text(html)}`); };
 
-const day = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+// Counted from the Helsinki calendar day, as the page counts (todayUTC in site/lib.js): the UTC day differs for two or three hours each night.
+const day = n => new Date(Date.parse(new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Helsinki'}).format(new Date())) + n * 86400000).toISOString().slice(0, 10);
 const base = {NordicArticleNumber: '111111', name: 'Testol', strength: '5 mg', form: 'tabletti', atc: 'N02', Company: 'Firma Oy', substitution_group: '0042', impact: 'substitute',
   first_seen: '2026-01-02', last_seen: '2026-11-30', removed_on: null, spans: [], gaps: []};
 const LISTED = {...base, Valid: 'K', UnavailableFrom: day(-10), EndingDate: day(30)};
@@ -59,12 +60,12 @@ test('search results keep every sentence, link only where a medicine page exists
 });
 
 const MEDICINE = {
-  en: {all: ['Saved in this browser, no account. If you follow, the browser asks the site host for public package data files based on your list.', 'Do not stop or change your medicine, or start a different product you have at home, without asking a pharmacist or doctor first.', 'Reported start', 'Company’s estimated end'],
+  en: {all: ['Saved in this browser, no account. The browser requests public package data based on your list.', 'Do not stop or change your medicine, or start a different product you have at home, without asking a pharmacist or doctor first.', 'Reported start', 'Company’s estimated end'],
     current: ['Our reading of Fimea’s basic register, not Fimea’s statement. “On the market” is not a pharmacy stock check.', 'The pharmacist checks which one fits you.', 'Substitution group 0042.'],
-    listed: ['30 days until the estimate', 'Days since the reported start: 10'], upcoming: ['The reported start date has passed. The data does not confirm that the shortage has started.'], left: ['1 Dec 2026']},
+    listed: ['30 days until the estimate', '10 days ago'], upcoming: ['The reported start date has passed. The data does not confirm that the shortage has started.'], left: ['1 Dec 2026']},
   fi: {all: ['Seurantalista tallentuu tähän selaimeen. Et tarvitse tiliä. Jos seuraat, selain pyytää sivuston palvelimelta julkisia pakkaustietotiedostoja listasi perusteella.', 'Älä lopeta tai vaihda lääkettäsi äläkä ota käyttöön kotona olevaa toista valmistetta kysymättä ensin farmaseutilta tai lääkäriltä.', 'Ilmoitettu alkamispäivä', 'Yrityksen arvioima päättyminen'],
     current: ['Oma tulkintamme Fimean perusrekisteristä, ei Fimean kannanotto. Kaupan oleminen ei kerro apteekin varastosta.'],
-    listed: ['30 päivää arvioon'], upcoming: ['Ilmoitettu alkamispäivä on ohi. Aineisto ei vahvista, että häiriö on alkanut.'], left: ['1.12.2026']}
+    listed: ['30 päivää arvioon', '10 päivää sitten'], upcoming: ['Ilmoitettu alkamispäivä on ohi. Aineisto ei vahvista, että häiriö on alkanut.'], left: ['1.12.2026']}
 };
 
 test('the medicine page keeps every sentence for a listed, upcoming and left package', () => {
@@ -77,7 +78,7 @@ test('the medicine page keeps every sentence for a listed, upcoming and left pac
       const expected = MEDICINE[lang].all.concat(state === 'left' ? [] : MEDICINE[lang].current, MEDICINE[lang][state]);
       has(html, expected, `${lang} ${state}`);
       for (const s of [run(ctx, 'statusText(event, lookup(vnr, shard).state)'), t.whatUrgent, run(ctx, "sourceLine(event, lookup(vnr, shard).state === 'left', '2026-11-30')"), t.sourceLink]) assert.ok(html.includes(run(ctx, 'esc')(s)), `${lang} ${state}: ${s}`);
-      if (state !== 'left') assert.ok(html.includes(run(ctx, 'esc')(t.impactText_substitute)) && html.indexOf('class="group-link"><a class="btn"') > 0);
+      if (state !== 'left') assert.ok(html.includes(run(ctx, 'esc')(t.impactText_substitute)) && html.indexOf('class="group-link"><a href="group.html?g=') > 0);
       assert.doesNotMatch(html, /<details[^>]* open/);
     }
     // A past estimate is said in the top card too.
@@ -93,7 +94,7 @@ const GROUP_LINES = {
   fi: ['Fimean saatavuushäiriölistalla 25.11.2026', '(rekisteri 24.11.2026)', 'Sivu ei näytä apteekkien varastotietoja. Kysy apteekista.', 'Fimean saatavuushäiriölista 25.11.2026. Rekisteri 24.11.2026.', 'Fimean saatavuushäiriölistalla', 'Ei Fimean saatavuushäiriölistalla']
 };
 
-test('the group page keeps its dates, its two stock lines and the narrow-group warnings, with neutral marks', () => {
+test('the group page keeps its dates, its one stock line and the narrow-group warnings, with neutral marks', () => {
   const pack = (vnr, listed) => ({vnr, name: 'Testol', strength: '5 mg', pack_label: {en: '30', fi: '30'}, company: 'Firma Oy', listed, alt: !listed, link: vnr});
   for (const lang of ['en', 'fi']) {
     const [ctx] = env(['group.js'], lang);
@@ -101,7 +102,7 @@ test('the group page keeps its dates, its two stock lines and the narrow-group w
       ctx.g = {heading: {substance: 'Testol', strength: '5 mg', form: 'tabletti'}, counts: {listed: 1, alternatives: n, companies: n ? 1 : 0}, alt_companies: n ? ['Firma Oy'] : [], packages: [pack('111111', true), pack('222222', false)]};
       const html = run(ctx, "code='0042'; foundMarkup(g, {snapshot_date:'2026-11-25', source_metadata:{register_date:'2026-11-24'}})");
       has(html, GROUP_LINES[lang], `${lang} ${n}`);
-      assert.equal(text(html).split(GROUP_LINES[lang][2]).length - 1, 2, 'at the top and at the end');
+      assert.equal(text(html).split(GROUP_LINES[lang][2]).length - 1, 1, 'once, at the top');
       if (n < 2) has(html, [run(ctx, `copy[language].grpAlt${n}`)], `${lang} ${n}`);
       if (n) has(html, [run(ctx, "copy[language].grpAllFrom('Firma Oy')")], `${lang} ${n}`);
     }

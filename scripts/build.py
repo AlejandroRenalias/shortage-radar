@@ -16,14 +16,14 @@ from changes import _shift, feeds, week_summary
 from gaps import MAX_GAP_DAYS, add_capture, days_between, gaps_of, is_gap
 from group_pages import discard_groups, publish_groups
 from medicine_pages import build_pages
-from pack_size import FIELDS as PACK_SIZE_FIELDS, assess as assess_pack_sizes
+from pack_size import FIELDS as PACK_SIZE_FIELDS, assess as assess_pack_sizes, size_classes
 from packs import pack_label
 from periods import continued, notice_key
 from pages import render_pages
 from removed import removed_index
 from slices import package_shards, summary
 from source_age import register_date
-from triage import UNKNOWN, is_available_alternative, level, medicine_name, newly_critical, register_flag
+from triage import UNKNOWN, is_available_alternative, level, market_state, medicine_name, newly_critical, register_flag
 
 ROOT = Path(__file__).resolve().parents[1]
 # MAX_GAP_DAYS (scripts/gaps.py): captures further apart than this are not joined into one continuous series,
@@ -155,8 +155,9 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
 
     When `members` is a dict, it is filled with {group: [package]} for every package with a substitution group, for the
     history of the groups and for the list of alternatives on the medicine page.
-    When `details` is a dict, it is filled with {vnr: {'routes', 'eu_flag', 'form_id', 'substances'}} for the wanted VNRs:
-    what the critical medicines join needs and the other pages do not.
+    When `details` is a dict, it is filled with {vnr: {'routes', 'eu_flag', 'form_id', 'substances', 'market'}} for the wanted VNRs:
+    what the critical medicines join and the medicine page need and the other files do not. `market` is triage.market_state of the
+    records that have the VNR as their own; a VNR that is only an old VNR of a record has None.
     When `names` is a dict, it is filled with {'trade': Counter of every trade name, 'substances': Counter of every active substance name,
     'strengths': {trade name: set of the strengths the register writes for it}} for the name index (`name_index`).
     `day` (default: today in Helsinki) is the day the register is read for; see triage.is_available_alternative.
@@ -217,6 +218,9 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
             available.setdefault(key, set()).add(vnr)
         if members is not None:
             members.setdefault(key, []).append(member)
+    own_records = {}  # the records that have a VNR as their own, for the market flag of that package
+    for c in candidates:
+        own_records.setdefault(c[1], []).append({'market': c[3], 'entry': c[5], 'exit': c[6]})
     result = {}
     for vnr, (ref, refs, pack, current_vnr, unit) in packages.items():
         if ref in products:
@@ -226,7 +230,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
             names = list(dict.fromkeys(s for r in refs for s in substances.get(r, []) if s))
             result[vnr] = dict(product, current_vnr=current_vnr, pack=pack, pack_label=pack_label(pack, unit, product['form']), substances=', '.join(names), substance_fi=search_names(names, dictionary), other_packages_count=count)
             if details is not None:
-                details[vnr] = dict({k: products[ref][k] for k in ('routes', 'eu_flag', 'form_id')}, substances=names)
+                details[vnr] = dict({k: products[ref][k] for k in ('routes', 'eu_flag', 'form_id')}, substances=names, market=market_state(own_records.get(vnr, []), day))
     return result
 
 
@@ -460,7 +464,9 @@ def build():
     (ROOT / 'site/source.json').write_text(json.dumps(meta, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     shard_dir = ROOT / 'site/p'
     shard_dir.mkdir(exist_ok=True)
-    for name, shard in package_shards(es, meta, group_lists(current, members, current_vnrs)).items():
+    market = {v: d['market'] for v, d in details.items() if d.get('market')}
+    classes = size_classes(release, current_vnrs, products, members, group_key)
+    for name, shard in package_shards(es, meta, group_lists(current, members, current_vnrs), market, classes).items():
         (shard_dir / f'{name}.json').write_text(json.dumps(shard, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     # The group pages (group.html?g=<code>) (group_pages.py): built from main's notices and the p/NN.json just written; whatever happens there, the build goes on.
     try:

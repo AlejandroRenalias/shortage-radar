@@ -58,11 +58,31 @@ function renderHome() {
     $('triage-vet').parentElement.hidden = !counts.vet;
   }
   $('shelf').innerHTML = data ? shelfMarkup(data.forms) : '';
-  $('newest').innerHTML = data ? sortPackages(data.newest, '', now).slice(0, 3).map(e => pkgCard(e, now)).join('') : '';
+  const newest = data ? sortPackages(data.newest, '', now).slice(0, 3) : [];
+  $('newest').innerHTML = newest.map(e => pkgCard(e, now)).join('');
+  noteAboveCards('newest', newest.length > 0, newest.some(e => startPassed(e, now)));
   $('facts').innerHTML = data ? factsMarkup() : '';
   const shown = weekShown();
   $('facts-since').textContent = shown ? t.factsSince(dateText(shown.from)) : data && week ? t.mixedBuild : '';
   $('facts-title').textContent = shown ? t.factsTitle : t.factsToday;
+}
+// A browser can keep an older lib.js, without showListNote, and still get this script (the host serves a new file at the old address): the note
+// above the cards is then shown or made here. With older texts too (no listNote) none is made, because the older cards explain themselves.
+function noteAboveCards(listId, shown, passed) {
+  if (typeof showListNote === 'function') return showListNote(listId, shown, passed);
+  const t = copy[language];
+  let note = $('list-note');
+  if (!note) {
+    if (!t.listNote) return;
+    note = document.createElement('div');
+    note.id = 'list-note';
+    note.className = 'list-note';
+    note.dataset.made = 'true';
+    $(listId).parentNode.insertBefore(note, $(listId));
+  }
+  if (note.dataset.made) note.innerHTML = `<p><span>${esc(t.listNote)}</span> <a href="about.html#impact">${esc(t.impactLink)}</a></p>${passed ? `<p>${esc(t.startPassed)}</p>` : ''}`;
+  else if ($('list-note-start')) $('list-note-start').hidden = !passed;
+  note.hidden = !shown;
 }
 if (typeof document !== 'undefined' && document.documentElement.dataset && document.documentElement.dataset.page === 'professionals') {
   start(renderHome);

@@ -123,6 +123,14 @@ def on_market(p, day):
     return not (exit_ and entry <= exit_ <= day)
 
 
+def market_state(records, day):
+    """Is a package on the market, from its register records (each {'market', 'entry', 'exit'}): 'yes', 'no', or None when the data does not tell.
+    The same two tests as for an alternative on the register's day: the flag `Kaupan` and the market dates. A record without the flag, or records
+    that disagree, tell nothing. This says nothing about pharmacy stock."""
+    states = {None if p.get('market') not in ('0', '1') else 'yes' if p['market'] == '1' and on_market(p, day) else 'no' for p in records}
+    return states.pop() if len(states) == 1 else None
+
+
 def is_available_alternative(p, listed, day, register_day=False):
     """The one definition of an available alternative, used by the impact levels, the medicine page and the history of newly critical groups.
 

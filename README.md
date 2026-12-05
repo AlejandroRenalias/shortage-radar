@@ -37,6 +37,8 @@ The project selects, joins and transforms the data; it is not endorsed by Fimea.
 
 How the archive, impact levels, pages and EU list matching work: [`docs/internals.md`](docs/internals.md).
 
+Rules for how pages look and how texts are written: [`docs/DESIGN.md`](docs/DESIGN.md).
+
 ## Licence and citation
 
 Code is licensed under the [MIT License](LICENSE). Fimea data is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Saved releases of the Pharmaceutical Database are from Kela, CC BY 4.0; the extracts and the pack-size fields are changed data (see [`data/kanta`](data/kanta/README.md)). Fonts are under the SIL Open Font License; see [`site/fonts`](site/fonts/).

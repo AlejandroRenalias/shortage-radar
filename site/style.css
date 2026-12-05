@@ -9,11 +9,11 @@ html.i18n-pending body{animation:reveal-fallback 0s 2s both}@keyframes reveal-fa
   --surface:#fbfdfc;--mint:#eef5f1;--white:#fff;--ink:#0f2a24;--text:#1a2a25;--muted:#435650;--line:#d3ded9;--line-strong:#6b857c;
   --green:#00875a;--green-ink:#00704b;--green-dark:#005c3d;
   --red:#a32a1f;--red-tint:#fdf1ef;--amber:#b54708;--amber-tint:#fef4e6;--ok:#067647;--ok-tint:#e9f6ee;--soon:#264a78;--soon-tint:#eef3f9;--soon-line:#bccbe0;
-  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;--s8:64px;--r:12px;--r-sm:8px;
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;--s8:64px;--r:12px;--r-sm:8px;--r-ctl:3px;
   --icon-fill:#d3e8de;
   --sub:#067647;--sub-tint:#eef7f2;--sub-line:#bfe3cd;--crit:#8a4b00;--crit-tint:#fdf4e3;--crit-line:#e6cf9f;--crit-bar:#b7791f;--nog:#4a625c;--nog-tint:#f3f6f5;--nog-line:#d3ded9;--nog-bar:#6f877e;
   --font:'Atkinson Hyperlegible Next','Atkinson Fallback',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
-  --nav-h:61px;--header-h:60px;--header-stick:var(--header-h);
+  --nav-h:68px;--header-h:60px;--header-stick:var(--header-h);
   font-family:var(--font);color:var(--text);background:var(--surface);font-size:18px;line-height:1.55;
   scroll-padding-top:calc(var(--header-stick) + 12px);scroll-padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom) + 16px);
   -webkit-text-size-adjust:100%;text-size-adjust:100%;
@@ -34,7 +34,7 @@ a:hover{text-decoration-thickness:2px}
 img,svg{max-width:100%}
 :focus-visible{outline:3px solid var(--green);outline-offset:2px;border-radius:4px}
 .sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.skip-link{position:absolute;left:8px;top:-80px;z-index:100;background:var(--ink);color:#fff;padding:12px 18px;border-radius:999px;font-weight:400}
+.skip-link{position:absolute;left:8px;top:-80px;z-index:100;background:var(--ink);color:#fff;padding:12px 18px;border-radius:var(--r-ctl);font-weight:400}
 .skip-link:focus{top:8px}
 .wrap{width:min(1120px,calc(100% - 32px));margin-inline:auto}
 @media (min-width:720px){.wrap{width:min(1120px,calc(100% - 48px))}}
@@ -49,22 +49,21 @@ img,svg{max-width:100%}
 .state[hidden]{display:none}
 
 /* Header and navigation */
-.site-header{position:sticky;top:0;z-index:30;background:var(--surface);border-bottom:1px solid var(--line)}
+.site-header{position:sticky;top:0;z-index:30;background:var(--white);border-bottom:1px solid var(--line)}
 .header-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:var(--header-h)}
-.brand{display:flex;align-items:center;color:var(--ink);font-weight:700;font-size:1.25rem;letter-spacing:-.015em;text-decoration:none;min-height:44px}
+.brand{display:flex;align-items:center;color:var(--ink);font-weight:700;font-size:20px;letter-spacing:-.01em;text-decoration:none;min-height:44px}
 .brand:hover{color:var(--green-dark)}
 /* Tab bar. Below 720px: a full-width bar fixed to the bottom edge, same surface, border and font as the header. From 720px the links sit in the header instead (see the media queries below). */
-.nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:var(--surface);border-top:1px solid var(--line)}
-.nav a{--cut:var(--surface);position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:var(--nav-h);padding:7px 1px 6px;color:var(--muted);font-size:.72rem;font-weight:400;line-height:1.1;text-decoration:none;text-align:center;hyphens:manual;overflow-wrap:normal;-webkit-tap-highlight-color:transparent;transition:color .15s ease}
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:1fr 1.5fr 1fr 1fr 1fr;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:var(--white);border-top:1px solid var(--line)}
+.nav a{--cut:var(--white);position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:var(--nav-h);padding:6px 1px 5px;color:var(--muted);font-size:14px;font-weight:400;line-height:1.15;text-decoration:none;text-align:center;hyphens:manual;overflow-wrap:normal;-webkit-tap-highlight-color:transparent;transition:color .15s ease}
 .nav a:hover{background:var(--mint);--cut:var(--mint)}
 .nav a:focus-visible{outline:3px solid var(--green);outline-offset:-3px;border-radius:8px}
 .nav a[aria-current="page"]{color:var(--green-ink);font-weight:700;animation:tab-fade .15s ease both}
 .nav-mark{pointer-events:none;position:absolute;top:-1px;left:50%;width:32px;margin-left:-16px;height:3px;border-radius:0 0 3px 3px;background:var(--green-ink)}
-.ic-b{width:24px;height:24px;fill:currentColor;stroke:currentColor;stroke-width:1.2;stroke-linejoin:round;overflow:visible}
-.ic-b .c{fill:none;stroke:var(--cut,var(--surface));stroke-width:2.2;stroke-linecap:round}
-.ic-b .k{fill:var(--cut,var(--surface));stroke:none}
-@media (max-width:389px){.nav a{font-size:.68rem}}
-@media (max-width:339px){.nav a{padding-inline:0;font-size:.65rem}}
+.ic-b{width:22px;height:22px;fill:currentColor;stroke:currentColor;stroke-width:1.2;stroke-linejoin:round;overflow:visible}
+.ic-b .c{fill:none;stroke:var(--cut,var(--white));stroke-width:2.2;stroke-linecap:round}
+.ic-b .k{fill:var(--cut,var(--white));stroke:none}
+@media (max-width:339px){.nav a{padding-inline:0}}
 /* Tab motion: on every page load the green mark of the active tab fades and grows in once. CSS only, no knowledge of the previous page. */
 @media (max-width:719px) and (prefers-reduced-motion:no-preference){
   .nav a[aria-current="page"] .nav-mark{animation:tab-mark .2s ease-out both}
@@ -75,7 +74,7 @@ img,svg{max-width:100%}
 @keyframes tab-fade{from{opacity:.4}to{opacity:1}}
 /* The language choice is plain text with a rule between the two; the chosen one is bold. */
 .lang{display:inline-flex}
-.lang button{font:inherit;font-size:.9375rem;font-weight:400;min-height:44px;min-width:44px;padding:0 10px;border:0;background:transparent;color:var(--muted);cursor:pointer}
+.lang button{font:inherit;font-size:16px;font-weight:400;min-height:44px;min-width:44px;padding:0 10px;border:0;background:transparent;color:var(--muted);cursor:pointer}
 .lang button+button{border-left:1px solid var(--line)}
 .lang button:hover{color:var(--ink);text-decoration:underline;text-underline-offset:4px}
 .lang button[aria-pressed="true"]{color:var(--ink);font-weight:700;text-decoration:none}
@@ -158,16 +157,9 @@ select{font:inherit;min-height:44px;width:100%;border:1.5px solid var(--line-str
 .path-go .path-body{flex:1 1 200px}
 .path-go .btn span{color:#fff;font-size:1rem}
 .path-go:hover .btn{background:var(--green-dark);border-color:var(--green-dark)}
-/* Medicine page: the two links by VNR to other services, as the same cards. The note takes its own line under the button. */
-.vnr-links{display:grid;gap:var(--s3)}
-.vnr-links .path-body strong{margin-bottom:0}
-.vnr-links .path .btn{padding-block:6px;text-align:center;line-height:1.3}
-.vnr-links .path .path-note{flex-basis:100%;color:var(--text)}
 /* A package's own link to Apteekki.fi in a list of interchangeable packages */
 .stock-link{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-size:.9375rem;color:var(--green-ink)}
 .stock-link .uicon{flex:none}
-.alts .stock-link{flex-basis:100%}
-.alts .stock-link span{color:inherit}
 
 /* Package card: a shelf label with a quiet status line and a form pictogram */
 .pkg-list{display:grid;gap:var(--s3)}
@@ -233,17 +225,9 @@ select{font:inherit;min-height:44px;width:100%;border:1.5px solid var(--line-str
 
 /* Medicine page */
 .back{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-top:8px;font-weight:400}
-.med-layout{display:grid;gap:16px;padding-bottom:24px}
-.med-main,.med-side{display:grid;gap:16px;align-content:start;min-width:0}
 .panel{background:var(--white);border:1px solid var(--line);border-radius:var(--r);padding:var(--s5) var(--s4) var(--s4);min-width:0}
 @media (min-width:720px){.panel{padding:var(--s5)}}
 .panel h2{margin-bottom:10px}
-.label{border-color:var(--line-strong)}
-.label .pkg-main{grid-template-columns:64px minmax(0,1fr);padding-top:var(--s3)}
-.label .pkg-icon{width:64px;height:64px}
-.label .pkg-icon .ficon{width:44px;height:44px}
-.label .pkg-name{font-size:clamp(1.5rem,1.2rem + 1.2vw,2rem);line-height:1.15}
-.label .pkg-spec{font-size:1.1875rem}
 .status-line{margin:0;padding:0 16px;font-size:1.0625rem;font-weight:400;color:var(--text)}
 .tl-earlier{margin-top:18px;padding-top:14px;border-top:1px dashed var(--line-strong)}
 .tl-earlier :is(h3,h4,h5){margin-bottom:4px}
@@ -263,10 +247,10 @@ select{font:inherit;min-height:44px;width:100%;border:1.5px solid var(--line-str
 .hist-fold>summary .uicon{flex:none;color:var(--green-ink)}
 .hist-fold[open]>summary{margin-bottom:var(--s2)}
 .hist-fold[open]>summary .uicon{transform:rotate(90deg)}
-.top-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3);margin:var(--s3) var(--s4) 0;padding:var(--s3);border-radius:var(--r-sm);background:var(--nog-tint)}
-.top-dates dt{font-size:.875rem;color:var(--muted);line-height:1.35}
-.top-dates dd{margin:2px 0 0;color:var(--ink);font-weight:500}
-.top-dates dd.top-note{font-size:.875rem;font-weight:400;color:var(--muted);line-height:1.35}
+.read-more{margin-top:var(--s2)}
+.read-more>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:.9375rem;font-weight:500;color:var(--green-ink)}
+.read-more p{font-size:.9375rem;line-height:1.45}
+.what .read-more>div p:last-child{margin-bottom:0}
 .history .hist-facts{margin:0;display:grid;gap:0}
 .hist-fact{display:grid;align-content:start;gap:2px;padding:var(--s3) 0;border-top:1px solid var(--line)}
 .hist-facts:first-of-type .hist-fact:first-child{border-top:0;padding-top:0}
@@ -342,13 +326,16 @@ select{font:inherit;min-height:44px;width:100%;border:1.5px solid var(--line-str
 .links a{display:inline-flex;min-height:44px;align-items:center}
 
 /* Footer */
-.site-footer{background:var(--mint);border-top:1px solid var(--line);padding-block:28px 24px;font-size:.9375rem}
+.site-footer{background:var(--white);border-top:1px solid var(--line-strong);padding-block:24px;font-size:16px;line-height:1.5}
+/* Secondary text of the header, footer and medicine page: darker than elsewhere (docs/DESIGN.md) */
+.site-header,.site-footer,html[data-page="medicine"] main{--muted:#33423e}
+.foot p{max-width:48ch}
 .foot{display:grid;gap:8px 24px;grid-template-columns:1fr 1fr}
 .foot-about{grid-column:1/-1;margin-bottom:12px}
 .foot p{margin:0 0 8px;color:var(--muted)}
-.foot-brand{display:flex;align-items:center;gap:10px;font-weight:500;color:var(--ink)!important;font-size:1.0625rem}
-.foot-times{font-size:.875rem}
-.foot-title{font-size:1rem;margin-bottom:6px}
+.foot-brand{display:flex;align-items:center;gap:10px;font-weight:700;color:var(--ink)!important;font-size:16px}
+.foot-times{font-size:15px}
+.foot-title{font-size:16px;font-weight:700;margin-bottom:4px}
 .foot ul{list-style:none;margin:0;padding:0}
 .foot li a{display:inline-flex;align-items:center;min-height:44px}
 .foot a,.foot p{overflow-wrap:anywhere}
@@ -364,15 +351,29 @@ select{font:inherit;min-height:44px;width:100%;border:1.5px solid var(--line-str
 .impact-substitute{--lvl:var(--sub);--lvl-tint:var(--sub-tint);--lvl-line:var(--sub-line)}
 .impact-critical,.impact-no_alternative{--lvl:var(--crit);--lvl-tint:var(--crit-tint);--lvl-line:var(--crit-line)}
 .impact-nogroup,.impact-vet,.impact-unknown{--lvl:var(--nog);--lvl-tint:var(--nog-tint);--lvl-line:var(--nog-line)}
-.impact{display:flex;align-items:flex-start;gap:var(--s2);margin:0;padding:var(--s3) var(--s4);background:var(--lvl-tint);border-top:1px solid var(--lvl-line);color:var(--text);font-size:.9375rem;font-weight:400;line-height:1.4}
-.impact .uicon{color:var(--lvl);margin-top:1px}
-.impact-panel .impact{border:1px solid var(--lvl-line);border-left:4px solid var(--lvl);border-radius:10px;margin:0 0 12px;font-size:1.0625rem;padding:12px 14px}
-.impact-panel h3{margin:16px 0 6px}
-.alts{list-style:none;margin:0;padding:0;display:grid;gap:0}
-.alts li{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px;padding:8px 0;border-top:1px solid var(--line)}
-.alts li:first-child{border-top:0}
-.alts span{color:var(--muted);font-size:.9375rem}
-.alts .alt-flag{color:var(--text);font-size:.8125rem;font-weight:400;border:1px solid var(--line-strong);border-radius:999px;padding:0 9px}
+/* The alternatives line of a package card: one plain line; what it means is written once above the cards (.list-note). */
+.impact{margin:0;padding:var(--s3) var(--s4);border-top:1px solid var(--line);color:var(--text);font-size:.9375rem;line-height:1.4;overflow-wrap:anywhere}
+.list-note{max-width:78ch;margin:0 0 var(--s4);padding:var(--s3) 0;border-block:1px solid var(--line);font-size:.9375rem;line-height:1.45}
+.list-note p{margin:0}.list-note p+p{margin-top:var(--s2)}
+/* The table of other packages: columns on a wide screen, one block for each package on a phone. */
+.alt-table{width:100%;border-collapse:collapse;font-size:.9375rem;line-height:1.35}
+.alt-table th{text-align:left;font-weight:400;color:var(--muted);font-size:.875rem;padding:0 var(--s3) var(--s1) 0}
+.alt-table td{padding:var(--s2) var(--s3) var(--s2) 0;border-top:1px solid var(--line);vertical-align:top}
+.alt-pack,.alt-holder{overflow-wrap:anywhere}
+.alt-table :is(th,td):last-child{padding-right:0}
+.alt-pack strong,.alt-pack span{display:block}
+.alt-pack span,.alt-holder{color:var(--muted)}
+.alt-table .stock-link{min-height:44px;margin-top:-10px;white-space:nowrap}
+.alt-table .alt-flag{color:var(--red)}
+@media (min-width:720px){.alt-pack{width:30%}.alt-holder{width:24%}.alt-state{width:34%}}
+@media (max-width:719px){
+  .alt-table,.alt-table tbody{display:block}
+  .alt-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .alt-table tr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:var(--s3);padding:var(--s2) 0;border-top:1px solid var(--line)}
+  .alt-table td{display:block;padding:0;border:0}
+  .alt-pack,.alt-holder{grid-column:1/-1}
+  .alt-table .stock-link{margin:0}
+}
 .alts-more summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:400;color:var(--green-ink)}
 
 /* Home triage: three rows, each with its share of the human packages as a bar. The critical row is the quiet but clear way in. */
@@ -448,7 +449,6 @@ select{font:inherit;min-height:44px;width:100%;border:1.5px solid var(--line-str
 html:not(.js) .needs-js{display:none}
 .pkg .ask{margin:0;padding:0 16px 14px;color:var(--muted);font-size:.9375rem}
 .callout{padding:12px 14px;background:var(--mint);border-left:4px solid var(--green);border-radius:0 8px 8px 0;font-weight:400}
-.label .status-line{padding-bottom:16px}
 
 /* Home: forms as a flat list of links, then the newest packages */
 .shelf-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2);min-height:320px}
@@ -522,7 +522,6 @@ html:not(.js) .needs-js{display:none}
   .home-section{padding-block:var(--s6)}
   .rail{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible;margin-inline:0;padding-inline:0;min-height:260px;row-gap:0}
   .rail .pkg{flex:none;grid-template-rows:subgrid;grid-row:span 5;row-gap:0}
-  .med-layout{grid-template-columns:minmax(0,1.7fr) minmax(280px,1fr);gap:24px}
   .about-layout{grid-template-columns:260px minmax(0,1fr);gap:48px}
   .toc{position:sticky;top:calc(var(--header-stick) + 16px);align-self:start}
   .pkg-list{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -531,11 +530,10 @@ html:not(.js) .needs-js{display:none}
 @media (min-width:720px){
   :root{--nav-h:0px}
   body{padding-bottom:0}
-  .site-header{background:var(--white)}
   .site-header .header-bar{display:grid;grid-template-columns:auto 1fr auto;gap:36px;min-height:64px}
   /* Wide screens: text links beside the name, the current page underlined on the header's own line. The icons stay in the phone's bottom bar. */
   .nav{position:static;display:flex;align-self:stretch;justify-content:flex-start;gap:26px;padding:0;background:transparent;border:0}
-  .nav a{flex-direction:row;min-height:44px;padding:0;border-block:3px solid transparent;color:var(--text);font-size:.9375rem;white-space:nowrap}
+  .nav a{flex-direction:row;min-height:44px;padding:0;border-block:3px solid transparent;color:var(--text);font-size:16px;white-space:nowrap}
   .nav a:hover{background:transparent;color:var(--green-ink)}
   .nav a:focus-visible{outline-offset:2px;border-radius:4px}
   .nav a[aria-current="page"]{color:var(--ink);font-weight:700;border-bottom-color:var(--green-ink);animation:none}
@@ -556,16 +554,14 @@ html:not(.js) .needs-js{display:none}
   .searchrow{gap:8px;padding-left:14px}
   .searchrow input{font-size:1rem}
   .searchrow .btn{padding:0 18px}
-  .brand{font-size:1.125rem}
+  .brand{font-size:18px}
   .lang button{padding:0 8px}
   .list-meta{flex-direction:column;align-items:flex-start}
   .list-meta .btn-quiet{margin-left:0}
 }
 /* Search results: earlier packages, and a compact row on a phone while a search is active (the intro, the hint and the callout step aside) */
-.impact-chip{display:none}
 .past-notes{margin:var(--s1) 0 0;padding:0;list-style:none;color:var(--muted);font-size:.9375rem}
 .past-notes li+li{margin-top:2px}
-.past-open{display:flex;align-items:center;gap:4px;margin:var(--s2) 0 0;color:var(--green-ink);font-size:.9375rem}
 .pkg-past{--tab-fg:var(--muted)}
 .pkg-past .pkg-main{padding-bottom:var(--s4)}
 .state.past-note{grid-column:1/-1;margin:0 0 var(--s3);padding:0;background:none;border-radius:0;color:var(--muted);font-size:.9375rem}
@@ -574,6 +570,7 @@ html:not(.js) .needs-js{display:none}
   html[data-searching] .page-head h1{font-size:1.5rem;margin-bottom:0}
   html[data-searching] .page-head .lead,html[data-searching] #search-hint,html[data-searching] .crit-callout{display:none}
   html[data-searching] .list-meta{margin:8px 0}
+  html[data-searching] .list-note{margin-bottom:var(--s2);padding:var(--s2) 0;font-size:.875rem;line-height:1.35}
   html[data-searching] .list-meta .btn-quiet{display:none}
   html[data-searching] #list{gap:var(--s2)}
   html[data-searching] #list>.pkg{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s1) var(--s3);padding:var(--s3) var(--s4);margin:0}
@@ -581,9 +578,7 @@ html:not(.js) .needs-js{display:none}
   html[data-searching] #list>.pkg .pkg-icon,html[data-searching] #list>.pkg .pkg-kind,html[data-searching] #list>.pkg .pkg-dates{display:none}
   html[data-searching] #list>.pkg .pkg-name{font-size:1.0625rem;margin:0}
   html[data-searching] #list>.pkg>.pkg-tab{order:2;padding:0}
-  html[data-searching] #list>.pkg>.impact{order:3;margin:0;padding:1px 10px;border:1px solid var(--lvl-line);border-radius:999px;font-size:.8125rem;line-height:1.4}
-  html[data-searching] #list>.pkg>.impact .uicon,html[data-searching] #list>.pkg>.impact>span:not(.impact-chip){display:none}
-  html[data-searching] #list>.pkg .impact-chip{display:inline}
+  html[data-searching] #list>.pkg>.impact{order:3;flex-basis:100%;padding:0;border:0}
 }
 /* Critical medicines: key tiles, charts, match table (a card list on a phone), chips, timeline and the per-code pages */
 .about-layout .prose{overflow-wrap:anywhere}
@@ -815,7 +810,6 @@ html:not([lang="fi"]) .l-fi-only{display:none}
 .pkg-group{position:relative;z-index:1;margin:0;padding:0 var(--s4) var(--s3);font-size:.9375rem}
 .pkg-group a{display:inline-flex;align-items:center;min-height:44px}
 .group-link{margin:12px 0 0}
-.group-link .btn{min-height:48px;text-align:center}
 @media (max-width:719px){html[data-searching] #list>.pkg>.pkg-group{display:none}}
 
 /* Home, under the search: a status line, the week facts and three shortcuts, then a quiet picture. A search hides them (.pt-searching).
@@ -964,13 +958,12 @@ html:not([lang="fi"]) .l-fi-only{display:none}
 .rs-table:focus-visible{outline:3px solid var(--green);outline-offset:2px}
 @media (min-width:900px){.rs{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}.rs>.state{grid-column:1/-1}.rs-card:first-child{grid-column:1/-1}}
 /* "Show at the pharmacy" (medicine.js): the button under the name and the white full-screen view. Black on white in every setting. */
-.pharm-open-row{margin-top:calc(-1 * var(--s2));padding:0 var(--s4) var(--s2)}
 .pharm-btn{min-height:44px}
 .pharm-btn .uicon{flex:none}
 html.pharm-open,html.pharm-open body{overflow:hidden}
 .pharm{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:auto;overscroll-behavior:contain;background:#fff;color:#000;color-scheme:light}
 .pharm-bar{position:sticky;top:0;z-index:1;background:#fff;border-bottom:2px solid #000;padding:8px 16px}
-.pharm-close{display:flex;align-items:center;justify-content:center;width:100%;max-width:720px;min-height:56px;margin:0 auto;padding:4px 16px;border:2px solid #000;border-radius:999px;background:#000;color:#fff;font:inherit;font-size:1.25rem;font-weight:700;line-height:1.2;cursor:pointer;touch-action:manipulation}
+.pharm-close{display:flex;align-items:center;justify-content:center;width:100%;max-width:720px;min-height:56px;margin:0 auto;padding:4px 16px;border:2px solid #000;border-radius:var(--r-ctl);background:#000;color:#fff;font:inherit;font-size:1.25rem;font-weight:700;line-height:1.2;cursor:pointer;touch-action:manipulation}
 .pharm-close:focus-visible{outline:3px solid #000;outline-offset:3px}
 .pharm-close-text{display:flex;flex-wrap:wrap;justify-content:center;column-gap:12px}
 .pharm-close .pharm-other{font-weight:400}
@@ -987,3 +980,164 @@ html.pharm-open,html.pharm-open body{overflow:hidden}
 .pharm-status{padding-top:16px;font-size:1.25rem;font-weight:700;line-height:1.35}
 .pharm-note{padding-top:12px;font-size:1.125rem;line-height:1.35}
 .pharm-status .pharm-other,.pharm-note .pharm-other{margin-top:4px;font-size:1rem;font-weight:400;color:#333}
+
+/* ---- Medicine page (docs/DESIGN.md): flat white page, sections parted by headings and thin rules, one box (the status), typography for hierarchy.
+   Scoped to the page, so the other pages keep their look until their own change. */
+html[data-page="medicine"]{background:var(--white);font-size:17px;line-height:1.5}
+[data-page="medicine"] main h1,[data-page="medicine"] main h2,[data-page="medicine"] main h3{font-weight:700;letter-spacing:0}
+[data-page="medicine"] main h2{font-size:1.5rem;line-height:1.3;margin:0 0 var(--s3)}
+[data-page="medicine"] main h3{font-size:1.125rem;line-height:1.35;margin:var(--s6) 0 var(--s2)}
+[data-page="medicine"] main{font-variant-numeric:tabular-nums}
+/* A line of text is at most as wide as the content column of the wide layout */
+[data-page="medicine"] main :is(p,li,dd){max-width:44rem}
+[data-page="medicine"] .alt-table td,[data-page="medicine"] .tl-item{max-width:none}
+[data-page="medicine"] .back{font-size:1rem}
+[data-page="medicine"] .not-found h1{margin:var(--s2) 0 var(--s3);font-size:2rem;line-height:1.2}
+[data-page="medicine"] .state{background:none;border-block:1px solid var(--line);border-radius:0;padding-inline:0}
+[data-page="medicine"] .btn,[data-page="medicine"] .btn-quiet{min-height:44px;padding:0 var(--s4);border-radius:var(--r-ctl);border-width:1px}
+[data-page="medicine"] .btn{background:var(--green-ink);border-color:var(--green-ink);font-weight:700}
+[data-page="medicine"] .btn:hover{background:var(--green-dark);border-color:var(--green-dark)}
+[data-page="medicine"] .btn-quiet{border-color:var(--line-strong);color:var(--ink)}
+[data-page="medicine"] .btn-quiet:hover{background:var(--surface);border-color:var(--ink)}
+[data-page="medicine"] .searchrow{border-radius:var(--r-ctl);border-width:1px;padding-left:var(--s3)}
+[data-page="medicine"] :focus-visible{border-radius:var(--r-ctl)}
+[data-page="medicine"] .read-more>summary,[data-page="medicine"] .hist-more>summary{display:list-item;min-height:0;padding:10px 0;font-size:1rem;font-weight:400;color:var(--green-ink)}
+[data-page="medicine"] .panel{background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:var(--s6) 0 0;margin-top:var(--s6)}
+/* The timeline follows the status closely: it is part of the answer */
+[data-page="medicine"] .label+.timeline{padding-top:var(--s5);margin-top:var(--s5)}
+.med-flow{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;padding-bottom:var(--s6)}
+.med-flow>*{min-width:0}
+.med-flow>.back{justify-self:start;margin-top:var(--s2)}
+/* Name, strength and pack, form and group, the data date; then the one box of the page */
+.med-head{display:grid;grid-template-columns:minmax(0,1fr);margin-top:var(--s2)}
+.med-head h1{font-size:2rem;line-height:1.2;margin:0 0 var(--s2);overflow-wrap:anywhere}
+.med-head .pkg-spec,.med-head .pkg-kind{display:block;margin:0}
+.med-head .pkg-spec{font-size:1.25rem;color:var(--ink);line-height:1.4}
+.med-head .pkg-kind{font-size:.9375rem;margin-top:var(--s1);color:var(--muted)}
+.med-head :is(.pkg-spec,.pkg-kind)>span+span::before{content:"\00b7";padding:0 .45em 0 .2em}
+.data-dated{display:flex;align-items:center;gap:var(--s2);margin:var(--s2) 0 0;font-size:.9rem;color:var(--muted)}
+.dot{flex:none;fill:currentColor}
+.data-dated .dot{color:var(--green)}
+.label{margin-top:var(--s5)}
+.status-box{padding:var(--s4) var(--s4) var(--s4);border:1px solid var(--line);border-radius:var(--r-ctl)}
+.status-box p{margin:0}
+.status-end span{white-space:nowrap}
+.status-box .pkg-tab{display:flex;align-items:center;gap:var(--s2);padding:0;font-size:1rem;font-weight:700}
+.label.pkg-ended{--tab-fg:var(--ink)}
+.status-box .status-end{margin-top:var(--s2);font-size:1.1875rem;font-weight:700;line-height:1.4;color:var(--ink)}
+.status-box .status-passed{font-size:.9375rem;color:var(--red)}
+.status-box .status-line{padding:0;margin-top:var(--s3);font-size:.9375rem}
+.status-box .status-register{margin-top:var(--s1);font-size:.9rem;line-height:1.5;color:var(--muted)}
+/* Key facts: rows with thin lines; a side column on wide screens */
+.top-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--s4);margin:0}
+.top-dates>div{border-bottom:1px solid var(--line);padding:var(--s3) 0;min-width:0}
+.top-dates dt{font-size:.9rem;color:var(--muted);line-height:1.45}
+.top-dates dd{margin:2px 0 0;color:var(--ink);font-size:1.375rem;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
+.top-dates dd.top-note{font-size:.875rem;font-weight:400;color:var(--muted);line-height:1.45}
+.top-dates .fact-code dd{font-size:1.375rem;line-height:1.35;letter-spacing:.01em;user-select:all}
+@media (max-width:339px){.top-dates .fact-code dd{font-size:1rem}}
+@media (min-width:600px){.top-dates{grid-template-columns:repeat(4,minmax(0,1fr))}}
+/* Without the side column the timeline has just shown these dates: only the codes stay */
+@media (max-width:959px){
+  .top-dates.dates-in-timeline{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .top-dates.dates-in-timeline>.date-cell{display:none}
+}
+/* Interchangeable packages: the counts in one line, what the check means, then real tables */
+.impact-panel .impact{padding:0;border:0;font-size:1.0625rem;font-weight:700;line-height:1.5;color:var(--ink)}
+.alt-checked{margin:var(--s3) 0 0;font-size:.9375rem;line-height:1.6;color:var(--muted)}
+.alt-note,.alt-stock{margin:0 0 var(--s3);font-size:.9375rem;line-height:1.5;color:var(--muted)}
+.alt-stock{margin:var(--s3) 0 0}
+/* Tables: 16 px, room between rows, the name bold with the pack size under it, column heads 15 px */
+[data-page="medicine"] .alt-table{font-size:.9375rem;line-height:1.45}
+[data-page="medicine"] .alt-table th{padding:var(--s3) var(--s2);font-size:.875rem;color:var(--ink);font-weight:700;border-block:1px solid var(--line)}
+[data-page="medicine"] .alt-table td{padding:var(--s4) var(--s2);border-top:0;border-bottom:1px solid var(--line)}
+[data-page="medicine"] .alt-pack strong{font-weight:700;font-size:1rem;color:var(--ink)}
+[data-page="medicine"] .alt-pack span{font-size:.875rem}
+[data-page="medicine"] .alt-holder{color:var(--text)}
+.alt-mark{display:flex;align-items:baseline;gap:var(--s2)}
+.alt-mark .dot{color:var(--line-strong)}
+.alt-mark.is-listed .dot{color:var(--red)}
+[data-page="medicine"] .alt-table .stock-link{margin-top:-11px;font-size:.9375rem;font-weight:700}
+@media (min-width:720px){[data-page="medicine"] .alt-pack{width:34%}[data-page="medicine"] .alt-holder{width:24%}[data-page="medicine"] .alt-state{width:23%}[data-page="medicine"] .alt-link{width:19%}}
+@media (max-width:719px){
+  [data-page="medicine"] .alt-table tr{padding:var(--s4) 0;row-gap:var(--s1);border-top:0;border-bottom:1px solid var(--line)}
+  [data-page="medicine"] .alt-table td{padding:0;border:0}
+  [data-page="medicine"] .alt-table{border-top:1px solid var(--line)}
+  [data-page="medicine"] .alt-table .stock-link{margin:0}
+}
+[data-page="medicine"] .alts-more>summary{display:flex;align-items:center;gap:var(--s2);min-height:44px;list-style:none;font-weight:700}
+[data-page="medicine"] .alts-more>summary::-webkit-details-marker{display:none}
+[data-page="medicine"] .alts-more>summary::after{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg)}
+[data-page="medicine"] .alts-more[open]>summary::after{transform:rotate(45deg)}
+/* Timeline: labels and notes are secondary text, the dates are large and even */
+[data-page="medicine"] .tl-item strong,[data-page="medicine"] .tl-item small,[data-page="medicine"] .tl-earlier small{font-size:.9rem;line-height:1.45}
+[data-page="medicine"] .tl-date{font-size:1.125rem;line-height:1.4}
+[data-page="medicine"] .tl-item .tl-date{color:var(--ink);font-weight:700}
+.group-link{margin:var(--s2) 0 0}
+.group-link a{display:inline-flex;align-items:center;min-height:44px;font-weight:700}
+/* Timeline and earlier estimates */
+[data-page="medicine"] .tl-earlier{margin-top:var(--s3);padding-top:0;border-top:0}
+/* A package that left the list: no status colour on its last marker */
+.med-flow>.label.pkg-ended~.timeline .tl-today .tl-dot{background:var(--muted)}
+/* The line styles of the timeline, each named under the track: dashes ahead, small dots for a stretch without captures. Drawn as patterns,
+   because a dashed border on the short upright segment of a phone looks solid. */
+[data-page="medicine"] .tl-item:not(:last-child):has(+ .seg-ahead)::before{height:4px;border:0;background:repeating-linear-gradient(90deg,var(--line-strong) 0 8px,transparent 8px 12px)}
+[data-page="medicine"] .tl-item:not(:last-child):has(+ .seg-unknown)::before{height:4px;border:0;background:repeating-linear-gradient(90deg,var(--line-strong) 0 3px,transparent 3px 8px)}
+@media (max-width:599px){
+  [data-page="medicine"] .tl-item:not(:last-child):has(+ .seg-ahead)::before{width:4px;height:100%;background:repeating-linear-gradient(180deg,var(--line-strong) 0 6px,transparent 6px 9px)}
+  [data-page="medicine"] .tl-item:not(:last-child):has(+ .seg-unknown)::before{width:4px;height:100%;background:repeating-linear-gradient(180deg,var(--line-strong) 0 2px,transparent 2px 5px)}
+}
+.tl-key{list-style:none;margin:var(--s3) 0 0;padding:0;font-size:.9rem;line-height:1.5;color:var(--muted)}
+/* The main action and the view for the counter, under the advice */
+.primary-action{display:flex;flex-wrap:wrap;gap:var(--s3);margin:var(--s5) 0 0}
+[data-page="medicine"] .primary-action>*{min-height:48px;padding:0 var(--s6);font-size:1rem;font-weight:700}
+[data-page="medicine"] .pharm-btn{color:var(--green-ink)}
+.stock-note{margin:var(--s2) 0 0;font-size:.875rem;line-height:1.5;color:var(--muted)}
+@media (max-width:599px){.primary-action>*{flex:1 1 100%}}
+.hist-seen{margin:0 0 var(--s3)}
+.ext-link{display:inline-block;padding:10px 0;line-height:1.4}
+.ext-link .uicon{display:inline;margin-left:6px;vertical-align:-2px}
+.path-note{margin:0;font-size:.875rem;line-height:1.5;color:var(--muted)}
+/* The key facts, then follow, copy the link and the official information */
+.med-side{margin-top:var(--s6);padding-top:var(--s5);border-top:1px solid var(--line)}
+.actions .follow{margin:var(--s5) 0 0;padding:0;border:0;gap:var(--s2)}
+[data-page="medicine"] .actions .follow-btn{width:100%;min-height:48px;color:var(--green-ink);font-weight:700}
+[data-page="medicine"] .actions .follow-btn[aria-pressed="true"]{color:var(--ink);border-color:var(--ink)}
+[data-page="medicine"] .actions .follow-btn:disabled{color:var(--muted)}
+.actions .follow-note{flex:1 1 100%;max-width:none}
+.side-link{margin:var(--s3) 0 0;font-weight:700}
+.link-btn{font:inherit;font-weight:700;min-height:44px;padding:0;border:0;background:none;color:var(--green-ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.link-btn:hover{text-decoration-thickness:2px}
+[data-page="medicine"] .follow-note,[data-page="medicine"] .read-more p,[data-page="medicine"] .hist-k,[data-page="medicine"] .hist-n,[data-page="medicine"] .hist-pharm,[data-page="medicine"] .hist-cover,[data-page="medicine"] .hist-more p,[data-page="medicine"] .details dt,[data-page="medicine"] .note{line-height:1.5}
+[data-page="medicine"] .follow-note{font-size:.875rem}
+[data-page="medicine"] .hist-k,[data-page="medicine"] .hist-n,[data-page="medicine"] .hist-cover,[data-page="medicine"] .hist-more p,[data-page="medicine"] .details dt{font-size:.9rem}
+[data-page="medicine"] .read-more p,[data-page="medicine"] .hist-pharm,[data-page="medicine"] .note{font-size:1rem}
+/* History and package details: closed rows */
+[data-page="medicine"] .panel.history,[data-page="medicine"] .panel.det{padding-top:var(--s2)}
+[data-page="medicine"] .panel.det{margin-top:var(--s2)}
+[data-page="medicine"] main .hist-fold>summary h2{margin:0;font-size:1.25rem}
+[data-page="medicine"] .hist-v{font-size:1.125rem}
+.hist-slot:not(:empty)+.det{margin-top:var(--s2)}
+@media (min-width:600px){[data-page="medicine"] .details div{grid-template-columns:16rem minmax(0,1fr);gap:var(--s4);padding-bottom:var(--s2);border-bottom:1px solid var(--line)}}
+[data-page="medicine"] .source-note{max-width:none;padding:var(--s4) max(0px,calc(100% - 44rem)) 0 0;margin-top:var(--s5);border-top:1px solid var(--line);font-size:.9rem;line-height:1.5}
+[data-page="medicine"] .pkg{border-radius:0;border-width:1px 0 0}
+[data-page="medicine"] .pkg-icon{display:none}
+[data-page="medicine"] .pkg-main{grid-template-columns:minmax(0,1fr);padding-inline:0}
+[data-page="medicine"] .pkg-tab,[data-page="medicine"] .pkg-dates,[data-page="medicine"] .pkg>.impact{padding-inline:0}
+[data-page="medicine"] .status-box .pkg-tab{padding:0}
+@media (min-width:600px){
+  .med-head h1{font-size:2.5rem}
+  .med-head{grid-template-columns:minmax(0,1fr) auto;column-gap:var(--s5)}
+  .med-head>*{grid-column:1}
+  .med-head>.data-dated{grid-column:2;grid-row:1;align-self:center;margin:0}
+}
+/* Wide screens: the content and a side column of key facts, on the same edges as the header */
+@media (min-width:960px){
+  /* The side column starts beside the status box. The last, flexible row takes its extra height when the content is short. */
+  .med-flow{grid-template-columns:minmax(0,1fr) 16.5rem;grid-template-rows:repeat(10,auto) 1fr;column-gap:var(--s6)}
+  .med-flow>*{grid-column:1}
+  .med-flow>.back,.med-flow>.med-head{grid-column:1 / -1}
+  .med-flow>.med-side{grid-column:2;grid-row:3 / -1;align-self:stretch;margin:var(--s5) 0 0;padding:0 0 0 var(--s5);border-top:0;border-left:1px solid var(--line)}
+  .med-side .top-dates{grid-template-columns:minmax(0,1fr)}
+  .med-side .top-dates>div:first-child{padding-top:0}
+}

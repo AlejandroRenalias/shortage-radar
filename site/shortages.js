@@ -42,6 +42,24 @@ function loadPast() {
   past = {state: 'loading', rows: []};
   loadRemoved().then(d => { past = sameBuild(listBuild, d) ? {state: 'ready', rows: d.events || []} : {state: 'mixed', rows: []}; draw(); }).catch(() => { past = {state: 'error', rows: []}; draw(); });
 }
+// A browser can keep an older lib.js, without showListNote, and still get this script (the host serves a new file at the old address): the note
+// above the cards is then shown or made here. With older texts too (no listNote) none is made, because the older cards explain themselves.
+function noteAboveCards(listId, shown, passed) {
+  if (typeof showListNote === 'function') return showListNote(listId, shown, passed);
+  const t = copy[language];
+  let note = $('list-note');
+  if (!note) {
+    if (!t.listNote) return;
+    note = document.createElement('div');
+    note.id = 'list-note';
+    note.className = 'list-note';
+    note.dataset.made = 'true';
+    $(listId).parentNode.insertBefore(note, $(listId));
+  }
+  if (note.dataset.made) note.innerHTML = `<p><span>${esc(t.listNote)}</span> <a href="about.html#impact">${esc(t.impactLink)}</a></p>${passed ? `<p>${esc(t.startPassed)}</p>` : ''}`;
+  else if ($('list-note-start')) $('list-note-start').hidden = !passed;
+  note.hidden = !shown;
+}
 function draw() {
   // Nothing is answered before current.json is here: a miss now could be a package that is still loading.
   if (!loaded) return;
@@ -72,6 +90,9 @@ function draw() {
   $('crit-callout').hidden = grouped || !critical;
   $('crit-callout-text').textContent = t.critCallout(critical);
   $('crit-intro').hidden = !grouped;
+  // What the cards' labels mean, once above the cards; rows of earlier packages carry no such label and have their own note.
+  const cards = !earlier.length && items.length > 0;
+  noteAboveCards('list', cards, cards && found.some(e => startPassed(e, now)));
   const n = activeFilters();
   $('filters-count').textContent = n ? ` (${n})` : '';
   $('clear').hidden = !n && !filters.sort;

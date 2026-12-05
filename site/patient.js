@@ -112,33 +112,36 @@ const NOT_LISTED = ['notlisted', 'registered'];
 function notListedRow(item, i) {
   const t = copy[language], e = item.e, id = `pt-card-${i}`, past = item.state === 'notlisted', href = past ? medicineHref(e) : '';
   const body = `<div class="pt-row-body">${past ? packageHead(e, id) : `<h2 class="pt-name" id="${id}">${esc(e.name)}</h2>`}<p class="pt-tag">${esc(t.ptNotListed)}</p>`
-    + (past ? `<p class="pt-earlier">${esc(t.ptEarlier(dateText(e.last_seen)))} ${esc(t.pastNote)}</p>` : '') + '</div>';
+    + (past ? `<p class="pt-earlier">${esc(t.ptEarlier(dateText(e.last_seen)))}</p>` : '') + '</div>';
   return `<li class="pt-row">${href ? `<a class="pt-row-link" href="${href}">${body}${uiIcon('chevron', 22)}</a>` : body}</li>`;
 }
-// Names that are not on the list now: the sentence they share and the source once, above a compact list.
+// Names that are not on the list now: the sentences they share once, above a compact list.
 function notListedMarkup(items, first = 0) {
-  const t = copy[language];
-  return `<section class="pt-card pt-notlisted"><p class="pt-once">${uiIcon('info', 22)}<span>${esc(t.ptNotListedNote)}</span></p>${sourceLine()}<ul class="pt-rows">${items.map((item, i) => notListedRow(item, first + i)).join('')}</ul></section>`;
+  const t = copy[language], shared = [t.ptNotListedNote, items.some(item => item.state === 'notlisted') ? t.pastNote : ''].filter(Boolean).join(' ');
+  return `<section class="pt-card pt-notlisted"><p class="pt-once">${uiIcon('info', 22)}<span>${esc(shared)}</span></p><ul class="pt-rows">${items.map((item, i) => notListedRow(item, first + i)).join('')}</ul></section>`;
 }
+// The whole answer. What every card would repeat is written once: the ask (and the passed-start sentence) before the shortage cards, the source after all.
 function resultsMarkup(items) {
-  const cards = items.filter(item => !NOT_LISTED.includes(item.state)), others = items.filter(item => NOT_LISTED.includes(item.state));
-  return cards.map(cardMarkup).join('') + (others.length ? notListedMarkup(others, cards.length) : '');
+  if (!items.length) return '';
+  const t = copy[language], cards = items.filter(item => !NOT_LISTED.includes(item.state)), others = items.filter(item => NOT_LISTED.includes(item.state));
+  const listed = cards.filter(item => item.state === 'shortage');
+  const ask = listed.length ? `<p class="pt-note pt-ask">${esc([listed.some(item => startPassed(item.e)) ? t.startPassed : '', t.ptShortageNext].filter(Boolean).join(' '))}</p>` : '';
+  return ask + cards.map(cardMarkup).join('') + (others.length ? notListedMarkup(others, cards.length) : '') + sourceLine();
 }
 function cardMarkup(item, i) {
   if (NOT_LISTED.includes(item.state)) return notListedMarkup([item], i);
   const t = copy[language], id = `pt-card-${i}`;
-  if (item.state === 'suggest') return `<article class="pt-card pt-suggest">${stateLine('unknown', t.ptDidYouMean)}<ul class="pt-suggest-list">${item.labels.map(label => `<li><button type="button" class="btn-quiet" data-pt-query="${esc(label)}">${esc(label)}</button></li>`).join('')}</ul>${sourceLine()}</article>`;
-  if (item.state === 'unchecked') return `<article class="pt-card pt-notfound">${stateLine('unknown', t.ptUnchecked)}<p class="pt-next">${esc(t.ptNotFoundNext)}</p>${sourceLine()}</article>`;
-  if (item.state === 'vnrunchecked') return `<article class="pt-card pt-notfound">${stateLine('unknown', t.ptVnrUnchecked)}<p class="pt-next">${esc(t.ptVnrNext)}</p>${sourceLine()}</article>`;
-  if (item.state === 'vnrnotfound') return `<article class="pt-card pt-notfound">${stateLine('unknown', t.ptVnrNotFound)}<p class="pt-earlier">${esc(t.ptNotFoundNote)}</p><p class="pt-next">${esc(t.ptVnrNext)}</p>${sourceLine()}</article>`;
-  if (item.state === 'notfound') return `<article class="pt-card pt-notfound">${stateLine('unknown', t.ptNotFound)}<p class="pt-earlier">${esc(t.ptNotFoundNote)}</p><p class="pt-next">${esc(t.ptNotFoundNext)}</p>${sourceLine()}</article>`;
+  if (item.state === 'suggest') return `<article class="pt-card pt-suggest">${stateLine('unknown', t.ptDidYouMean)}<ul class="pt-suggest-list">${item.labels.map(label => `<li><button type="button" class="btn-quiet" data-pt-query="${esc(label)}">${esc(label)}</button></li>`).join('')}</ul></article>`;
+  if (item.state === 'unchecked') return `<article class="pt-card pt-notfound">${stateLine('unknown', t.ptUnchecked)}<p class="pt-next">${esc(t.ptNotFoundNext)}</p></article>`;
+  if (item.state === 'vnrunchecked') return `<article class="pt-card pt-notfound">${stateLine('unknown', t.ptVnrUnchecked)}<p class="pt-next">${esc(t.ptVnrNext)}</p></article>`;
+  if (item.state === 'vnrnotfound') return `<article class="pt-card pt-notfound">${stateLine('unknown', t.ptVnrNotFound)}<p class="pt-earlier">${esc(t.ptNotFoundNote)}</p><p class="pt-next">${esc(t.ptVnrNext)}</p></article>`;
+  if (item.state === 'notfound') return `<article class="pt-card pt-notfound">${stateLine('unknown', t.ptNotFound)}<p class="pt-earlier">${esc(t.ptNotFoundNote)}</p><p class="pt-next">${esc(t.ptNotFoundNext)}</p></article>`;
   const e = item.e, soon = statusOf(e) === 'soon', href = medicineHref(e);
   return `<article class="pt-card pt-shortage" aria-labelledby="${id}">${packageHead(e, id)}${stateLine(soon ? 'soon' : 'now', soon ? t.ptShortageSoon : t.ptShortage)}`
     + `<dl class="pt-dates"><div><dt>${esc(soon ? t.startsLabel : t.ptStartLabel)}</dt><dd>${esc(dateText(e.UnavailableFrom))}</dd></div><div><dt>${esc(t.ptEndLabel)}</dt><dd>${e.EndingDate ? esc(dateText(e.EndingDate)) : esc(t.notKnown)}</dd></div></dl>`
-    + (startPassed(e) ? `<p class="pt-earlier">${esc(t.startPassed)}</p>` : '')
-    + `<p class="pt-next">${esc(t.ptShortageNext)}</p>`
+    + (startPassed(e) ? `<p class="pt-earlier">${esc(t.startPassedShort)}</p>` : '')
     + (href ? `<a class="btn pt-open" href="${href}" aria-describedby="${id}"><span>${esc(t.ptOpen)}</span>${uiIcon('arrow', 20)}</a>` : '')
-    + `${sourceLine()}</article>`;
+    + '</article>';
 }
 // The name index loads on the first search, so a visit without a search does not pay for it. It is retried when the visitor searches again.
 // Without it the cards of the shortage list still show, with a note that the name search is limited; the page never says "not in the register" without it.

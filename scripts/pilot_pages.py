@@ -50,6 +50,7 @@ SHARED = {
     'startsLabel': 'Arvioitu alkamispäivä',
     'backLabel': 'Yrityksen arvioima päättymispäivä',
     'startPassed': 'Ilmoitettu alkamispäivä on ohi. Aineisto ei vahvista, että häiriö on alkanut.',
+    'startPassedShort': 'Ilmoitettu alkamispäivä on ohi',
     'estimatePassed': 'Arviopäivä on ohi',
     'company': 'Yritys',
     'substance': 'Vaikuttava aine',
@@ -223,8 +224,9 @@ def notice_html(e, day):
     # The same rule as statusOf in site/lib.js, read on the capture date.
     soon = e['Valid'] == 'E' or start > day
     notes = []
+    # The short label for each notice; the sentence about what it means is written once, at the top of the page (listed_body).
     if soon and start < day:
-        notes.append(T['startPassed'])
+        notes.append(T['startPassedShort'])
     if end < day:
         notes.append(T['estimatePassed'])
     return (f'<p class="grp-mark {"grp-off" if soon else "grp-on"}">{T["soon"] if soon else T["out"]}</p>'
@@ -268,8 +270,11 @@ def listed_body(entry, mine, day, unknown=False):
             f'{"tulevasta " if upcoming else ""}saatavuushäiriöstä' + ('.' if unknown else f': {n} {"pakkaus" if n == 1 else "pakkausta"}.'))
     shown = ('Joitakin listan pakkauksia ei voitu tunnistaa, joten tältä sivulta voi puuttua pakkauksia.' if unknown
              else 'Sivulla näkyvät vain ne pakkaukset, joista listalla on ilmoitus.')
+    # The same case as the label in notice_html: only a notice that is marked as not started can have a start date behind it.
+    passed = any(e.get('Valid') == 'E' and e.get('UnavailableFrom', '') < day for e in mine)
     return (f'<p class="grp-summary">{escape(lead)}</p><p class="grp-stock">{T["histLeftNote"]}</p>'
             f'<p class="note">{shown} Päättymispäivä on yrityksen arvio.</p>'
+            + (f'<p class="note">{T["startPassed"]}</p>' if passed else '')
             + ''.join(package_html(v, by_vnr[v], day) for v in sorted(by_vnr, key=order)))
 
 

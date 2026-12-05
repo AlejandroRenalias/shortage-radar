@@ -128,7 +128,8 @@ function render() {
   if (saved.status === 'blocked') parts.push(blockedSection());
   else {
     if (saved.status === 'corrupt') parts.push(node('p', 'state my-corrupt', t.myCorrupt));
-    if (saved.items.length) parts.push(changesSection(), listSection()); else parts.push(emptySection());
+    // The limit that every package and change shares is written once, above them.
+    if (saved.items.length) parts.push(node('p', 'note my-nostock', t.myNoStock), changesSection(), listSection()); else parts.push(emptySection());
     parts.push(footSection());
   }
   parts.filter(Boolean).forEach(p => root.appendChild(p));

@@ -371,23 +371,14 @@ function padVnr(value) { const v = String(value ?? '').trim(); return /^[0-9]{1,
 function apteekkiUrl(value) { const v = padVnr(value); return v ? `https://www.apteekki.fi/laakehaku.html?ehto=${v}` : ''; }
 function farmastoUrl(value) { const v = padVnr(value); return v ? `https://www.farmasto.fi/search?q=${v}` : ''; }
 const OUTSIDE = 'target="_blank" rel="noopener"';
-// The small link of one package in a list of interchangeable packages: only the name of the service, so the list says nothing about stock.
-// The accessible name adds which package it is for.
-function stockLink(p) {
+// The small link of one package in a list of interchangeable packages: the name of the service, or `action` where the column heading names it
+// (the medicine page). Neither says anything about stock. The accessible name adds which package it is for.
+function stockLink(p, action = '') {
   const url = apteekkiUrl(p.vnr), t = copy[language];
   if (!url) return '';
   const what = [nameWithStrength(p) || p.name, packText(p), `VNR ${padVnr(p.vnr)}`].filter(Boolean).join(', ');
-  return `<a class="stock-link" href="${esc(url)}" ${OUTSIDE} aria-label="${esc(t.linkStockSmallLabel(what))}"><span>Apteekki.fi</span>${uiIcon('external', 16)}</a>`;
+  return `<a class="stock-link" href="${esc(url)}" ${OUTSIDE} aria-label="${esc((action ? t.checkStockLabel : t.linkStockSmallLabel)(what))}"><span>${esc(action || 'Apteekki.fi')}</span>${uiIcon('external', 16)}</a>`;
 }
-// The two cards of one package, in the style of the Research card on the Trends page.
-function serviceLinksMarkup(value) {
-  const t = copy[language];
-  if (!padVnr(value)) return '';
-  const card = (url, icon, service, action, note) => `<a class="path path-go" href="${esc(url)}" ${OUTSIDE}>${uiIcon(icon, 28)}<span class="path-body"><strong>${service}</strong><span>${esc(t.linksOpens)}</span></span>`
-    + `<span class="btn"><span>${esc(action)}</span><span aria-hidden="true">→</span></span><span class="path-note">${esc(note)}</span></a>`;
-  return `<section class="vnr-links" aria-label="${esc(t.linksLabel)}">${card(apteekkiUrl(value), 'pharmacy', 'Apteekki.fi', t.linkStockButton, t.linkStockNote)}${card(farmastoUrl(value), 'info', 'Farmasto', t.linkInfoButton, t.linkInfoNote)}</section>`;
-}
-
 // ---- Status, sorting and filters
 const DAY = 86400000;
 // 'Starting within 2 weeks': the start is after the data date and at most 14 days after it. scripts/slices.py SOON_DAYS is the same.
@@ -439,14 +430,14 @@ function impactOf(e) {
   if (IMPACT_LEVELS.includes(named) || named === 'unknown') return named;
   return isVet(e) ? 'vet' : !e.substitution_group ? 'nogroup' : e.other_packages_count > 0 ? 'substitute' : 'no_alternative';
 }
-// The plain label with its reason, for a package card and the medicine page.
+// The alternatives line of a package card: the short label and, when packages are found, their number. What the label means is written
+// once on the page that holds the cards (listNote), never in the card.
 function impactLine(e) {
-  const level = impactOf(e), t = copy[language];
-  return level === 'substitute' ? t.impactCard_substitute(e.other_packages_count || 0) : t['impactCard_' + level];
+  const level = impactOf(e), label = copy[language]['impactChip_' + level], n = e.other_packages_count || 0;
+  return level === 'substitute' && n ? `${label} (${numberText(n)})` : label;
 }
-function impactBadge(e, tag = 'p') {
-  const level = impactOf(e);
-  return `<${tag} class="impact impact-${level}">${uiIcon(level, 20)}<span>${esc(impactLine(e))}</span><span class="impact-chip">${esc(copy[language]['impactChip_' + level])}</span></${tag}>`;
+function impactBadge(e) {
+  return `<p class="impact impact-${impactOf(e)}">${esc(impactLine(e))}</p>`;
 }
 // Strengths of one medicine side by side: "10/20/30 mg" when they share a unit, else listed in order.
 function mergedStrengths(list) {
@@ -528,7 +519,7 @@ function pastRow(e, level = 3) {
   return `<article class="pkg pkg-past"><p class="pkg-tab">${uiIcon('ended', 18)}<span>${esc(t.pastStatus)}</span></p>`
     + `<div class="pkg-main"><span class="pkg-icon" title="${esc(kindLabel(formKind(e.form)))}">${formIcon(formKind(e.form), 40)}</span><div class="pkg-id"><h${level} class="pkg-name"><a href="${esc(resultHref(e))}">${esc(e.name || t.unavailable)}</a></h${level}>`
     + (spec.length ? `<p class="form pkg-spec">${spec.map(x => `<span>${esc(x)}</span>`).join(' ')}</p>` : '')
-    + `<ul class="past-notes">${pastNotes(e).map(x => `<li>${esc(x)}</li>`).join('')}</ul><p class="past-open">${esc(t.pastOpen)}${uiIcon('chevron', 16)}</p></div></div></article>`;
+    + `<ul class="past-notes">${pastNotes(e).map(x => `<li>${esc(x)}</li>`).join('')}</ul></div></div></article>`;
 }
 
 // ---- Package card: the shelf label. Status tab, pictogram, name, strength and pack, form and group, dates.
@@ -542,15 +533,33 @@ function pkgCard(e, now = todayUTC(), level = 3, medicine = false, groupLink = f
   const t = copy[language], start = parsedDate(e.UnavailableFrom), end = parsedDate(e.EndingDate), status = statusOf(e, now);
   const late = status === 'now' && end && end.valueOf() < now;
   const spec = [strengthShown(e), packText(e)].filter(Boolean), kind = formKind(e.form), formName = formText(e.form), group = groupName(e.atc);
-  const startNote = !start ? '' : status === 'soon' ? (startPassed(e, now) ? t.startPassed : '') : t.daysAgo(daysBetween(start.valueOf(), now));
+  // The short label only: the sentence about a passed start is written once on the page that holds the cards.
+  const startNote = !start ? '' : status === 'soon' ? (startPassed(e, now) ? t.startPassedShort : '') : t.daysAgo(daysBetween(start.valueOf(), now));
   return `<article class="pkg pkg-${status}"><p class="pkg-tab">${uiIcon(status === 'soon' ? 'soon' : status === 'unknown' ? 'unknown' : 'now', 18)}<span>${esc(statusLabel(status))}</span></p>`
     + `<div class="pkg-main"><span class="pkg-icon" title="${esc(kindLabel(kind))}">${formIcon(kind, 40)}</span><div class="pkg-id"><h${level} class="pkg-name"><a href="${esc(resultHref(e, medicine))}">${esc(e.name || t.unavailable)}</a></h${level}>`
     + (spec.length ? `<p class="form pkg-spec">${spec.map(x => `<span>${esc(x)}</span>`).join(' ')}</p>` : '')
-    + `<p class="pkg-kind">${[formName, group].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}${isVet(e) ? `<span class="vet">${esc(t.veterinary)}</span>` : ''}</p></div></div>`
+    + `<p class="pkg-kind">${[formName, group].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}${isVet(e) && e.removed_on ? `<span class="vet">${esc(t.veterinary)}</span>` : ''}</p></div></div>`
     + `<dl class="pkg-dates"><div><dt>${esc(status === 'soon' ? t.startsLabel : t.fromLabel)}</dt><dd>${esc(dateText(e.UnavailableFrom))}${startNote ? `<small>${esc(startNote)}</small>` : ''}</dd></div>`
     + `<div><dt>${esc(t.backLabel)}</dt><dd>${end ? esc(dateText(e.EndingDate)) : esc(t.notKnown)}${late ? `<small class="late">${esc(lateText(e, t))}</small>` : ''}</dd></div></dl>`
     + (e.removed_on ? '' : impactBadge(e))
     + (groupLink && !e.removed_on && e.substitution_group && !isVet(e) ? `<p class="pkg-group"><a href="group.html?g=${encodeURIComponent(e.substitution_group)}">${esc(t.grpPackages)}</a></p>` : '') + '</article>';
+}
+
+// The one note above a page's package cards (scripts/pages.py list_note). A browser can keep an older page and still get this script,
+// because the new file is served at the old address: a page without the note gets it here, above the element `listId`.
+function showListNote(listId, shown, passed) {
+  const t = copy[language];
+  let note = $('list-note');
+  if (!note) {
+    note = document.createElement('div');
+    note.id = 'list-note';
+    note.className = 'list-note';
+    note.dataset.made = 'true';
+    $(listId).parentNode.insertBefore(note, $(listId));
+  }
+  if (note.dataset.made) note.innerHTML = `<p><span>${esc(t.listNote)}</span> <a href="about.html#impact">${esc(t.impactLink)}</a></p>${passed ? `<p>${esc(t.startPassed)}</p>` : ''}`;
+  else if ($('list-note-start')) $('list-note-start').hidden = !passed;
+  note.hidden = !shown;
 }
 
 // ---- Timeline model for one package: where the reported start, today and the company's estimate fall.
@@ -581,6 +590,8 @@ function captureSentences(e, t) {
   if (e.removed_after_gap && e.removed_on) out.push(t.tlGap(d(e.last_seen), d(e.removed_on)));
   return out;
 }
+// "2 days ago" under a date that is labelled "Reported start"; the day itself is "Today".
+const agoText = (days, t) => days ? t.daysAgo(days) : t.tlToday;
 // One track with markers in time order and the actual dates next to each marker.
 // `opts.bare` gives the track and notes without a panel and title, for a page that draws several timelines; `opts.level` is the heading level of its earlier estimates.
 function timelineMarkup(e, archive, opts = {}) {
@@ -588,7 +599,7 @@ function timelineMarkup(e, archive, opts = {}) {
   const base = copy[language], t = opts.notice ? {...base, tlLastListed: base.mdLastListed, tlGone: base.mdGone, tlListedFrom: base.mdListedFrom, tlListedAtFirst: base.mdListedAtFirst, tlListedOne: base.mdListedOne} : base;
   const now = archive ? parsedDate(e.last_seen).valueOf() : todayUTC(), model = timelineModel(e, now);
   const items = {
-    start: [t.tlStart, dateText(e.UnavailableFrom), !archive && model.daysSinceStart !== null ? t.tlDuration(model.daysSinceStart) : !archive && model.startPassed ? t.startPassed : ''],
+    start: [t.tlStart, dateText(e.UnavailableFrom), !archive && model.daysSinceStart !== null ? (opts.ago ? agoText(model.daysSinceStart, t) : t.tlDuration(model.daysSinceStart)) : !archive && model.startPassed ? t.startPassedShort : ''],
     today: [archive ? t.tlLastListed : t.tlToday, dateText(new Date(now).toISOString().slice(0, 10)), archive && e.removed_on ? t.tlGone(dateText(e.removed_on)) : ''],
     end: [t.tlEnd, dateText(e.EndingDate), model.late ? t.tlPast(model.daysPastEstimate) : model.estimatePast ? t.estimatePassed : !archive && model.daysToEstimate !== null ? t.tlRemaining(model.daysToEstimate) : '']
   };
@@ -596,17 +607,24 @@ function timelineMarkup(e, archive, opts = {}) {
   const iso = {start: e.UnavailableFrom, end: e.EndingDate, today: new Date(now).toISOString().slice(0, 10)};
   const unknownBetween = (x, y) => { const [a, b] = [iso[x], iso[y]].sort(); return (e.gaps || []).some(g => g.from < b && g.to > a); };
   const tone = model.late ? 'late' : model.status === 'soon' ? 'soon' : 'now';
-  const todayAt = model.order.indexOf('today');
+  const todayAt = model.order.indexOf('today'), used = new Set();
   const track = model.order.map((key, i) => {
     const [label, date, note] = items[key], prev = model.order[i - 1];
     // The connector before a marker is solid when that stretch has happened, dashed when it is still ahead.
     const base = !prev ? '' : model.status === 'soon' && (model.startPassed || model.estimatePast) ? 'seg-ahead' : (prev === 'end' && key === 'today') ? 'seg-over' : (i - 1 >= todayAt) ? 'seg-ahead' : `seg-done seg-${tone}`;
     const seg = base && base !== 'seg-ahead' && unknownBetween(prev, key) ? 'seg-unknown' : base;
+    if (seg) used.add(seg.split(' ')[0]);
     return `<li class="tl-item tl-${key} ${seg}${key === 'end' && model.late ? ' is-late' : ''}"><span class="tl-dot" aria-hidden="true"></span><strong>${esc(label)}</strong><span class="tl-date">${esc(date)}</span>${note ? `<small>${esc(note)}</small>` : ''}${key === 'end' && model.late ? `<small class="late-flag">${esc(lateText(e, t))}</small>` : ''}</li>`;
   }).join('');
-  const range = archive || (e.gaps && e.gaps.length) ? `<p class="note">${esc(captureSentences(e, t).join(' '))}</p>` : '';
-  const h = opts.level || 3, earlier = model.earlier.length ? `<div class="tl-earlier"><h${h}>${esc(t.tlEarlier)}</h${h}>${opts.bare ? '' : `<p>${esc(t.tlEarlierNote)}</p>`}<ul>${model.earlier.map(x => `<li><span class="tl-date">${esc(dateText(x.date))}</span><small>${esc(t.tlSeen(dateText(x.seen)))}</small></li>`).join('')}${model.hasEnd ? `<li class="is-now"><span class="tl-date">${esc(dateText(e.EndingDate))}</span><small>${esc(t.tlCurrent)}</small></li>` : ''}</ul></div>` : '';
-  const body = `<ol class="tl-track tl-count-${model.order.length}">${track}</ol>${range}${model.hasEnd ? '' : `<p class="note">${esc(t.tlNoEnd)}</p>`}${earlier}`;
+  // `opts.noRange`: the page says elsewhere (its history section) when the notice was seen.
+  const range = !opts.noRange && (archive || (e.gaps && e.gaps.length)) ? `<p class="note">${esc(captureSentences(e, t).join(' '))}</p>` : '';
+  // `opts.key`: each line style that the track uses, in words.
+  const words = {'seg-done': archive ? t.tlKeyPast : t.tlKeyDone, 'seg-over': t.tlKeyOver, 'seg-ahead': model.status === 'soon' ? t.tlKeyUnconfirmed : t.tlKeyAhead, 'seg-unknown': t.tlKeyUnknown};
+  const key = opts.key ? `<ul class="tl-key">${Object.keys(words).filter(k => used.has(k)).map(k => `<li>${esc(words[k])}</li>`).join('')}</ul>` : '';
+  // `opts.foldEarlier` (the medicine page) keeps the earlier estimates closed, with their number in the summary.
+  const h = opts.level || 3, list = model.earlier.length ? `${opts.bare ? '' : `<p>${esc(t.tlEarlierNote)}</p>`}<ul>${model.earlier.map(x => `<li><span class="tl-date">${esc(dateText(x.date))}</span><small>${esc(t.tlSeen(dateText(x.seen)))}</small></li>`).join('')}${model.hasEnd ? `<li class="is-now"><span class="tl-date">${esc(dateText(e.EndingDate))}</span><small>${esc(t.tlCurrent)}</small></li>` : ''}</ul>` : '';
+  const earlier = !list ? '' : opts.foldEarlier ? `<details class="tl-earlier read-more"><summary>${esc(t.tlEarlier)} (${model.earlier.length})</summary><div>${list}</div></details>` : `<div class="tl-earlier"><h${h}>${esc(t.tlEarlier)}</h${h}>${list}</div>`;
+  const body = `<ol class="tl-track tl-count-${model.order.length}">${track}</ol>${key}${range}${model.hasEnd ? '' : `<p class="note">${esc(t.tlNoEnd)}</p>`}${earlier}`;
   return opts.bare ? `<div class="timeline">${body}</div>` : `<section class="panel timeline" aria-labelledby="tl-title"><h2 id="tl-title">${esc(t.timelineTitle)}</h2>${body}</section>`;
 }
 

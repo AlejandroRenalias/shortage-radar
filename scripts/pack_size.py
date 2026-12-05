@@ -99,6 +99,35 @@ def verify(release, listed, products, group_key):
     return release
 
 
+def _code(release, vnr, group):
+    """The code of a package of `group`, or ''. A code counts only when Kanta puts the package in the same group as the register;
+    otherwise it is as good as missing."""
+    theirs, code = release.packages.get(vnr) or ('', '')
+    return code if theirs == group else ''
+
+
+def size_classes(release, listed, products, members, group_key):
+    """For the medicine page: {listed vnr: {vnr of another package of its group: 'same' | 'other'}}, by the codes that `fields_for` counts.
+    A package that is not named has no known class: a missing code is never read as another pack size. Which packages are alternatives
+    is not decided here."""
+    out = {}
+    if not release.ok:
+        return out
+    try:
+        for vnr in listed:
+            product = products.get(vnr)
+            group = group_key(product) if product is not None and level(product) != 'vet' else None
+            mine = _entry(release, product, vnr) if group else None
+            if not mine or not mine[1] or mine[0] != group:
+                continue
+            own = {vnr, product.get('current_vnr')}
+            codes = {p['vnr']: _code(release, p['vnr'], group) for p in members.get(group, []) if p['vnr'] not in own}
+            out[vnr] = {v: 'same' if code == mine[1] else 'other' for v, code in sorted(codes.items()) if code}
+    except Exception:  # never stop the shortage data: the page then says that the pack size is not known
+        return {}
+    return out
+
+
 def fields_for(release, vnr, product, listed, members, day, group_key):
     """The FIELDS of one listed package. `product` is its entry of build.register (None when the register does not have it), `members` the
     {group: [package]} that build.register filled, `listed` the VNRs of the shortage file, `day` the day the register was read for."""
@@ -118,10 +147,9 @@ def fields_for(release, vnr, product, listed, members, day, group_key):
     mine = _entry(release, product, vnr)
     if not mine or not mine[1] or mine[0] != group:
         return out
-    # A code counts only when Kanta puts the package in the same group as the register; otherwise it is as good as missing.
-    codes = {v: release.packages[v][1] for v in vnrs if v in release.packages and release.packages[v][0] == group}
-    same = {v for v in vnrs if codes.get(v) == mine[1]}
-    other = {v for v in vnrs if codes.get(v) and codes[v] != mine[1]}
+    codes = {v: _code(release, v, group) for v in vnrs}
+    same = {v for v in vnrs if codes[v] == mine[1]}
+    other = {v for v in vnrs if codes[v] and codes[v] != mine[1]}
     if not same and len(other) < len(vnrs):
         return out
     return dict(zip(FIELDS, (SAME_SIZE if same else OTHER_SIZE_ONLY, len(same), len(other), holder_count([p for p in available if p['vnr'] in same]))))
