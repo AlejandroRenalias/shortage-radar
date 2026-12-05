@@ -4,6 +4,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+import check_design
 from pages import PAGES, footer, header, render_pages
 from site_url import SITE_URL, page_url
 
@@ -336,11 +337,30 @@ def test_home_extras_are_not_hidden_on_phones_and_a_search_is_the_only_thing_tha
 
 def test_phone_home_puts_the_extras_right_under_the_search_with_no_spacer():
     css = (ROOT / 'site' / 'style.css').read_text(encoding='utf-8')
-    # No min-height on the first block, so no empty area sits between the search and the status card.
-    first = [rule for rule in re.findall(r'\.pt-first\{[^}]*\}', css) if 'min-height:0' not in rule]
+    # No min-height on the first block, so no empty area sits between the search and the status text.
+    first = re.findall(r'\.pt-first\{[^}]*\}', css)
     assert first and all('min-height' not in rule for rule in first)
-    # The phone block (below 720px) keeps the card, the week facts and the shortcuts shown at 390px; only the long notes may go.
-    phone = css[css.index('@media (max-width:719px){\n  .pt{'):css.index('@media (min-width:720px){\n  html[data-page="index"] main')]
-    assert '.pt-extra{margin-top:var(--s3)' in phone
-    hidden = re.findall(r'([^{}]+)\{display:none\}', phone)
-    assert all(sel.strip() in ('.pt-fact-note', '.pt-go-text span') for sel in hidden), hidden
+    # No width hides a part of the home page: only the hidden attribute and a search do.
+    hidden = [sel.strip() for sel in re.findall(r'([^{}\n]*\.pt[^{}\n]*)\{display:none\}', css)]
+    assert all(sel.endswith('[hidden]') or sel in ('.pt-searching .pt-extra', '.pt-results:empty', '.pt-fresh span:empty') for sel in hidden), hidden
+
+
+def test_home_has_no_decoration_and_a_labelled_search_field():
+    html = render_pages(749)['index.html']
+    main = html[html.index('<main'):html.index('</main>')]
+    # No picture, icon, gradient art or visually hidden field label (docs/DESIGN.md).
+    assert '<svg' not in main and 'pt-art' not in main
+    assert '<label for="q" data-i18n="ptLabel">Medicine name</label>' in main
+
+
+def test_home_styles_break_no_design_rule():
+    css = (ROOT / 'site' / 'style.css').read_text(encoding='utf-8')
+    found = [(line, selector, rule) for line, selector, rule, _ in check_design.violations(css) if '.pt' in selector or 'data-page="index"' in selector]
+    assert found == []
+    # The older shared styles that the home page uses are taken back on the page.
+    # .pt-dates is also used by the static laake/ pages: their rules stay, and the home page's own rules are scoped under .pt.
+    assert '.pt-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3);align-items:start;padding:var(--s2) 0}' in css
+    assert '.pt .pt-dates{gap:var(--s4);padding:0}' in css
+    for selector in ('.pt .state{', '.pt .pt-info{', '.pt-search .searchrow{border-radius:var(--r-ctl)', 'html[data-page="index"] .stale,html[data-page="index"] .noscript{background:var(--white)'):
+        assert selector in css, selector
+
