@@ -281,6 +281,7 @@ select{font:inherit;min-height:48px;width:100%;border:2px solid var(--line-stron
 .longest{list-style:none;margin:0;padding:0;display:grid;gap:14px}
 .longest li{display:flex;justify-content:space-between;gap:12px;padding-bottom:14px;border-bottom:1px solid var(--line)}
 .longest li:last-child{border-bottom:0;padding-bottom:0}
+.longest li>span:first-child{min-width:0;overflow-wrap:anywhere}
 .longest small{display:block;color:var(--muted);font-size:.9375rem}
 .duration{font-weight:400;white-space:nowrap;font-variant-numeric:tabular-nums}
 .big-note{font-size:1.1875rem;font-weight:400}
@@ -867,8 +868,8 @@ html[data-page="shortages"] .cell-k{display:none}
 html[data-page="shortages"] .cell-k.cell-keep{display:block;color:var(--muted);font-size:15px}
 @media (min-width:1100px){
   html[data-page="shortages"] .short-table{table-layout:fixed}
-  html[data-page="shortages"] .short-table thead th:first-child{width:29%}
-  html[data-page="shortages"] .short-table thead th:nth-child(2){width:180px}
+  html[data-page="shortages"] .short-table thead th:first-child{width:27%}
+  html[data-page="shortages"] .short-table thead th:nth-child(2){width:200px}
   html[data-page="shortages"] .short-table thead th:nth-child(3){width:15%}
   html[data-page="shortages"] .short-table thead th:nth-child(4){width:16%}
   html[data-page="shortages"] .cell-date .cell-v{white-space:nowrap}
@@ -1025,7 +1026,7 @@ html[data-page="medicine"]{font-size:18px;line-height:1.55}
 [data-page="medicine"] .alt-pack span{font-size:.9rem;color:var(--ink)}
 [data-page="medicine"] .alt-holder{color:var(--ink)}
 [data-page="medicine"] .alt-table .stock-link{margin-top:-11px;font-size:.9167rem}
-@media (min-width:720px){[data-page="medicine"] .alt-pack{width:28%}[data-page="medicine"] .alt-holder{width:21%}[data-page="medicine"] .alt-state{width:33%}[data-page="medicine"] .alt-link{width:18%}[data-page="medicine"] .alt-table .stock-link{white-space:normal}}
+@media (min-width:720px){[data-page="medicine"] .alt-pack{width:27%}[data-page="medicine"] .alt-holder{width:20%}[data-page="medicine"] .alt-state{width:36%}[data-page="medicine"] .alt-link{width:17%}[data-page="medicine"] .alt-table .stock-link{white-space:normal}}
 @media (max-width:719px){
   [data-page="medicine"] .alt-table tr{padding:var(--s4) 0;row-gap:var(--s1);border-top:0;border-bottom:1px solid var(--line)}
   [data-page="medicine"] .alt-table td{padding:0;border:0}
