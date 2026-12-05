@@ -371,24 +371,14 @@ function padVnr(value) { const v = String(value ?? '').trim(); return /^[0-9]{1,
 function apteekkiUrl(value) { const v = padVnr(value); return v ? `https://www.apteekki.fi/laakehaku.html?ehto=${v}` : ''; }
 function farmastoUrl(value) { const v = padVnr(value); return v ? `https://www.farmasto.fi/search?q=${v}` : ''; }
 const OUTSIDE = 'target="_blank" rel="noopener"';
-// The small link of one package in a list of interchangeable packages: only the name of the service, so the list says nothing about stock.
-// The accessible name adds which package it is for.
-function stockLink(p) {
+// The small link of one package in a list of interchangeable packages: the name of the service, or `action` where the column heading names it
+// (the medicine page). Neither says anything about stock. The accessible name adds which package it is for.
+function stockLink(p, action = '') {
   const url = apteekkiUrl(p.vnr), t = copy[language];
   if (!url) return '';
   const what = [nameWithStrength(p) || p.name, packText(p), `VNR ${padVnr(p.vnr)}`].filter(Boolean).join(', ');
-  return `<a class="stock-link" href="${esc(url)}" ${OUTSIDE} aria-label="${esc(t.linkStockSmallLabel(what))}"><span>Apteekki.fi</span>${uiIcon('external', 16)}</a>`;
+  return `<a class="stock-link" href="${esc(url)}" ${OUTSIDE} aria-label="${esc((action ? t.checkStockLabel : t.linkStockSmallLabel)(what))}"><span>${esc(action || 'Apteekki.fi')}</span>${uiIcon('external', 16)}</a>`;
 }
-// The two services of one package: plain text links with the external-link mark, each with its own note. That they open in a new tab is said once.
-function serviceLinksMarkup(value) {
-  const t = copy[language];
-  if (!padVnr(value)) return '';
-  const item = (url, service, action, note) => `<li><a class="ext-link" href="${esc(url)}" ${OUTSIDE}><span>${esc(action)} (${service})</span>${uiIcon('external', 16)}</a>`
-    + `<p class="path-note">${esc(note)}</p></li>`;
-  return `<section class="vnr-links" aria-labelledby="links-title"><h2 id="links-title">${esc(t.linksLabel)}</h2><ul>${item(apteekkiUrl(value), 'Apteekki.fi', t.linkStockButton, t.linkStockNote)}${item(farmastoUrl(value), 'Farmasto', t.linkInfoButton, t.linkInfoNote)}</ul>`
-    + `<p class="links-opens">${esc(t.linksOpens)}</p></section>`;
-}
-
 // ---- Status, sorting and filters
 const DAY = 86400000;
 // 'Starting within 2 weeks': the start is after the data date and at most 14 days after it. scripts/slices.py SOON_DAYS is the same.
@@ -600,6 +590,8 @@ function captureSentences(e, t) {
   if (e.removed_after_gap && e.removed_on) out.push(t.tlGap(d(e.last_seen), d(e.removed_on)));
   return out;
 }
+// "2 days ago" under a date that is labelled "Reported start"; the day itself is "Today".
+const agoText = (days, t) => days ? t.daysAgo(days) : t.tlToday;
 // One track with markers in time order and the actual dates next to each marker.
 // `opts.bare` gives the track and notes without a panel and title, for a page that draws several timelines; `opts.level` is the heading level of its earlier estimates.
 function timelineMarkup(e, archive, opts = {}) {
@@ -607,7 +599,7 @@ function timelineMarkup(e, archive, opts = {}) {
   const base = copy[language], t = opts.notice ? {...base, tlLastListed: base.mdLastListed, tlGone: base.mdGone, tlListedFrom: base.mdListedFrom, tlListedAtFirst: base.mdListedAtFirst, tlListedOne: base.mdListedOne} : base;
   const now = archive ? parsedDate(e.last_seen).valueOf() : todayUTC(), model = timelineModel(e, now);
   const items = {
-    start: [t.tlStart, dateText(e.UnavailableFrom), !archive && model.daysSinceStart !== null ? t.tlDuration(model.daysSinceStart) : !archive && model.startPassed ? t.startPassedShort : ''],
+    start: [t.tlStart, dateText(e.UnavailableFrom), !archive && model.daysSinceStart !== null ? (opts.ago ? agoText(model.daysSinceStart, t) : t.tlDuration(model.daysSinceStart)) : !archive && model.startPassed ? t.startPassedShort : ''],
     today: [archive ? t.tlLastListed : t.tlToday, dateText(new Date(now).toISOString().slice(0, 10)), archive && e.removed_on ? t.tlGone(dateText(e.removed_on)) : ''],
     end: [t.tlEnd, dateText(e.EndingDate), model.late ? t.tlPast(model.daysPastEstimate) : model.estimatePast ? t.estimatePassed : !archive && model.daysToEstimate !== null ? t.tlRemaining(model.daysToEstimate) : '']
   };

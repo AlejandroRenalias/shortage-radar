@@ -644,8 +644,8 @@ test('pack sizes use the unit and the form is named on its own line', () => {
 
 test('what to do names the pharmacy and points to Fimea without contact data', () => {
   const copy = vm.runInContext('copy', context);
-  assert.match(copy.en.whatText, /^Ask your pharmacy\./);
-  assert.match(copy.fi.whatText, /^Kysy apteekista\./);
+  assert.match(copy.en.whatText, /^Ask your pharmacy if /);
+  assert.match(copy.fi.whatText, /^Kysy apteekista, /);
   assert.equal(copy.en.moreInfo('Example Oy'), 'For more about this package, contact the company (Example Oy).');
   assert.equal(copy.en.moreInfoUrl, 'https://fimea.fi/en/databases_and_registers/shortages');
   assert.equal(copy.fi.moreInfoUrl, 'https://fimea.fi/laakehaut_ja_luettelot/saatavuushairio-uusi');
@@ -944,7 +944,7 @@ test('the advice opens with the ask, and the explanations under a label do not r
   }
   // "What to do" is the first thing under the status, so it opens with the ask; the Finnish pages (laake/) put their own ask before whatTextRest.
   assert.doesNotMatch(copy.en.whatTextRest, /Ask your pharmacy/); assert.doesNotMatch(copy.fi.whatTextRest, /Kysy apteekista/);
-  assert.match(copy.en.whatText, /^Ask your pharmacy\./); assert.match(copy.fi.whatText, /^Kysy apteekista\./);
+  assert.match(copy.en.whatText, /^Ask your pharmacy if /); assert.match(copy.fi.whatText, /^Kysy apteekista, /);
   setLanguage(context, 'en');
   for (const lang of ['en', 'fi']) for (const key of Object.keys(copy[lang])) assert.doesNotMatch(key, /^(delay|how(Text|First|NoEstimate|Start|End|Changed|Gap)|byCompany)/, `${lang} ${key} was removed with the delay share and the company ranking`);
 });
@@ -960,9 +960,9 @@ test('veterinary packages are told to ask the veterinarian or pharmacy, not give
   const vet = env.whatMarkup({atc:'QN02BA', Company:'Vet Oy', other_packages_count:3}, 'now');
   assert.match(vet, /Ask your veterinarian or pharmacy/); assert.doesNotMatch(vet, /pharmacist or doctor|substitution group/);
   const human = env.whatMarkup({atc:'N02BA', Company:'Oy', other_packages_count:3}, 'now');
-  assert.match(human, /<p>Ask your pharmacy\./);
-  assert.match(human, /<p>Ask your pharmacy\.[^<]*Do not stop or change your medicine/);
-  assert.match(env.whatMarkup({atc:'N02BA', Company:'Oy', other_packages_count:0}, 'left'), /<p>Ask your pharmacy\./);
+  assert.match(human, /<p>Ask your pharmacy /);
+  assert.match(human, /<p>Ask your pharmacy [^<]*Do not stop or change your medicine/);
+  assert.match(env.whatMarkup({atc:'N02BA', Company:'Oy', other_packages_count:0}, 'left'), /<p>Ask your pharmacy /);
   // "Ask your veterinarian" is said once on the page, under "What to do"; the alternatives line says why there is no table.
   const vetImpact = env.impactMarkup({atc:'QN02BA', NordicArticleNumber:'123456'}, {});
   assert.match(vetImpact, /Substitution groups are for human medicines/); assert.doesNotMatch(vetImpact, /Ask your veterinarian|Substitution group /);
@@ -1372,12 +1372,15 @@ test('the safety wording: one label for an interchangeable package, no "usually"
   assert.match(copy.fi.privacyText, /Siksi Cloudflare \(pääosoite\) tai GitHub \(kopio\) saa jokaisesta sivupyynnöstä tavanomaiset tekniset tiedot, kuten IP-osoitteesi\./);
   assert.doesNotMatch(copy.en.privacyText + copy.fi.privacyText, /Nothing is sent to anyone|Mitään ei lähetetä kenellekään/);
   // The advice on a medicine page: do not stop, change or start another product; the urgency line.
-  for (const key of ['whatText', 'whatTextRest']) {
+  // The short advice in view, and the longer one, folded under it on the medicine page.
+  assert.match(copy.en.whatText, /Do not stop or change your medicine without asking a pharmacist or doctor\./);
+  assert.match(copy.fi.whatText, /Älä lopeta tai vaihda lääkettäsi kysymättä ensin farmaseutilta tai lääkäriltä\./);
+  for (const key of ['whatTextRest']) {
     assert.match(copy.en[key], /Do not stop or change your medicine, or start a different product you have at home, without asking a pharmacist or doctor first\./);
     assert.match(copy.fi[key], /Älä lopeta tai vaihda lääkettäsi äläkä ota käyttöön kotona olevaa toista valmistetta kysymättä ensin farmaseutilta tai lääkäriltä\./);
     assert.doesNotMatch(copy.en[key], /Do not stop taking a medicine/);
   }
-  assert.equal(copy.en.whatUrgent, 'If you are about to run out of a medicine you need, contact your pharmacy or doctor now. In an emergency, call 112.');
+  assert.equal(copy.en.whatUrgent, 'If you are about to run out, contact your pharmacy or doctor now. In an emergency, call 112.');
   assert.match(copy.fi.whatUrgent, /ota heti yhteys apteekkiin tai lääkäriin\. Hätätilanteessa soita numeroon 112\.$/);
   assert.equal(copy.en.desc_index, 'Is your medicine on Fimea’s shortage list? See the reported start and the company’s estimated end.');
   assert.match(copy.fi.desc_index, /^Onko lääkkeelläsi saatavuushäiriö\?/);
@@ -1476,7 +1479,7 @@ test('an unknown medicine address shows a helpful state, and the copy of both la
   env.render();
   assert.match(get('medicines').innerHTML, /Lääkettä ei löytynyt/); assert.match(get('medicines').innerHTML, /action="shortages\.html"/);
   const en = Object.keys(vm.runInContext('copy.en', context)).filter(k => /^md|_medicines$/.test(k)), fi = Object.keys(vm.runInContext('copy.fi', context)).filter(k => /^md|_medicines$/.test(k));
-  assert.deepEqual(en, fi); assert.equal(en.length, 28);
+  assert.deepEqual(en, fi); assert.equal(en.length, 30);
 });
 
 test('search results open the medicine page when the build made one, else the package page; past shortages keep working', () => {

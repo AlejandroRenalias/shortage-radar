@@ -81,7 +81,7 @@ test('C4: the history counts observed listing periods, not company reports', () 
 test('C5: following and searching say what the browser asks the site host for', () => {
   const copy = copyOf(env());
   for (const key of ['followNote', 'privacyText', 'myEmptyIntro']) {
-    assert.match(copy.en[key], /browser/, key); assert.match(copy.en[key], /public package data files/, key);
+    assert.match(copy.en[key], /browser/, key); assert.match(copy.en[key], /public package data/, key);
     assert.match(copy.fi[key], /selai/, key); assert.match(copy.fi[key], /pakkaustietotiedostoja/, key);
   }
   assert.match(copy.en.privacyText, /search link[^.]*contains the search text/);

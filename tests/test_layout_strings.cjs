@@ -60,12 +60,12 @@ test('search results keep every sentence, link only where a medicine page exists
 });
 
 const MEDICINE = {
-  en: {all: ['Saved in this browser, no account. If you follow, the browser asks the site host for public package data files based on your list.', 'Do not stop or change your medicine, or start a different product you have at home, without asking a pharmacist or doctor first.', 'Reported start', 'Company’s estimated end'],
+  en: {all: ['Saved in this browser, no account. The browser requests public package data based on your list.', 'Do not stop or change your medicine, or start a different product you have at home, without asking a pharmacist or doctor first.', 'Reported start', 'Company’s estimated end'],
     current: ['Our reading of Fimea’s basic register, not Fimea’s statement. “On the market” is not a pharmacy stock check.', 'The pharmacist checks which one fits you.', 'Substitution group 0042.'],
-    listed: ['30 days until the estimate', 'Days since the reported start: 10'], upcoming: ['The reported start date has passed. The data does not confirm that the shortage has started.'], left: ['1 Dec 2026']},
+    listed: ['30 days until the estimate', '10 days ago'], upcoming: ['The reported start date has passed. The data does not confirm that the shortage has started.'], left: ['1 Dec 2026']},
   fi: {all: ['Seurantalista tallentuu tähän selaimeen. Et tarvitse tiliä. Jos seuraat, selain pyytää sivuston palvelimelta julkisia pakkaustietotiedostoja listasi perusteella.', 'Älä lopeta tai vaihda lääkettäsi äläkä ota käyttöön kotona olevaa toista valmistetta kysymättä ensin farmaseutilta tai lääkäriltä.', 'Ilmoitettu alkamispäivä', 'Yrityksen arvioima päättyminen'],
     current: ['Oma tulkintamme Fimean perusrekisteristä, ei Fimean kannanotto. Kaupan oleminen ei kerro apteekin varastosta.'],
-    listed: ['30 päivää arvioon'], upcoming: ['Ilmoitettu alkamispäivä on ohi. Aineisto ei vahvista, että häiriö on alkanut.'], left: ['1.12.2026']}
+    listed: ['30 päivää arvioon', '10 päivää sitten'], upcoming: ['Ilmoitettu alkamispäivä on ohi. Aineisto ei vahvista, että häiriö on alkanut.'], left: ['1.12.2026']}
 };
 
 test('the medicine page keeps every sentence for a listed, upcoming and left package', () => {

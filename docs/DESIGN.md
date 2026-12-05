@@ -6,7 +6,7 @@ Shortage Radar is a medical information service. It must look like a sober publi
 
 ## No decoration
 
-No illustrations, background shapes, gradients, hero sections, stat tiles, or icons next to headings, menu items or list rows. If removing an element loses no information and no control, remove it.
+No illustrations, background shapes, gradients, hero sections, stat tiles, or icons next to headings, menu items or list rows. If removing an element loses no information and no control, remove it. Two small marks are allowed on the medicine page: the warning mark before the status word, and a round dot before the data date and before a row's shortage status. Both repeat what the words say.
 
 ## Banned
 
@@ -40,29 +40,36 @@ Font: Atkinson Hyperlegible Next, digits from Public Sans.
 | Body, status, advice | 17 px (never under 16) | 1.5 |
 | Secondary: meta lines, notes under headings, table notes, side-column labels | 15 px (never under 14) | 1.5 |
 | Tables, including column heads | 16 px (never under 15) | 1.45, 12 px above and below each row |
-| H1 | 30 px, 36 px from 600 px | 1.2 |
-| H2 | 24 px, bold; 32 px above it plus a rule, 12 px below | 1.3 |
+| H1 | 30 px, 36 px from 600 px; medicine page 34 px, 42 px from 600 px | 1.2 |
+| H2 | 24 px, bold (medicine page 26 px); 32 px above it plus a rule, 12 px below | 1.3 |
 | H3 | 19 px, bold; 32 px above, 8 px below | 1.35 |
-| Timeline and key-fact dates; VNR and ATC | 19 px bold; 21 px bold | 1.4 |
+| Medicine head: strength and pack size; form and group; data date | 21 px; 16 px; 15 px | 1.4 |
+| Status box: status word; estimate line; Fimea sentence; register and stock line | 17 px bold; 20 px bold; 16 px; 15 px | 1.4 to 1.5 |
+| Buttons; notes under a button, under Follow and under key facts | 17 px bold; 15 px (14.9) | 1.5 |
+| Counts of other packages; what the check means | 18 px bold; 16 px | 1.5, 1.6 |
+| Key-fact dates, VNR and ATC | 23 px bold | 1.35 |
+| Timeline dates | 19 px bold | 1.4 |
 | Bottom bar, footer notes / header links, footer | 14 to 15 px / 16 px | 1.15 for bar labels |
 
-- A line of text holds about 70 characters (`max-width:48ch`).
+- A line of text holds about 70 characters (`max-width:48ch`). On the medicine page it may be as wide as the content column (`max-width:44rem`, about 90 characters).
 - Numbers, dates and codes use `tabular-nums`.
-- In a table the package name is in normal weight; strength follows the name, pack size is on the next line.
+- Medicine-page tables: package name bold 17 px, strength after the name, pack size on the next line in 15 px; column heads 15 px (14.9) bold; 16 px above and below each row, 8 px at the sides; thin rules, no tinted head.
 
 ## Patterns
 
 - **Page:** flat white, left aligned. Sections are parted by a heading and a thin rule, not by cards. One H1, H2 for sections.
-- **Order (medicine page):** name and status; the timeline; what to do and the main action; the alternatives; then the rest.
+- **Order (medicine page):** name, strength and pack, form and group, with "Data dated" at the top right; the status box; the timeline; what to do and the main actions; the alternatives; then the key facts and secondary actions (a side column on wide screens), history and details.
+- **Status box:** white, thin neutral border (`--line`), the status word in the status colour, then the company's estimate in bold. No tint, no side bar.
+- **Alternatives:** the counts are one plain line, not tiles. A table shows at most 5 rows; the rest opens with "Show N other packages in this class". The link column is headed "Apteekki.fi".
 - **Say a date once on a narrow screen:** when the timeline shows start, today and estimate, the key facts there show only VNR and ATC. The side column on wide screens shows all four.
 - **Box:** only where there is a real boundary, for example the status summary. One per page.
 - **Status:** a short word in the status colour. "No longer on the list" is neutral, not green.
-- **Buttons:** rectangle, 3 px corners, at least 44 px high, no arrows, no icons. One primary action; the others are plain text actions.
-- **Links:** underlined text. An outside service is a text link with the external-link mark. Say once that it opens a new tab.
+- **Buttons:** rectangle, 3 px corners, at least 44 px high (48 px on the medicine page), no arrows, no icons, no external-link mark. One primary action. A second action may be outlined; the rest are plain text actions.
+- **Links:** underlined text. An outside service is a text link with the external-link mark. A link or button to an outside service tells screen readers that it opens a new tab.
 - **Lists:** more than 5 similar items go in a table or in rows with thin rules, never in a card grid. Real `<table>`, left aligned, bold column heads; below 720 px each row stacks.
 - **Forms:** a visible label above each field, rectangular fields, native select, checkbox and radio. No chips.
 - **Lines that mean something** (the timeline) are named in words.
-- **Width:** from 960 px, content plus a side column of key facts, on the same edges as the header.
+- **Width:** from 960 px, content plus a 16.5 rem side column (32 px gap, a thin rule, 24 px inside it), on the same edges as the header. The side column starts beside the status box.
 - **Bottom bar (phones):** flat, same surface and rule as the header.
 - **Check:** every page change has screenshots at 360 and 1280 px, compared with the medicine page.
 

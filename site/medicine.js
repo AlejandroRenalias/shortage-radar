@@ -146,38 +146,57 @@ function statusText(e, status) {
 // number and the ATC code. A record that left the list is counted to its last capture.
 function topDatesMarkup(e, left) {
   const t = copy[language], model = timelineModel(e, left ? parsedDate(e.last_seen).valueOf() : todayUTC());
-  const startNote = !left && model.daysSinceStart !== null ? t.tlDuration(model.daysSinceStart) : '';
+  const startNote = !left && model.daysSinceStart !== null ? agoText(model.daysSinceStart, t) : '';
   const endNotes = model.late ? [t.tlPast(model.daysPastEstimate), lateText(e, t)] : model.estimatePast ? [t.estimatePassed] : !left && model.daysToEstimate !== null ? [t.tlRemaining(model.daysToEstimate)] : [];
   const cell = (label, value, notes, code) => `<div class="${code ? 'fact-code' : 'date-cell'}"><dt>${esc(label)}</dt><dd>${esc(value)}</dd>${notes.map(x => `<dd class="top-note">${esc(x)}</dd>`).join('')}</div>`;
-  // With a start and an estimate the timeline above shows both dates (and today, or the last listing), so a narrow screen shows only the codes here (style.css).
+  // With a start and an estimate the timeline shows both dates (and today, or the last listing), so a narrow screen shows only the codes here (style.css).
   const inTimeline = parsedDate(e.UnavailableFrom) && parsedDate(e.EndingDate);
   return `<dl class="top-dates${inTimeline ? ' dates-in-timeline' : ''}">${cell(t.tlStart, e.UnavailableFrom ? dateText(e.UnavailableFrom) : t.notKnown, startNote ? [startNote] : [])}${cell(t.tlEnd, e.EndingDate ? dateText(e.EndingDate) : t.notKnown, endNotes)}`
     + `${cell(t.vnr, e.NordicArticleNumber || t.notKnown, [], true)}${cell('ATC', e.atc || t.notKnown, [], true)}</dl>`;
 }
-// The register's marketing flag of the package (scripts/triage.py market_state), dated. 'yes' is not a statement about pharmacy stock.
-function marketText(state, registerDate) {
-  const t = copy[language], date = registerDate ? dateText(registerDate) : '';
+// The register's marketing flag of the package (scripts/triage.py market_state). 'yes' is not a statement about pharmacy stock.
+// The register is dated only when its date is not the data date at the top of the page.
+function marketText(state, registerDate, snapshotDate) {
+  const t = copy[language], date = registerDate && registerDate !== snapshotDate ? dateText(registerDate) : '';
   return (state === 'yes' ? t.mktYes : state === 'no' ? t.mktNo : t.mktUnknown)(date);
 }
-function labelMarkup(e, status, market = '') {
+// The name, strength and pack size, form and medicine group, and the date of the data used.
+function headMarkup(e, snapshotDate) {
   const t = copy[language], spec = [strengthShown(e), packText(e)].filter(Boolean);
-  const tab = status === 'left' ? t.medLeft : statusLabel(status);
-  const line = statusText(e, status);
-  // The name first, then the one box of the page (status).
-  return `<article class="label pkg-${status === 'left' ? 'ended' : status}"><h1 class="pkg-name">${esc(e.name || t.unavailable)}</h1>`
+  return `<div class="med-head"><h1 class="pkg-name">${esc(e.name || t.unavailable)}</h1>`
     + (spec.length ? `<p class="form pkg-spec">${spec.map(x => `<span>${esc(x)}</span>`).join(' ')}</p>` : '')
-    + `<p class="pkg-kind">${[formText(e.form), groupName(e.atc)].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</p>`
-    + `<div class="status-box"><p class="pkg-tab">${esc(tab)}</p><p class="status-line">${esc(line)}</p>${market ? `<p class="market-line">${esc(market)}</p>` : ''}<p class="no-stock">${esc(t.noStock)}</p></div></article>`;
+    + `<p class="pkg-kind">${[formText(e.form), groupName(e.atc)].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join(' ')}</p>`
+    + (snapshotDate ? `<p class="data-dated">${dot()}<span>${esc(t.dataDate(dateText(snapshotDate)))}</span></p>` : '') + '</div>';
 }
-// The one main action, near the top of the page.
-function primaryAction(pharmacyOk) {
-  return pharmacyOk ? `<p class="primary-action"><button type="button" class="btn pharm-btn" id="pharm-btn" aria-haspopup="dialog">${esc(copy[language].pharmButton)}</button></p>` : '';
+// A small round mark before a word that already says the same.
+const dot = () => '<svg class="dot" viewBox="0 0 8 8" width="8" height="8" aria-hidden="true" focusable="false"><circle cx="4" cy="4" r="4"/></svg>';
+// The one box of the page: the status word, the company's estimate, what Fimea's list says, and the register's mark.
+// A notice that left the list shows no estimate here: its last listing is the answer.
+function labelMarkup(e, status, market = '') {
+  const t = copy[language], left = status === 'left';
+  const tab = left ? esc(t.medLeft) : `${status === 'unknown' ? '' : uiIcon(status, 20)}<span>${esc(statusLabel(status))}</span>`;
+  const end = parsedDate(e.EndingDate), model = left ? null : timelineModel(e);
+  const passed = !model ? '' : model.late ? lateText(e, t) : model.estimatePast ? t.estimatePassed : '';
+  const estimate = left ? '' : `<p class="status-end">${end ? `${esc(t.tlEnd)}: <span>${esc(dateText(e.EndingDate))}</span>` : esc(t.tlNoEnd)}</p>${passed ? `<p class="status-passed">${esc(passed)}</p>` : ''}`;
+  const line = [statusText(e, status), !left && end ? t.estCanChange : ''].filter(Boolean).join(' ');
+  return `<article class="label pkg-${left ? 'ended' : status}"><div class="status-box"><p class="pkg-tab">${tab}</p>${estimate}<p class="status-line">${esc(line)}</p>`
+    + `<p class="status-register">${market ? `<span class="market-line">${esc(market)}</span> ` : ''}<span class="no-stock">${esc(t.noStock)}</span></p></div></article>`;
 }
-// The secondary actions: copy the page's address, follow the package.
-function actionsMarkup() {
-  const t = copy[language];
-  return `<section class="panel actions" aria-label="${esc(t.actionsLabel)}"><div class="action-row">`
-    + `<button type="button" class="btn-quiet" id="copy-page">${esc(t.copyPage)}</button> <span id="copy-status" role="status"></span></div>${followMarkup()}</section>`;
+// The main action (stock at pharmacies, on Apteekki.fi) and the view to show at the counter, under the advice.
+function primaryAction(vnr, pharmacyOk) {
+  const t = copy[language], url = apteekkiUrl(vnr);
+  const buttons = (url ? `<a class="btn stock-btn" href="${esc(url)}" ${OUTSIDE}>${esc(t.linkStockButton)}<span class="sr-only"> (Apteekki.fi). ${esc(t.newTab)}</span></a>` : '')
+    + (pharmacyOk ? `<button type="button" class="btn-quiet pharm-btn" id="pharm-btn" aria-haspopup="dialog">${esc(t.pharmButton)}</button>` : '');
+  return buttons ? `<div class="primary-action">${buttons}</div>${url ? `<p class="stock-note">${esc(t.linkStockNote)}</p>` : ''}` : '';
+}
+// Under the key facts: follow the package, copy the page's address, the official medicine information.
+// Farmasto hides packages that are off the market, so for those the page says how to find them.
+function actionsMarkup(vnr, marketState) {
+  const t = copy[language], url = farmastoUrl(vnr);
+  return `<section class="actions" aria-label="${esc(t.actionsLabel)}">${followMarkup()}`
+    + `<p class="side-link"><button type="button" class="link-btn" id="copy-page">${esc(t.copyPage)}</button> <span id="copy-status" role="status"></span></p>`
+    + (url ? `<p class="side-link"><a class="ext-link" href="${esc(url)}" ${OUTSIDE}><span>${esc(t.mdFarmasto)}</span>${uiIcon('external', 16)}<span class="sr-only">. ${esc(t.newTab)}</span></a></p>`
+      + (marketState === 'yes' ? '' : `<p class="path-note">${esc(t.linkInfoNote)}</p>`) : '') + '</section>';
 }
 // "Show at the pharmacy": a white full-screen view of what the page already has, for the person behind the counter. No request, no new data.
 // A data file that the page's own rules call old (the banner of renderChrome) gets no button; a mixed or unreadable one never gets this far.
@@ -326,24 +345,24 @@ function altRows(e, group) {
   }
   return [...rows.values()];
 }
-function altTable(rows, caption, limit = 6) {
+function altTable(rows, caption, more, limit = 5) {
   const t = copy[language];
   const tr = ({p, short}) => `<tr role="row"><td role="cell" class="alt-pack"><strong>${esc(nameWithStrength(p) || p.name)}</strong>${packText(p) ? `<span>${esc(packText(p))}</span>` : ''}</td>`
-    + `<td role="cell" class="alt-holder">${esc(p.company)}</td><td role="cell" class="alt-state">${short ? `<span class="alt-flag">${esc(altReason(p, t))}</span>` : `<span>${esc(t.altNoReport)}</span>`}</td>`
-    + `<td role="cell" class="alt-link">${short ? '' : stockLink(p)}</td></tr>`;
-  const table = list => `<table role="table" class="alt-table"><caption class="sr-only">${esc(caption)}</caption><thead role="rowgroup"><tr role="row">${[t.thPackage, t.thHolder, t.thShortage].map(x => `<th role="columnheader" scope="col">${esc(x)}</th>`).join('')}<th role="columnheader" scope="col"><span class="sr-only">Apteekki.fi</span></th></tr></thead><tbody role="rowgroup">${list.map(tr).join('')}</tbody></table>`;
+    + `<td role="cell" class="alt-holder">${esc(p.company)}</td><td role="cell" class="alt-state"><div class="alt-mark${short ? ' is-listed' : ''}">${dot()}<span${short ? ' class="alt-flag"' : ''}>${esc(short ? altReason(p, t) : t.altNoReport)}</span></div></td>`
+    + `<td role="cell" class="alt-link">${short ? '' : stockLink(p, t.checkStock)}</td></tr>`;
+  const table = list => `<table role="table" class="alt-table"><caption class="sr-only">${esc(caption)}</caption><thead role="rowgroup"><tr role="row">${[t.thPackage, t.thHolder, t.thShortage, 'Apteekki.fi'].map(x => `<th role="columnheader" scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody role="rowgroup">${list.map(tr).join('')}</tbody></table>`;
   const rest = rows.slice(limit);
-  return table(rows.slice(0, limit)) + (rest.length ? `<details class="alts-more"><summary>${esc(t.altAll(rows.length))}</summary>${table(rest)}</details>` : '');
+  return table(rows.slice(0, limit)) + (rest.length ? `<details class="alts-more"><summary>${esc(more(rest.length))}</summary>${table(rest)}</details>` : '');
 }
 // The rows split by Kela's pack-size class (p/NN.json `pack_sizes`). A package without a known class is never put under "other pack sizes".
 function altSections(rows, classes) {
   const t = copy[language], of = ({p}) => classes[p.vnr] === 'same' || classes[p.vnr] === 'other' ? classes[p.vnr] : 'unknown';
-  return [['same', t.sizeSame, t.sizeSameNote], ['other', t.sizeOther, t.sizeOtherNote], ['unknown', t.sizeUnknown, '']].map(([key, title, note]) => {
+  return [['same', t.sizeSame, t.sizeSameNote, t.altMoreClass], ['other', t.sizeOther, t.sizeOtherAsk, t.altMoreClass], ['unknown', t.sizeUnknown, '', t.altMore]].map(([key, title, note, more]) => {
     const list = rows.filter(row => of(row) === key);
-    return list.length ? `<h3>${esc(title)}</h3>${note ? `<p class="alt-note">${esc(note)}</p>` : ''}${altTable(list, title)}` : '';
+    return list.length ? `<h3>${esc(title)}</h3>${note ? `<p class="alt-note">${esc(note)}</p>` : ''}${altTable(list, title, more)}` : '';
   }).join('');
 }
-// The one short line above the table, from `alternative_pack_size` (scripts/pack_size.py). It never says that a pharmacy has a package.
+// The one short line above the tables, from `alternative_pack_size` (scripts/pack_size.py): counts by pack-size class, else a sentence. It never says that a pharmacy has a package.
 function altSummary(e, level) {
   const t = copy[language], size = e.alternative_pack_size;
   // "Ask your veterinarian" is said once, under "What to do".
@@ -352,36 +371,43 @@ function altSummary(e, level) {
   if (level === 'unknown') return t.altSumNoRegister;
   // The data does not tell that there is no other package on the market, only that none passes the two shortage checks.
   if (level === 'no_alternative') return t.altSumNone;
+  const counts = (n, holders, m, atLeast) => `${t.altSameCount(n, holders, atLeast)} · ${t.altOtherCount(m, atLeast)}`;
   const same = e.same_size_alternatives, other = e.other_size_alternatives, total = e.other_packages_count || 0;
   // Alternatives without a code are in neither count, so the same-size count is then "at least" (docs/internals.md).
-  if (size === 'same_size' && same > 0) return t.altSumSame(same, e.same_size_holders, other, same + other < total);
-  if (size === 'other_size_only' && other > 0) return t.altSumOther(other);
+  if (size === 'same_size' && same > 0) return counts(same, e.same_size_holders, other, same + other < total);
+  if (size === 'other_size_only' && other > 0) return counts(0, 0, other, false);
   return t.altSumUnknown(total);
 }
 // Why the line says what it says: the check, the sources and their dates. Folded under "Read more".
-function altMethods(e, level, extra) {
+function altMethods(e, level, extra, otherSizes) {
   const t = copy[language], code = e.substitution_group, kanta = extra.kanta;
-  const texts = [t['impactCard_' + level] && (level === 'substitute' ? t.impactCard_substitute(e.other_packages_count || 0) : t['impactCard_' + level]), t['impactText_' + level],
+  const texts = [t['impactCard_' + level] && (level === 'substitute' ? t.impactCard_substitute(e.other_packages_count || 0) : t['impactCard_' + level]), t['impactText_' + level], otherSizes ? t.sizeOtherNote : '',
     level === 'substitute' && kanta && kanta.used ? t.kelaNote(kanta.version, dateText(kanta.valid_from), dateText(kanta.valid_to)) : ''].filter(Boolean);
   return `<details class="read-more"><summary>${esc(t.readMore)}</summary><div>${texts.map(x => `<p>${esc(x)}</p>`).join('')}`
     + `<p>${code ? `${esc(t.groupCode(code))}. ` : ''}${esc(t.altNote)} <a href="about.html#impact">${esc(t.impactLink)}</a></p></div></details>`;
 }
-// Can the pharmacy give a substitute? One line, the other packages of the group by pack size, and the explanations folded.
-// `extra`: {classes: {vnr: 'same'|'other'}, registerDate, kanta} from the package's data file.
+// Can the pharmacy give a substitute? One line of counts, what the check means, the other packages of the group by pack size, and the explanations folded.
+// `extra`: {classes: {vnr: 'same'|'other'}, registerDate, snapshotDate, kanta} from the package's data file.
 function impactMarkup(e, groups, extra = {}) {
   const t = copy[language], level = impactOf(e), code = e.substitution_group, group = (code && groups && groups[code]) || {available: [], short: []};
-  const rows = level === 'vet' ? [] : altRows(e, group);
-  const dated = t.altRegisterDate(extra.registerDate ? dateText(extra.registerDate) : '');
-  const table = rows.length ? altSections(rows, extra.classes || {}) + (dated ? `<p class="alt-stock">${esc(dated)}</p>` : '') : '';
-  const groupLink = code && level !== 'vet' ? `<p class="group-link"><a href="group.html?g=${encodeURIComponent(code)}">${esc(t.grpPackages)}</a></p>` : '';
+  const rows = level === 'vet' ? [] : altRows(e, group), classes = extra.classes || {};
+  const checked = rows.filter(row => !row.short).length;
+  const dated = extra.registerDate && extra.registerDate !== extra.snapshotDate ? t.altRegisterDate(dateText(extra.registerDate)) : '';
+  const sections = rows.length ? altSections(rows, classes) : '';
+  // "All N" only when no listed or flagged row is in view (before the folds); else the sentence names the rows it speaks of.
+  const listedInView = sections.replace(/<details class="alts-more">[\s\S]*?<\/details>/g, '').includes('alt-flag');
+  const meaning = checked ? `<p class="alt-checked">${esc((listedInView ? t.altCheckedSome : t.altCheckedAll)(checked))}</p>` : '';
+  const tables = sections ? sections + (dated ? `<p class="alt-stock">${esc(dated)}</p>` : '') : '';
+  const groupLink = code && level !== 'vet' ? `<p class="group-link"><a href="group.html?g=${encodeURIComponent(code)}">${esc(t.mdAllGroup)}</a></p>` : '';
   const summary = `<p class="impact impact-${level}">${esc(altSummary(e, level))}</p>`;
-  return `<section class="panel impact-panel" aria-labelledby="impact-title"><h2 id="impact-title">${esc(t.impactQuestion)}</h2>${summary}${table}${groupLink}${level === 'vet' ? '' : altMethods(e, level, extra)}</section>`;
+  const methods = level === 'vet' ? '' : altMethods(e, level, extra, rows.some(({p}) => classes[p.vnr] === 'other'));
+  return `<section class="panel impact-panel" aria-labelledby="impact-title"><h2 id="impact-title">${esc(t.impactQuestion)}</h2>${summary}${meaning}${tables}${groupLink}${methods}</section>`;
 }
-// What to do, right under the status: ask the pharmacy first; the company contact and the link are folded.
-function whatMarkup(e) {
+// What to do, under the timeline: ask the pharmacy first, then the main action. The longer advice, the company contact and the link are folded.
+function whatMarkup(e, actions = '') {
   const t = copy[language];
   const advice = isVet(e) ? t.whatTextVet : t.whatText;
-  return `<section class="panel what" aria-labelledby="what-title"><h2 id="what-title">${esc(t.whatTitle)}</h2><p>${esc(advice)}</p>${isVet(e) ? '' : `<p>${esc(t.whatUrgent)}</p>`}<details class="read-more"><summary>${esc(t.readMore)}</summary><div><p class="more-info">${esc(t.moreInfo(e.Company))} <a href="${esc(t.moreInfoUrl)}">${esc(t.moreInfoLink)}</a></p><p><a href="about.html#what-to-do">${esc(t.whatLink)}</a></p></div></details></section>`;
+  return `<section class="panel what" aria-labelledby="what-title"><h2 id="what-title">${esc(t.whatTitle)}</h2><p>${esc(advice)}</p>${isVet(e) ? '' : `<p>${esc(t.whatUrgent)}</p>`}${actions}<details class="read-more"><summary>${esc(t.readMore)}</summary><div>${isVet(e) ? '' : `<p>${esc(t.whatTextRest)}</p>`}<p class="more-info">${esc(t.moreInfo(e.Company))} <a href="${esc(t.moreInfoUrl)}">${esc(t.moreInfoLink)}</a></p><p><a href="about.html#what-to-do">${esc(t.whatLink)}</a></p></div></details></section>`;
 }
 // An ended record names the captures that bound it, not the date of today's file.
 function sourceLine(e, left, snapshotDate) {
@@ -415,15 +441,16 @@ function render() {
   const events = found.events, e = events[0], left = found.state === 'left', status = found.state, now = todayUTC();
   document.title = `${e.name || t.unavailable} | ${t.brand}`;
   const pharmacyOk = !staleData(shard), meta = shard.source_metadata || {}, registerDate = sourceDays(meta).register, vnrOf = e.NordicArticleNumber;
-  const market = marketText((shard.market || {})[vnrOf], registerDate);
-  const extra = {classes: (shard.pack_sizes || {})[vnrOf], registerDate, kanta: meta.kanta};
-  // Top to bottom: the answer (package and status), the timeline, what to do and the main action; then the key facts, the alternatives,
-  // the other services, and what is read less often.
-  root.innerHTML = `<div class="med-flow"><a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(t.medBack)}</span></a>${labelMarkup(e, status, market)}`
-    + timelineMarkup(e, left, {foldEarlier: true, key: true, noRange: true})
-    + `${whatMarkup(e)}${primaryAction(pharmacyOk)}${topDatesMarkup(e, left)}${left ? '' : impactMarkup(e, shard.groups, extra)}`
+  const marketState = (shard.market || {})[vnrOf], market = marketText(marketState, registerDate, shard.snapshot_date);
+  const extra = {classes: (shard.pack_sizes || {})[vnrOf], registerDate, snapshotDate: shard.snapshot_date, kanta: meta.kanta};
+  // Top to bottom: the package, the status, the timeline, what to do with the main action, the alternatives; then the key facts and the
+  // secondary actions (a side column on wide screens, style.css), and what is read less often.
+  root.innerHTML = `<div class="med-flow"><a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(t.medBack)}</span></a>${headMarkup(e, shard.snapshot_date)}${labelMarkup(e, status, market)}`
+    + timelineMarkup(e, left, {foldEarlier: true, key: true, noRange: true, ago: true})
+    + `${whatMarkup(e, primaryAction(vnrOf, pharmacyOk))}${left ? '' : impactMarkup(e, shard.groups, extra)}`
     + (events.length > 1 ? otherNotices(events, now) : '')
-    + `${serviceLinksMarkup(vnrOf)}${actionsMarkup()}<div id="history-slot" class="hist-slot"></div>${detailsMarkup(e)}`
+    + `<div class="med-side">${topDatesMarkup(e, left)}${actionsMarkup(vnrOf, marketState)}</div>`
+    + `<div id="history-slot" class="hist-slot"></div>${detailsMarkup(e)}`
     + `<p class="source-note">${esc(sourceLine(e, left, shard.snapshot_date))} <a href="https://fimea.fi/en/about_us/open-data">${esc(t.sourceLink)}</a></p></div>`;
   fillHistory();
   if (pharmacyOk) $('pharm-btn').addEventListener('click', () => openPharmacy(pharmacyModel(e, status, shard.snapshot_date)));

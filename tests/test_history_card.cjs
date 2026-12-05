@@ -309,8 +309,8 @@ test('the medicine page puts the timeline first, then the advice, the alternativ
   run(ctx, "shard.events = [{NordicArticleNumber:'437717', name:'Vaxigrip', UnavailableFrom:'2026-10-19', EndingDate:'2027-01-12', first_seen:'2026-10-19', last_seen:'2026-11-30', removed_on:null, spans:[], gaps:[], Company:'X', atc:'J07BB02'}]; shard.groups = {}; render()");
   const html = get('medicine').innerHTML;
   const at = s => html.indexOf(s);
-  assert.ok(at('class="top-dates') > 0 && at('class="top-dates') < at('id="impact-title"'), 'the key facts before the alternatives');
-  assert.ok(at('id="tl-title"') > 0 && at('id="tl-title"') < at('id="what-title"') && at('id="what-title"') < at('class="top-dates') && at('id="impact-title"') < at('id="history-slot"'));
+  assert.ok(at('id="impact-title"') > 0 && at('id="impact-title"') < at('class="top-dates'), 'the alternatives before the key facts');
+  assert.ok(at('id="tl-title"') > 0 && at('id="tl-title"') < at('id="what-title"') && at('id="what-title"') < at('id="impact-title"') && at('class="top-dates') < at('id="history-slot"'));
   assert.equal((html.match(/id="what-title"/g) || []).length, 1, 'the advice is said once');
   assert.equal((html.match(/id="history-slot"/g) || []).length, 1);
   assert.equal(get('history-slot').innerHTML, '', 'no card before the request has settled');

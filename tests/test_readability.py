@@ -41,7 +41,7 @@ def test_no_text_of_the_medicine_page_is_under_14_px_and_tables_are_at_least_15_
     table = re.search(r'\[data-page="medicine"\] \.alt-table\{font-size:(\d*\.?\d+)rem', MEDICINE).group(1)
     assert float(table) * ROOT_PX >= 15
     assert '[data-page="medicine"] main{font-variant-numeric:tabular-nums}' in MEDICINE
-    assert '[data-page="medicine"] main :is(p,li,dd){max-width:48ch}' in MEDICINE
+    assert '[data-page="medicine"] main :is(p,li,dd){max-width:44rem}' in MEDICINE
 
 
 def test_the_header_and_footer_have_no_text_under_14_px():

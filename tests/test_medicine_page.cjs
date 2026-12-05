@@ -39,20 +39,20 @@ const summary = html => text(panel(html).match(/<p class="impact [\s\S]*?<\/p>/)
 // The panel's text before anything folded.
 const sections = html => panel(html).split('<h3>').slice(1).map(part => ({title: part.split('</h3>')[0], rows: [...part.split('<p class="alt-stock">')[0].matchAll(/<td role="cell" class="alt-pack"><strong>([^<]*)</g)].map(m => m[1].replace(/ /g, ' '))}));
 
-test('the parts come in order: status, timeline, advice, main action, key facts, alternatives, services, other actions, history, details', () => {
+test('the parts come in order: package, status, timeline, advice, main action, alternatives, key facts, other actions, history, details', () => {
   for (const lang of ['en', 'fi']) {
     // A recent register date, so the page is not called old and has its pharmacy button.
     const html = page(lang, EVENT, GROUPS, {source_metadata: {register_date: day(0)}});
     assert.match(html, /<\/div><\/article><section class="panel timeline"/, 'the timeline comes right after the status box');
-    const marks = ['class="status-line"', 'class="market-line"', 'id="tl-title"', 'id="what-title"', 'id="pharm-btn"', 'class="top-dates', 'id="impact-title"', 'class="vnr-links"', 'class="panel actions"', 'id="history-slot"', 'class="panel det"', 'class="source-note"'];
+    const marks = ['class="med-head"', 'class="data-dated"', 'class="status-end"', 'class="status-line"', 'class="market-line"', 'id="tl-title"', 'id="what-title"', 'class="btn stock-btn"', 'id="pharm-btn"', 'class="stock-note"', 'id="impact-title"', 'class="top-dates', 'id="follow-btn"', 'id="copy-page"', 'class="ext-link"', 'id="history-slot"', 'class="panel det"', 'class="source-note"'];
     const at = marks.map(m => html.indexOf(m));
     assert.ok(at.every(x => x > 0), `${lang}: ${at}`);
     assert.deepEqual(at.slice().sort((a, b) => a - b), at, lang);
     for (const once of ['id="what-title"', 'id="pharm-btn"', 'id="follow-btn"', 'id="copy-page"']) assert.equal(html.split(once).length - 1, 1, `${lang}: ${once}`);
-    const actions = html.match(/<section class="panel actions"[\s\S]*?<\/section>/)[0];
+    const actions = html.match(/<section class="actions"[\s\S]*?<\/section>/)[0];
     assert.doesNotMatch(actions, /pharm-btn/);
     const advice = text(html.match(/<section class="panel what"[\s\S]*?<\/section>/)[0].split('<details')[0]);
-    for (const part of lang === 'fi' ? ['Kysy apteekista.', 'ota heti yhteys apteekkiin tai lääkäriin', 'numeroon 112'] : ['Ask your pharmacy.', 'contact your pharmacy or doctor now', 'call 112']) assert.ok(advice.includes(part), part);
+    for (const part of lang === 'fi' ? ['Kysy apteekista, onko', 'ota heti yhteys apteekkiin tai lääkäriin', 'numeroon 112'] : ['Ask your pharmacy if', 'contact your pharmacy or doctor now', 'call 112']) assert.ok(advice.includes(part), part);
     assert.doesNotMatch(html, /<details[^>]* open/);
   }
 });
@@ -83,11 +83,25 @@ test('a narrow screen does not show the dates twice: with a start and an estimat
   assert.equal(css.split('date-cell').length - 1, 1, 'hidden only below the width that has the side column');
 });
 
-test('the market line says what the register marks, dated, and the page says once that it does not show stock', () => {
-  const line = (lang, state) => text(page(lang, EVENT, GROUPS, {market: state ? {'011111': state} : {}}).match(/<p class="market-line">[\s\S]*?<\/p>/)[0]).trim();
+test('the status box states the estimate, and the page says once that it can change', () => {
+  const box = (lang, change = {}) => text(page(lang, {...EVENT, ...change}).match(/<div class="status-box">[\s\S]*?<\/div>/)[0].replace(/<\/?span>/g, '')).trim();
+  const date = iso => iso.split('-').reverse().map(Number).join('.');
+  assert.ok(box('fi').startsWith(`Ilmoitettu häiriö Yrityksen arvioima päättyminen: ${date(day(30))} Fimean listalla on ilmoitus tämän pakkauksen saatavuushäiriöstä. Arvio voi muuttua.`), box('fi'));
+  assert.match(box('en'), /^Reported shortage Company’s estimated end: .+ Fimea reports a shortage of this package\. The estimate can change\./);
+  const none = box('en', {EndingDate: '', end_changes: []});
+  assert.match(none, /The company has not given an end date\./);
+  assert.doesNotMatch(none, /can change/);
+  assert.match(box('en', {EndingDate: day(-3), last_seen: day(0)}), /Still listed|has passed/);
+  // A notice that left the list: its last listing, no estimate.
+  assert.doesNotMatch(box('en', {removed_on: '2026-12-01'}), /estimated end|can change/);
+  assert.match(text(page('en')), /Data dated 30 Nov 2026/);
+});
+
+test('the market line says what the register marks, dated when its date is not the data date, and the page says once that it does not show stock', () => {
+  const line = (lang, state, extra = {}) => text(page(lang, EVENT, GROUPS, {market: state ? {'011111': state} : {}, ...extra}).match(/<span class="market-line">[\s\S]*?<\/span>/)[0]).trim();
   assert.equal(line('fi', 'yes'), 'Perusrekisteri 29.11.2026: merkitty kaupan olevaksi.');
   // One sentence for the whole page, in the status box, whatever the register says and also when there is no table.
-  for (const [lang, sentence] of [['fi', 'Sivu ei näytä apteekkien varastotietoja.'], ['en', 'This page does not show pharmacy stock.']]) {
+  for (const [lang, sentence] of [['fi', 'Sivu ei näytä apteekkien varastotietoja.'], ['en', 'This does not show pharmacy stock.']]) {
     for (const event of [EVENT, {...EVENT, removed_on: '2026-12-01'}, {...EVENT, atc: 'QN02BE01', impact: 'vet'}]) {
       for (const state of ['yes', 'no', '']) {
         const html = page(lang, event, GROUPS, {market: state ? {'011111': state} : {}});
@@ -99,15 +113,18 @@ test('the market line says what the register marks, dated, and the page says onc
   }
   assert.equal(line('fi', 'no'), 'Perusrekisteri 29.11.2026: ei merkitty kaupan olevaksi.');
   assert.equal(line('fi', ''), 'Perusrekisteri 29.11.2026: aineisto ei kerro, onko pakkaus kaupan.');
-  assert.equal(line('en', 'yes'), 'Register of 29 Nov 2026: marked as on the market.');
-  assert.equal(line('en', ''), 'Register of 29 Nov 2026: the data does not tell whether the package is on the market.');
+  assert.equal(line('en', 'yes'), 'Marked on the market in the register of 29 Nov 2026.');
+  assert.equal(line('en', ''), 'The register of 29 Nov 2026 does not tell whether this package is on the market.');
+  const same = {source_metadata: {register_date: '2026-11-30'}};
+  assert.equal(line('en', 'yes', same), 'Marked on the market in the register.');
+  assert.doesNotMatch(panel(page('en', EVENT, GROUPS, same)), /Register of/);
 });
 
 const ANSWERS = [
-  ['same', {}, GROUPS, 'Samassa pakkauskokoluokassa on 1 pakkaus ilman ilmoitettua häiriötä (1 myyntiluvan haltija). Muissa pakkauskokoluokissa on 1 tällainen pakkaus. Kysy apteekista.', 'The same pack-size class has 1 package with no reported shortage (1 licence holder). Other pack-size classes have 1 such package. Ask your pharmacy.'],
-  ['same, a code missing', {other_packages_count: 3}, GROUPS, 'Samassa pakkauskokoluokassa on ainakin 1 pakkaus ilman ilmoitettua häiriötä (1 myyntiluvan haltija). Muissa pakkauskokoluokissa on ainakin 1 tällainen pakkaus. Kysy apteekista.', 'The same pack-size class has at least 1 package with no reported shortage (1 licence holder). Other pack-size classes have at least 1 such package. Ask your pharmacy.'],
+  ['same', {}, GROUPS, '1 samassa pakkauskokoluokassa (1 myyntiluvan haltija) · 1 muissa pakkauskokoluokissa', '1 in the same pack-size class (1 licence holder) · 1 in other pack-size classes'],
+  ['same, a code missing', {other_packages_count: 3}, GROUPS, 'Ainakin 1 samassa pakkauskokoluokassa (1 myyntiluvan haltija) · ainakin 1 muissa pakkauskokoluokissa', 'At least 1 in the same pack-size class (1 licence holder) · at least 1 in other pack-size classes'],
   ['other only', {alternative_pack_size: 'other_size_only', same_size_alternatives: 0, other_size_alternatives: 2, same_size_holders: 0}, GROUPS,
-    'Muissa pakkauskokoluokissa on 2 pakkausta ilman ilmoitettua häiriötä. Samassa pakkauskokoluokassa tällaista pakkausta ei ole. Kysy apteekista.', 'Other pack-size classes have 2 packages with no reported shortage. The same pack-size class has no such package. Ask your pharmacy.'],
+    'Ei yhtään samassa pakkauskokoluokassa · 2 muissa pakkauskokoluokissa', 'None in the same pack-size class · 2 in other pack-size classes'],
   ['unknown', {alternative_pack_size: 'unknown', same_size_alternatives: null, other_size_alternatives: null, same_size_holders: null}, GROUPS,
     '2 vaihtokelpoisella pakkauksella ei ole ilmoitettua häiriötä. Aineisto ei kerro, mitkä pakkaukset ovat samaa pakkauskokoluokkaa. Kysy apteekista.', '2 interchangeable packages have no reported shortage. The data does not tell which packages are in the same pack-size class. Ask your pharmacy.'],
   ['unknown, no group', {alternative_pack_size: 'unknown', impact: 'nogroup', substitution_group: '', other_packages_count: 0}, {},
@@ -128,12 +145,20 @@ test('the table is split by pack size; a row without a known class is never unde
   const html = page('fi');
   assert.deepEqual(sections(html), [{title: 'Sama pakkauskokoluokka', rows: ['Otherol 5 mg', 'Shortol 5 mg']}, {title: 'Muut pakkauskokoluokat', rows: ['Bigol 5 mg']}]);
   // That one class can hold slightly different sizes is said in view, right under the heading, and not again under "Lue lisää".
-  assert.match(panel(html), /<h3>Sama pakkauskokoluokka<\/h3><p class="alt-note">Samaan luokkaan voi kuulua hieman eri kokoja, esimerkiksi 28 ja 30 kappaleen pakkaus\. Luokka tulee Kelan substituutiokoodista\.<\/p>/);
+  assert.match(panel(html), /<h3>Sama pakkauskokoluokka<\/h3><p class="alt-note">Samaan luokkaan voi kuulua hieman eri kokoja, esimerkiksi 28 ja 30 kappaleen pakkaus\.<\/p>/);
+  assert.match(panel(html), /<h3>Muut pakkauskokoluokat<\/h3><p class="alt-note">Kysy farmaseutilta, sopiiko muu pakkauskoko reseptiisi\.<\/p>/);
+  // What the check means: for all rows, or only for the rows without a reported shortage when one row is listed.
+  assert.ok(text(panel(html)).includes('Ne 2 pakkausta, joiden kohdalla lukee ”Ei ilmoitettua häiriötä”'));
+  const clear = panel(page('en', EVENT, {'0042': {available: GROUPS['0042'].available, short: []}}));
+  // A listed row that is only inside a fold does not change the sentence.
+  const full = {'0042': {available: Array.from({length: 5}, (_, i) => item(String(200000 + i), 'F' + i)), short: GROUPS['0042'].short}};
+  assert.ok(text(panel(page('en', EVENT, full, {pack_sizes: {}}))).includes('All 5 are marked on the market'));
+  assert.ok(text(clear).includes('All 2 are marked on the market and have no reported shortage or shortage flag in the data. This does not confirm pharmacy stock or suitability for your prescription.'));
+  assert.match(panel(html), /<th role="columnheader" scope="col">Apteekki\.fi<\/th><\/tr>/);
+  assert.match(panel(html), /<span>Tarkista saatavuus<\/span><svg/);
   assert.equal(panel(html).split('Samaan luokkaan').length - 1, 1);
   assert.ok(text(panel(html)).includes('Muu pakkauskoko ei tarkoita, ettei lääkettä voisi vaihtaa.'));
   assert.ok(text(panel(html)).includes('Perusrekisteri 29.11.2026.'));
-  // The ask is said once in the panel, by the line above the table.
-  assert.equal(text(panel(html).split('<details class="read-more">')[0]).split('Kysy apteekista').length - 1, 1);
   // Status for each row; only a package without a reported shortage has the Apteekki.fi link.
   const rows = panel(html).match(/<tr role="row"><td[\s\S]*?<\/tr>/g);
   assert.deepEqual(rows.map(r => [text(r.match(/class="alt-state">[\s\S]*?<\/td>/)[0].replace(/^[^>]*>/, '')).trim(), r.includes('stock-link')]),
@@ -147,11 +172,14 @@ test('the table is split by pack size; a row without a known class is never unde
   assert.equal(sections(page('fi', EVENT, GROUPS, {pack_sizes: undefined, market: undefined}))[0].rows.length, 3);
 });
 
-test('a long section folds after six rows', () => {
+test('a long section folds after five rows', () => {
   const many = {'0042': {available: Array.from({length: 9}, (_, i) => item(String(100000 + i), 'N' + i)), short: []}};
   const html = panel(page('en', EVENT, many, {pack_sizes: {}}));
-  assert.match(html, /<details class="alts-more"><summary>Show all 9<\/summary>/);
-  assert.equal((html.split('<details class="alts-more">')[0].match(/class="alt-pack"/g) || []).length, 6);
+  assert.match(html, /<details class="alts-more"><summary>Show 4 other packages<\/summary>/);
+  assert.equal((html.split('<details class="alts-more">')[0].match(/class="alt-pack"/g) || []).length, 5);
+  const classes = Object.fromEntries(many['0042'].available.map(p => [p.vnr, 'same']));
+  assert.match(panel(page('en', EVENT, many, {pack_sizes: {'011111': classes}})), /<summary>Show 4 other packages in this class<\/summary>/);
+  assert.match(html, /<p class="group-link"><a href="group\.html\?g=0042">View all packages in this group<\/a>/);
 });
 
 test('the methods are folded, with the Kela credit only when Kanta was used', () => {
@@ -166,11 +194,11 @@ test('the earlier estimates are folded with their number, and an ended package h
   assert.match(page('fi'), /<details class="tl-earlier read-more"><summary>Aiemmat arviot \(1\)<\/summary>/);
   const left = page('fi', {...EVENT, removed_on: '2026-12-01'});
   assert.doesNotMatch(left, /impact-panel/);
-  assert.match(left, /class="vnr-links"/);
+  assert.match(left, /class="btn stock-btn"/);
 });
 
 test('no new text promises stock, calls a package available, or says another size cannot be substituted', () => {
-  const keys = ['mktYes', 'mktNo', 'mktUnknown', 'altSumSame', 'altSumOther', 'altSumNone', 'altSumUnknown', 'altSumNogroup', 'altSumNoRegister', 'sizeSame', 'sizeOther', 'sizeUnknown', 'sizeOtherNote', 'altNoReport', 'altRegisterDate', 'noStock', 'sizeSameNote'];
+  const keys = ['mktYes', 'mktNo', 'mktUnknown', 'altSameCount', 'altOtherCount', 'altCheckedAll', 'altCheckedSome', 'sizeOtherAsk', 'checkStock', 'altSumNone', 'altSumUnknown', 'altSumNogroup', 'altSumNoRegister', 'sizeSame', 'sizeOther', 'sizeUnknown', 'sizeOtherNote', 'altNoReport', 'altRegisterDate', 'noStock', 'sizeSameNote'];
   for (const lang of ['en', 'fi']) {
     const [ctx] = env(lang), t = run(ctx, 'copy[language]');
     const all = keys.map(k => typeof t[k] === 'function' ? t[k](2, 1, 1, false) : t[k]).join(' ');

@@ -67,7 +67,7 @@ test('Finnish is first, with the visitor’s language under it only when it is n
   const en = env(), m = model(en);
   for (const lines of [m.title, m.close, m.status, m.note, ...m.fields.map(f => f.label)]) assert.deepEqual(lines.map(x => x.lang), ['fi', 'en']);
   assert.equal(m.status[0].text, 'Fimean listalla on ilmoitus tämän pakkauksen saatavuushäiriöstä. Fimean saatavuushäiriötiedosto, aineisto 1.12.2026.');
-  assert.equal(m.status[1].text, 'Fimea’s list reports a shortage of this package. Fimea shortage file, data of 1 Dec 2026.');
+  assert.equal(m.status[1].text, 'Fimea reports a shortage of this package. Fimea shortage file, data of 1 Dec 2026.');
   assert.deepEqual(m.note.map(x => x.text), ['Tämä ei kerro, onko apteekilla sitä.', 'This does not show if the pharmacy has it.']);
   assert.equal(en.run('language'), 'en');
   const fi = model(env({lang: 'fi'}));
