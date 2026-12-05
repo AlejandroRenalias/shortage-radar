@@ -1178,7 +1178,7 @@ html.js .el-table .el-detail:not(.open){display:none}
   .el-table tr,.el-table tr.el-row{display:table-row}
   .el-table th,.el-table td,.el-table td.el-date{display:table-cell}
   .el-table tbody[hidden],.el-table tr[hidden],.el-table tr.el-row[hidden]{display:none}
-  .el-w-date{width:110px}
+  .el-w-date{width:126px}
   .el-w-more{width:44px}
   .el-table thead th{padding:var(--s2) var(--s3) var(--s2) 0;font-size:15px;line-height:1.45;font-weight:700;color:var(--muted);vertical-align:bottom;border-bottom:1px solid var(--line)}
   .el-range{font-weight:400}
@@ -1186,7 +1186,7 @@ html.js .el-table .el-detail:not(.open){display:none}
   .el-table tr.el-row td{padding-block:22px}
   .el-table tr.el-row~tr.el-row td{border-top:1px solid var(--line)}
   .el-table tr.el-row td.el-med{padding-right:var(--s3)}
-  .el-table tr.el-row td.el-date{font-size:18px;white-space:nowrap}
+  .el-table tr.el-row td.el-date{font-size:17.5px;white-space:nowrap}
   .el-table tr.el-row td.el-more{margin:0;padding-top:15px;vertical-align:top}
   .el-pack{display:inline-block;margin:0 6px 0 0}
   .el-table .el-med .el-meta{margin-right:0}
@@ -1201,7 +1201,7 @@ html.js .el-table .el-detail:not(.open){display:none}
 @media (min-width:760px) and (max-width:979px){
   .el-head{grid-template-columns:minmax(0,1fr)}
   .el-cols{grid-template-columns:180px minmax(0,1fr);column-gap:var(--s4)}
-  .el-w-date{width:104px}
+  .el-w-date{width:118px}
   .el-bars li{grid-template-columns:280px minmax(0,1fr)}
 }
 
@@ -1273,7 +1273,8 @@ html.js .el-table .el-detail:not(.open){display:none}
 @media (max-width:759px){
   .pg .tr-table{font-size:16px}
   .tr-table td{overflow-wrap:anywhere}
-  .tr-table td.pg-n{white-space:normal}
+  .pg .tr-table td.pg-n{overflow-wrap:normal}
+  .pg .tr-table td a.tr-name{overflow-wrap:anywhere}
   /* The five columns keep whole words and scroll inside their own box */
   .tr-scroll .tr-record{min-width:560px}
   .tr-record thead th{font-size:15px;hyphens:manual}
@@ -1299,7 +1300,7 @@ html.js .el-table .el-detail:not(.open){display:none}
 .pro-search label{display:block;margin-bottom:var(--s1);font-size:16px;font-weight:700}
 .pro-search .searchrow{display:flex;flex-wrap:wrap;gap:10px;padding:0;border:0;background:none;min-height:0}
 .pro-search .searchrow:focus-within{outline:0}
-.pro-search .searchrow input{flex:1 1 12rem;min-width:0;min-height:48px;padding:8px 10px;font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line-strong);border-radius:var(--r-ctl)}
+.pro-search .searchrow input{flex:1 1 9rem;min-width:0;min-height:48px;padding:8px 10px;font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line-strong);border-radius:var(--r-ctl)}
 .pro-search .searchrow input:focus-visible{outline:3px solid var(--link)}
 .pro-search .note{margin:var(--s1) 0 var(--s3)}
 .pro-safety{font-size:16px;font-weight:700}
@@ -1367,8 +1368,8 @@ html.js .el-table .el-detail:not(.open){display:none}
 }
 @media (min-width:1200px){
   /* The column beside the forms is narrower than the shortage list, so the status column gives the names room */
-  html[data-page="professionals"] .pro .short-table thead th:nth-child(2){width:156px}
-  html[data-page="professionals"] .pro .short-table thead th:nth-child(5){width:180px}
+  html[data-page="professionals"] .pro .short-table thead th:nth-child(2){width:188px}
+  html[data-page="professionals"] .pro .short-table thead th:nth-child(5){width:170px}
 }
 
 /* About: one reading column with the contents beside it; the three things to remember stand under the title. */
