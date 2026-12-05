@@ -81,7 +81,6 @@ These extend the active analytics roadmap rather than replace it. Some basic ver
 - Seek feedback from pharmacists, researchers and a small set of real users; prioritize clarity and patient safety over additional dashboards.
 - Keep Farmasto and Apteekki.fi as complementary linked services rather than duplicating their medicine-information features. Revisit integration only if a new authorized source adds unique value.
 - **Alerts for followed medicines:** optional notification (for example email) when a followed package gets a shortage notice or a changed end date. Privacy-first, with no account if possible. Investigate delivery method and data minimisation.
-- **Pharmacist review of the Finnish texts:** approved, not yet started. Ask a pharmacist to review patient-facing Finnish wording before wider promotion.
 
 ## Discoverability
 
