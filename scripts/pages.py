@@ -296,18 +296,18 @@ def shortages():
     return f'''<div class="wrap page-head"><h1 data-i18n="listTitle">Medicine shortages</h1><p class="lead" data-i18n="listIntro">Every package Fimea lists as short or soon to be short. Open a package to see its timeline.</p></div>
 <div class="wrap finder needs-js">
 <form id="finder" role="search" novalidate>
-<label class="sr-only" for="search" data-i18n="searchLabel">Search shortages</label>
-<div class="searchrow">{search_icon()}<input id="search" type="search" autocomplete="off" maxlength="100" placeholder="e.g. Burana or ibuprofen" data-i18n-attr="placeholder=placeholder"></div>
+<label class="search-label" for="search" data-i18n="searchLabel">Search shortages</label>
+<input id="search" type="search" autocomplete="off" maxlength="100" placeholder="e.g. Burana or ibuprofen" data-i18n-attr="placeholder=placeholder">
 <p class="hint" id="search-hint" data-i18n="hint">Search by medicine, active substance, ATC, company or VNR.</p>
 <details class="filters" id="filters"><summary><span data-i18n="filters">Filters</span><span id="filters-count"></span></summary>
 <div class="filter-grid">
-<fieldset class="seg seg-impact"><legend data-i18n="impactFilter">Impact</legend>
+<fieldset class="choice choice-impact"><legend data-i18n="impactFilter">Impact</legend>
 <label><input type="radio" name="impact" value="" checked><span data-i18n="impactAll">All</span></label>
 <label><input type="radio" name="impact" value="no_alternative"><span data-i18n="impact_no_alternative">No interchangeable package found in the data</span></label>
 <label><input type="radio" name="impact" value="substitute"><span data-i18n="impact_substitute">Interchangeable package found in the data</span></label>
 <label><input type="radio" name="impact" value="nogroup"><span data-i18n="impact_nogroup">No substitution group</span></label>
 <label><input type="radio" name="impact" value="vet"><span data-i18n="impact_vet">Veterinary medicines</span></label></fieldset>
-<fieldset class="seg"><legend data-i18n="filterStatus">Status</legend>
+<fieldset class="choice"><legend data-i18n="filterStatus">Status</legend>
 <label><input type="radio" name="status" value="" checked><span data-i18n="statusAll">All</span></label>
 <label><input type="radio" name="status" value="now"><span data-i18n="statusNow">Reported shortage</span></label>
 <label><input type="radio" name="status" value="soon"><span data-i18n="statusSoon">Reported as upcoming</span></label></fieldset>
@@ -320,7 +320,7 @@ def shortages():
 </form>
 </div>
 <div class="wrap results needs-js">
-<p class="crit-callout" id="crit-callout" hidden><svg class="uicon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">{IMPACT_ICONS['no_alternative']}</svg><span id="crit-callout-text"></span> <a href="shortages.html?impact=no_alternative" id="crit-show" data-i18n="critShow">Show them by medicine</a></p>
+<p class="crit-callout" id="crit-callout" hidden><span id="crit-callout-text"></span> <a href="shortages.html?impact=no_alternative" id="crit-show" data-i18n="critShow">Show them by medicine</a></p>
 <p class="crit-intro" id="crit-intro" data-i18n="critIntro" hidden>One row for each medicine and form. Open a row to see its packages.</p>
 <p class="note tile-note" id="tile-note" hidden></p>
 <div class="list-meta"><p id="result-count" aria-live="polite" aria-atomic="true"></p><button type="button" class="btn-quiet" id="copy-link" data-i18n="copyLink">Copy search link</button><span id="copy-status" role="status"></span></div>

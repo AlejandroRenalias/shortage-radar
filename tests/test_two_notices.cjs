@@ -17,7 +17,7 @@ test('the list counts a VNR once, by its latest notice', async () => {
   vm.runInContext(['i18n.js', 'lib.js', 'shortages.js'].map(read).join('\n'), env);
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(get('result-count').textContent, '2 packages');
-  assert.equal(get('list').innerHTML.match(/<article /g).length, 2);
+  assert.equal(get('list').innerHTML.match(/<tr class="row /g).length, 2);
   assert.match(get('list').innerHTML, /4 Dec 2026/);
   assert.doesNotMatch(get('list').innerHTML, /15 Jan 2027/);
 });

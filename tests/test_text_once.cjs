@@ -73,7 +73,7 @@ test('the shortage list shows the note with its cards, and the passed-start sent
   const [, get] = await listPage(MIXED);
   assert.equal(get('list-note').hidden, false);
   assert.equal(get('list-note-start').hidden, true);
-  assert.equal(count(get('list').innerHTML, '<article class="pkg'), MIXED.length);
+  assert.equal(count(get('list').innerHTML, '<tr class="row '), MIXED.length);
   const [, withPassed] = await listPage([notice('111111'), notice('222222', PASSED), notice('333333', PASSED)]);
   assert.equal(withPassed('list-note-start').hidden, false);
   assert.doesNotMatch(withPassed('list').innerHTML, /does not confirm/);
@@ -113,7 +113,7 @@ function oldPage(files, current, cached = {}) {
 test('old markup with new scripts: the shortage list makes the missing note and shows the cards', async () => {
   const [ctx, get, inserted] = oldPage(['shortages.js'], {events: [notice('111111'), notice('222222', PASSED)], snapshot_date: day(0), generated_at: 'x', source_metadata: {}});
   await new Promise(resolve => setTimeout(resolve, 20));
-  assert.equal(count(get('list').innerHTML, '<article class="pkg'), 2);
+  assert.equal(count(get('list').innerHTML, '<tr class="row '), 2);
   assert.deepEqual(inserted, [['list-note', 'list']], 'made once, above the list');
   const note = get('list-note');
   assert.equal(note.hidden, false);
@@ -144,13 +144,14 @@ async function drawn(script, cached) {
   if (script === 'home.js') run(ctx, PROS);
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(run(ctx, 'typeof showListNote'), cached.lib ? 'undefined' : 'function');
-  return [get, inserted, script === 'shortages.js' ? 'list' : 'newest', script === 'shortages.js' ? 2 : 1];
+  // The shortage list draws table rows, the professional page draws cards.
+  return [get, inserted, script === 'shortages.js' ? 'list' : 'newest', script === 'shortages.js' ? 2 : 1, script === 'shortages.js' ? '<tr class="row ' : '<article class="pkg'];
 }
 
 test('old page, kept lib.js and new page scripts: the cards show and the script makes the note itself', async () => {
   for (const script of ['shortages.js', 'home.js']) {
-    const [get, inserted, list, cards] = await drawn(script, {lib: true});
-    assert.equal(count(get(list).innerHTML, '<article class="pkg'), cards, script);
+    const [get, inserted, list, cards, mark] = await drawn(script, {lib: true});
+    assert.equal(count(get(list).innerHTML, mark), cards, script);
     assert.deepEqual(inserted, [['list-note', list]], script);
     assert.equal(get('list-note').hidden, false);
     for (const s of STATEMENTS.en) assert.ok(get('list-note').innerHTML.includes(s), `${script}: ${s}`);
@@ -160,8 +161,8 @@ test('old page, kept lib.js and new page scripts: the cards show and the script 
 
 test('old page, kept lib.js and kept texts: the cards show, and no empty note is made', async () => {
   for (const script of ['shortages.js', 'home.js']) {
-    const [get, inserted, list, cards] = await drawn(script, {lib: true, texts: true});
-    assert.equal(count(get(list).innerHTML, '<article class="pkg'), cards, script);
+    const [get, inserted, list, cards, mark] = await drawn(script, {lib: true, texts: true});
+    assert.equal(count(get(list).innerHTML, mark), cards, script);
     assert.deepEqual(inserted, [], script);
   }
 });
@@ -169,8 +170,8 @@ test('old page, kept lib.js and kept texts: the cards show, and no empty note is
 test('new page and kept lib.js: the note of the page is shown, with the passed-start line only when needed', async () => {
   for (const texts of [false, true]) {
     for (const script of ['shortages.js', 'home.js']) {
-      const [get, inserted, list, cards] = await drawn(script, {lib: true, texts, html: 'new'});
-      assert.equal(count(get(list).innerHTML, '<article class="pkg'), cards, script);
+      const [get, inserted, list, cards, mark] = await drawn(script, {lib: true, texts, html: 'new'});
+      assert.equal(count(get(list).innerHTML, mark), cards, script);
       assert.deepEqual(inserted, [], script);
       assert.equal(get('list-note').hidden, false, script);
       assert.equal(get('list-note-start').hidden, false, script);
