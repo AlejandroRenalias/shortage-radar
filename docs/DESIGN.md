@@ -72,7 +72,7 @@ The words say the status. Colour and a small dot make it visible in a row; neith
 | No reported shortage, start unknown | `.st.ok` | plain calm text, no tint, no dot, never green praise |
 
 - A label is one line of body text high (28 px), 4 px corners, no border. A long label wraps inside its tint.
-- Use the same sign in list rows, search results, home rows and the alternatives tables. A layout gives the sign room instead of squeezing it: below 1100 px the list rows are blocks, not table columns.
+- Use the same sign in list rows, search results, home rows and the alternatives tables. A layout gives the sign room instead of squeezing it: below 1200 px the list rows are blocks, not table columns, and below 1100 px the alternatives tables are too.
 - **Medicine page status box:** the warm panel, a 4 px line in the status colour on top, the status word as a heading with a dot before it. No filled header strip. A package that left the list has a neutral line and no dot.
 
 ## Patterns

@@ -352,7 +352,6 @@ select{font:inherit;min-height:48px;width:100%;border:2px solid var(--line-stron
 .alt-pack span,.alt-holder{color:var(--muted)}
 .alt-table .stock-link{min-height:44px;margin-top:-10px;white-space:nowrap}
 .alt-table .alt-flag{color:var(--red)}
-@media (min-width:1100px){.alt-pack{width:30%}.alt-holder{width:24%}.alt-state{width:34%}}
 @media (max-width:1099px){
   .alt-table,.alt-table tbody{display:block}
   .alt-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -866,12 +865,13 @@ html[data-page="shortages"] .cell-date small{display:block}
 html[data-page="shortages"] .cell-date small.late{color:var(--red)}
 html[data-page="shortages"] .cell-k{display:none}
 html[data-page="shortages"] .cell-k.cell-keep{display:block;color:var(--muted);font-size:15px}
-@media (min-width:1100px){
+@media (min-width:1200px){
   html[data-page="shortages"] .short-table{table-layout:fixed}
-  html[data-page="shortages"] .short-table thead th:first-child{width:26%}
+  /* Fixed widths for the label, the dates and the longest Finnish word of the last column; the name takes the rest */
   html[data-page="shortages"] .short-table thead th:nth-child(2){width:212px}
-  html[data-page="shortages"] .short-table thead th:nth-child(3){width:15%}
-  html[data-page="shortages"] .short-table thead th:nth-child(4){width:16%}
+  html[data-page="shortages"] .short-table thead th:nth-child(3){width:118px}
+  html[data-page="shortages"] .short-table thead th:nth-child(4){width:122px}
+  html[data-page="shortages"] .short-table thead th:nth-child(5){width:188px}
   html[data-page="shortages"] .cell-date .cell-v{white-space:nowrap}
 }
 /* Medicines without an interchangeable package: one plain row for each, which opens to its packages */
@@ -907,7 +907,7 @@ html[data-page="shortages"] .short-table tbody tr:last-child,html[data-page="sho
 html[data-page="shortages"] .home-section{padding-block:var(--gap-5);border-top:1px solid var(--line)}
 html[data-page="shortages"] .home-section h2{font-size:27px;line-height:1.25;margin:0 0 var(--gap-2)}
 /* Below the width of the full table each row is a small block, so that no status label has to wrap */
-@media (max-width:1099px){
+@media (max-width:1199px){
   html[data-page="shortages"] .short-table,html[data-page="shortages"] .short-table tbody{display:block}
   html[data-page="shortages"] .short-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   html[data-page="shortages"] .short-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"med med" "status status" "start end" "impact impact";align-content:start;gap:10px var(--gap-3);padding:var(--gap-3) 0;border-bottom:1px solid var(--line)}
@@ -920,7 +920,7 @@ html[data-page="shortages"] .home-section h2{font-size:27px;line-height:1.25;mar
   html[data-page="shortages"] .short-table tr.group-head{display:block;padding:0;border:0}
   html[data-page="shortages"] :is(.cell-k,.cell-k.cell-keep){display:block;color:var(--muted);font-size:14.5px}
 }
-@media (min-width:720px) and (max-width:1099px){
+@media (min-width:720px) and (max-width:1199px){
   html[data-page="shortages"] .short-table tr{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);grid-template-areas:"med start end" "status impact impact"}
 }
 @media (max-width:719px){
@@ -1026,7 +1026,7 @@ html[data-page="medicine"]{font-size:18px;line-height:1.55}
 [data-page="medicine"] .alt-pack span{font-size:.9rem;color:var(--ink)}
 [data-page="medicine"] .alt-holder{color:var(--ink)}
 [data-page="medicine"] .alt-table .stock-link{margin-top:-11px;font-size:.9167rem}
-@media (min-width:1100px){[data-page="medicine"] .alt-pack{width:26%}[data-page="medicine"] .alt-holder{width:19%}[data-page="medicine"] .alt-state{width:39%}[data-page="medicine"] .alt-link{width:16%}[data-page="medicine"] .alt-table .stock-link{white-space:normal}}
+@media (min-width:1100px){[data-page="medicine"] :is(.alt-pack,.alt-holder,.alt-state,.alt-link){width:auto}[data-page="medicine"] .alt-state .st{white-space:nowrap}}
 @media (max-width:1099px){
   [data-page="medicine"] .alt-table tr{padding:var(--s4) 0;row-gap:var(--s1);border-top:0;border-bottom:1px solid var(--line)}
   [data-page="medicine"] .alt-table td{padding:0;border:0}
