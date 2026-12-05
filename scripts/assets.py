@@ -5,8 +5,10 @@ with another build's script. A hash in the file name gives every content its own
 copies the files of earlier builds from the site that is live now (`keep_previous`). assets/manifest.json lists the builds whose files are there.
 """
 import hashlib
+import http.client
 import json
 import re
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -16,6 +18,8 @@ SOURCE = Path(__file__).resolve().parents[1] / 'site'
 FOLDER = 'assets'
 MANIFEST = 'manifest.json'
 KEEP = 5  # earlier sets of files; a build that changes no script, style sheet or font adds none
+BUDGET = 120  # seconds for all requests of keep_previous together: a slow host must not run the deploy job out of its time limit
+TIMEOUT = 10  # seconds for one request
 NAME = re.compile(r'[a-z0-9-]+\.([0-9a-f]{10})\.(?:js|css|woff2)')
 FONT_URL = re.compile(rb"url\('fonts/([a-z0-9-]+\.woff2)'\)")
 
@@ -63,55 +67,89 @@ def publish(site):
     _write_manifest(folder, [names])
 
 
-def fetch(url, attempts=3):
-    """The bytes at `url`. A missing file is not asked for again."""
+def _read(request, seconds):
+    """The body of `request`, or TimeoutError after `seconds`. urllib's own timeout is for one wait on the socket, so a host that
+    sends a little at a time is not stopped by it; the request therefore runs in a thread that is left behind when its time is up."""
+    result = []
+
+    def run():
+        try:
+            with urllib.request.urlopen(request, timeout=seconds) as response:
+                result.append((response.read(), None))
+        except Exception as error:
+            result.append((None, error))
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(seconds)
+    if not result:
+        raise TimeoutError(f'no answer in {seconds:.0f} seconds')
+    data, error = result[0]
+    if error:
+        raise error
+    return data
+
+
+def fetch(url, deadline=None, attempts=3):
+    """The bytes at `url`, asked for until `deadline` (time.monotonic) at the latest. A missing file is not asked for again."""
+    deadline = time.monotonic() + BUDGET if deadline is None else deadline
     if url.startswith('http'):
         url += f'?t={int(time.time())}'  # not a copy that the host's cache kept from the deploy before the last one
     request = urllib.request.Request(url, headers={'User-Agent': 'shortage-radar-build', 'Cache-Control': 'no-cache'})
     for attempt in range(1, attempts + 1):
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError('the time for earlier files is used up')
         try:
-            with urllib.request.urlopen(request, timeout=20) as response:
-                return response.read()
+            return _read(request, min(TIMEOUT, left))
         except urllib.error.HTTPError as error:
             if error.code == 404 or attempt == attempts:
                 raise
-        except OSError:
+        except (OSError, http.client.HTTPException):
             if attempt == attempts:
                 raise
-        time.sleep(2 * attempt)
+        time.sleep(max(0, min(2 * attempt, deadline - time.monotonic())))
 
 
 def keep_previous(site, base):
     """Add the files of up to KEEP earlier builds, taken from the live site at `base`, to what `publish` wrote.
 
+    All requests together get BUDGET seconds. When that time is used up or the host fails, nothing more is asked for.
     Never fails the build: without the earlier files a kept page cannot load its scripts and shows the load error, which a reload fixes,
     while a failed build would hold back the day's data. A file is taken only when its content has the hash in its name."""
     folder = site / FOLDER
     current = json.loads((folder / MANIFEST).read_text(encoding='utf-8'))['builds'][0]
+    deadline = time.monotonic() + BUDGET
     try:
-        listed = json.loads(fetch(f'{base}{FOLDER}/{MANIFEST}'))['builds']
+        listed = json.loads(fetch(f'{base}{FOLDER}/{MANIFEST}', deadline))['builds']
         earlier = [[n for n in build if isinstance(n, str) and NAME.fullmatch(n)] for build in listed]
     except Exception as error:
         print(f'::warning::Earlier scripts and styles not kept, no list at {base}: {type(error).__name__}: {ascii(str(error))}')
         return
     builds = [current]
+    stopped = False
     for build in earlier:
-        if len(builds) > KEEP:
+        if stopped or len(builds) > KEEP:
             break
         kept = []
         for name in build:
             file = folder / name
             if not file.is_file():
                 try:
-                    data = fetch(f'{base}{FOLDER}/{name}')
+                    data = fetch(f'{base}{FOLDER}/{name}', deadline)
                     if digest(data) != NAME.fullmatch(name)[1]:
                         raise ValueError('content does not match the name')
                     file.write_bytes(data)
                 except Exception as error:
                     print(f'::warning::Earlier file not kept: {name}: {type(error).__name__}: {ascii(str(error))}')
-                    continue
+                    # One file that is missing or wrong says nothing about the others; anything else is the host failing.
+                    if isinstance(error, ValueError) or isinstance(error, urllib.error.HTTPError) and error.code == 404:
+                        continue
+                    print('::warning::The live site is slow or down, no more earlier files are asked for')
+                    stopped = True
+                    break
             kept.append(name)
-        if kept and all(set(kept) != set(other) for other in builds):
+        if kept and not (stopped and set(kept) <= set(current)) and all(set(kept) != set(other) for other in builds):
             builds.append(kept)
     _write_manifest(folder, builds)
     print(f'assets: {len(builds[0])} files of this build, {len(builds) - 1} earlier builds kept')

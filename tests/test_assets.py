@@ -1,7 +1,10 @@
 """scripts/assets.py: names from content, and the files of earlier builds taken from the site that is live."""
 import json
 import sys
+import threading
+import time
 import urllib.error
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -90,3 +93,43 @@ def test_a_missing_file_is_asked_once_and_another_failure_again(monkeypatch):
         with pytest.raises(urllib.error.HTTPError):
             assets.fetch('https://example.test/assets/manifest.json')
         assert len(calls) == expected and '?t=' in calls[0]
+
+
+def test_a_host_that_hangs_does_not_hold_the_build_past_its_time(deploy, monkeypatch, capsys):
+    """The host gives the list, then sends each file one byte at a time without an end, which no socket timeout stops."""
+    listed = [[f'lib.{n:010d}.js', f'my.{n:010d}.js'] for n in range(assets.KEEP)]
+    asked, over = [], threading.Event()
+
+    class Hanging(BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append(self.path)
+            self.send_response(200)
+            self.end_headers()
+            if 'manifest.json' in self.path:
+                self.wfile.write(json.dumps({'builds': listed}).encode())
+                return
+            try:
+                while not over.wait(0.1):
+                    self.wfile.write(b'x')
+            except OSError:
+                pass
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Hanging)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setattr(assets, 'BUDGET', 2)
+    monkeypatch.setattr(assets, 'TIMEOUT', 0.5)
+    try:
+        site = deploy(1)
+        current, published = builds(site), files(site)
+        start = time.monotonic()
+        assets.keep_previous(site, f'http://127.0.0.1:{server.server_port}/')
+        assert time.monotonic() - start < assets.BUDGET + 1
+    finally:
+        over.set()
+        server.shutdown()
+    assert builds(site) == current and files(site) == published
+    assert not [path for path in asked if 'my.' in path]  # nothing more after the first file failed
+    assert 'no more earlier files are asked for' in capsys.readouterr().out
