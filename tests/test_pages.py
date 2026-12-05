@@ -387,8 +387,8 @@ def test_layouts_keep_labels_on_one_line_and_leave_no_empty_panel():
     assert '[data-page="medicine"] .alt-state .st.short{white-space:nowrap}' in css
     # The upcoming label ends in a date and is a full sentence: it must be able to wrap, or the table leaves its panel at 1100 px.
     assert not re.search(r'\.alt-state \.st(\.soon)?\{white-space:nowrap', css)
-    # A long name in the longest-running list wraps instead of widening a 320 px page.
-    assert '.longest li>div{min-width:0;overflow-wrap:anywhere}' in css
+    # A long name in the earliest-starts table wraps instead of widening a 320 px page.
+    assert '.tr-table a{overflow-wrap:break-word}' in css and '.tr-table td{overflow-wrap:anywhere}' in css
     # A phone search hides the count of critical packages, and the panel with it when nothing else is in it.
     assert 'html[data-searching][data-page="shortages"] .list-panel:not(:has(>:not([hidden],.crit-callout))){display:none}' in css
     # The list page has one side margin, not one on each nested column.
