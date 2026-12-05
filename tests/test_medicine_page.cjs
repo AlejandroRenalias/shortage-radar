@@ -123,6 +123,9 @@ test('the market line says what the register marks, dated when its date is not t
 const ANSWERS = [
   ['same', {}, GROUPS, '1 samassa pakkauskokoluokassa (1 myyntiluvan haltija) · 1 muissa pakkauskokoluokissa', '1 in the same pack-size class (1 licence holder) · 1 in other pack-size classes'],
   ['same, a code missing', {other_packages_count: 3}, GROUPS, 'Ainakin 1 samassa pakkauskokoluokassa (1 myyntiluvan haltija) · ainakin 1 muissa pakkauskokoluokissa', 'At least 1 in the same pack-size class (1 licence holder) · at least 1 in other pack-size classes'],
+  // The other packages have no code: none is confirmed in another class, so the line does not say "none".
+  ['same, the others have no code', {other_packages_count: 2, same_size_alternatives: 1, other_size_alternatives: 0}, GROUPS,
+    'Ainakin 1 samassa pakkauskokoluokassa (1 myyntiluvan haltija) · ei vahvistettua muuta pakkauskokoluokkaa', 'At least 1 in the same pack-size class (1 licence holder) · no other pack-size class is confirmed'],
   ['other only', {alternative_pack_size: 'other_size_only', same_size_alternatives: 0, other_size_alternatives: 2, same_size_holders: 0}, GROUPS,
     'Ei yhtään samassa pakkauskokoluokassa · 2 muissa pakkauskokoluokissa', 'None in the same pack-size class · 2 in other pack-size classes'],
   ['unknown', {alternative_pack_size: 'unknown', same_size_alternatives: null, other_size_alternatives: null, same_size_holders: null}, GROUPS,
@@ -150,9 +153,10 @@ test('the table is split by pack size; a row without a known class is never unde
   // What the check means: for all rows, or only for the rows without a reported shortage when one row is listed.
   assert.ok(text(panel(html)).includes('Ne 2 pakkausta, joiden kohdalla lukee ”Ei ilmoitettua häiriötä”'));
   const clear = panel(page('en', EVENT, {'0042': {available: GROUPS['0042'].available, short: []}}));
-  // A listed row that is only inside a fold does not change the sentence.
+  // A listed row that is only inside a fold still scopes the sentence to the rows without a reported shortage.
   const full = {'0042': {available: Array.from({length: 5}, (_, i) => item(String(200000 + i), 'F' + i)), short: GROUPS['0042'].short}};
-  assert.ok(text(panel(page('en', EVENT, full, {pack_sizes: {}}))).includes('All 5 are marked on the market'));
+  assert.ok(text(panel(page('en', EVENT, full, {pack_sizes: {}}))).includes('The 5 packages with “No reported shortage” are marked on the market'));
+  assert.doesNotMatch(text(panel(page('en', EVENT, full, {pack_sizes: {}}))), /All 5 are/);
   assert.ok(text(clear).includes('All 2 are marked on the market and have no reported shortage or shortage flag in the data. This does not confirm pharmacy stock or suitability for your prescription.'));
   assert.match(panel(html), /<th role="columnheader" scope="col">Apteekki\.fi<\/th><\/tr>/);
   assert.match(panel(html), /<span>Tarkista saatavuus<\/span><svg/);
@@ -180,6 +184,20 @@ test('a long section folds after five rows', () => {
   const classes = Object.fromEntries(many['0042'].available.map(p => [p.vnr, 'same']));
   assert.match(panel(page('en', EVENT, many, {pack_sizes: {'011111': classes}})), /<summary>Show 4 other packages in this class<\/summary>/);
   assert.match(html, /<p class="group-link"><a href="group\.html\?g=0042">View all packages in this group<\/a>/);
+});
+
+test('after "Show 2 other packages" expands two Fimea-listed rows, the sentence still names only the rows without a reported shortage', () => {
+  const groups = {'0042': {available: Array.from({length: 5}, (_, i) => item(String(200000 + i), 'F' + i)), short: [item('044444', 'Shortol', {listed: true}), item('055555', 'Shortwo', {listed: true})]}};
+  const en = panel(page('en', EVENT, groups, {pack_sizes: {}}));
+  assert.match(en, /<details class="alts-more"><summary>Show 2 other packages<\/summary>/);
+  assert.ok(text(en).includes('The 5 packages with “No reported shortage” are marked on the market and have no shortage flag in the data.'));
+  assert.doesNotMatch(text(en), /All 5|All 7/);
+  const fi = panel(page('fi', EVENT, groups, {pack_sizes: {}}));
+  assert.match(fi, /<summary>Näytä 2 muuta pakkausta<\/summary>/);
+  assert.ok(text(fi).includes('Ne 5 pakkausta, joiden kohdalla lukee ”Ei ilmoitettua häiriötä”, on merkitty kaupan oleviksi'));
+  assert.doesNotMatch(text(fi), /Kaikki/);
+  // The folded rows are in the table: the two Fimea-listed ones carry their reason.
+  assert.equal((text(fi).match(/Fimean saatavuushäiriölistalla/g) || []).length, 2);
 });
 
 test('the methods are folded, with the Kela credit only when Kanta was used', () => {

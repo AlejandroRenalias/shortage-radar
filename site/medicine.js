@@ -394,9 +394,9 @@ function impactMarkup(e, groups, extra = {}) {
   const checked = rows.filter(row => !row.short).length;
   const dated = extra.registerDate && extra.registerDate !== extra.snapshotDate ? t.altRegisterDate(dateText(extra.registerDate)) : '';
   const sections = rows.length ? altSections(rows, classes) : '';
-  // "All N" only when no listed or flagged row is in view (before the folds); else the sentence names the rows it speaks of.
-  const listedInView = sections.replace(/<details class="alts-more">[\s\S]*?<\/details>/g, '').includes('alt-flag');
-  const meaning = checked ? `<p class="alt-checked">${esc((listedInView ? t.altCheckedSome : t.altCheckedAll)(checked))}</p>` : '';
+  // "All N" only when no row of the tables is listed or flagged, folded rows included; else the sentence names the rows marked "No reported shortage".
+  const flagged = rows.some(row => row.short);
+  const meaning = checked ? `<p class="alt-checked">${esc((flagged ? t.altCheckedSome : t.altCheckedAll)(checked))}</p>` : '';
   const tables = sections ? sections + (dated ? `<p class="alt-stock">${esc(dated)}</p>` : '') : '';
   const groupLink = code && level !== 'vet' ? `<p class="group-link"><a href="group.html?g=${encodeURIComponent(code)}">${esc(t.mdAllGroup)}</a></p>` : '';
   const summary = `<p class="impact impact-${level}">${esc(altSummary(e, level))}</p>`;
