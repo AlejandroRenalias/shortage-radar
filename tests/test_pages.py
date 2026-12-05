@@ -383,7 +383,9 @@ def test_layouts_keep_labels_on_one_line_and_leave_no_empty_panel():
     css = (ROOT / 'site' / 'style.css').read_text(encoding='utf-8')
     # The shortage list is a table only where the label and the longest word fit their columns.
     assert '@media (min-width:1200px){' in css and '@media (max-width:1199px){' in css
-    assert '[data-page="medicine"] .alt-state .st{white-space:nowrap}' in css
+    assert '[data-page="medicine"] .alt-state .st.short{white-space:nowrap}' in css
+    # The upcoming label ends in a date and is a full sentence: it must be able to wrap, or the table leaves its panel at 1100 px.
+    assert not re.search(r'\.alt-state \.st(\.soon)?\{white-space:nowrap', css)
     # A long name in the longest-running list wraps instead of widening a 320 px page.
     assert '.longest li>div{min-width:0;overflow-wrap:anywhere}' in css
     # A phone search hides the count of critical packages, and the panel with it when nothing else is in it.
