@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import pilot_pages
 from pages import PAGES, render_pages
+import assets
 from site_url import SITE_URL, page_url
 from pilot_list import PILOT, path
 from pilot_pages import SHARED, fi_date, publish_pilot
@@ -81,7 +82,7 @@ def test_five_pages_with_their_own_title_description_and_canonical(tmp_path):
         url = page_url(path(m))
         assert url.isascii() and '<html lang="fi"' in html and 'noindex' not in html
         # Only the old-data script and what it needs: no language.js, no inline script, nothing that translates the page.
-        assert re.findall(r'<script[^>]*src="\.\./([^"?]+)\?v=[0-9a-f]{10}" defer></script>', html) == ['i18n.js', 'lib.js', 'laake.js'] and html.count('<script') == 3
+        assert re.findall(r'<script[^>]*src="\.\./assets/([a-z0-9]+)\.[0-9a-f]{10}\.js" defer></script>', html) == ['i18n', 'lib', 'laake'] and html.count('<script') == 3
         title = one(r'<title>(.*?)</title>', html)
         description = one(r'<meta name="description" content="([^"]*)">', html)
         assert m['name'] in title and m['name'] in description
@@ -225,7 +226,8 @@ def test_every_internal_link_on_the_pages_and_the_linking_page_resolves(tmp_path
             target = urlsplit(url).path[len(urlsplit(SITE_URL).path):] or 'index.html'
             if url == page_url(name):  # the page's own canonical address, without `.html`
                 target = name
-            assert target in built or target in data or (ROOT / 'site' / target).is_file(), (name, ref)
+            published = {assets.address(source) for source in assets.sources()}  # written by the build (assets.py)
+            assert target in built or target in data or target in published or (ROOT / 'site' / target).is_file(), (name, ref)
             fragment = urlsplit(url).fragment
             if fragment:
                 own = target == name
@@ -328,7 +330,8 @@ console.log(JSON.stringify({shown: !stale.hidden, text: stale.hidden ? '' : text
 ])
 def test_a_page_grown_old_warns_in_finnish_only(tmp_path, meta, now, expected):
     build(tmp_path, fixture(), meta)
-    done = subprocess.run(['node', '-e', RUN, str(tmp_path / path(PILOT[0])), now, str(ROOT / 'site')], capture_output=True, text=True, encoding='utf-8', check=True)
+    assets.publish(tmp_path / 'live')
+    done = subprocess.run(['node', '-e', RUN, str(tmp_path / path(PILOT[0])), now, str(tmp_path / 'live')], capture_output=True, text=True, encoding='utf-8', check=True)
     result = json.loads(done.stdout)
     if expected is None:  # the check date is old as well: all three warnings
         expected = ' '.join([pilot_pages.STALE_TEXT['shortages'].format(d='3.12.2026'), pilot_pages.STALE_TEXT['register'].format(d='3.12.2026'), pilot_pages.STALE_TEXT['checked']])

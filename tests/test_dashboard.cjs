@@ -526,7 +526,7 @@ test('the stale warning also shows on the EU list page, a code page and the meth
   assert.ok(names.includes('critical.html') && names.includes('critical-methods.html') && names.some(n => /^critical-[A-Z0-9]+\.html$/.test(n)));
   for (const name of names) {
     assert.match(out[name], /id="stale"/, name);
-    assert.match(out[name], /src="critical\.js\?v=[0-9a-f]{10}"/, name);
+    assert.match(out[name], /src="assets\/critical\.[0-9a-f]{10}\.js"/, name);
   }
 });
 

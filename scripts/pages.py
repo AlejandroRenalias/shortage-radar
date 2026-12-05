@@ -3,17 +3,15 @@
 The English text here is the no-script text. site/i18n.js holds the same text for English and Finnish,
 and tests/test_pages.py checks that the two agree, so a string is only ever changed in one idea.
 """
-import hashlib
 import os
 from html import escape
-from pathlib import Path
 
+import assets
 from critical_charts import hero_art
 from pilot_list import PILOT, path as pilot_path
 from site_url import SITE_URL, page_url
 
 
-ASSETS = Path(__file__).resolve().parents[1] / 'site'
 PREVIEW = SITE_URL + 'preview.png'
 PREVIEW_ALT = 'Shortage Radar / Saatavuustutka: medicine shortages in Finland'
 ARCHIVE_NOTE = 'Daily archive since 21 Nov 2026, with earlier captures from the Internet Archive.'
@@ -59,14 +57,13 @@ def icon(name):
 
 
 def asset(prefix, name):
-    """The address of a script or style sheet with a hash of its content. GitHub Pages lets a browser keep a file for 10 minutes; a changed file gets a new
-    address, so a new page never runs with a kept old copy."""
-    digest = hashlib.sha256((ASSETS / name).read_bytes()).hexdigest()[:10]
-    return f'{prefix}{name}?v={digest}'
+    """The address of a script, style sheet or font, with a hash of its content in the file name (assets.py): a page only ever gets the files
+    of its own build."""
+    return prefix + assets.address(name)
 
 
 def font_preloads(prefix):
-    """The Latin faces of both families, at the same versioned addresses that style.css names."""
+    """The Latin faces of both families, at the same addresses that the published style.css names."""
     return ''.join(f'<link rel="preload" href="{asset(prefix, "fonts/" + name + ".woff2")}" as="font" type="font/woff2" crossorigin>' for name in ('figtree-latin', 'literata-latin'))
 
 

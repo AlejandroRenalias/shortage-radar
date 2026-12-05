@@ -224,7 +224,7 @@ def test_research_is_a_page_outside_the_menu_and_the_home_page_does_not_link_to_
     assert PAGES['research']['nav'] is None and PAGES['research']['file'] == 'research.html'
     out = render_pages(749)
     page = out['research.html']
-    assert 'src="research.js?v=' in page and 'data-page="research"' in page and page.count('<h1') == 1 and 'aria-current' not in page
+    assert 'src="assets/research.' in page and 'data-page="research"' in page and page.count('<h1') == 1 and 'aria-current' not in page
     assert 'research.html' not in out['index.html'] and 'research.html' not in out['about.html']
     trends = out['trends.html']
     assert trends.count('href="research.html"') == 1 and 'data-i18n="trendsResearchTitle">Research<' in trends and trends.index('data-i18n="trendsIntro"') < trends.index('href="research.html"') < trends.index('id="chart-title"')

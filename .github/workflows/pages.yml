@@ -57,6 +57,7 @@ jobs:
         env:
           LAST_CHECKED: ${{ steps.freshness.outputs.date }}
           SITE_PATH: /shortage-radar/
+          PREVIOUS_SITE_URL: https://alejandrorenalias.github.io/shortage-radar/
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
