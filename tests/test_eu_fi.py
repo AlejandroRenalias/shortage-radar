@@ -166,3 +166,11 @@ def test_a_package_row_and_card_show_only_its_own_route_not_the_combined_group()
         assert 'under the tongue' in html and 'kielen alle' in html          # the specific route, in both languages
         assert 'By mouth or under the tongue' not in html and 'Suun kautta tai kielen alle' not in html and 'By mouth' not in html and 'Suun kautta' not in html
     assert 'by mouth or under the tongue' in out['critical.html'] and 'suun kautta tai kielen alle' in out['critical.html']      # the grouped chart keeps the combined name
+
+
+def test_the_route_totals_say_in_both_languages_that_they_count_ongoing_matches_only():
+    en, fi = COPY['chart.routes.line']
+    assert en.startswith('Ongoing exact matches by route of the product:')
+    assert fi.startswith('Käynnissä olevat täsmälliset osumat valmisteen antoreitin mukaan:')
+    rows = [{'status': s, 'match_type': 'exact', 'product_routes': ['by mouth']} for s in ('ongoing', 'upcoming')]
+    assert charts.route_counts(rows)['oral'] == 1   # the one that starts later is not counted

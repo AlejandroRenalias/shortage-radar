@@ -230,7 +230,7 @@ COPY = {
                           'Täsmälliset osumat ATC-ryhmän mukaan (koodin ensimmäinen kirjain). Täysi palkki: käynnissä, kehystetty: alkaa myöhemmin.'),
     'chart.later.one': ('+{n} starts later', '+{n} alkaa myöhemmin'),
     'chart.later.many': ('+{n} start later', '+{n} alkaa myöhemmin'),
-    'chart.routes.line': ('Ongoing exact matches by route of the product: {list}.', 'Täsmälliset osumat antoreitin mukaan: {list}.'),
+    'chart.routes.line': ('Ongoing exact matches by route of the product: {list}.', 'Käynnissä olevat täsmälliset osumat valmisteen antoreitin mukaan: {list}.'),
     'chart.groups.table': ('Exact matches by ATC group', 'Täsmälliset osumat ATC-ryhmän mukaan'),
     'chart.group': ('ATC group', 'ATC-ryhmä'),
     'chart.ongoing': ('Ongoing', 'Käynnissä'),
