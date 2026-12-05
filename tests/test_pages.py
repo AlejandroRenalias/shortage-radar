@@ -388,3 +388,5 @@ def test_layouts_keep_labels_on_one_line_and_leave_no_empty_panel():
     assert '.longest li>div{min-width:0;overflow-wrap:anywhere}' in css
     # A phone search hides the count of critical packages, and the panel with it when nothing else is in it.
     assert 'html[data-searching][data-page="shortages"] .list-panel:not(:has(>:not([hidden],.crit-callout))){display:none}' in css
+    # The list page has one side margin, not one on each nested column.
+    assert 'html[data-page="shortages"] .list-layout>.wrap{width:auto;margin-inline:0}' in css
