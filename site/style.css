@@ -196,32 +196,7 @@ select{font:inherit;min-height:44px;width:100%;border:1.5px solid var(--line-str
 .page-head h1{margin-bottom:10px}
 .page-head.narrow{max-width:640px;margin-left:max(16px,calc((100% - 1120px) / 2))}
 .data-date{color:var(--muted);font-weight:400;min-height:1.6em}
-.finder{padding-bottom:8px}
-.filters{margin-top:12px}
-.filters summary{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border:1.5px solid var(--line-strong);border-radius:999px;font-weight:400;cursor:pointer;list-style:none}
-.filters summary::-webkit-details-marker{display:none}
-.filters summary::after{content:"";width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translate(-2px,-2px);transition:transform .15s}
-.filters[open] summary::after{transform:rotate(-135deg) translate(-1px,-1px)}
-.filters summary:hover{background:var(--mint)}
-.filter-grid{display:grid;gap:14px;margin-top:14px;padding:16px;background:var(--mint);border-radius:12px}
-.filters[open] .filter-grid{animation:expand .18s ease-out}
-@keyframes expand{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
-.field label,.seg legend{display:block;font-weight:400;font-size:.9375rem;margin-bottom:4px;padding:0}
-.seg{border:0;margin:0;padding:0;min-width:0;display:flex;flex-wrap:wrap;gap:8px}
-.seg legend{width:100%}
-.seg label{position:relative;display:block}
-.seg input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
-.seg span{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1.5px solid var(--line-strong);border-radius:999px;background:var(--white);font-weight:400}
-.seg input:checked+span{background:var(--ink);border-color:var(--ink);color:#fff}
-.seg input:focus-visible+span{outline:3px solid var(--green);outline-offset:2px}
-@media (forced-colors:active){.seg input:checked+span{border-width:4px;font-weight:700;text-decoration:underline}}
-.results{padding-top:8px}
-.list-meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:16px 0 12px}
-.list-meta p{margin:0;font-weight:400;font-size:1.0625rem;min-height:1.6em}
-.list-meta .btn-quiet{margin-left:auto;min-height:40px;font-size:.9375rem}
 #copy-status{color:var(--ok);font-weight:400}
-.more{display:flex;flex-direction:column;align-items:center;gap:8px;padding:24px 0}
-.more p{margin:0;color:var(--muted)}
 
 /* Medicine page */
 .back{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-top:8px;font-weight:400}
@@ -398,33 +373,7 @@ select{font:inherit;min-height:44px;width:100%;border:1.5px solid var(--line-str
 .triage-vet a{font-weight:400}
 .triage .note{margin:0}
 
-/* Shortages: the way into the critical view, and one row per medicine in it */
-.crit-callout{display:grid;grid-template-columns:24px minmax(0,1fr);align-items:start;gap:var(--s1) var(--s3);margin:var(--s3) 0 0;padding:var(--s3) var(--s4);background:var(--crit-tint);border:1px solid var(--crit-line);border-left:4px solid var(--crit);border-radius:var(--r);font-weight:400}
-.crit-callout[hidden]{display:none}
-.crit-callout a{grid-column:2}
-@media (min-width:720px){.crit-callout{grid-template-columns:24px auto auto;align-items:center}.crit-callout a{grid-column:auto}}
-.crit-callout .uicon{color:var(--crit)}
-.crit-callout a{display:inline-flex;align-items:center;min-height:44px;color:var(--crit);font-weight:400}
-.crit-intro{margin:12px 0 0;max-width:68ch;color:var(--muted)}
-.crit-list{display:grid;gap:10px}
-.crit-row{background:var(--white);border:1px solid var(--line);border-left:4px solid var(--crit);border-radius:12px}
-.crit-row summary{display:grid;grid-template-columns:56px minmax(0,1fr) auto 20px;align-items:center;gap:4px 14px;padding:12px 14px;cursor:pointer;list-style:none;border-radius:12px}
-.crit-row summary::-webkit-details-marker{display:none}
-.crit-row summary:hover{background:var(--crit-tint)}
-.crit-row summary:focus-visible{outline:3px solid var(--green);outline-offset:2px}
-.crit-name{font-size:1.1875rem;line-height:1.25;margin:0;overflow-wrap:anywhere}
-.crit-form,.crit-names{display:block;color:var(--muted);font-size:.9375rem;line-height:1.35}
-.crit-form{color:var(--text);font-weight:400}
-.crit-count{font-weight:400;white-space:nowrap;font-variant-numeric:tabular-nums}
-.crit-go{color:var(--muted);transition:transform .15s}
-.crit-row[open] .crit-go{transform:rotate(90deg)}
-.crit-packages{padding:4px 14px 14px}
 @media (max-width:599px){
-  .crit-row summary{grid-template-columns:44px minmax(0,1fr) 20px}
-  .crit-row .pkg-icon{width:44px;height:44px}
-  .crit-row .pkg-icon .ficon{width:32px;height:32px}
-  .crit-count{grid-column:2;grid-row:2;font-size:.9375rem}
-  .crit-go{grid-column:3;grid-row:1}
   .tri{grid-template-columns:24px minmax(0,1fr) 16px;grid-template-areas:"ic num go" "text text text" "bar bar bar";gap:var(--s1) var(--s3);padding:var(--s3)}
   .tri-num{text-align:left;font-size:1.5rem}
 }
@@ -491,12 +440,6 @@ html:not(.js) .needs-js{display:none}
   .tl-dot{left:10px}
 }
 @media (min-width:760px){
-  .crit-packages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
-  .filters summary{display:none}
-  .filters::details-content{content-visibility:visible;display:block;height:auto}
-  .filters{margin-top:0}
-  .filter-grid{grid-template-columns:repeat(4,minmax(0,1fr));align-items:end}
-  .seg{grid-column:1/-1}
   .pkg-list{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--s3)}
   .shelf-grid{grid-template-columns:repeat(3,minmax(0,1fr));min-height:210px}
   .facts{grid-template-columns:repeat(3,minmax(0,1fr));gap:0 32px;min-height:110px}
@@ -525,7 +468,6 @@ html:not(.js) .needs-js{display:none}
   .about-layout{grid-template-columns:260px minmax(0,1fr);gap:48px}
   .toc{position:sticky;top:calc(var(--header-stick) + 16px);align-self:start}
   .pkg-list{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .crit-packages{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media (min-width:720px){
   :root{--nav-h:0px}
@@ -548,18 +490,13 @@ html:not(.js) .needs-js{display:none}
   .site-header .nav{grid-column:1 / -1;grid-row:2;flex-wrap:wrap;column-gap:24px}
 }
 @media (max-width:719px){
-  .seg-impact{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s2)}
-  .seg-impact label{min-width:0}
-  .seg-impact span{width:100%;border-radius:var(--r-sm);padding:var(--s2) var(--s3);line-height:1.25;overflow-wrap:anywhere}
   .searchrow{gap:8px;padding-left:14px}
   .searchrow input{font-size:1rem}
   .searchrow .btn{padding:0 18px}
   .brand{font-size:18px}
   .lang button{padding:0 8px}
-  .list-meta{flex-direction:column;align-items:flex-start}
-  .list-meta .btn-quiet{margin-left:0}
 }
-/* Search results: earlier packages, and a compact row on a phone while a search is active (the intro, the hint and the callout step aside) */
+/* Search results: earlier packages, and a compact page on a phone while a search is active (the intro, the hint and the callout step aside) */
 .past-notes{margin:var(--s1) 0 0;padding:0;list-style:none;color:var(--muted);font-size:.9375rem}
 .past-notes li+li{margin-top:2px}
 .pkg-past{--tab-fg:var(--muted)}
@@ -569,16 +506,6 @@ html:not(.js) .needs-js{display:none}
   html[data-searching] .page-head{padding-block:8px 0}
   html[data-searching] .page-head h1{font-size:1.5rem;margin-bottom:0}
   html[data-searching] .page-head .lead,html[data-searching] #search-hint,html[data-searching] .crit-callout{display:none}
-  html[data-searching] .list-meta{margin:8px 0}
-  html[data-searching] .list-note{margin-bottom:var(--s2);padding:var(--s2) 0;font-size:.875rem;line-height:1.35}
-  html[data-searching] .list-meta .btn-quiet{display:none}
-  html[data-searching] #list{gap:var(--s2)}
-  html[data-searching] #list>.pkg{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s1) var(--s3);padding:var(--s3) var(--s4);margin:0}
-  html[data-searching] #list>.pkg>.pkg-main{order:1;flex:1 0 100%;display:block;padding:0}
-  html[data-searching] #list>.pkg .pkg-icon,html[data-searching] #list>.pkg .pkg-kind,html[data-searching] #list>.pkg .pkg-dates{display:none}
-  html[data-searching] #list>.pkg .pkg-name{font-size:1.0625rem;margin:0}
-  html[data-searching] #list>.pkg>.pkg-tab{order:2;padding:0}
-  html[data-searching] #list>.pkg>.impact{order:3;flex-basis:100%;padding:0;border:0}
 }
 /* Critical medicines: key tiles, charts, match table (a card list on a phone), chips, timeline and the per-code pages */
 .about-layout .prose{overflow-wrap:anywhere}
@@ -810,7 +737,6 @@ html:not([lang="fi"]) .l-fi-only{display:none}
 .pkg-group{position:relative;z-index:1;margin:0;padding:0 var(--s4) var(--s3);font-size:.9375rem}
 .pkg-group a{display:inline-flex;align-items:center;min-height:44px}
 .group-link{margin:12px 0 0}
-@media (max-width:719px){html[data-searching] #list>.pkg>.pkg-group{display:none}}
 
 /* Home, under the search: a status line, the week facts and three shortcuts, then a quiet picture. A search hides them (.pt-searching).
    Below 720px they follow the search at once, in a compact form, so the first screen shows the card and the first shortcut. From 720px the column is centred and the page has a calm background. */
@@ -980,6 +906,134 @@ html.pharm-open,html.pharm-open body{overflow:hidden}
 .pharm-status{padding-top:16px;font-size:1.25rem;font-weight:700;line-height:1.35}
 .pharm-note{padding-top:12px;font-size:1.125rem;line-height:1.35}
 .pharm-status .pharm-other,.pharm-note .pharm-other{margin-top:4px;font-size:1rem;font-weight:400;color:#333}
+
+/* ---- Shortage list page (docs/DESIGN.md): flat white page, a labelled search field, native filters, one table. Scoped to the page. */
+html[data-page="shortages"]{background:var(--white);font-size:17px;line-height:1.5}
+html[data-page="shortages"] main{--muted:#33423e;font-variant-numeric:tabular-nums}
+html[data-page="shortages"] :focus-visible,html[data-page="shortages"] .nav a:focus-visible{border-radius:var(--r-ctl)}
+html[data-page="shortages"] .noscript,html[data-page="shortages"] .stale{background:var(--white);border-bottom:1px solid var(--line-strong)}
+html[data-page="shortages"] .page-head{padding-block:var(--s5) var(--s2)}
+html[data-page="shortages"] .page-head h1{font-size:30px;font-weight:700;line-height:1.2;letter-spacing:0;margin:0 0 var(--s2)}
+html[data-page="shortages"] .page-head .lead{font-size:1rem;max-width:48ch;margin:0}
+/* Search and filters */
+html[data-page="shortages"] .search-label{display:block;margin:var(--s3) 0 var(--s1);font-weight:700;color:var(--ink)}
+html[data-page="shortages"] #search{display:block;width:100%;max-width:44rem;min-height:48px;padding:0 var(--s3);font:inherit;color:var(--text);background:var(--white);border:1px solid var(--line-strong);border-radius:var(--r-ctl)}
+html[data-page="shortages"] #search::placeholder{color:#5f766f;opacity:1}
+html[data-page="shortages"] .hint{font-size:.8825rem;margin:var(--s1) 0 0}
+html[data-page="shortages"] .filters{margin-top:var(--s3)}
+html[data-page="shortages"] .filters>summary{display:flex;align-items:center;gap:var(--s2);min-height:44px;list-style:none;cursor:pointer;font-weight:700;color:var(--green-ink)}
+html[data-page="shortages"] .filters>summary::-webkit-details-marker{display:none}
+html[data-page="shortages"] .filters>summary::after{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg)}
+html[data-page="shortages"] .filters[open]>summary::after{transform:rotate(45deg)}
+html[data-page="shortages"] .filter-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s4) var(--s5);padding-top:var(--s2)}
+html[data-page="shortages"] .choice{border:0;margin:0;padding:0;min-width:0}
+html[data-page="shortages"] :is(.choice legend,.field label){display:block;padding:0;margin-bottom:var(--s1);font-weight:700;color:var(--ink)}
+html[data-page="shortages"] .choice label{display:flex;align-items:flex-start;gap:var(--s2);min-height:36px;padding:6px 0;cursor:pointer;overflow-wrap:anywhere}
+html[data-page="shortages"] .choice input{flex:none;width:18px;height:18px;margin:4px 0 0;accent-color:var(--green-ink)}
+html[data-page="shortages"] select{font-size:1rem;min-height:44px;border:1px solid var(--line-strong);border-radius:var(--r-ctl)}
+html[data-page="shortages"] .btn-quiet{min-height:44px;padding:0;border:0;border-radius:var(--r-ctl);background:none;color:var(--green-ink);text-decoration:underline;text-underline-offset:3px}
+html[data-page="shortages"] .btn-quiet:hover{background:none;text-decoration-thickness:2px}
+html[data-page="shortages"] .btn-quiet[hidden]{display:none}
+html[data-page="shortages"] #clear{justify-self:start;align-self:end}
+/* Above the list: the counts as plain lines, then the one note */
+html[data-page="shortages"] .results{padding-top:var(--s4);border-top:1px solid var(--line);margin-top:var(--s4)}
+html[data-page="shortages"] .crit-callout{margin:0 0 var(--s2)}
+html[data-page="shortages"] .crit-callout a{display:inline-block;padding-block:var(--s1)}
+html[data-page="shortages"] .crit-intro{margin:0 0 var(--s2);max-width:48ch}
+html[data-page="shortages"] .tile-note{margin:0 0 var(--s2)}
+html[data-page="shortages"] .list-meta{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--s5);margin:0 0 var(--s2)}
+html[data-page="shortages"] .list-meta p{margin:0;min-height:1.6em;font-size:1.0625rem;font-weight:700;color:var(--ink)}
+html[data-page="shortages"] .list-note{max-width:48ch;margin:0 0 var(--s5);padding:0;border:0;font-size:1rem;line-height:1.5}
+html[data-page="shortages"] .list-note a{display:inline-block}
+html[data-page="shortages"] .state{margin:0;padding:var(--s4) 0;background:none;border-radius:0;max-width:48ch}
+html[data-page="shortages"] .state[hidden]{display:none}
+html[data-page="shortages"] .state.past-note{color:var(--muted);padding-top:0}
+/* The list: one table; the shared .pkg-list grid does not apply here */
+html[data-page="shortages"] :is(.pkg-list,.crit-list){display:block}
+html[data-page="shortages"] .short-table{width:100%;border-collapse:collapse;font-size:.9412rem;line-height:1.45}
+html[data-page="shortages"] .short-table th{text-align:left;vertical-align:top}
+html[data-page="shortages"] .short-table thead th{padding:var(--s3) var(--s2);font-weight:700;color:var(--ink);border-block:1px solid var(--line)}
+html[data-page="shortages"] .short-table :is(tbody th,td){padding:var(--s3) var(--s2);vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:break-word;hyphens:auto}
+html[data-page="shortages"] .short-table tr>:first-child{padding-left:0}
+html[data-page="shortages"] .short-table tr>:last-child{padding-right:0}
+html[data-page="shortages"] .cell-med{font-weight:400;overflow-wrap:anywhere}
+html[data-page="shortages"] .row-name{font-size:1rem;font-weight:700}
+html[data-page="shortages"] :is(.row-spec,.row-kind){display:block}
+html[data-page="shortages"] :is(.row-spec,.row-kind)>span:not(:last-child)::after{content:"\00b7";padding:0 .15em 0 .4em}
+html[data-page="shortages"] :is(.row-kind,.cell-date small){color:var(--muted);font-size:.8825rem}
+html[data-page="shortages"] .row-group{display:inline-block;padding-block:var(--s1);font-size:.8825rem}
+html[data-page="shortages"] .cell-status{font-weight:700}
+html[data-page="shortages"] .row-now .cell-status{color:var(--red)}
+html[data-page="shortages"] .row-soon .cell-status{color:var(--soon)}
+html[data-page="shortages"] .cell-date small{display:block}
+html[data-page="shortages"] .cell-date small.late{color:var(--red)}
+html[data-page="shortages"] .cell-k{display:none}
+html[data-page="shortages"] .cell-k.cell-keep{display:block;color:var(--muted);font-size:.8825rem}
+@media (min-width:720px){
+  html[data-page="shortages"] .short-table thead th:first-child{width:30%}
+  html[data-page="shortages"] .short-table thead th:nth-child(2){width:15%}
+  html[data-page="shortages"] .short-table thead th:nth-child(3){width:17%}
+  html[data-page="shortages"] .short-table thead th:nth-child(4){width:18%}
+  html[data-page="shortages"] .cell-date .cell-v{white-space:nowrap}
+}
+/* Medicines without an interchangeable package: one plain row for each, which opens to its packages */
+html[data-page="shortages"] .crit-list{border-top:1px solid var(--line)}
+html[data-page="shortages"] .crit-row{border-bottom:1px solid var(--line)}
+html[data-page="shortages"] .crit-row>summary{display:grid;grid-template-columns:minmax(0,1fr) auto 12px;align-items:center;gap:var(--s1) var(--s4);padding:var(--s3) 0;list-style:none;cursor:pointer}
+html[data-page="shortages"] .crit-row>summary::-webkit-details-marker{display:none}
+html[data-page="shortages"] .crit-row>summary::after{content:"";grid-column:3;width:7px;height:7px;border-right:2px solid var(--green-ink);border-bottom:2px solid var(--green-ink);transform:rotate(-45deg)}
+html[data-page="shortages"] .crit-row[open]>summary::after{transform:rotate(45deg)}
+html[data-page="shortages"] .crit-id{min-width:0;overflow-wrap:anywhere}
+html[data-page="shortages"] .crit-name{font-size:1.1176rem;font-weight:700;line-height:1.35;letter-spacing:0;margin:0}
+html[data-page="shortages"] :is(.crit-form,.crit-names){display:block}
+html[data-page="shortages"] .crit-names{color:var(--muted);font-size:.8825rem}
+html[data-page="shortages"] .crit-count{white-space:nowrap}
+html[data-page="shortages"] .crit-packages{padding:0 0 var(--s5)}
+/* Packages that are no longer on the list: plain rows */
+html[data-page="shortages"] .pkg{display:block;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:var(--s3) 0;overflow:visible}
+html[data-page="shortages"] .pkg :is(.pkg-tab,.pkg-main,.pkg-name,.pkg-spec){padding:0;margin:0}
+html[data-page="shortages"] .pkg-tab{font-size:1rem;font-weight:700;color:var(--ink)}
+html[data-page="shortages"] .pkg :is(.pkg-tab .uicon,.pkg-icon){display:none}
+html[data-page="shortages"] .pkg-main{display:block}
+html[data-page="shortages"] .pkg-name{font-size:1rem;font-weight:700}
+html[data-page="shortages"] .pkg-name a{color:var(--green-ink);text-decoration:underline}
+html[data-page="shortages"] .past-notes{font-size:.8825rem}
+html[data-page="shortages"] .more{display:flex;flex-direction:column;align-items:flex-start;gap:var(--s2);padding:var(--s5) 0 var(--s6)}
+html[data-page="shortages"] .more p{margin:0;color:var(--muted)}
+html[data-page="shortages"] .btn{min-height:44px;padding:0 var(--s5);border:1px solid var(--line-strong);border-radius:var(--r-ctl);background:var(--white);color:var(--ink);font-weight:700}
+html[data-page="shortages"] .btn:hover{background:var(--surface);border-color:var(--ink)}
+html[data-page="shortages"] .btn[hidden]{display:none}
+/* The last row has no rule of its own: the next section's rule follows */
+html[data-page="shortages"] .short-table tbody tr:last-child,html[data-page="shortages"] .short-table tbody tr:last-child>*,html[data-page="shortages"] :is(.crit-list,.pkg-list)>:last-child{border-bottom:0}
+/* The links to the Finnish medicine pages, below the list */
+html[data-page="shortages"] .home-section{padding-block:var(--s6);border-top:1px solid var(--line)}
+html[data-page="shortages"] .home-section h2{font-size:24px;font-weight:700;line-height:1.3;letter-spacing:0;margin:0 0 var(--s3)}
+@media (min-width:600px){html[data-page="shortages"] .page-head h1{font-size:36px}}
+@media (max-width:719px){
+  html[data-page="shortages"] .short-table,html[data-page="shortages"] .short-table tbody{display:block}
+  html[data-page="shortages"] .short-table{border-top:1px solid var(--line);font-size:1rem}
+  html[data-page="shortages"] .short-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  html[data-page="shortages"] .short-table tr{display:block;padding:var(--s3) 0;border-bottom:1px solid var(--line)}
+  html[data-page="shortages"] .short-table :is(tbody th,td){display:block;padding:0;border:0}
+  html[data-page="shortages"] .cell-status{margin-top:var(--s1)}
+  html[data-page="shortages"] :is(.cell-k,.cell-k.cell-keep){display:inline;color:var(--muted);font-size:.8825rem}
+  html[data-page="shortages"] .cell-date small{margin:0}
+  html[data-page="shortages"] .cell-impact{margin-top:var(--s1)}
+  /* While a search is on, the rows are shorter so the results stay in view */
+  html[data-searching][data-page="shortages"] .page-head{padding-block:var(--s2) 0}
+  html[data-searching][data-page="shortages"] .page-head h1{font-size:24px;margin:0}
+  html[data-searching][data-page="shortages"] .list-note{margin-bottom:var(--s3);font-size:.8825rem;line-height:1.4}
+  html[data-searching][data-page="shortages"] :is(.row-kind,.row-group,.cell-date,#copy-link){display:none}
+}
+@media (min-width:760px){
+  /* Wide screens: the filters are always shown */
+  html[data-page="shortages"] .filters>summary{display:none}
+  html[data-page="shortages"] .filters::details-content{content-visibility:visible;display:block;height:auto}
+  html[data-page="shortages"] .filter-grid{grid-template-columns:repeat(4,minmax(0,1fr));align-items:start}
+  /* Each radio group is one wrapping line across the page, so the list starts higher */
+  html[data-page="shortages"] .choice{grid-column:1 / -1;display:flex;flex-wrap:wrap;column-gap:var(--s5)}
+  html[data-page="shortages"] .choice legend{float:left;width:100%}
+}
 
 /* ---- Medicine page (docs/DESIGN.md): flat white page, sections parted by headings and thin rules, one box (the status), typography for hierarchy.
    Scoped to the page, so the other pages keep their look until their own change. */

@@ -29,12 +29,34 @@ function activeFilters() { return FILTER_KEYS.filter(k => filters[k]).length; }
 function syncUrl() {
   try { const url = new URL(location.href); url.search = filtersToQuery(filters); history.replaceState(null, '', url); } catch (_) {}
 }
+// The packages of the list as one table (docs/DESIGN.md); on a narrow screen each row stacks. A cell label shows only when the rows are stacked,
+// except "Expected start": the column head says "Reported start", so an upcoming notice keeps its own label on every width.
+function listRow(e, now) {
+  const t = copy[language], start = parsedDate(e.UnavailableFrom), end = parsedDate(e.EndingDate), status = statusOf(e, now);
+  const late = status === 'now' && end && end.valueOf() < now;
+  const spec = [strengthShown(e), packText(e)].filter(Boolean), kind = [formText(e.form), groupName(e.atc)].filter(Boolean);
+  const startNote = !start ? '' : status === 'soon' ? (startPassed(e, now) ? t.startPassedShort : '') : t.daysAgo(daysBetween(start.valueOf(), now));
+  const parts = list => list.map(x => `<span>${esc(x)}</span>`).join(' ');
+  const cell = (label, value, note, keep) => `<td class="cell-date"><span class="cell-k${keep ? ' cell-keep' : ''}">${esc(label)}</span> <span class="cell-v">${esc(value)}</span>${note}</td>`;
+  return `<tr class="row row-${status}"><th scope="row" class="cell-med"><a class="row-name" href="${esc(resultHref(e))}">${esc(e.name || t.unavailable)}</a>`
+    + (spec.length ? `<span class="row-spec">${parts(spec)}</span>` : '') + (kind.length ? `<span class="row-kind">${parts(kind)}</span>` : '')
+    + (e.substitution_group && !isVet(e) ? `<a class="row-group" href="group.html?g=${encodeURIComponent(e.substitution_group)}">${esc(t.grpPackages)}</a>` : '') + '</th>'
+    + `<td class="cell-status">${esc(statusLabel(status))}</td>`
+    + cell(status === 'soon' ? t.startsLabel : t.fromLabel, dateText(e.UnavailableFrom), startNote ? `<small>${esc(startNote)}</small>` : '', status === 'soon')
+    + cell(t.backLabel, end ? dateText(e.EndingDate) : t.notKnown, late ? `<small class="late">${esc(lateText(e, t))}</small>` : '')
+    + `<td class="cell-impact">${esc(impactLine(e))}</td></tr>`;
+}
+function listTable(events, now) {
+  const t = copy[language], heads = [t.colMedicine, t.filterStatus, t.fromLabel, t.backLabel, t.impactFilter];
+  return `<table class="short-table"><thead><tr>${heads.map(h => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead>`
+    + `<tbody>${events.map(e => listRow(e, now)).join('')}</tbody></table>`;
+}
 // One row for a medicine without an interchangeable product: name and strengths, form, product names, and its packages inside.
 function critRow(g, now) {
   const t = copy[language];
-  return `<details class="crit-row"><summary><span class="pkg-icon" title="${esc(kindLabel(g.kind))}">${formIcon(g.kind, 40)}</span><span class="crit-id"><h2 class="crit-name">${esc([g.medicine, g.strength].filter(Boolean).join(' '))}</h2>`
-    + `<span class="crit-form">${esc(g.form)}</span><span class="crit-names">${esc(g.names.join(', '))}</span></span><span class="crit-count">${esc(t.critPackages(g.packages.length))}</span>${uiIcon('chevron', 20).replace('class="uicon"', 'class="uicon crit-go"')}</summary>`
-    + `<div class="pkg-list crit-packages">${g.packages.map(e => pkgCard(e, now, 3, true, true)).join('')}</div></details>`;
+  return `<details class="crit-row"><summary><span class="crit-id"><h2 class="crit-name">${esc([g.medicine, g.strength].filter(Boolean).join(' '))}</h2>`
+    + `<span class="crit-form">${esc(g.form)}</span><span class="crit-names">${esc(g.names.join(', '))}</span></span><span class="crit-count">${esc(t.critPackages(g.packages.length))}</span></summary>`
+    + `<div class="crit-packages">${listTable(g.packages, now)}</div></details>`;
 }
 // Loads removed.json the first time a search finds nothing on the current list.
 function loadPast() {
@@ -82,7 +104,7 @@ function draw() {
   const none = limited ? `<p class="state">${esc(t.emptyFilteredSearch)} <button type="button" class="btn-quiet" id="clear-inline">${esc(t.clearFilters)}</button></p>`
     : `<p class="state">${esc(filters.q ? t.empty : t.emptyFiltered)}</p>` + status;
   $('list').innerHTML = earlier.length ? `<p class="state past-note">${esc(t.pastNote)}</p>` + earlier.slice(0, visible).map(e => pastRow(e, 2)).join('')
-    : items.slice(0, visible).map(x => grouped ? critRow(x, now) : pkgCard(x, now, 2, true, true)).join('') || none;
+    : !items.length ? none : grouped ? items.slice(0, visible).map(x => critRow(x, now)).join('') : listTable(items.slice(0, visible), now);
   $('more').hidden = visible >= items.length;
   $('more').parentElement.hidden = items.length <= PAGE_SIZE;
   $('more-count').textContent = items.length > PAGE_SIZE ? t.moreCount(Math.min(visible, items.length), items.length) : '';
@@ -90,7 +112,7 @@ function draw() {
   $('crit-callout').hidden = grouped || !critical;
   $('crit-callout-text').textContent = t.critCallout(critical);
   $('crit-intro').hidden = !grouped;
-  // What the cards' labels mean, once above the cards; rows of earlier packages carry no such label and have their own note.
+  // What the rows' labels mean, once above the list; rows of earlier packages carry no such label and have their own note.
   const cards = !earlier.length && items.length > 0;
   noteAboveCards('list', cards, cards && found.some(e => startPassed(e, now)));
   const n = activeFilters();
