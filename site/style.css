@@ -335,9 +335,6 @@ select{font:inherit;min-height:48px;width:100%;border:2px solid var(--line-stron
 #triage-record .data-table{overflow-x:auto}
 
 /* About: the four labels */
-.impact-levels{list-style:none;margin:0 0 .75em;padding:0;display:grid;gap:10px}
-.impact-levels li{display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border:1px solid var(--lvl-line);background:var(--surface);border-radius:var(--r-sm)}
-.impact-levels .uicon{color:var(--lvl);margin-top:2px}
 
 [hidden]{display:none!important}
 html:not(.js) .needs-js{display:none}
@@ -1416,4 +1413,44 @@ html.js .el-table .el-detail:not(.open){display:none}
   /* The column beside the forms is narrower than the shortage list, so the status column gives the names room */
   html[data-page="professionals"] .pro .short-table thead th:nth-child(2){width:156px}
   html[data-page="professionals"] .pro .short-table thead th:nth-child(5){width:180px}
+}
+
+/* About: one reading column with the contents beside it; the three things to remember stand under the title. */
+.ab{display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "box" "toc" "text";padding-bottom:var(--gap-5)}
+.ab>*{min-width:0}
+.ab-head{grid-area:head;padding-top:var(--s5)}
+.ab-head p{max-width:none;margin:0}
+.ab-box{grid-area:box;background:var(--surface);border-radius:var(--r);padding:18px 16px;margin-top:var(--s3)}
+.pg .ab-box h2{font-size:21px;margin-bottom:10px}
+.ab-three{margin:0;padding-left:20px}
+.ab-three li{margin-bottom:10px}
+.ab-three li:last-child{margin-bottom:0}
+.ab .toc{grid-area:toc;margin-top:var(--s6);padding:0;border:0;border-radius:0;background:none;font-size:16px}
+.ab .toc-title{font-weight:700;margin:0 0 var(--s2)}
+.ab .toc ul{columns:2;column-gap:18px}
+.ab .toc li{break-inside:avoid}
+.ab .toc a{display:flex;align-items:center;min-height:44px;padding:6px 0;line-height:1.35;font-weight:400;text-decoration:none}
+.ab .toc a:hover,.ab .toc a:focus-visible{text-decoration:underline}
+.ab-text{grid-area:text;overflow-wrap:break-word}
+.ab-text section{padding-top:var(--s7);scroll-margin-top:calc(var(--header-stick) - 24px)}
+.pg .ab-text h2{margin-bottom:var(--s4)}
+.pg .ab-text h3{margin:var(--s6) 0 10px}
+.pg .ab-text p{max-width:none;margin:0 0 var(--s4);line-height:1.65}
+.ab-text li{line-height:1.6;margin-bottom:var(--s3)}
+.ab-text .steps{gap:0;padding-left:20px}
+.ab-terms{list-style:none;padding:0}
+.ab-terms li{margin-bottom:20px}
+.ab-terms strong{display:block;font-weight:700}
+.ab .fold{border:0}
+.ab .fold>summary{display:list-item;padding:10px 0;font-weight:700;color:var(--link)}
+.ab .links{margin-bottom:var(--s4)}
+.ab .pg-cite{border:0;background:var(--surface);padding:var(--s4) 18px}
+@media (min-width:760px){.ab-box{padding:var(--s5) 28px;margin-top:20px}}
+@media (min-width:960px){
+  .ab{grid-template-columns:230px minmax(0,36em);grid-template-areas:". head" "toc box" "toc text";grid-template-rows:auto auto 1fr;column-gap:var(--s8);justify-content:center}
+  .ab-head{padding-top:var(--s7)}
+  .ab .toc{position:sticky;top:calc(var(--header-stick) + 24px);align-self:start;margin-top:20px}
+  .ab .toc ul{columns:1}
+  .ab .toc a{min-height:32px;padding:var(--s1) 0}
+  .ab-text section{padding-top:var(--s8)}
 }
