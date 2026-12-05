@@ -30,7 +30,9 @@ def test_the_footer_links_to_about_and_feedback_on_every_page_type():
 
 def test_the_about_page_has_the_short_text_in_both_languages_and_the_feedback_link():
     about = render_pages(749)['about.html']
-    assert about.index('id="about-site"') < about.index('id="what-to-do"') and about.count('<details class="fold">') == 3
+    assert about.index('id="about-site"') < about.index('id="what-to-do"') and about.count('<details class="fold">') == 2
+    # The limits are read without opening anything.
+    assert '<h3 data-i18n="aboutLimTitle">Limits</h3>' in about
     assert f'href="{ISSUE}"' in about and 'id="feedback"' in about and 'mailto:' not in about
     js = (ROOT / 'site/i18n.js').read_text(encoding='utf-8')
     keys = set(re.findall(r'data-i18n="((?:about(?:Short|Purpose|Indep|Not|Src|Shows|Lim)|feedback|footerFeedback)\w*)"', about + render_pages(749)['professionals.html']))

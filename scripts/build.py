@@ -519,7 +519,7 @@ def build():
     rows = eu_list.current_rows(es, matches)
     alerts = eu_list.new_alerts(es, matches, snapshots, _shift(history[-1]['date'], eu_list.ALERT_DAYS))
     eu_list.write_outputs(ROOT / 'site', rows, eu['meta'], metadata, history[-1]['date'], alerts)
-    critical_data = {'substance_fi': search_words, 'eu': eu, 'rows': rows, 'counts': eu_list.counts(rows), 'history': eu_list.history(es, matches, [d for d, _ in snapshots]), 'archive_start': history[0]['date'], 'snapshot_date': history[-1]['date'], 'source_metadata': metadata}
+    critical_data = {'substance_fi': search_words, 'packs': {e['NordicArticleNumber']: e.get('pack_label') for e in current}, 'eu': eu, 'rows': rows, 'counts': eu_list.counts(rows), 'history': eu_list.history(es, matches, [d for d, _ in snapshots]), 'archive_start': history[0]['date'], 'snapshot_date': history[-1]['date'], 'source_metadata': metadata}
     assets.publish(ROOT / 'site')  # the scripts, style sheet and fonts that the pages name
     for name, html in render_pages(home['short_now'], home['impact'], critical_data, home['expected_soon'], home['snapshot_date']).items():
         (ROOT / 'site' / name).write_text(html, encoding='utf-8', newline='\n')

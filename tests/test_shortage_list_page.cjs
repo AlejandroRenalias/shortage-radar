@@ -87,7 +87,7 @@ test('the page has its own scoped styles, and they hold no banned style', () => 
   const from = css.indexOf('/* ---- Shortage list page'), to = css.indexOf('/* ---- Medicine page');
   assert.ok(from > 0 && to > from);
   const block = css.slice(from, to);
-  for (const line of block.split('\n').filter(l => /\{/.test(l) && !l.startsWith('/*') && !l.trim().startsWith('@media'))) assert.match(line.trim(), /^html(\[data-searching\])?\[data-page="shortages"\]/, line);
+  for (const line of block.split('\n').filter(l => /\{/.test(l) && !l.startsWith('/*') && !l.trim().startsWith('@media'))) assert.match(line.trim(), /^html((\[data-searching\])?\[data-page="shortages"\]|:is\(\[data-page="shortages"\],\[data-page="professionals"\]\))/, line);   // the table rows are shared with the professional page
   const report = execFileSync('python', ['-c', "import sys;sys.path.insert(0,'scripts');import check_design as c;css=open('site/style.css',encoding='utf-8').read();print(len(c.violations(css[css.index('/* ---- Shortage list page'):css.index('/* ---- Medicine page')])))"], {encoding: 'utf8'});
   assert.equal(report.trim(), '0');
   // The old list styles are gone, not only overridden.

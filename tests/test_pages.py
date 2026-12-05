@@ -85,19 +85,17 @@ def test_home_headline_carries_the_count_and_search_goes_to_the_list():
 def test_home_top_keeps_headline_strip_search_and_one_closed_dropdown_for_the_rest():
     html = render_pages(714, {'substitute': 539, 'no_alternative': 61, 'nogroup': 117, 'vet': 39}, None, 42)['professionals.html']
     top = html[:html.index('id="triage"')]
-    # One dropdown at the top, closed, with the notes that used to stand open.
-    assert top.count('<details') == 1 and '<details class="eu-fold eu-notes home-notes">' in top
+    # One dropdown at the top, closed, with the explanations of the numbers; the safety sentences stand in front of it.
+    assert top.count('<details') == 1 and '<details class="pro-notes home-notes">' in top
     box = top[top.index('<details'):top.index('</details>')]
     assert 'data-i18n="homeNotes">How to read these numbers</summary>' in box
     assert 'including any that start after 2 weeks' in box
-    for caveat in ('Our reading of Fimea’s register, not a stock check.', 'for 539, the check found another package',
-                   'A listing does not tell you whether a medicine is available at your pharmacy.', 'Substitution groups are for human medicines.',
-                   '“On the market” is not a pharmacy stock check.', 'Search by medicine, active substance, ATC, company or VNR.', 'href="about.html#impact"'):
+    for caveat in ('for 539, the check found another package', 'Substitution groups are for human medicines.', '“On the market” is not a pharmacy stock check.', 'href="about.html#impact"'):
         assert caveat in box, caveat
-    # The old long lines are not outside the dropdown any more.
     outside = top.replace(box, '')
-    for gone in ('id="hero-label"', 'id="hero-answer"', 'class="hint"', 'id="hero-sub"'):
-        assert gone not in outside, gone
+    for shown in ('Our reading of Fimea’s register, not a stock check.', 'A listing does not tell you whether a medicine is available at your pharmacy.', 'Search by medicine, active substance, ATC, company or VNR.'):
+        assert shown in outside and shown not in box, shown
+    assert 'id="hero-answer"' not in outside
     assert html.count('home-notes') == 1  # the old notes box under the triage list is merged in
     # Date line is one paragraph with the file date and the check date.
     assert outside.count('id="hero-fresh"') == 1 and '<span id="hero-file"></span><span id="hero-checked"></span>' in outside
@@ -137,16 +135,16 @@ def test_without_scripts_dead_controls_are_hidden_and_the_data_files_are_linked(
     assert 'class="wrap needs-js" id="medicine"' in out['medicine.html'] and 'class="wrap needs-js" id="medicines"' in out['medicines.html']
     assert 'class="lang needs-js"' in out['professionals.html']
     # The home search is a plain form, so it still works without scripts.
-    assert 'action="shortages.html" method="get"' in out['professionals.html'] and 'class="bigsearch"' in out['professionals.html']
+    assert 'action="shortages.html" method="get"' in out['professionals.html'] and 'class="bigsearch pro-search"' in out['professionals.html']
     css = (ROOT / 'site/style.css').read_text(encoding='utf-8')
     assert 'html:not(.js) .needs-js{display:none}' in css and '[hidden]{display:none!important}' in css
 
 
-def test_home_has_the_form_shelf_before_the_newest_cards_and_about_leads_with_the_answer():
+def test_pros_page_lists_the_forms_after_its_numbers_and_about_leads_with_the_answer():
     out = render_pages(749)
     home = out['professionals.html']
-    assert home.index('id="shelf"') < home.index('id="newest"') < home.index('id="facts"')
-    assert home.index('id="q"') < home.index('id="shelf"')
+    # The search, the numbers, the newest packages and the week come first; the forms follow (the wide layout puts them at the side).
+    assert home.index('id="q"') < home.index('id="strip"') < home.index('id="triage"') < home.index('id="newest"') < home.index('id="facts"') < home.index('id="shelf"')
     about = out['about.html']
     assert about.index('data-i18n="aboutIntro"') < about.index('class="toc"') < about.index('id="what-to-do"')
     assert 'id="what-is"' not in about and about.count('<li><a href="#') == 11
@@ -389,8 +387,8 @@ def test_layouts_keep_labels_on_one_line_and_leave_no_empty_panel():
     assert '[data-page="medicine"] .alt-state .st.short{white-space:nowrap}' in css
     # The upcoming label ends in a date and is a full sentence: it must be able to wrap, or the table leaves its panel at 1100 px.
     assert not re.search(r'\.alt-state \.st(\.soon)?\{white-space:nowrap', css)
-    # A long name in the longest-running list wraps instead of widening a 320 px page.
-    assert '.longest li>div{min-width:0;overflow-wrap:anywhere}' in css
+    # A long name in the earliest-starts table wraps instead of widening a 320 px page.
+    assert '.tr-table a{overflow-wrap:break-word}' in css and '.tr-table td{overflow-wrap:anywhere}' in css
     # A phone search hides the count of critical packages, and the panel with it when nothing else is in it.
     assert 'html[data-searching][data-page="shortages"] .list-panel:not(:has(>:not([hidden],.crit-callout))){display:none}' in css
     # The list page has one side margin, not one on each nested column.

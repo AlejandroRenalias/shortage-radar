@@ -19,7 +19,6 @@ function spanOf(selector) {
 
 test('a card with a group link has a row for each of its parts', () => {
   assert.ok(spanOf('.pkg-list>.pkg') >= CARD_PARTS);
-  assert.ok(spanOf('.rail .pkg') >= CARD_PARTS);
 });
 
 test('the group link is the last part of the card markup', () => {

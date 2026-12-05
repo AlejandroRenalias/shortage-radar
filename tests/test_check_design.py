@@ -1,4 +1,5 @@
 """What docs/DESIGN.md bans (scripts/check_design.py): the report finds each banned style and emoji, and the site holds none."""
+import re
 import sys
 from pathlib import Path
 
@@ -52,3 +53,13 @@ def test_emoji_in_a_text_is_reported_and_plain_punctuation_is_not():
 def test_the_site_holds_no_banned_style_and_no_emoji(capsys):
     assert check_design.main(['--strict']) == 0
     assert capsys.readouterr().out.strip().splitlines()[-1] == '0 banned styles'
+
+
+def test_every_brace_of_the_style_sheet_has_its_pair():
+    """A stray closing brace makes the browser drop the rule that follows it."""
+    css = re.sub(r'/\*.*?\*/', '', check_design.CSS.read_text(encoding='utf-8'), flags=re.S)
+    depth = 0
+    for mark in re.findall(r'[{}]', css):
+        depth += 1 if mark == '{' else -1
+        assert depth >= 0
+    assert depth == 0

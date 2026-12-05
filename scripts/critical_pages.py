@@ -3,10 +3,12 @@
 The pages are plain HTML written at build time, so they work without scripts; `site/critical.js` adds the filter and the language-dependent attributes.
 Every text is in English and Finnish (the Finnish is a draft), see scripts/critical_copy.py. Facts only: no advice, no score, no forecast.
 """
+import re
 from html import escape
+from itertools import groupby
 
 import critical_charts as charts
-from critical import STATUS_NAMES, TYPE_NAMES, TYPES, credit, load_routes
+from critical import ORDER, STATUS_NAMES, TYPE_NAMES, TYPES, credit, load_routes
 from critical_copy import STATUS_NAMES_FI, TYPE_NAMES_FI, Raw, bi, both, day, days, num, plain, swap, swap_attr, t
 from gaps import MAX_GAP_DAYS
 from pages import IMPACT_NAMES, document
@@ -62,11 +64,6 @@ def name_cell(r):
     return f'<strong>{E(name)}</strong>' + (f'<span class="note">{detail}</span>' if detail else '')
 
 
-def status_cell(r):
-    """Fimea's Voimassa: K is ongoing, E has not started yet; the start date shows when."""
-    return f'<span>{t("row.ongoing" if r["status"] == "ongoing" else "row.later", date=day(r["start"]))}</span>'
-
-
 def note_text(r, index):
     """The note of a row in one language (0 English, 1 Finnish); the same rules as `note_for` in scripts/critical.py (a test keeps the English text equal to it)."""
     match_type, flag = r['match_type'], r.get('fimea_flag')
@@ -98,18 +95,6 @@ def routes_text(r):
     return both(', '.join(en) or plain('row.not_given', 0), ', '.join(ROUTE_FI.get(x, x) for x in en) or plain('row.not_given', 1))
 
 
-def notice_row(r, words=''):
-    atc = f'<a href="{code_file(r["atc"])}">{E(r["atc"])}</a>' if r.get('atc') and r['match_type'] != 'flag-only' else E(r.get('atc') or '—')
-    text = ' '.join(str(r.get(k, '')) for k in ('vnr', 'atc', 'name', 'substances', 'company', 'list_description')).casefold()
-    route = (f'<dt>{t("row.route")}</dt><dd>{t("row.not_known")}</dd>' if r['match_type'] == 'unmatched'
-             else f'<dt>{t("row.product_route")}</dt><dd>{routes_text(r)}</dd><dt>{t("row.list_route")}</dt><dd>{E(r.get("list_route") or "—")}</dd>')
-    tag = '' if r['match_type'] == 'unmatched' else f'<span class="eu-route-line">{charts.route_tag(r.get("product_routes"), routes_text(r))}</span>'
-    more = (f'<details class="eu-fold eu-row-more"><summary>{t("row.details")}</summary><p class="note">{row_note(r)}</p><dl class="eu-facts"><dt>{t("row.company")}</dt><dd>{E(r.get("company", ""))}</dd>'
-            f'<dt class="eu-atc-fact">{t("th.atc")}</dt><dd class="eu-atc-fact">{atc}</dd><dt>{t("row.start")}</dt><dd>{bday(r["start"])}</dd>{route}<dt>{t("row.vnr")}</dt><dd>{E(r["vnr"])}</dd></dl></details>')
-    return (f'<tr data-type="{E(r["match_type"])}" data-status="{r["status"]}" data-text="{E(text)}" data-fi="{E(words)}"><td data-label="Medicine">{name_cell(r)}{tag}{more}</td>'
-            f'<td data-label="ATC code" class="eu-col-atc">{atc}</td><td data-label="Match">{chip(r["match_type"])}</td><td data-label="Status">{status_cell(r)}</td><td data-label="Estimated end"><span class="eu-end-label">{t("th.end")}</span> <span class="eu-end">{bday(r.get("end"))}</span></td></tr>')
-
-
 def downloads():
     return (f'<ul class="links"><li><a href="critical.csv">{t("download.csv")}</a></li><li><a href="critical.json">{t("download.json")}</a></li>'
             f'<li><a href="critical-feed.xml">{t("download.rss")}</a></li><li><a href="critical-feed.json">{t("download.feed")}</a></li></ul>')
@@ -127,18 +112,10 @@ def source_block(meta, snapshot_date, source_metadata):
             f'<p class="note">{t("source.snapshot", date=day(snapshot_date))}</p></details>')
 
 
-INFO_ICON = '<svg class="uicon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>'
-
-
-def info(label, text):
-    """A small "i" that opens a short note in place; it works without scripts and with the keyboard. `label` is a pair (English, Finnish)."""
-    return f'<details class="eu-info"><summary{swap_attr("aria-label", "tile.info", label=label)}>{INFO_ICON}</summary><div class="eu-info-text">{text}</div></details>'
-
-
-def tile(number, label, sub='', small=False, more=''):
-    """A key number with its short label (a pair). `sub` is a short line shown under it; `more` is a longer explanation that sits behind the "i"."""
+def tile(number, label, sub='', small=False):
+    """A key number with its short label (a pair) on the page of one code. `sub` is a short line shown under it."""
     return (f'<li class="eu-tile"><span class="eu-num{" eu-num-date" if small else ""}">{number}</span><span class="eu-tile-label">{bi(E(label[0]), E(label[1]))}</span>'
-            + (info(label, more) if more else '') + (f'<span class="eu-tile-sub">{sub}</span>' if sub else '') + '</li>')
+            + (f'<span class="eu-tile-sub">{sub}</span>' if sub else '') + '</li>')
 
 
 def tile_more(kind, ongoing, upcoming, checked):
@@ -156,11 +133,112 @@ def split_text(counts_by_type):
             '; '.join(f'{n:,} {TYPE_NAMES_FI[k].lower()}' for k, n in counts_by_type.items() if n))
 
 
+# ---- The list page: one section for each match type, inside it the packages grouped by the substance of the EU list.
+SECTION_TYPES = TYPES + ('flag-only',)
+SECTION_NAMES = dict(TYPE_NAMES, **{'flag-only': 'Flagged by Fimea only'})
+SECTION_WHY = {'exact': 'note.exact', 'route-mismatch': 'type.route-mismatch', 'ingredient-mismatch': 'type.ingredient-mismatch', 'unmatched': 'type.unmatched', 'flag-only': 'note.flag-only'}
+UNIT_SPACE = re.compile(r'(\d) (?=(?:mg|ml|g|mikrog|microg|µg|mmol|IU|KY|U)\b)')
+
+
+def whole(text):
+    """Escaped text in which a hyphenated word does not break at its hyphen."""
+    return re.sub(r'[^\s]*-[^\s]*', lambda m: f'<span class="el-nw">{m.group(0)}</span>' if len(m.group(0)) <= 26 else m.group(0), E(text))
+
+
+def words(en, fi):
+    return whole(en) if en == fi else bi(whole(en), whole(fi))
+
+
+def status_sign(r):
+    """Only a row that is not ongoing carries a status label."""
+    return '' if r['status'] == 'ongoing' else f' <span class="st soon">{t("status.upcoming")}</span>'
+
+
+def row_facts(r):
+    atc = f'<a href="{code_file(r["atc"])}">{E(r["atc"])}</a>' if r.get('atc') and r['match_type'] != 'flag-only' else E(r.get('atc') or '—')
+    route = (f'<div><dt>{t("row.route")}</dt><dd>{t("row.not_known")}</dd></div>' if r['match_type'] == 'unmatched'
+             else f'<div><dt>{t("row.product_route")}</dt><dd>{routes_text(r)}</dd></div><div><dt>{t("row.list_route")}</dt><dd>{E(r.get("list_route") or "—")}</dd></div>')
+    substance = f'<div><dt>{t("tile.substance")}</dt><dd>{E(r["substances"])}</dd></div>' if r.get('substances') else ''
+    return (f'<p>{row_note(r)}</p><dl>{substance}<div><dt>{t("row.company")}</dt><dd>{E(r.get("company", ""))}</dd></div>'
+            f'<div><dt>{t("th.atc")}</dt><dd>{atc}</dd></div><div><dt>{t("row.start")}</dt><dd>{bday(r["start"])}</dd></div>{route}'
+            f'<div><dt>{t("row.vnr")}</dt><dd>{E(r["vnr"])}</dd></div></dl>')
+
+
+def list_row(r, number, packs, search_words=''):
+    """The row of one package and the row of its details, which site/critical.js keeps closed until the button opens it."""
+    name = ' '.join(x for x in (r.get('name'), r.get('strength')) if x) or f"VNR {r['vnr']}"
+    shown = UNIT_SPACE.sub('\\1\u00a0', name)
+    text = ' '.join(str(r.get(k, '')) for k in ('vnr', 'atc', 'name', 'substances', 'company', 'list_description')).casefold()
+    label = packs.get(r['vnr']) or {}
+    pack_en, pack_fi = label.get('en') or r.get('pack') or '', label.get('fi') or r.get('pack') or ''
+    form_en, form_fi = r.get('form_en') or r.get('form') or '', r.get('form') or r.get('form_en') or ''
+    routes = list(r.get('product_routes') or [])
+    route_en, route_fi = ', '.join(routes), ', '.join(ROUTE_FI.get(x, x) for x in routes)
+    meta = ' · '.join(x for x in (whole(r.get('company', '')), words(form_en, form_fi) if form_en or form_fi else '', words(route_en, route_fi) if routes else '') if x)
+    pack = f' <span class="el-pack">{words(pack_en, pack_fi)}</span>' if pack_en or pack_fi else ''
+    detail_id = f'eu-d-{number}'
+    button = (f'<button type="button" class="el-open needs-js" aria-expanded="false" aria-controls="{detail_id}"'
+              f'{swap_attr("aria-label", "row.open", medicine=name, company=r.get("company", ""))}></button>')
+    return (f'<tr class="el-row" data-type="{E(r["match_type"])}" data-status="{r["status"]}" data-text="{E(text)}" data-fi="{E(search_words)}">'
+            f'<td class="el-med"><p class="el-line"><span class="el-name">{whole(shown)}</span>{pack}{status_sign(r)}</p><p class="el-meta">{meta}</p>'
+            f'<p class="el-dates"><span>{t("phone.start")} <b>{bday(r["start"])}</b></span> <span>{t("phone.end")} <b>{bday(r.get("end"))}</b></span></p></td>'
+            f'<td class="el-date">{bday(r["start"])}</td><td class="el-date">{bday(r.get("end"))}</td><td class="el-more">{button}</td></tr>'
+            f'<tr class="el-detail" id="{detail_id}"><td colspan="4">{row_facts(r)}</td></tr>')
+
+
+def substance_head(code, rows, eu_rows):
+    """The heading of a group: the substance as the EU list names it, its ATC code, and the substance names of the products when they differ."""
+    names = sorted({r.get('substances', '') for r in rows if r.get('substances')})
+    if code in eu_rows:
+        label = eu_rows[code]['description'].title()
+        head = f'<span class="el-sub">{whole(label)}</span> <a class="el-code" href="{code_file(code)}">{E(code)}</a>'
+        names = [x for x in names if x.casefold() != label.casefold()]
+    elif code:
+        head = f'<span class="el-sub">{whole(names[0] if names else code)}</span> <span class="el-code">{E(code)}</span>'
+        names = names[1:]
+    else:
+        return f'<span class="el-sub">{t("group.unknown")}</span>'
+    return head + (f' <span class="el-salt">{whole("; ".join(names))}</span>' if names else '')
+
+
+def list_sections(rows, eu_rows, packs, search_words):
+    ordered = sorted(rows, key=lambda r: (ORDER[r['match_type']], r.get('atc') or '', r.get('name') or '', r.get('strength') or '', r['vnr']))
+    parts = {k: [r for r in ordered if r['match_type'] == k] for k in SECTION_TYPES}
+    name = lambda k: bi(E(SECTION_NAMES[k]), E(TYPE_NAMES_FI[k]))
+    out, number = [], 0
+    for kind, part in parts.items():
+        if not part:
+            continue
+        links = ''.join(f'<a class="el-jump needs-js" href="#s-{other}" data-type="{other}">{name(other)} (<span class="el-n">{len(rest):,}</span>)</a>'
+                        for other, rest in parts.items() if other != kind and rest)
+        bodies = ''
+        for code, group in groupby(part, key=lambda r: r.get('atc') or ''):
+            group, items = list(group), ''
+            for r in group:
+                number += 1
+                items += list_row(r, number, packs, search_words.get(r['vnr']) or '')
+            bodies += f'<tbody><tr class="el-group"><th colspan="4" scope="colgroup">{substance_head(code, group, eu_rows)}</th></tr>{items}</tbody>'
+        key = 'n.packages' if len(part) == 1 else 'n.packages.many'
+        out.append(f'<section class="el-section" id="s-{kind}" data-type="{kind}" aria-labelledby="h-{kind}">'
+                   f'<div class="el-section-head"><h3 id="h-{kind}">{name(kind)} <span class="el-total">{t(key, n=num(len(part)))}</span></h3>{links}'
+                   f'<p>{t(SECTION_WHY[kind])} {t("section.unless")}</p></div>'
+                   f'<table class="el-table"><colgroup><col><col class="el-w-date"><col class="el-w-date"><col class="el-w-more"></colgroup><thead><tr><th scope="col">{t("th.medicine")} <span class="el-range" aria-hidden="true"></span></th>'
+                   f'<th scope="col">{t("row.start")}</th><th scope="col">{t("th.end")}</th><th scope="col"><span class="sr-only">{t("row.details")}</span></th></tr></thead>{bodies}</table></section>')
+    return ''.join(out)
+
+
+def summary_sentence(ongoing, upcoming):
+    """The counts of the packages on the list today, in one sentence; each number leads to its explanation."""
+    total, later = sum(ongoing[k] for k in TYPES), sum(upcoming[k] for k in TYPES)
+    kinds = ', '.join(f'<a class="el-num" href="#m-{k}"><b>{ongoing[k]:,}</b> {bi(E(TYPE_NAMES[k].lower()), E(TYPE_NAMES_FI[k].lower()))}</a>' for k in TYPES)
+    more = f' {t("summary.later", n=num(later))}' if later else ''
+    return f'<p>{t("summary.one" if total == 1 else "summary.many", n=num(total))} {kinds}.{more}</p>'
+
+
 def critical_page(data):
     meta, rows, counts = data['eu']['meta'], data['rows'], data['counts']
     ongoing, upcoming = counts['ongoing'], counts['upcoming']
     checked_ongoing, checked_upcoming = sum(ongoing[k] for k in TYPES), sum(upcoming[k] for k in TYPES)
-    tiles = ''.join(tile(f'{ongoing[k]:,}', (TYPE_NAMES[k], TYPE_NAMES_FI[k]), more=tile_more(k, ongoing, upcoming, checked_ongoing)) for k in TYPES)
     flag = counts['disagree']
     flag_only = ongoing['flag-only'] + upcoming['flag-only']
     flag_pkg = (plain('n.ongoing.gen' if flag == 1 else 'n.ongoing.gen.many', 0, n=f'{flag:,}'), plain('n.ongoing.gen', 1, n=num(flag)[1]))
@@ -171,38 +249,47 @@ def critical_page(data):
         later_line = '<p>' + t('later.some', pkg=pkg, has=('has' if checked_upcoming == 1 else 'have', ''), split=split_text(upcoming)) + '</p>'
     else:
         later_line = '<p>' + t('later.none') + '</p>'
-    notes = (f'<details class="eu-fold eu-notes"><summary>{t("details.list")}</summary>'
+    explain = ''.join(f'<div id="m-{k}" tabindex="-1"><dt>{bi(E(TYPE_NAMES[k]), E(TYPE_NAMES_FI[k]))}: <span class="el-box">{ongoing[k]:,}</span></dt>'
+                      f'<dd>{tile_more(k, ongoing, upcoming, checked_ongoing)}</dd></div>' for k in TYPES)
+    notes = (f'<details class="el-info" id="eu-info"><summary><span class="el-wide">{t("info.long")}</span><span class="el-narrow">{t("info.short")}</span></summary><div class="el-info-body">'
+             f'<h2>{t("counts.title")}</h2><dl class="el-explain">{explain}</dl>'
              f'<p>{explained()}</p><p class="note">{t("list.version", version=meta["version"])}</p>'
              f'<p>{t("notes.advice")}</p>'
              f'{later_line}{flag_line}'
              f'<p>{t("notes.end")}</p>'
              f'<p>{t("notes.data", iso=data["snapshot_date"], date=day(data["snapshot_date"]))}</p>'
              f'{source_block(meta, data["snapshot_date"], data["source_metadata"])}'
-             f'<p class="note">{t("notes.links", methods=FILE["methods"])}</p></details>')
-    words = data.get('substance_fi') or {}
-    body_rows = ''.join(notice_row(r, words.get(r['vnr']) or '') for r in rows) or f'<tr><td colspan="5">{t("empty.list")}</td></tr>'
+             f'<p class="note">{t("notes.links", methods=FILE["methods"])}</p></div></details>')
+    sections = list_sections(rows, data['eu']['rows'], data.get('packs') or {}, data.get('substance_fi') or {}) or f'<p class="el-empty">{t("empty.list")}</p>'
     codes = ''.join(
         f'<li><a href="{code_file(a)}"><span class="eu-code">{E(a)}</span> {E(row["description"].title())}</a>'
         + (f' <span class="note">{t("codes.archive", n=num(data["history"][a]["count"]))}</span>' if a in data['history'] else '') + '</li>'
         for a, row in sorted(data['eu']['rows'].items()))
-    option = lambda value, key: f'<option value="{value}"{swap(key)}>{E(plain(key, 0))}</option>'
-    type_options = ''.join(f'<option value="{k}" data-en="{E(TYPE_NAMES[k])}" data-fi="{E(TYPE_NAMES_FI[k])}">{E(TYPE_NAMES[k])}</option>' for k in TYPES)
-    body = f"""<div class="wrap page-head eu-head"{titles(f'{EU_TITLE} | {plain("site", 0)}', f'{plain("title", 1)} | {plain("site", 1)}', plain('meta.list', 0), plain('meta.list', 1))}><div><h1>{t('title')}</h1>
-<p class="lead">{t('lead.list')}</p>
-<p class="note eu-advice-short">{t('advice.short')}</p></div>{charts.hero_art()}</div>
-<section class="wrap" aria-labelledby="eu-counts-title"><h2 id="eu-counts-title" class="eu-counts-title">{t('counts.title')}</h2>
-<ul class="eu-tiles">{tiles}</ul>
-{notes}
-<details class="eu-fold eu-charts-fold" id="eu-charts-fold" open><summary>{t('charts.fold')}</summary><div class="eu-charts">{charts.group_bars(rows)}{charts.route_row(rows)}</div></details></section>
-<section class="wrap eu-list" aria-labelledby="eu-table-title"><h2 id="eu-table-title" tabindex="-1">{t('table.title')}</h2>
-<form class="eu-filter needs-js" id="eu-filter" autocomplete="off"><div class="eu-field eu-search"><label for="eu-q">{t('filter.search')}</label><input id="eu-q" type="search" autocomplete="off" maxlength="100"{swap_attr('placeholder', 'filter.placeholder')}></div>
-<div class="eu-field"><label for="eu-type">{t('filter.match')}</label><select id="eu-type">{option('', 'filter.all')}{type_options}</select></div>
-<div class="eu-field"><label for="eu-status">{t('filter.status')}</label><select id="eu-status">{option('', 'filter.status.all')}{option('ongoing', 'status.ongoing')}{option('upcoming', 'status.upcoming')}</select></div>
-<p class="note" id="eu-shown" role="status" aria-live="polite"></p></form>
-<div class="eu-scroll"><table class="eu-table"><thead><tr><th scope="col">{t('th.medicine')}</th><th scope="col">{t('th.atc')}</th><th scope="col">{t('th.match')}</th><th scope="col">{t('th.status')}</th><th scope="col">{t('th.end')}</th></tr></thead><tbody id="eu-body">{body_rows}</tbody></table></div>
-<nav class="eu-pager needs-js" id="eu-pager"{swap_attr('aria-label', 'pager.label')} hidden></nav></section>
-<section class="wrap eu-more" aria-labelledby="eu-dl-title"><h2 id="eu-dl-title">{t('download.title')}</h2>{downloads()}
-<details class="eu-fold"><summary>{t('codes.fold', n=len(data['eu']['rows']))}</summary><ul class="eu-codes">{codes}</ul></details></section>"""
+    radio = lambda group, value, label: f'<label><input type="radio" name="{group}" value="{value}"{" checked" if not value else ""}><span>{label}</span></label>'
+    match_radios = radio('eu-type', '', t('filter.all')) + ''.join(radio('eu-type', k, bi(E(TYPE_NAMES[k]), E(TYPE_NAMES_FI[k]))) for k in TYPES)
+    status_radios = radio('eu-status', '', t('filter.status.all')) + radio('eu-status', 'ongoing', t('status.ongoing')) + radio('eu-status', 'upcoming', t('status.upcoming'))
+    chart = charts.group_bars(rows)
+    chart_fold = f'<details class="el-chart" id="eu-charts-fold" open><summary><h2>{t("charts.fold")}</h2></summary>{chart}{charts.route_line(rows)}</details>' if chart else ''
+    body = f"""<div class="el wrap"{titles(f'{EU_TITLE} | {plain("site", 0)}', f'{plain("title", 1)} | {plain("site", 1)}', plain('meta.list', 0), plain('meta.list', 1))}>
+<div class="el-head"><div><h1>{t('title')}</h1>
+<p class="el-lead">{t('lead.list')}</p>
+<p class="el-safety">{t('safety.head')}</p></div>
+<div class="el-summary">{summary_sentence(ongoing, upcoming)}{notes}</div></div>
+<div class="el-cols">
+<form class="el-filter needs-js" id="eu-filter" autocomplete="off" role="search" novalidate>
+<label class="el-label" for="eu-q">{t('filter.search')}</label>
+<div class="el-search"><input id="eu-q" type="search" autocomplete="off" maxlength="100" aria-describedby="eu-hint"{swap_attr('placeholder', 'filter.placeholder.short')}><button type="button" class="btn-quiet" id="eu-more-filters" aria-expanded="false" aria-controls="eu-choices">{t('filter.button')}</button></div>
+<p class="el-hint" id="eu-hint">{t('filter.placeholder')}</p>
+<div class="el-choices" id="eu-choices"><fieldset id="eu-type"><legend>{t('filter.match')}</legend>{match_radios}</fieldset>
+<fieldset id="eu-status"><legend>{t('filter.status')}</legend>{status_radios}</fieldset></div>
+</form>
+<section class="el-list" aria-labelledby="eu-table-title"><h2 id="eu-table-title" class="sr-only" tabindex="-1">{t('table.title')}</h2>
+<p class="el-shown needs-js" id="eu-shown" role="status" aria-live="polite"></p>
+<div id="eu-results">{sections}</div>
+<nav class="eu-pager el-pager needs-js" id="eu-pager"{swap_attr('aria-label', 'pager.label')} hidden></nav></section></div>
+{chart_fold}
+<section class="el-download" aria-labelledby="eu-dl-title"><h2 id="eu-dl-title">{t('download.title')}</h2>{downloads()}
+<details class="el-codes"><summary>{t('codes.fold', n=len(data['eu']['rows']))}</summary><ul class="eu-codes">{codes}</ul></details></section></div>"""
     return document('critical', body, meta=meta_for(FILE['critical'], f'{EU_TITLE} | {plain("site", 0)}', plain('meta.list', 0)))
 
 
