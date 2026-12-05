@@ -113,38 +113,7 @@ img,svg{max-width:100%}
 select{font:inherit;min-height:48px;width:100%;border:2px solid var(--line-strong);border-radius:var(--r-ctl);padding:0 12px;background:var(--field);color:var(--text)}
 
 /* Home: one headline with the search and the triage beside it, then quieter sections on one rhythm */
-.hero{padding-block:var(--s5) var(--s4)}
-.hero-grid{display:grid;gap:var(--s5);align-items:start}
-.hero-head{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s4);align-items:start}
-.hero-head>*{min-width:0}
-.hero .home-notes{margin:0}
 .tile-note{margin:var(--s2) 0 0}
-.hero .home-notes>p{max-width:60ch;margin:var(--s2) 0 0}
-.hero h1#hero-line{font-size:clamp(1.5rem,1.2rem + 1.6vw,2.75rem);max-width:20ch;margin:0}
-.hero-fresh{display:flex;flex-wrap:wrap;gap:0 .35em;color:var(--muted);font-size:.8125rem;line-height:1.4;margin:calc(var(--s1) * -1) 0 0}
-.hero-fresh[hidden]{display:none}
-.hero-fresh span:empty{display:none}
-.hero-fresh:has(#hero-checked:not(:empty)) #hero-file::after{content:" ·"}
-.hero-label,.hero-answer{color:var(--text);font-size:1rem;font-weight:400;line-height:1.5}
-/* Status strip: three counts from the list as rows of one ledger. Each row links to its list view; the marker colour only tells the rows apart. */
-.strip{list-style:none;margin:0;padding:0;display:grid;background:var(--white);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
-.strip li{--mark:var(--ink);animation:strip-in .5s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--i,0) * 80ms)}
-.strip li[hidden]{display:none}
-.strip li+li{border-top:1px solid var(--line)}
-.strip #strip-soon{--mark:var(--soon);--i:1}
-.strip #strip-sub{--mark:var(--sub);--i:2}
-.strip-tile{display:grid;grid-template-columns:minmax(3.5ch,auto) minmax(0,1fr) 18px;align-items:center;gap:var(--s3);padding:var(--s2) var(--s3) var(--s2) var(--s4);color:var(--text);text-decoration:none;min-height:52px;transition:background-color .15s}
-.strip-tile:hover{background:var(--mint)}
-.strip-tile:focus-visible{outline:3px solid var(--green);outline-offset:-3px;border-radius:0}
-.hero .home-notes>summary{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);list-style:none}
-.hero .home-notes>summary::-webkit-details-marker{display:none}
-.hero .home-notes>summary::after{content:"";flex:none;width:8px;height:8px;margin-right:4px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translate(-2px,-2px);transition:transform .15s}
-.hero .home-notes[open]>summary::after{transform:rotate(-135deg) translate(-1px,-1px)}
-.strip-num{font-size:1.75rem;font-weight:500;line-height:1;font-variant-numeric:tabular-nums;color:var(--ink);text-align:right;min-width:3.5ch}
-.strip-label{font-size:.9375rem;line-height:1.3;color:var(--text)}
-.strip-go{color:var(--muted)}
-@keyframes strip-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-.hero .lead{margin:var(--s4) 0 0;font-size:1rem;max-width:52ch}
 .home-section{padding-block:var(--s5)}
 .home-section>h2{margin-bottom:var(--s3)}
 .home-section>.note{margin:calc(-1 * var(--s2)) 0 var(--s3)}
@@ -158,17 +127,6 @@ select{font:inherit;min-height:48px;width:100%;border:2px solid var(--line-stron
 .facts-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--s1) var(--s4);margin-bottom:var(--s2)}
 .facts-head h2{font-size:1.375rem}
 .facts-head p{margin:0;color:var(--muted)}
-.paths{display:grid;gap:var(--s3);padding-block:var(--s5) var(--s6)}
-.path{display:flex;align-items:flex-start;gap:var(--s3);padding:var(--s4) var(--s5) var(--s4) var(--s4);border:1px solid var(--line);border-radius:var(--r);color:var(--text);text-decoration:none;background:var(--white);transition:border-color .15s,background-color .15s}
-.path:hover{border-color:var(--green-ink);background:var(--mint)}
-.path strong{display:block;font-weight:400;font-size:1.0625rem;line-height:1.3;margin-bottom:var(--s1)}
-.path span span{color:var(--muted);font-size:.9375rem}
-.path .uicon{margin-top:2px;color:var(--green-ink)}
-.path-go{flex-wrap:wrap;align-items:center;border-color:var(--green-ink)}
-.path-go:focus-visible{border-radius:var(--r)}
-.path-go .path-body{flex:1 1 200px}
-.path-go .btn span{color:#fff;font-size:1rem}
-.path-go:hover .btn{background:var(--green-dark);border-color:var(--green-dark)}
 /* A package's own link to Apteekki.fi in a list of interchangeable packages */
 .stock-link{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-size:.9375rem;color:var(--green-ink)}
 .stock-link .uicon{flex:none}
@@ -361,31 +319,8 @@ select{font:inherit;min-height:48px;width:100%;border:2px solid var(--line-stron
 }
 .alts-more summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:400;color:var(--green-ink)}
 
-/* Home triage: three rows, each with its share of the human packages as a bar. The critical row is the quiet but clear way in. */
-.triage{background:var(--white);border:1px solid var(--line-strong);border-radius:var(--r);padding:var(--s4)}
-.triage h2{font-size:1.1875rem;margin-bottom:var(--s3)}
-.triage-list{list-style:none;margin:0;padding:0;display:grid;gap:var(--s2)}
-.tri{display:grid;grid-template-columns:28px minmax(52px,auto) minmax(0,1fr) 20px;grid-template-areas:"ic num text go" ". . bar .";align-items:center;gap:var(--s1) var(--s3);padding:var(--s3) var(--s3) var(--s3) var(--s4);border:1px solid var(--lvl-line);border-radius:var(--r-sm);background:var(--white);color:var(--text);text-decoration:none;transition:background-color .15s,border-color .15s}
-.tri>.uicon:first-child{grid-area:ic;color:var(--lvl)}
-.tri-num{grid-area:num;font-size:1.75rem;font-weight:600;line-height:1;font-variant-numeric:tabular-nums;text-align:right}
-.tri-text{grid-area:text}
-.tri-go{grid-area:go;color:var(--muted)}
-.tri-bar{grid-area:bar;display:block;width:100%;height:6px;border-radius:3px;margin-top:var(--s1)}
-.tri-bar .track{fill:var(--mint)}.tri-bar .part{fill:var(--lvl-bar)}
-.tri-substitute{--lvl:var(--sub);--lvl-bar:var(--sub);--lvl-line:var(--sub-line);--lvl-tint:var(--sub-tint)}
-.tri-critical,.tri-no_alternative{--lvl:var(--crit);--lvl-bar:var(--crit-bar);--lvl-line:var(--crit-line);--lvl-tint:var(--crit-tint);background:var(--crit-tint)}
-.tri-nogroup{--lvl:var(--nog);--lvl-bar:var(--nog-bar);--lvl-line:var(--nog-line);--lvl-tint:var(--nog-tint)}
-.tri-critical .tri-bar .track,.tri-no_alternative .tri-bar .track{fill:#f3e4c2}
-.tri:hover{background:var(--lvl-tint);border-color:var(--lvl)}
-.tri-text strong{display:block;font-weight:500;font-size:1.0625rem;line-height:1.25}
-.tri-text span{display:block;color:var(--muted);font-size:.9375rem;line-height:1.35}
-.triage-vet{margin:var(--s3) 0 var(--s2);line-height:1.5}
-.triage-vet a{font-weight:400}
-.triage .note{margin:0}
 
 @media (max-width:599px){
-  .tri{grid-template-columns:24px minmax(0,1fr) 16px;grid-template-areas:"ic num go" "text text text" "bar bar bar";gap:var(--s1) var(--s3);padding:var(--s3)}
-  .tri-num{text-align:left;font-size:1.5rem}
 }
 }
 
@@ -409,16 +344,6 @@ html:not(.js) .needs-js{display:none}
 .pkg .ask{margin:0;padding:0 16px 14px;color:var(--muted);font-size:.9375rem}
 .callout{padding:12px 14px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);font-weight:400}
 
-/* Home: forms as a flat list of links, then the newest packages */
-.shelf-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2);min-height:320px}
-.shelf-tile{display:flex;align-items:center;gap:var(--s2);min-height:48px;height:100%;padding:var(--s1) var(--s3);background:var(--white);border:1px solid var(--line);border-radius:var(--r-sm);color:var(--text);text-decoration:none;transition:border-color .15s,background-color .15s}
-.shelf-tile:hover{border-color:var(--green-ink);background:var(--mint)}
-.shelf-tile .ficon{width:28px;height:28px;stroke-width:2;color:var(--muted)}
-/* Long Finnish and English words break only at a hyphen: soft hyphens in the copy, and hyphenation built into the browser where it has it. */
-.shelf-name{flex:1;min-width:0;font-size:.9375rem;font-weight:400;line-height:1.2;overflow-wrap:normal;word-break:normal;-webkit-hyphens:auto;hyphens:auto}
-.shelf-count{font-size:.875rem;color:var(--muted);font-variant-numeric:tabular-nums}
-.rail{display:flex;gap:var(--s3);overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:var(--s2);margin-inline:calc(-1 * var(--s4));padding-inline:var(--s4);scroll-padding-inline:var(--s4);min-height:300px}
-.rail .pkg{flex:0 0 min(84%,340px);scroll-snap-align:start}
 
 /* Timeline: one track, horizontal when there is room for the dates side by side */
 .tl-track{list-style:none;margin:6px 0 4px;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -451,30 +376,16 @@ html:not(.js) .needs-js{display:none}
 }
 @media (min-width:760px){
   .pkg-list{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--s3)}
-  .shelf-grid{grid-template-columns:repeat(3,minmax(0,1fr));min-height:210px}
   .facts{grid-template-columns:repeat(3,minmax(0,1fr));gap:0 32px;min-height:110px}
   .fact{border-top:0;border-left:1px solid var(--line);padding:16px 0 16px 24px}
   .fact:first-child{border-left:0;padding-left:0}
-  .paths{grid-template-columns:repeat(3,minmax(0,1fr))}
   .trend-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .panel-wide{grid-column:1/-1}
   .foot{grid-template-columns:2fr 1fr 1fr}
   .foot-about{grid-column:auto;margin-bottom:0}
 }
 @media (min-width:900px){
-  .hero-grid{gap:var(--s6)}
-  .hero-head{grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:var(--s4) var(--s7)}
-  .hero-head>*{grid-column:1}
-  .hero-head>.strip{grid-column:2;grid-row:1 / span 2;margin-top:var(--s2)}
-  .hero-head>.eu-hero-art{grid-column:2;grid-row:3 / span 2;height:200px;align-self:start}
-  .strip-tile{min-height:76px;padding-block:var(--s3)}
-  .strip-num{font-size:2.25rem}
-  .strip-label{font-size:1rem}
-  .hero{padding-block:var(--s7) var(--s5)}
-  .shelf-grid{grid-template-columns:repeat(4,minmax(0,1fr));min-height:150px}
   .home-section{padding-block:var(--s6)}
-  .rail{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible;margin-inline:0;padding-inline:0;min-height:260px;row-gap:0}
-  .rail .pkg{flex:none;grid-template-rows:subgrid;grid-row:span 5;row-gap:0}
   .about-layout{grid-template-columns:260px minmax(0,1fr);gap:48px}
   .toc{position:sticky;top:calc(var(--header-stick) + 16px);align-self:start}
   .pkg-list{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -521,8 +432,6 @@ html:not(.js) .needs-js{display:none}
 }
 /* Critical medicines: key tiles, charts, match table (a card list on a phone), chips, timeline and the per-code pages */
 .about-layout .prose{overflow-wrap:anywhere}
-.hero .eu-hero-art{display:block;height:72px}
-.eu-hero-art{display:block;width:100%;height:120px;border-radius:var(--r)}
 .eu-tiles{list-style:none;margin:var(--s3) 0 var(--s4);padding:0;display:grid;gap:var(--s3);grid-template-columns:repeat(2,minmax(0,1fr))}
 .eu-tile{position:relative;display:grid;gap:var(--s1);align-content:start;padding:var(--s4);border:1px solid var(--line);border-radius:var(--r);background:var(--white)}
 .eu-num{font-size:clamp(2.25rem,1.6rem + 3vw,3.25rem);line-height:1;color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
@@ -802,36 +711,36 @@ html[data-page="shortages"] .state[hidden]{display:none}
 html[data-page="shortages"] .state.past-note{color:var(--muted);padding-top:0}
 /* The list: one table; the shared .pkg-list grid does not apply here */
 html[data-page="shortages"] :is(.pkg-list,.crit-list){display:block}
-html[data-page="shortages"] .short-table{width:100%;border-collapse:collapse;font-size:16.5px;line-height:1.45}
-html[data-page="shortages"] .short-table th{text-align:left;vertical-align:top}
-html[data-page="shortages"] .short-table thead th{padding:0 7px 10px;vertical-align:bottom;font-size:15px;font-weight:700;line-height:1.35;color:var(--muted);border-bottom:1px solid var(--line)}
-html[data-page="shortages"] .short-table :is(tbody th,td){padding:var(--gap-3) 7px;vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:break-word;hyphens:auto}
-html[data-page="shortages"] .short-table tr>:first-child{padding-left:0}
-html[data-page="shortages"] .short-table tr>:last-child{padding-right:0}
-html[data-page="shortages"] .short-table .group-head th{padding:var(--gap-5) 0 var(--gap-2);border-bottom:2px solid var(--ink);font-family:var(--head);font-size:21px;font-weight:600;line-height:1.25;color:var(--ink);hyphens:manual}
+html:is([data-page="shortages"],[data-page="professionals"]) .short-table{width:100%;border-collapse:collapse;font-size:16.5px;line-height:1.45}
+html:is([data-page="shortages"],[data-page="professionals"]) .short-table th{text-align:left;vertical-align:top}
+html:is([data-page="shortages"],[data-page="professionals"]) .short-table thead th{padding:0 7px 10px;vertical-align:bottom;font-size:15px;font-weight:700;line-height:1.35;color:var(--muted);border-bottom:1px solid var(--line)}
+html:is([data-page="shortages"],[data-page="professionals"]) .short-table :is(tbody th,td){padding:var(--gap-3) 7px;vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:break-word;hyphens:auto}
+html:is([data-page="shortages"],[data-page="professionals"]) .short-table tr>:first-child{padding-left:0}
+html:is([data-page="shortages"],[data-page="professionals"]) .short-table tr>:last-child{padding-right:0}
+html:is([data-page="shortages"],[data-page="professionals"]) .short-table .group-head th{padding:var(--gap-5) 0 var(--gap-2);border-bottom:2px solid var(--ink);font-family:var(--head);font-size:21px;font-weight:600;line-height:1.25;color:var(--ink);hyphens:manual}
 html[data-page="shortages"] .group-head span{margin-left:var(--gap-2);font-family:var(--font);font-size:16px;font-weight:400;color:var(--muted)}
 html[data-page="shortages"] .group-now span{color:var(--red)}
 html[data-page="shortages"] .group-soon span{color:var(--soon)}
-html[data-page="shortages"] .cell-med{font-weight:400;overflow-wrap:anywhere}
-html[data-page="shortages"] .row-name{font-family:var(--head);font-size:20px;font-weight:700;line-height:1.35}
-html[data-page="shortages"] :is(.row-spec,.row-kind){display:block}
-html[data-page="shortages"] .row-spec>span:not(:last-child)::after{content:","}
-html[data-page="shortages"] .row-kind>span:not(:last-child)::after{content:"."}
-html[data-page="shortages"] :is(.row-kind,.cell-date small){color:var(--muted);font-size:15px}
-html[data-page="shortages"] .row-group{display:inline-block;padding-block:var(--s1);font-size:15.5px}
-html[data-page="shortages"] .cell-date .cell-v{font-size:18px}
-html[data-page="shortages"] .cell-date small{display:block}
-html[data-page="shortages"] .cell-date small.late{color:var(--red)}
-html[data-page="shortages"] .cell-k{display:none}
-html[data-page="shortages"] .cell-k.cell-keep{display:block;color:var(--muted);font-size:15px}
+html:is([data-page="shortages"],[data-page="professionals"]) .cell-med{font-weight:400;overflow-wrap:anywhere}
+html:is([data-page="shortages"],[data-page="professionals"]) .row-name{font-family:var(--head);font-size:20px;font-weight:700;line-height:1.35}
+html:is([data-page="shortages"],[data-page="professionals"]) :is(.row-spec,.row-kind){display:block}
+html:is([data-page="shortages"],[data-page="professionals"]) .row-spec>span:not(:last-child)::after{content:","}
+html:is([data-page="shortages"],[data-page="professionals"]) .row-kind>span:not(:last-child)::after{content:"."}
+html:is([data-page="shortages"],[data-page="professionals"]) :is(.row-kind,.cell-date small){color:var(--muted);font-size:15px}
+html:is([data-page="shortages"],[data-page="professionals"]) .row-group{display:inline-block;padding-block:var(--s1);font-size:15.5px}
+html:is([data-page="shortages"],[data-page="professionals"]) .cell-date .cell-v{font-size:18px}
+html:is([data-page="shortages"],[data-page="professionals"]) .cell-date small{display:block}
+html:is([data-page="shortages"],[data-page="professionals"]) .cell-date small.late{color:var(--red)}
+html:is([data-page="shortages"],[data-page="professionals"]) .cell-k{display:none}
+html:is([data-page="shortages"],[data-page="professionals"]) .cell-k.cell-keep{display:block;color:var(--muted);font-size:15px}
 @media (min-width:1200px){
-  html[data-page="shortages"] .short-table{table-layout:fixed}
+  html:is([data-page="shortages"],[data-page="professionals"]) .short-table{table-layout:fixed}
   /* Fixed widths for the label, the dates and the longest Finnish word of the last column; the name takes the rest */
-  html[data-page="shortages"] .short-table thead th:nth-child(2){width:212px}
-  html[data-page="shortages"] .short-table thead th:nth-child(3){width:118px}
-  html[data-page="shortages"] .short-table thead th:nth-child(4){width:122px}
-  html[data-page="shortages"] .short-table thead th:nth-child(5){width:188px}
-  html[data-page="shortages"] .cell-date .cell-v{white-space:nowrap}
+  html:is([data-page="shortages"],[data-page="professionals"]) .short-table thead th:nth-child(2){width:212px}
+  html:is([data-page="shortages"],[data-page="professionals"]) .short-table thead th:nth-child(3){width:118px}
+  html:is([data-page="shortages"],[data-page="professionals"]) .short-table thead th:nth-child(4){width:122px}
+  html:is([data-page="shortages"],[data-page="professionals"]) .short-table thead th:nth-child(5){width:188px}
+  html:is([data-page="shortages"],[data-page="professionals"]) .cell-date .cell-v{white-space:nowrap}
 }
 /* Medicines without an interchangeable package: one plain row for each, which opens to its packages */
 html[data-page="shortages"] .crit-list{border-top:2px solid var(--ink)}
@@ -861,26 +770,26 @@ html[data-page="shortages"] .more .btn{order:-1;background:transparent;color:var
 html[data-page="shortages"] .more .btn:hover{background:var(--surface)}
 html[data-page="shortages"] .btn[hidden]{display:none}
 /* The last row has no rule of its own: the next section's rule follows */
-html[data-page="shortages"] .short-table tbody tr:last-child,html[data-page="shortages"] .short-table tbody tr:last-child>*,html[data-page="shortages"] :is(.crit-list,.pkg-list)>:last-child{border-bottom:0}
+html:is([data-page="shortages"],[data-page="professionals"]) .short-table tbody tr:last-child,html:is([data-page="shortages"],[data-page="professionals"]) .short-table tbody tr:last-child>*,html:is([data-page="shortages"],[data-page="professionals"]) :is(.crit-list,.pkg-list)>:last-child{border-bottom:0}
 /* The links to the Finnish medicine pages, below the list */
 html[data-page="shortages"] .home-section{padding-block:var(--gap-5);border-top:1px solid var(--line)}
 html[data-page="shortages"] .home-section h2{font-size:27px;line-height:1.25;margin:0 0 var(--gap-2)}
 /* Below the width of the full table each row is a small block, so that no status label has to wrap */
 @media (max-width:1199px){
-  html[data-page="shortages"] .short-table,html[data-page="shortages"] .short-table tbody{display:block}
-  html[data-page="shortages"] .short-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  html[data-page="shortages"] .short-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"med med" "status status" "start end" "impact impact";align-content:start;gap:10px var(--gap-3);padding:var(--gap-3) 0;border-bottom:1px solid var(--line)}
-  html[data-page="shortages"] .short-table :is(tbody th,td){display:block;min-width:0;padding:0;border:0}
-  html[data-page="shortages"] .cell-med{grid-area:med}
-  html[data-page="shortages"] .cell-status{grid-area:status}
-  html[data-page="shortages"] .cell-start{grid-area:start}
-  html[data-page="shortages"] .cell-end{grid-area:end}
-  html[data-page="shortages"] .cell-impact{grid-area:impact}
-  html[data-page="shortages"] .short-table tr.group-head{display:block;padding:0;border:0}
-  html[data-page="shortages"] :is(.cell-k,.cell-k.cell-keep){display:block;color:var(--muted);font-size:14.5px}
+  html:is([data-page="shortages"],[data-page="professionals"]) .short-table,html:is([data-page="shortages"],[data-page="professionals"]) .short-table tbody{display:block}
+  html:is([data-page="shortages"],[data-page="professionals"]) .short-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  html:is([data-page="shortages"],[data-page="professionals"]) .short-table tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"med med" "status status" "start end" "impact impact";align-content:start;gap:10px var(--gap-3);padding:var(--gap-3) 0;border-bottom:1px solid var(--line)}
+  html:is([data-page="shortages"],[data-page="professionals"]) .short-table :is(tbody th,td){display:block;min-width:0;padding:0;border:0}
+  html:is([data-page="shortages"],[data-page="professionals"]) .cell-med{grid-area:med}
+  html:is([data-page="shortages"],[data-page="professionals"]) .cell-status{grid-area:status}
+  html:is([data-page="shortages"],[data-page="professionals"]) .cell-start{grid-area:start}
+  html:is([data-page="shortages"],[data-page="professionals"]) .cell-end{grid-area:end}
+  html:is([data-page="shortages"],[data-page="professionals"]) .cell-impact{grid-area:impact}
+  html:is([data-page="shortages"],[data-page="professionals"]) .short-table tr.group-head{display:block;padding:0;border:0}
+  html:is([data-page="shortages"],[data-page="professionals"]) :is(.cell-k,.cell-k.cell-keep){display:block;color:var(--muted);font-size:14.5px}
 }
 @media (min-width:720px) and (max-width:1199px){
-  html[data-page="shortages"] .short-table tr{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);grid-template-areas:"med start end" "status impact impact"}
+  html:is([data-page="shortages"],[data-page="professionals"]) .short-table tr{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);grid-template-areas:"med start end" "status impact impact"}
 }
 @media (max-width:719px){
   /* While a search is on, the rows are shorter so the results stay in view */
@@ -1420,4 +1329,91 @@ html.js .el-table .el-detail:not(.open){display:none}
   .tr-stack,.tr-stack tbody,.tr-stack tr,.tr-stack td{display:block;width:100%}
   .tr-stack tr{border-bottom:1px solid var(--line);padding:var(--s3) 0}
   .tr-stack td{border:0;padding:2px 0}
+}
+
+/* For professionals: on a wide screen the forms and the next pages in a left column, the numbers beside them; on a phone they follow. */
+.pro{display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"main" "tools";padding-top:var(--s4);padding-bottom:var(--gap-5)}
+.pro>*{min-width:0}
+.pro-main{grid-area:main}
+.pro-tools{grid-area:tools}
+.pg.pro h1{font-size:30px}
+.pg.pro h2{font-size:20px}
+.pg.pro .pro-sec h2{font-size:27px}
+.pro .hero-fresh{display:flex;flex-wrap:wrap;gap:0 .35em;margin:0 0 var(--s3);font-size:16px;color:var(--muted)}
+.pro .hero-fresh[hidden]{display:none}
+.hero-fresh span:empty{display:none}
+.hero-fresh:has(#hero-checked:not(:empty)) #hero-file::after{content:" ·"}
+.pro-search label{display:block;margin-bottom:var(--s1);font-size:16px;font-weight:700}
+.pro-search .searchrow{display:flex;flex-wrap:wrap;gap:10px;padding:0;border:0;background:none;min-height:0}
+.pro-search .searchrow:focus-within{outline:0}
+.pro-search .searchrow input{flex:1 1 12rem;min-width:0;min-height:48px;padding:8px 10px;font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--line-strong);border-radius:var(--r-ctl)}
+.pro-search .searchrow input:focus-visible{outline:3px solid var(--link)}
+.pro-search .note{margin:var(--s1) 0 var(--s3)}
+.pro-safety{font-size:16px;font-weight:700}
+.pro-notes{border:1px solid var(--line-strong);border-radius:var(--r-ctl);padding:0 14px;margin-bottom:var(--s4)}
+.pro-notes>summary{display:list-item;min-height:44px;padding:10px 0;font-weight:700;color:var(--link);cursor:pointer}
+.pro-notes p{font-size:16px;color:var(--muted)}
+.strip{list-style:none;margin:0 0 var(--s5);padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.strip li{animation:strip-in .5s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--i,0) * 80ms)}
+.strip li[hidden]{display:none}
+.strip #strip-soon{--i:1}
+.strip #strip-sub{--i:2}
+@keyframes strip-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.strip-tile,.tri,.pro-card,.shelf-tile{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);color:var(--ink);text-decoration:none}
+.strip-tile:hover,.tri:hover,.pro-card:hover,.shelf-tile:hover{border-color:var(--link)}
+.pro-go{flex:none;color:var(--ink)}
+.strip-tile{display:flex;flex-wrap:wrap;align-items:center;column-gap:10px;height:100%;min-height:48px;padding:var(--s2) 14px}
+.strip-num{font-family:var(--head);font-size:30px;font-weight:600;line-height:1.2}
+.strip-label{flex:1 1 0;min-width:8rem;font-weight:700;color:var(--link);line-height:1.3}
+.triage{margin-bottom:var(--s6)}
+.triage-list{list-style:none;margin:0 0 var(--s3);padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.tri{display:grid;grid-template-columns:minmax(0,1fr) 20px;grid-template-areas:"num go" "text text" "bar bar";align-content:start;gap:var(--s1) 10px;height:100%;padding:12px 14px}
+.tri-num{grid-area:num;font-family:var(--head);font-size:23px;font-weight:600}
+.tri .pro-go{grid-area:go;align-self:start}
+.tri-text{grid-area:text}
+.tri-text strong{display:block;font-weight:700;color:var(--link);line-height:1.3}
+.tri-text span{display:block;font-size:16px;line-height:1.4;color:var(--muted)}
+.tri-bar{grid-area:bar;display:block;width:100%;height:6px;margin-top:var(--s1)}
+.tri-bar .track{fill:var(--line)}
+.tri-bar .part{fill:var(--link)}
+.tri-no_alternative,.tri-critical{background:var(--soon-tint);border-color:#d9c68f}
+.tri-no_alternative .tri-text span,.tri-critical .tri-text span{color:var(--ink)}
+.tri-no_alternative .part,.tri-critical .part{fill:var(--soon)}
+.triage-vet{margin:0 0 var(--s2)}
+.triage-vet a{display:inline-block;padding-block:var(--s1)}
+.pro-sec{border-top:1px solid var(--line);padding-top:var(--s5);margin-bottom:var(--s6)}
+.pg.pro .list-note{border:1px solid var(--line-strong);border-radius:var(--r-ctl);background:none;padding:12px 14px;margin:0 0 var(--s4);font-size:16px;color:var(--muted)}
+.pg.pro .list-note p{max-width:none;margin:0}
+.pg.pro .list-note p+p:not([hidden]){margin-top:var(--s2)}
+.pro-facts{display:grid;grid-template-columns:minmax(0,1fr);gap:0 18px;margin:0}
+.pro-facts .fact{border:0;border-top:1px solid var(--line);padding:10px 0}
+.pro-facts dt{font-weight:700;font-size:17px;color:var(--ink)}
+.pro-facts dd{margin:0;max-width:none}
+.pro-facts .fact-num{font-family:var(--head);font-size:23px;font-weight:600;color:var(--ink)}
+.pro-facts .fact-note{font-size:16px;line-height:1.5;color:var(--muted)}
+.shelf-grid{list-style:none;margin:0 0 var(--s6);padding:0;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:6px;min-height:320px}
+.shelf-tile{display:flex;align-items:center;gap:var(--s2);min-height:48px;padding:var(--s2) 14px}
+/* Long Finnish and English words break only at a hyphen: soft hyphens in the copy, and hyphenation built into the browser where it has it. */
+.shelf-name{flex:1;min-width:0;overflow-wrap:normal;word-break:normal;-webkit-hyphens:auto;hyphens:auto}
+.pro-paths{list-style:none;margin:0;padding:0;display:grid;gap:var(--s2)}
+.pro-card{display:flex;align-items:center;gap:12px;min-height:48px;padding:12px 14px}
+.pro-card>span{flex:1;min-width:0}
+.pro-card strong{display:block;font-weight:700;color:var(--link);line-height:1.3}
+.pro-card>span>span{display:block;font-size:16px;line-height:1.4;color:var(--muted)}
+@media (min-width:760px){
+  .strip{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .strip-tile{align-content:start;align-items:start}
+  .strip-num{flex:1}
+  .strip-tile .pro-go{order:1;margin-top:var(--s1)}
+  .strip-label{order:2;flex:0 0 100%;min-width:0}
+  .triage-list{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .pro-facts{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media (min-width:960px){
+  .pro{grid-template-columns:280px minmax(0,1fr);grid-template-areas:"tools main";column-gap:var(--s6);align-items:start;padding-top:var(--s5)}
+}
+@media (min-width:1200px){
+  /* The column beside the forms is narrower than the shortage list, so the status column gives the names room */
+  html[data-page="professionals"] .pro .short-table thead th:nth-child(2){width:156px}
+  html[data-page="professionals"] .pro .short-table thead th:nth-child(5){width:180px}
 }

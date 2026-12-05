@@ -140,14 +140,3 @@ def timeline_strip(notices, archive_start, snapshot_date):
            f'<span><svg class="eu-key-svg" viewBox="0 0 24 10" width="24" height="10" aria-hidden="true"><rect width="24" height="12" class="eu-tl-gap"/></svg>{t("chart.strip.nocapture")}</span></p>')
     return (f'<figure class="eu-chart eu-strip"><figcaption>{t("chart.strip.caption")}</figcaption>{key}'
             f'<svg viewBox="0 0 {width} {height}" role="img"{swap_attr("aria-label", "chart.strip.aria", n=len(notices))} class="eu-strip-svg" preserveAspectRatio="xMinYMin meet">{"".join(parts)}</svg></figure>')
-
-
-def hero_art():
-    """Calm abstract picture: soft waves and rising bars, our own drawing. It shows nothing real and suggests no treatment."""
-    return ('<svg class="eu-hero-art" viewBox="0 0 640 160" aria-hidden="true" focusable="false" preserveAspectRatio="xMidYMid slice">'
-            '<rect width="640" height="160" fill="var(--mint)"/>'
-            '<path d="M0 110C80 70 160 130 260 96S440 50 520 84 610 100 640 78V160H0Z" fill="var(--icon-fill)"/>'
-            '<path d="M0 134C100 104 190 150 290 122S470 90 560 118 620 124 640 110V160H0Z" fill="var(--green)" opacity=".35"/>'
-            '<g fill="var(--green-ink)" opacity=".55"><rect x="60" y="64" width="10" height="40" rx="5"/><rect x="82" y="46" width="10" height="58" rx="5"/><rect x="104" y="76" width="10" height="28" rx="5"/>'
-            '<rect x="460" y="40" width="10" height="64" rx="5"/><rect x="482" y="58" width="10" height="46" rx="5"/><rect x="504" y="30" width="10" height="74" rx="5"/></g>'
-            '<circle cx="330" cy="46" r="26" fill="var(--white)" opacity=".7"/></svg>')

@@ -7,7 +7,6 @@ import os
 from html import escape
 
 import assets
-from critical_charts import hero_art
 from pilot_list import PILOT, path as pilot_path
 from site_url import SITE_URL, page_url
 
@@ -155,22 +154,24 @@ def triage_bar(share):
             f'<rect class="part" width="{share:.2f}" height="6"/></svg>')
 
 
+def chevron():
+    return '<svg class="uicon pro-go" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6"/></svg>'
+
+
 def triage_list(impact):
     total = sum(impact.get(k, 0) for k in IMPACT_NAMES) or 1
     rows = []
     for key, name in IMPACT_NAMES.items():
         n = impact.get(key, 0)
-        rows.append(f'<li><a class="tri tri-{key}" href="shortages.html?impact={key}"><svg class="uicon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">{IMPACT_ICONS[key]}</svg>'
-                    f'<span class="tri-num">{n:,}</span><span class="tri-text"><strong data-i18n="impact_{key}">{name}</strong><span data-i18n="triageNote_{key}">{IMPACT_NOTES[key]}</span></span>'
-                    '<svg class="uicon tri-go" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6"/></svg>'
-                    f'{triage_bar(100 * n / total)}</a></li>')
+        rows.append(f'<li><a class="tri tri-{key}" href="shortages.html?impact={key}"><span class="tri-num">{n:,}</span>'
+                    f'<span class="tri-text"><strong data-i18n="impact_{key}">{name}</strong><span data-i18n="triageNote_{key}">{IMPACT_NOTES[key]}</span></span>'
+                    f'{triage_bar(100 * n / total)}{chevron()}</a></li>')
     return ''.join(rows)
 
 
 def strip_tile(key, href, num, label, text, hidden=False):
     return (f'<li{" hidden" if hidden else ""} id="strip-{key}"><a class="strip-tile strip-{key}" id="strip-{key}-link" href="{href}"><span class="strip-num" id="strip-{key}-num">{num:,}</span>'
-            f'<span class="strip-label" data-i18n="{label}">{text}</span>'
-            '<svg class="uicon strip-go" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6"/></svg></a></li>')
+            f'<span class="strip-label" data-i18n="{label}">{text}</span>{chevron()}</a></li>')
 
 
 def _en_date(iso):
@@ -247,42 +248,48 @@ def home(count, impact=None, soon=0, as_of=''):
     strip = ''.join([strip_tile('now', strip_href('status=now', as_of), count, 'stripNow', 'Short now'),
                      strip_tile('soon', strip_href('status=soon&within=14', as_of), soon, 'stripSoon', 'Starting within 2 weeks'),
                      strip_tile('sub', strip_href('impact=substitute', as_of), sub, 'stripSub', 'Listed packages with an interchangeable package found in the data', hidden=not impact)])
-    return f'''<section class="hero wrap"><div class="hero-grid"><div class="hero-head">
+    paths = ''.join(
+        f'<li><a class="pro-card" href="{href}"><span><strong data-i18n="{title}">{label}</strong><span data-i18n="{title}Text">{text}</span></span>{chevron()}</a></li>'
+        for href, title, label, text in (
+            ('shortages.html', 'pathFind', 'Find a medicine', 'Search the full list and filter it by group, form and company.'),
+            ('trends.html', 'pathTrends', 'See trends', 'How many shortages there are and how that has changed.'),
+            ('about.html#what-to-do', 'pathAdvice', 'What to do if your medicine is short', 'Short steps for patients and relatives.')))
+    note = ('<p class="note"><span data-i18n="triageHint">Counts are packages. “On the market” is not a pharmacy stock check.</span> '
+            '<a href="about.html#impact" data-i18n="impactLink">What the impact label means</a></p>')
+    return f'''<div class="pg pro wrap"><div class="pro-main">
+<section class="pro-head">
 <h1 id="hero-line" data-count="{count}" data-soon="{soon}">{line}</h1>
 <p class="hero-fresh" id="hero-fresh" hidden><span id="hero-file"></span><span id="hero-checked"></span></p>
-<ul class="strip" id="strip" aria-label="Package counts" data-i18n-attr="aria-label=stripLabel">{strip}</ul>
-<form class="bigsearch" action="shortages.html" method="get" role="search">
+<form class="bigsearch pro-search" action="shortages.html" method="get" role="search">
 <label for="q" data-i18n="homeSearchLabel">Search for your medicine</label>
-<div class="searchrow">{search_icon()}<input id="q" name="q" type="search" autocomplete="off" maxlength="100" placeholder="e.g. Burana or ibuprofen" data-i18n-attr="placeholder=placeholder"><button type="submit" class="btn" data-i18n="searchButton">Search</button></div>
+<div class="searchrow"><input id="q" name="q" type="search" autocomplete="off" maxlength="100" placeholder="e.g. Burana or ibuprofen" data-i18n-attr="placeholder=placeholder"><button type="submit" class="btn" data-i18n="searchButton">Search</button></div>
+<p class="note" data-i18n="hint">Search by medicine, active substance, ATC, company or VNR.</p>
 </form>
-<details class="eu-fold eu-notes home-notes"><summary data-i18n="homeNotes">How to read these numbers</summary>
-<p class="hero-label" id="hero-label" data-i18n="heroReading">Our reading of Fimea’s register, not a stock check.</p>
+<p class="pro-safety"><span id="hero-label" data-i18n="heroReading">Our reading of Fimea’s register, not a stock check.</span> <span id="hero-sub" data-i18n="heroSub">Includes shortages that have started and ones expected within two weeks. A listing does not tell you whether a medicine is available at your pharmacy.</span></p>
+<details class="pro-notes home-notes"><summary data-i18n="homeNotes">How to read these numbers</summary>
 {answer}
-<p id="hero-sub" data-i18n="heroSub">Includes shortages that have started and ones expected within two weeks. A listing does not tell you whether a medicine is available at your pharmacy.</p>
 <p id="strip-asof" data-asof="{as_of}">{asof_text}</p>
 <p data-i18n="stripSubNote">The third count is listed packages, short now or expected to start (including any that start after 2 weeks), for which Shortage Radar’s check found an interchangeable package in the data. It counts the listed packages, not the alternatives.</p>
 <p data-i18n="triageVetNote">Substitution groups are for human medicines.</p>
-<p class="note"><span data-i18n="triageHint">Counts are packages. “On the market” is not a pharmacy stock check.</span> <a href="about.html#impact" data-i18n="impactLink">What the impact label means</a></p>
-<p class="hint" data-i18n="hint">Search by medicine, active substance, ATC, company or VNR.</p></details>
-{hero_art()}
-</div>
+{note}</details>
+<h2 data-i18n="ptStatusLabel">Fimea’s list today</h2>
+<ul class="strip" id="strip" aria-label="Package counts" data-i18n-attr="aria-label=stripLabel">{strip}</ul>
+</section>
 <section class="triage" id="triage" aria-labelledby="triage-title" data-impact="{escape(','.join(f'{k}:{impact.get(k, 0)}' for k in ('substitute', 'no_alternative', 'nogroup', 'vet')) if impact else '', quote=True)}"><h2 id="triage-title" data-i18n="impactQuestion">Interchangeable packages in the data</h2>
 <ul class="triage-list" id="triage-list">{triage_list(impact)}</ul>
 <p class="triage-vet"><a href="shortages.html?impact=vet" id="triage-vet">{vet_line}</a></p>
-</section></div></section>
-<section class="wrap home-section needs-js" aria-labelledby="shelf-title"><h2 id="shelf-title" data-i18n="shelfTitle">Browse by form</h2><p class="note" data-i18n="shelfIntro">Pick a form to see its shortages.</p><ul class="shelf-grid" id="shelf"></ul></section>
-<section class="wrap home-section newest needs-js" aria-labelledby="newest-title"><h2 id="newest-title" data-i18n="heroNewest">Newest on the list</h2>{list_note()}<div id="newest" class="rail"></div></section>
-<section class="wrap home-section facts-block needs-js" aria-labelledby="facts-title">
-<div class="facts-head"><h2 id="facts-title">This week</h2><p id="facts-since"></p></div>
-<dl class="facts" id="facts"></dl>
+{note}</section>
+<section class="pro-sec newest needs-js" aria-labelledby="newest-title"><h2 id="newest-title" data-i18n="heroNewest">Newest on the list</h2>{list_note()}<div id="newest"></div></section>
+<section class="pro-sec needs-js" aria-labelledby="facts-title">
+<h2 id="facts-title">This week</h2><p class="note" id="facts-since"></p>
+<dl class="pro-facts" id="facts"></dl>
 </section>
-<section class="wrap paths" aria-labelledby="paths-title">
-<h2 id="paths-title" class="sr-only" data-i18n="pathsTitle">Where to next</h2>
-<a class="path" href="shortages.html"><svg class="uicon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m16.500 16.500 4 4"/></svg><span><strong data-i18n="pathFind">Find a medicine</strong><span data-i18n="pathFindText">Search the full list and filter it by group, form and company.</span></span></a>
-<a class="path" href="trends.html"><svg class="uicon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false"><path d="M4 20V4M4 20h16M8 15l3-4 3 2 5-7"/></svg><span><strong data-i18n="pathTrends">See trends</strong><span data-i18n="pathTrendsText">How many shortages there are and how that has changed.</span></span></a>
-<a class="path" href="about.html#what-to-do"><svg class="uicon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false"><path d="M12 4v16M4 12h16"/><rect x="3" y="3" width="18" height="18" rx="5"/></svg><span><strong data-i18n="pathAdvice">What to do if your medicine is short</strong><span data-i18n="pathAdviceText">Short steps for patients and relatives.</span></span></a>
-</section>
-{load_error()}'''
+</div>
+<div class="pro-tools">
+<section class="needs-js" aria-labelledby="shelf-title"><h2 id="shelf-title" data-i18n="shelfTitle">Browse by form</h2><p class="note" data-i18n="shelfIntro">Pick a form to see its shortages.</p><ul class="shelf-grid" id="shelf"></ul></section>
+<nav aria-labelledby="paths-title"><h2 id="paths-title" data-i18n="pathsTitle">Where to next</h2><ul class="pro-paths">{paths}</ul></nav>
+</div></div>
+<div class="wrap">{load_error()}</div>'''
 
 
 # The explanation of the package cards, once for each page that shows cards; the card itself carries only its own facts. The script shows it

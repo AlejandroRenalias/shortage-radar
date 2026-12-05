@@ -129,7 +129,7 @@ test('old markup with new scripts: the shortage list makes the missing note and 
 test('old markup with new scripts: the professional page makes the missing note above its cards', () => {
   const [ctx, get, inserted] = oldPage(['home.js']);
   run(ctx, `data = {newest: [${JSON.stringify(notice('111111'))}], longest: [], forms: {}, short_now: 1, expected_soon: 0, impact: null, total: 1, company_count: 1, snapshot_date: '${day(0)}'}; renderHome()`);
-  assert.equal(count(get('newest').innerHTML, '<article class="pkg'), 1);
+  assert.equal(count(get('newest').innerHTML, '<tr class="row '), 1);
   assert.deepEqual(inserted, [['list-note', 'newest']]);
   assert.equal(get('list-note').hidden, false);
   assert.doesNotMatch(get('list-note').innerHTML, /does not confirm/);
@@ -144,8 +144,8 @@ async function drawn(script, cached) {
   if (script === 'home.js') run(ctx, PROS);
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(run(ctx, 'typeof showListNote'), cached.lib ? 'undefined' : 'function');
-  // The shortage list draws table rows, the professional page draws cards.
-  return [get, inserted, script === 'shortages.js' ? 'list' : 'newest', script === 'shortages.js' ? 2 : 1, script === 'shortages.js' ? '<tr class="row ' : '<article class="pkg'];
+  // Both pages draw table rows.
+  return [get, inserted, script === 'shortages.js' ? 'list' : 'newest', script === 'shortages.js' ? 2 : 1, '<tr class="row '];
 }
 
 test('old page, kept lib.js and new page scripts: the cards show and the script makes the note itself', async () => {

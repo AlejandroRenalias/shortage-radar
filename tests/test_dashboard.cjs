@@ -561,11 +561,9 @@ test('the home status strip shows the headline counts and the interchangeable co
   assert.doesNotMatch(strip, /<li hidden/);
   // Without impact data the third tile is hidden instead of showing a made-up 0.
   assert.match(homeWith('None').match(/<li[^>]*id="strip-sub"/)[0], / hidden/);
-  // The hills picture is back below the search, decorative only.
-  assert.match(html, /<svg class="eu-hero-art"[^>]*aria-hidden="true"/);
-  assert.ok(html.indexOf('role="search"') < html.indexOf('home-notes') && html.indexOf('home-notes') < html.indexOf('eu-hero-art'), 'notes come before the picture so the Finnish label stays above the bottom bar');
+  assert.doesNotMatch(html, /eu-hero-art/);
   // The strip sits between the headline and the search, and makes no claim about stock.
-  assert.ok(html.indexOf('id="hero-line"') < html.indexOf('class="strip"') && html.indexOf('class="strip"') < html.indexOf('role="search"'));
+  assert.ok(html.indexOf('id="hero-line"') < html.indexOf('role="search"') && html.indexOf('role="search"') < html.indexOf('class="strip"'));
   for (const lang of ['en', 'fi']) {
     const t = vm.runInContext(`copy.${lang}`, context);
     for (const key of ['homeNotes', 'heroReading', 'heroSub', 'triageVetNote', 'triageHint', 'impactLink', 'hint'])
@@ -1736,11 +1734,7 @@ test('the third strip tile stays hidden when impact data is missing, also when s
   assert.equal(get('strip-sub-num').textContent, '0');
 });
 
-test('the strip names its unit, keeps a visible focus outline inside the strip, and the notes summary has a chevron', () => {
-  const css = fs.readFileSync('site/style.css', 'utf8');
-  assert.match(css, /\.strip-tile:focus-visible\{outline:[^}]*outline-offset:-\d+px/);
-  assert.match(css, /\.hero \.home-notes>summary::after\{content:""/);
-  assert.match(css, /\.hero \.home-notes\[open\]>summary::after\{transform:/);
+test('the strip names its unit', () => {
   for (const lang of ['en', 'fi']) {
     const t = vm.runInContext(`copy.${lang}`, context);
     assert.doesNotMatch(t.stripLabel, /Fimea|Fimean/);

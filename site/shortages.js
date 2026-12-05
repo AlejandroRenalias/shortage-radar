@@ -29,44 +29,6 @@ function activeFilters() { return FILTER_KEYS.filter(k => filters[k]).length; }
 function syncUrl() {
   try { const url = new URL(location.href); url.search = filtersToQuery(filters); history.replaceState(null, '', url); } catch (_) {}
 }
-// The packages of the list as one table (docs/DESIGN.md); on a narrow screen each row stacks. A cell label shows only when the rows are stacked,
-// except "Expected start": the column head says "Reported start", so an upcoming notice keeps its own label on every width.
-function listRow(e, now) {
-  const t = copy[language], start = parsedDate(e.UnavailableFrom), end = parsedDate(e.EndingDate), status = statusOf(e, now);
-  const late = status === 'now' && end && end.valueOf() < now;
-  const spec = [strengthShown(e), packText(e)].filter(Boolean), kind = [formText(e.form), groupName(e.atc)].filter(Boolean);
-  const startNote = !start ? '' : status === 'soon' ? (startPassed(e, now) ? t.startPassedShort : '') : t.daysAgo(daysBetween(start.valueOf(), now));
-  const parts = list => list.map(x => `<span>${esc(x)}</span>`).join(' ');
-  const cell = (name, label, value, note, keep) => `<td class="cell-date cell-${name}"><span class="cell-k${keep ? ' cell-keep' : ''}">${esc(label)}</span> <span class="cell-v">${esc(value)}</span>${note}</td>`;
-  return `<tr class="row row-${status}"><th scope="row" class="cell-med"><a class="row-name" href="${esc(resultHref(e))}">${esc(e.name || t.unavailable)}</a>`
-    + (spec.length ? `<span class="row-spec">${parts(spec)}</span>` : '') + (kind.length ? `<span class="row-kind">${parts(kind)}</span>` : '')
-    + (e.substitution_group && !isVet(e) ? `<a class="row-group" href="group.html?g=${encodeURIComponent(e.substitution_group)}">${esc(t.grpPackages)}</a>` : '') + '</th>'
-    + `<td class="cell-status"><span class="st ${{now: 'short', soon: 'soon'}[status] || 'ok'}">${esc(statusLabel(status))}</span></td>`
-    + cell('start', status === 'soon' ? t.startsLabel : t.fromLabel, dateText(e.UnavailableFrom), startNote ? `<small>${esc(startNote)}</small>` : '', status === 'soon')
-    + cell('end', t.backLabel, end ? dateText(e.EndingDate) : t.notKnown, late ? `<small class="late">${esc(lateText(e, t))}</small>` : '')
-    + `<td class="cell-impact">${esc(impactLine(e))}</td></tr>`;
-}
-// In the default order the rows of one status follow each other, so each run gets a heading with the number of all its packages
-// (`totals`, from the whole result, not only the rows shown). In any other order, and inside a medicine row, there are no headings.
-function listBody(events, now, totals) {
-  let last = '';
-  return events.map(e => {
-    const status = statusOf(e, now), head = totals && status !== last
-      ? `<tr class="group-head group-${status}"><th scope="colgroup" colspan="5">${esc(statusLabel(status))} <span>${esc(copy[language].count(totals[status]))}</span></th></tr>` : '';
-    last = status;
-    return head + listRow(e, now);
-  }).join('');
-}
-function statusTotals(events, now) {
-  const totals = {};
-  for (const e of events) totals[statusOf(e, now)] = (totals[statusOf(e, now)] || 0) + 1;
-  return totals;
-}
-function listTable(events, now, totals) {
-  const t = copy[language], heads = [t.colMedicine, t.filterStatus, t.fromLabel, t.backLabel, t.impactFilter];
-  return `<table class="short-table"><thead><tr>${heads.map(h => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead>`
-    + `<tbody>${listBody(events, now, totals)}</tbody></table>`;
-}
 // One row for a medicine without an interchangeable product: name and strengths, form, product names, and its packages inside.
 function critRow(g, now) {
   const t = copy[language];

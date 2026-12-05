@@ -1,4 +1,4 @@
-// Home: one sentence on today's situation, a status strip, a search, the impact triage, a list of forms, the newest packages, three facts and three paths.
+// For professionals: one sentence on today's situation, a search, the counts, the impact triage, the newest packages, the week and a list of forms.
 let data, week = null;
 function started(rows, now) { return rows.filter(e => parsedDate(e.UnavailableFrom) && parsedDate(e.UnavailableFrom).valueOf() <= now); }
 // Counts for the form shelf, from the raw form text counted at build time.
@@ -9,7 +9,7 @@ function shelfCounts(forms) {
 }
 function shelfMarkup(forms) {
   const t = copy[language], counts = shelfCounts(forms);
-  return KINDS.filter(k => counts[k] > 0).map(k => `<li><a class="shelf-tile" href="shortages.html?form=${k}">${formIcon(k, 48)}<span class="shelf-name">${esc(t['shelf_' + k])}</span><span class="shelf-count">${numberText(counts[k])}</span></a></li>`).join('');
+  return KINDS.filter(k => counts[k] > 0).map(k => `<li><a class="shelf-tile" href="shortages.html?form=${k}"><span class="shelf-name">${esc(t['shelf_' + k])}</span><span class="shelf-count">${numberText(counts[k])}</span></a></li>`).join('');
 }
 // The week's counts are shown only beside the summary of the same build.
 function weekShown() { return week && data && sameBuild(week, data) ? week : null; }
@@ -29,7 +29,7 @@ function impactCounts() {
 }
 function triageMarkup(counts) {
   const t = copy[language], levels = ['substitute', 'no_alternative', 'nogroup'], total = levels.reduce((sum, k) => sum + impactCount(counts, k), 0) || 1;
-  return levels.map(k => `<li><a class="tri tri-${k}" href="shortages.html?impact=${k}">${uiIcon(k, 24)}<span class="tri-num">${numberText(impactCount(counts, k))}</span><span class="tri-text"><strong>${esc(t['impact_' + k])}</strong><span>${esc(t['triageNote_' + k])}</span></span>${uiIcon('chevron', 20).replace('class="uicon"', 'class="uicon tri-go"')}<svg class="tri-bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="track" width="100" height="6"/><rect class="part" width="${(100 * impactCount(counts, k) / total).toFixed(2)}" height="6"/></svg></a></li>`).join('');
+  return levels.map(k => `<li><a class="tri tri-${k}" href="shortages.html?impact=${k}"><span class="tri-num">${numberText(impactCount(counts, k))}</span><span class="tri-text"><strong>${esc(t['impact_' + k])}</strong><span>${esc(t['triageNote_' + k])}</span></span><svg class="tri-bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="track" width="100" height="6"/><rect class="part" width="${(100 * impactCount(counts, k) / total).toFixed(2)}" height="6"/></svg>${uiIcon('chevron', 20).replace('class="uicon"', 'class="uicon pro-go"')}</a></li>`).join('');
 }
 function renderHome() {
   const t = copy[language], hero = $('hero-line'), now = todayUTC();
@@ -59,7 +59,7 @@ function renderHome() {
   }
   $('shelf').innerHTML = data ? shelfMarkup(data.forms) : '';
   const newest = data ? sortPackages(data.newest, '', now).slice(0, 3) : [];
-  $('newest').innerHTML = newest.map(e => pkgCard(e, now)).join('');
+  $('newest').innerHTML = newest.length ? listTable(newest, now, null, false) : '';
   noteAboveCards('newest', newest.length > 0, newest.some(e => startPassed(e, now)));
   $('facts').innerHTML = data ? factsMarkup() : '';
   const shown = weekShown();
