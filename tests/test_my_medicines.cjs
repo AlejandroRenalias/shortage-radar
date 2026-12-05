@@ -553,7 +553,7 @@ test('the markup of the button is in the actions panel, with the one short line 
   assert.match(html, /<button type="button" class="btn-quiet follow-btn" id="follow-btn" aria-pressed="false">Follow this package<\/button>/);
   assert.match(html, /Saved in this browser, no account\. If you follow/);
   assert.match(html, /<a class="follow-link" id="follow-link" href="my\.html" hidden>My medicines<\/a>/);
-  assert.ok(html.indexOf('pharm-btn') < html.indexOf('follow-btn'), 'after the pharmacy button');
+  assert.doesNotMatch(html, /pharm-btn/, 'the pharmacy button is the main action near the top of the page, not here');
 });
 
 // ---- the badge on the home page

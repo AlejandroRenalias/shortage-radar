@@ -74,8 +74,7 @@ function draw() {
   $('crit-intro').hidden = !grouped;
   // What the cards' labels mean, once above the cards; rows of earlier packages carry no such label and have their own note.
   const cards = !earlier.length && items.length > 0;
-  $('list-note').hidden = !cards;
-  $('list-note-start').hidden = !(cards && found.some(e => startPassed(e, now)));
+  showListNote('list', cards, cards && found.some(e => startPassed(e, now)));
   const n = activeFilters();
   $('filters-count').textContent = n ? ` (${n})` : '';
   $('clear').hidden = !n && !filters.sort;

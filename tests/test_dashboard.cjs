@@ -935,14 +935,14 @@ test('home leads with the triage: words and numbers, each part one tap from the 
   assert.match(html, /class="part" width="8\.45"/);
 });
 
-test('"Ask your pharmacy" is said once: by the impact label for a current package, and in What to do for one that left', () => {
+test('the advice opens with the ask, and the explanations under a label do not repeat it', () => {
   const copy = vm.runInContext('copy', context);
   for (const lang of ['en', 'fi']) {
     assert.match(copy[lang].impactCard_nogroup, lang === 'en' ? /Ask your pharmacist\.$/ : /Kysy apteekista\.$/);
     // The explanation under the label does not repeat the label's own advice.
     for (const level of ['substitute', 'no_alternative', 'nogroup', 'vet']) assert.doesNotMatch(copy[lang]['impactText_' + level], /^(Ask your|Talk to your|Kysy )/);
   }
-  // Without the label the advice opens with the ask; with it, the advice does not repeat it.
+  // "What to do" is the first thing under the status, so it opens with the ask; the Finnish pages (laake/) put their own ask before whatTextRest.
   assert.doesNotMatch(copy.en.whatTextRest, /Ask your pharmacy/); assert.doesNotMatch(copy.fi.whatTextRest, /Kysy apteekista/);
   assert.match(copy.en.whatText, /^Ask your pharmacy\./); assert.match(copy.fi.whatText, /^Kysy apteekista\./);
   setLanguage(context, 'en');
@@ -960,7 +960,8 @@ test('veterinary packages are told to ask the veterinarian or pharmacy, not give
   const vet = env.whatMarkup({atc:'QN02BA', Company:'Vet Oy', other_packages_count:3}, 'now');
   assert.match(vet, /Ask your veterinarian or pharmacy/); assert.doesNotMatch(vet, /pharmacist or doctor|substitution group/);
   const human = env.whatMarkup({atc:'N02BA', Company:'Oy', other_packages_count:3}, 'now');
-  assert.doesNotMatch(human, /<p>Ask your pharmacy/);
+  assert.match(human, /<p>Ask your pharmacy\./);
+  assert.match(human, /<p>Ask your pharmacy\.[^<]*Do not stop or change your medicine/);
   assert.match(env.whatMarkup({atc:'N02BA', Company:'Oy', other_packages_count:0}, 'left'), /<p>Ask your pharmacy\./);
   // "Ask your veterinarian" is said once on the page, under "What to do"; the alternatives line says why there is no table.
   const vetImpact = env.impactMarkup({atc:'QN02BA', NordicArticleNumber:'123456'}, {});
@@ -985,7 +986,7 @@ test('the medicine page shows the impact label with the other packages of the gr
     '0381': {available: [{vnr:'567362', name:'Seronil', strength:'20 mg', pack_label:{en:'30 capsules', fi:'30 kapselia'}, company:'Orion Corporation'}, {vnr:'138828', name:'Self', strength:'20 mg', pack_label:{en:'30', fi:'30'}, company:'X'}], short: []}};
   const critical = env.impactMarkup({NordicArticleNumber:'147881', atc:'N05AH04', substitution_group:'1299', other_packages_count:0, impact:'no_alternative'}, groups);
   assert.match(critical, /No interchangeable package found in the data: no other package in its substitution group meets the check \(on the market and not short in the register, and not on the shortage list\)\. This does not mean there is no treatment\. Talk to your pharmacist or doctor before your medicine runs out\./);
-  assert.match(critical, /The official data has no other interchangeable package on the market without a reported shortage\./);
+  assert.match(critical, /The official data has no other interchangeable package on the market that passes the shortage check: no shortage flag in the basic register and no listing in Fimea’s shortage file\./);
   assert.match(critical, /<strong>Ketipinor 200&nbsp;mg|<strong>Ketipinor 200\u00a0mg/); assert.match(critical, /Orion Corporation/); assert.match(critical, /<span class="alt-flag">On Fimea’s shortage list<\/span>/, 'each row states its own reason');
   assert.doesNotMatch(critical, /Quetiapin Hexal/, 'the package itself is not its own alternative');
   assert.match(critical, /Substitution group 1299\./); assert.match(critical, /href="about\.html#impact"/);
@@ -996,7 +997,8 @@ test('the medicine page shows the impact label with the other packages of the gr
   assert.match(substitute, /Seronil 20.mg<\/strong><span>30 capsules<\/span><\/td><td role="cell" class="alt-holder">Orion Corporation<\/td>/);
   assert.doesNotMatch(substitute, /<strong>Self/);
   const alone = env.impactMarkup({NordicArticleNumber:'111111', atc:'N01', substitution_group:'9999', other_packages_count:0, impact:'no_alternative'}, groups);
-  assert.match(alone, /The official data has no other interchangeable package on the market\. /);
+  // No row at all: a marketed package can still be missing from both lists (no usable register flag), so the sentence stays qualified.
+  assert.match(alone, /no other interchangeable package on the market that passes the shortage check/); assert.doesNotMatch(alone, /package on the market\. /);
   const nogroup = env.impactMarkup({NordicArticleNumber:'111111', atc:'L01', impact:'nogroup'}, groups);
   assert.match(nogroup, /No substitution group\. Ask your pharmacist\./); assert.doesNotMatch(nogroup, /Substitution group \d/);
 });

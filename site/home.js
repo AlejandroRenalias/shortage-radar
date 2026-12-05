@@ -60,8 +60,7 @@ function renderHome() {
   $('shelf').innerHTML = data ? shelfMarkup(data.forms) : '';
   const newest = data ? sortPackages(data.newest, '', now).slice(0, 3) : [];
   $('newest').innerHTML = newest.map(e => pkgCard(e, now)).join('');
-  $('list-note').hidden = !newest.length;
-  $('list-note-start').hidden = !newest.some(e => startPassed(e, now));
+  showListNote('newest', newest.length > 0, newest.some(e => startPassed(e, now)));
   $('facts').innerHTML = data ? factsMarkup() : '';
   const shown = weekShown();
   $('facts-since').textContent = shown ? t.factsSince(dateText(shown.from)) : data && week ? t.mixedBuild : '';

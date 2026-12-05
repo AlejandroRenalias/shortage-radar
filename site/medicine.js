@@ -62,12 +62,41 @@ function agrees(c, page, h) {
   const [latest] = onePerVnr(mine.filter(e => e.last_seen === last));
   return c.first_seen === first && c.episodes[c.episodes.length - 1].last_seen === last && (c.left === null) === mine.some(e => !e.removed_on) && c.end.estimate === (latest.EndingDate || null);
 }
-// The card: three short facts (and the estimate when it has something to say), the two statements that always stay visible, and one closed disclosure with every explanation.
-function historyMarkup(c, d) {
+// A date without its year, for the first end of a range inside one year: "15.9." / "15 Sep".
+const dayMonth = iso => dateText(iso).replace(language === 'fi' ? /\.\d{4}$/ : / \d{4}$/, language === 'fi' ? '.' : '');
+// When the package was seen on the list, in plain words, then each stretch without captures. `ranges` and `gaps` are [{from, to}].
+function seenText(ranges, gaps) {
+  const t = copy[language];
+  const list = ranges.map(({from, to}) => from === to ? dateText(from) : `${from.slice(0, 4) === to.slice(0, 4) ? dayMonth(from) : dateText(from)}–${dateText(to)}`);
+  const last = list.pop(), joined = list.length ? `${list.join(', ')} ${t.histAnd} ${last}` : last;
+  return [t.histSeen(joined), ...gaps.map(g => t.histNoData(dateText(g.from), dateText(g.to)))].join(' ');
+}
+// The stretches of a card that have captures: each listing period, cut at the gaps inside it.
+function cardRanges(c) {
+  return c.episodes.flatMap(ep => {
+    const out = [];
+    let from = ep.first_seen;
+    for (const g of c.gaps) if (g.from >= ep.first_seen && g.to <= ep.last_seen) { out.push({from, to: g.from}); from = g.to; }
+    return out.concat({from, to: ep.last_seen});
+  });
+}
+// A notice that left the list after a stretch without captures: nothing is known about that stretch either.
+const removalGap = e => e && e.removed_after_gap && e.removed_on ? [{from: e.last_seen, to: e.removed_on}] : [];
+const histSection = inner => `<section class="panel history" aria-labelledby="hist-title"><details class="hist-fold"><summary><h2 id="hist-title">${esc(copy[language].histTitle)}</h2>${uiIcon('chevron', 20)}</summary>${inner}</details>`;
+// Without a usable card, the notice's own captures still say when it was seen, for a notice that left the list or has a gap.
+function noticeHistory(found) {
+  const e = found.events[0];
+  if (!e || !(found.state === 'left' || (e.gaps && e.gaps.length))) return '';
+  const spans = e.spans && e.spans.length ? e.spans : [{first_seen: e.first_seen, last_seen: e.last_seen}];
+  if (!spans.every(s => realDate(s.first_seen) && realDate(s.last_seen))) return '';
+  const text = seenText(spans.map(s => ({from: s.first_seen, to: s.last_seen})), (e.gaps || []).concat(removalGap(e)));
+  return `${histSection(`<p class="hist-seen">${esc(text)}</p>`)}</section>`;
+}
+// The card: when it was seen, three short facts (and the estimate when it has something to say), the two statements that always stay visible, and one closed disclosure with every explanation.
+function historyMarkup(c, d, notice) {
   const t = copy[language], dt = dateText, cv = d.coverage, e = c.end, limit = numberText(d.max_gap_days);
   const last = c.episodes[c.episodes.length - 1].last_seen;
   const firstNote = {archive: t.histFirstArchive, series: t.histFirstSeries, '': ''}[c.first_capture];
-  const gaps = c.gaps.map(g => t.tlGap(dt(g.from), dt(g.to)));
   const fact = (k, v, note) => `<div class="hist-fact"><dt class="hist-k">${esc(k)}</dt><dd class="hist-v">${esc(v)}</dd>${note ? `<dd class="hist-n">${esc(note)}</dd>` : ''}</div>`;
   const facts = [fact(t.histLFirst, dt(c.first_seen)), fact(t.histLTimes, t.histTimes(c.times)), fact(t.histLLeft, dt(last))];
   const estimate = e.estimate ? (e.current ? t.histEndNow : t.histEndLast)(dt(e.estimate)) : '';
@@ -75,12 +104,12 @@ function historyMarkup(c, d) {
   // The range of the archive, short: the year of the first date is left out when both dates share it.
   const short = (iso) => iso.slice(0, 4) === cv.last.slice(0, 4) ? dt(iso).replace(language === 'fi' ? /\.\d{4}$/ : / \d{4}$/, language === 'fi' ? '.' : '') : dt(iso);
   const earlier = cv.earlier ? (cv.earlier.captures === 1 ? t.histEarlier1(dt(cv.earlier.first)) : t.histEarlierN(cv.earlier.captures, dt(cv.earlier.first), dt(cv.earlier.last))) : '';
-  const more = [firstNote, t.histTimesNote].concat(gaps, [e.changes ? t.histEndChanged(e.changes, e.later, e.earlier, e.max_later, limit) : t.histEndNone(limit),
+  const more = [firstNote, t.histTimesNote].concat([e.changes ? t.histEndChanged(e.changes, e.later, e.earlier, e.max_later, limit) : t.histEndNone(limit),
     [t.histCover(cv.captures, dt(cv.first), dt(cv.last)), earlier, t.histUnknown].filter(Boolean).join(' ')]).filter(Boolean);
   // The whole card is folded. For a package that left the list, its dated status in the latest capture and the warning stay outside the fold.
-  return `<section class="panel history" aria-labelledby="hist-title"><details class="hist-fold"><summary><h2 id="hist-title">${esc(t.histTitle)}</h2>${uiIcon('chevron', 20)}</summary><dl class="hist-facts">${facts.join('')}</dl>${estimateRow}`
+  return histSection(`<p class="hist-seen">${esc(seenText(cardRanges(c), c.gaps.concat(removalGap(notice))))}</p><dl class="hist-facts">${facts.join('')}</dl>${estimateRow}`
     + `<p class="hist-cover">${esc(t.histCoverShort(cv.captures, short(cv.first), dt(cv.last)))}</p>`
-    + `<details class="hist-more"><summary>${esc(t.histMore)}</summary><div>${more.map(x => `<p>${esc(x)}</p>`).join('')}</div></details></details>`
+    + `<details class="hist-more"><summary>${esc(t.histMore)}</summary><div>${more.map(x => `<p>${esc(x)}</p>`).join('')}</div></details>`)
     + (c.left ? `<p class="hist-pharm">${esc(t.histLeftLatest(dt(d.snapshot_date)))}</p><p class="hist-pharm">${esc(t.histLeftNote)}</p>` : '') + '</section>';
 }
 // The card's one request. Any failure (404, not JSON, wrong shape, another package) leaves historyShard empty; only a checked answer is kept.
@@ -91,8 +120,8 @@ function loadHistory(v) {
 function fillHistory() {
   const slot = $('history-slot');
   if (!slot || !shard || !historySettled) return;
-  const c = historyShard && validVnr(vnr) ? historyShard.packages[vnr] : null;
-  slot.innerHTML = c && agrees(c, shard, historyShard) ? historyMarkup(c, historyShard) : '';
+  const c = historyShard && validVnr(vnr) ? historyShard.packages[vnr] : null, found = lookup(vnr, shard);
+  slot.innerHTML = c && agrees(c, shard, historyShard) ? historyMarkup(c, historyShard, found.events[0]) : noticeHistory(found);
 }
 // The register's full view of the package, folded at the end of the page.
 function detailsMarkup(e) {
@@ -124,18 +153,20 @@ function labelMarkup(e, status, market = '') {
   const t = copy[language], spec = [strengthShown(e), packText(e)].filter(Boolean);
   const tab = status === 'left' ? t.medLeft : statusLabel(status);
   const line = statusText(e, status);
-  // The name first, then the one box of the page (status), then the key facts: a side column on wide screens (style.css).
+  // The name first, then the one box of the page (status).
   return `<article class="label pkg-${status === 'left' ? 'ended' : status}"><h1 class="pkg-name">${esc(e.name || t.unavailable)}</h1>`
     + (spec.length ? `<p class="form pkg-spec">${spec.map(x => `<span>${esc(x)}</span>`).join(' ')}</p>` : '')
     + `<p class="pkg-kind">${[formText(e.form), groupName(e.atc)].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</p>`
-    + `<div class="status-box"><p class="pkg-tab">${esc(tab)}</p><p class="status-line">${esc(line)}</p>${market ? `<p class="market-line">${esc(market)}</p>` : ''}<p class="no-stock">${esc(t.noStock)}</p></div></article>`
-    + topDatesMarkup(e, status === 'left');
+    + `<div class="status-box"><p class="pkg-tab">${esc(tab)}</p><p class="status-line">${esc(line)}</p>${market ? `<p class="market-line">${esc(market)}</p>` : ''}<p class="no-stock">${esc(t.noStock)}</p></div></article>`;
 }
-// The things to do with this page: show it at the pharmacy, copy its address, follow the package.
-function actionsMarkup(pharmacyOk) {
+// The one main action, near the top of the page.
+function primaryAction(pharmacyOk) {
+  return pharmacyOk ? `<p class="primary-action"><button type="button" class="btn pharm-btn" id="pharm-btn" aria-haspopup="dialog">${esc(copy[language].pharmButton)}</button></p>` : '';
+}
+// The secondary actions: copy the page's address, follow the package.
+function actionsMarkup() {
   const t = copy[language];
   return `<section class="panel actions" aria-label="${esc(t.actionsLabel)}"><div class="action-row">`
-    + (pharmacyOk ? `<button type="button" class="btn pharm-btn" id="pharm-btn" aria-haspopup="dialog">${esc(t.pharmButton)}</button>` : '')
     + `<button type="button" class="btn-quiet" id="copy-page">${esc(t.copyPage)}</button> <span id="copy-status" role="status"></span></div>${followMarkup()}</section>`;
 }
 // "Show at the pharmacy": a white full-screen view of what the page already has, for the person behind the counter. No request, no new data.
@@ -297,30 +328,30 @@ function altTable(rows, caption, limit = 6) {
 // The rows split by Kela's pack-size class (p/NN.json `pack_sizes`). A package without a known class is never put under "other pack sizes".
 function altSections(rows, classes) {
   const t = copy[language], of = ({p}) => classes[p.vnr] === 'same' || classes[p.vnr] === 'other' ? classes[p.vnr] : 'unknown';
-  return [['same', t.sizeSame, ''], ['other', t.sizeOther, t.sizeOtherNote], ['unknown', t.sizeUnknown, '']].map(([key, title, note]) => {
+  return [['same', t.sizeSame, t.sizeSameNote], ['other', t.sizeOther, t.sizeOtherNote], ['unknown', t.sizeUnknown, '']].map(([key, title, note]) => {
     const list = rows.filter(row => of(row) === key);
     return list.length ? `<h3>${esc(title)}</h3>${note ? `<p class="alt-note">${esc(note)}</p>` : ''}${altTable(list, title)}` : '';
   }).join('');
 }
 // The one short line above the table, from `alternative_pack_size` (scripts/pack_size.py). It never says that a pharmacy has a package.
-function altSummary(e, level, rows) {
+function altSummary(e, level) {
   const t = copy[language], size = e.alternative_pack_size;
   // "Ask your veterinarian" is said once, under "What to do".
   if (level === 'vet') return t.impactText_vet;
   if (level === 'nogroup') return t.altSumNogroup;
   if (level === 'unknown') return t.altSumNoRegister;
-  if (level === 'no_alternative') return t.altSumNone(rows.some(row => row.short));
+  // The data does not tell that there is no other package on the market, only that none passes the two shortage checks.
+  if (level === 'no_alternative') return t.altSumNone;
   const same = e.same_size_alternatives, other = e.other_size_alternatives, total = e.other_packages_count || 0;
   // Alternatives without a code are in neither count, so the same-size count is then "at least" (docs/internals.md).
   if (size === 'same_size' && same > 0) return t.altSumSame(same, e.same_size_holders, other, same + other < total);
   if (size === 'other_size_only' && other > 0) return t.altSumOther(other);
   return t.altSumUnknown(total);
 }
-// Why the line says what it says: the check, the pack-size class, the sources and their dates. Folded under "Read more".
+// Why the line says what it says: the check, the sources and their dates. Folded under "Read more".
 function altMethods(e, level, extra) {
   const t = copy[language], code = e.substitution_group, kanta = extra.kanta;
   const texts = [t['impactCard_' + level] && (level === 'substitute' ? t.impactCard_substitute(e.other_packages_count || 0) : t['impactCard_' + level]), t['impactText_' + level],
-    level === 'substitute' || level === 'no_alternative' ? t.sizeClassNote : '',
     level === 'substitute' && kanta && kanta.used ? t.kelaNote(kanta.version, dateText(kanta.valid_from), dateText(kanta.valid_to)) : ''].filter(Boolean);
   return `<details class="read-more"><summary>${esc(t.readMore)}</summary><div>${texts.map(x => `<p>${esc(x)}</p>`).join('')}`
     + `<p>${code ? `${esc(t.groupCode(code))}. ` : ''}${esc(t.altNote)} <a href="about.html#impact">${esc(t.impactLink)}</a></p></div></details>`;
@@ -333,14 +364,13 @@ function impactMarkup(e, groups, extra = {}) {
   const dated = t.altRegisterDate(extra.registerDate ? dateText(extra.registerDate) : '');
   const table = rows.length ? altSections(rows, extra.classes || {}) + (dated ? `<p class="alt-stock">${esc(dated)}</p>` : '') : '';
   const groupLink = code && level !== 'vet' ? `<p class="group-link"><a href="group.html?g=${encodeURIComponent(code)}">${esc(t.grpPackages)}</a></p>` : '';
-  const summary = `<p class="impact impact-${level}">${esc(altSummary(e, level, rows))}</p>`;
+  const summary = `<p class="impact impact-${level}">${esc(altSummary(e, level))}</p>`;
   return `<section class="panel impact-panel" aria-labelledby="impact-title"><h2 id="impact-title">${esc(t.impactQuestion)}</h2>${summary}${table}${groupLink}${level === 'vet' ? '' : altMethods(e, level, extra)}</section>`;
 }
-// The two safety paragraphs stay in view; the company contact and the link are folded. "Ask your pharmacy" is said by the alternatives panel
-// for a current package, else by the opening sentence of the advice.
-function whatMarkup(e, status) {
-  const t = copy[language], asked = status !== 'left';
-  const advice = isVet(e) ? t.whatTextVet : asked ? t.whatTextRest : t.whatText;
+// What to do, right under the status: ask the pharmacy first; the company contact and the link are folded.
+function whatMarkup(e) {
+  const t = copy[language];
+  const advice = isVet(e) ? t.whatTextVet : t.whatText;
   return `<section class="panel what" aria-labelledby="what-title"><h2 id="what-title">${esc(t.whatTitle)}</h2><p>${esc(advice)}</p>${isVet(e) ? '' : `<p>${esc(t.whatUrgent)}</p>`}<details class="read-more"><summary>${esc(t.readMore)}</summary><div><p class="more-info">${esc(t.moreInfo(e.Company))} <a href="${esc(t.moreInfoUrl)}">${esc(t.moreInfoLink)}</a></p><p><a href="about.html#what-to-do">${esc(t.whatLink)}</a></p></div></details></section>`;
 }
 // An ended record names the captures that bound it, not the date of today's file.
@@ -377,11 +407,13 @@ function render() {
   const pharmacyOk = !staleData(shard), meta = shard.source_metadata || {}, registerDate = sourceDays(meta).register, vnrOf = e.NordicArticleNumber;
   const market = marketText((shard.market || {})[vnrOf], registerDate);
   const extra = {classes: (shard.pack_sizes || {})[vnrOf], registerDate, kanta: meta.kanta};
-  // Top to bottom: the package and its key facts, the alternatives, the timeline, the other services, then what is read less often.
-  root.innerHTML = `<div class="med-flow"><a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(t.medBack)}</span></a>${labelMarkup(e, status, market)}${left ? '' : impactMarkup(e, shard.groups, extra)}`
-    + timelineMarkup(e, left, {foldEarlier: true})
+  // Top to bottom: the answer (package and status), what to do and the main action; then the key facts, the alternatives, the timeline,
+  // the other services, and what is read less often.
+  root.innerHTML = `<div class="med-flow"><a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(t.medBack)}</span></a>${labelMarkup(e, status, market)}`
+    + `${whatMarkup(e)}${primaryAction(pharmacyOk)}${topDatesMarkup(e, left)}${left ? '' : impactMarkup(e, shard.groups, extra)}`
+    + timelineMarkup(e, left, {foldEarlier: true, key: true, noRange: true})
     + (events.length > 1 ? otherNotices(events, now) : '')
-    + `${serviceLinksMarkup(vnrOf)}${actionsMarkup(pharmacyOk)}${whatMarkup(e, status)}<div id="history-slot" class="hist-slot"></div>${detailsMarkup(e)}`
+    + `${serviceLinksMarkup(vnrOf)}${actionsMarkup()}<div id="history-slot" class="hist-slot"></div>${detailsMarkup(e)}`
     + `<p class="source-note">${esc(sourceLine(e, left, shard.snapshot_date))} <a href="https://fimea.fi/en/about_us/open-data">${esc(t.sourceLink)}</a></p></div>`;
   fillHistory();
   if (pharmacyOk) $('pharm-btn').addEventListener('click', () => openPharmacy(pharmacyModel(e, status, shard.snapshot_date)));

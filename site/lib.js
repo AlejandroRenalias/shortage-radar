@@ -555,6 +555,23 @@ function pkgCard(e, now = todayUTC(), level = 3, medicine = false, groupLink = f
     + (groupLink && !e.removed_on && e.substitution_group && !isVet(e) ? `<p class="pkg-group"><a href="group.html?g=${encodeURIComponent(e.substitution_group)}">${esc(t.grpPackages)}</a></p>` : '') + '</article>';
 }
 
+// The one note above a page's package cards (scripts/pages.py list_note). A browser can keep an older page and still get this script,
+// because the new file is served at the old address: a page without the note gets it here, above the element `listId`.
+function showListNote(listId, shown, passed) {
+  const t = copy[language];
+  let note = $('list-note');
+  if (!note) {
+    note = document.createElement('div');
+    note.id = 'list-note';
+    note.className = 'list-note';
+    note.dataset.made = 'true';
+    $(listId).parentNode.insertBefore(note, $(listId));
+  }
+  if (note.dataset.made) note.innerHTML = `<p><span>${esc(t.listNote)}</span> <a href="about.html#impact">${esc(t.impactLink)}</a></p>${passed ? `<p>${esc(t.startPassed)}</p>` : ''}`;
+  else if ($('list-note-start')) $('list-note-start').hidden = !passed;
+  note.hidden = !shown;
+}
+
 // ---- Timeline model for one package: where the reported start, today and the company's estimate fall.
 function timelineModel(e, now = todayUTC()) {
   const start = parsedDate(e.UnavailableFrom), end = parsedDate(e.EndingDate), status = statusOf(e, now);
@@ -598,19 +615,24 @@ function timelineMarkup(e, archive, opts = {}) {
   const iso = {start: e.UnavailableFrom, end: e.EndingDate, today: new Date(now).toISOString().slice(0, 10)};
   const unknownBetween = (x, y) => { const [a, b] = [iso[x], iso[y]].sort(); return (e.gaps || []).some(g => g.from < b && g.to > a); };
   const tone = model.late ? 'late' : model.status === 'soon' ? 'soon' : 'now';
-  const todayAt = model.order.indexOf('today');
+  const todayAt = model.order.indexOf('today'), used = new Set();
   const track = model.order.map((key, i) => {
     const [label, date, note] = items[key], prev = model.order[i - 1];
     // The connector before a marker is solid when that stretch has happened, dashed when it is still ahead.
     const base = !prev ? '' : model.status === 'soon' && (model.startPassed || model.estimatePast) ? 'seg-ahead' : (prev === 'end' && key === 'today') ? 'seg-over' : (i - 1 >= todayAt) ? 'seg-ahead' : `seg-done seg-${tone}`;
     const seg = base && base !== 'seg-ahead' && unknownBetween(prev, key) ? 'seg-unknown' : base;
+    if (seg) used.add(seg.split(' ')[0]);
     return `<li class="tl-item tl-${key} ${seg}${key === 'end' && model.late ? ' is-late' : ''}"><span class="tl-dot" aria-hidden="true"></span><strong>${esc(label)}</strong><span class="tl-date">${esc(date)}</span>${note ? `<small>${esc(note)}</small>` : ''}${key === 'end' && model.late ? `<small class="late-flag">${esc(lateText(e, t))}</small>` : ''}</li>`;
   }).join('');
-  const range = archive || (e.gaps && e.gaps.length) ? `<p class="note">${esc(captureSentences(e, t).join(' '))}</p>` : '';
+  // `opts.noRange`: the page says elsewhere (its history section) when the notice was seen.
+  const range = !opts.noRange && (archive || (e.gaps && e.gaps.length)) ? `<p class="note">${esc(captureSentences(e, t).join(' '))}</p>` : '';
+  // `opts.key`: each line style that the track uses, in words.
+  const words = {'seg-done': archive ? t.tlKeyPast : t.tlKeyDone, 'seg-over': t.tlKeyOver, 'seg-ahead': model.status === 'soon' ? t.tlKeyUnconfirmed : t.tlKeyAhead, 'seg-unknown': t.tlKeyUnknown};
+  const key = opts.key ? `<ul class="tl-key">${Object.keys(words).filter(k => used.has(k)).map(k => `<li>${esc(words[k])}</li>`).join('')}</ul>` : '';
   // `opts.foldEarlier` (the medicine page) keeps the earlier estimates closed, with their number in the summary.
   const h = opts.level || 3, list = model.earlier.length ? `${opts.bare ? '' : `<p>${esc(t.tlEarlierNote)}</p>`}<ul>${model.earlier.map(x => `<li><span class="tl-date">${esc(dateText(x.date))}</span><small>${esc(t.tlSeen(dateText(x.seen)))}</small></li>`).join('')}${model.hasEnd ? `<li class="is-now"><span class="tl-date">${esc(dateText(e.EndingDate))}</span><small>${esc(t.tlCurrent)}</small></li>` : ''}</ul>` : '';
   const earlier = !list ? '' : opts.foldEarlier ? `<details class="tl-earlier read-more"><summary>${esc(t.tlEarlier)} (${model.earlier.length})</summary><div>${list}</div></details>` : `<div class="tl-earlier"><h${h}>${esc(t.tlEarlier)}</h${h}>${list}</div>`;
-  const body = `<ol class="tl-track tl-count-${model.order.length}">${track}</ol>${range}${model.hasEnd ? '' : `<p class="note">${esc(t.tlNoEnd)}</p>`}${earlier}`;
+  const body = `<ol class="tl-track tl-count-${model.order.length}">${track}</ol>${key}${range}${model.hasEnd ? '' : `<p class="note">${esc(t.tlNoEnd)}</p>`}${earlier}`;
   return opts.bare ? `<div class="timeline">${body}</div>` : `<section class="panel timeline" aria-labelledby="tl-title"><h2 id="tl-title">${esc(t.timelineTitle)}</h2>${body}</section>`;
 }
 

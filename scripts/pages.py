@@ -276,7 +276,7 @@ def home(count, impact=None, soon=0, as_of=''):
 
 # The explanation of the package cards, once for each page that shows cards; the card itself carries only its own facts. The script shows it
 # when there are cards, and the second line only when a card has a passed start date.
-LIST_NOTE = ('This list is not stock information: ask your pharmacy. The number in brackets counts packages of the same substitution group that the register marks as on the market and that have no reported shortage. '
+LIST_NOTE = ('This list is not stock information: ask your pharmacy. The number in brackets counts packages of the same substitution group that the register marks as on the market, that have no shortage flag in the basic register and that are not listed in Fimea’s shortage file. '
              'If no interchangeable package is found in the data, this does not mean there is no treatment: talk to your pharmacist or doctor before your medicine runs out. For a veterinary medicine, ask your veterinarian or pharmacy.')
 
 

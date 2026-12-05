@@ -31,9 +31,9 @@ const MIXED = [notice('111111'), notice('222222'), notice('333333', {impact: 'no
   notice('444444', {impact: 'nogroup', substitution_group: '', other_packages_count: 0}), notice('555555', {atc: 'QN02', impact: 'vet'})];
 
 const STATEMENTS = {
-  en: ['This list is not stock information: ask your pharmacy.', 'The number in brackets counts packages of the same substitution group', 'this does not mean there is no treatment',
+  en: ['This list is not stock information: ask your pharmacy.', 'The number in brackets counts packages of the same substitution group', 'have no shortage flag in the basic register and that are not listed in Fimea’s shortage file', 'this does not mean there is no treatment',
     'talk to your pharmacist or doctor before your medicine runs out', 'For a veterinary medicine, ask your veterinarian or pharmacy.'],
-  fi: ['Lista ei ole varastotieto: kysy apteekista.', 'Suluissa on niiden saman vaihtokelpoisuusryhmän pakkausten määrä', 'se ei tarkoita, ettei hoitoa olisi',
+  fi: ['Lista ei ole varastotieto: kysy apteekista.', 'Suluissa on niiden saman vaihtokelpoisuusryhmän pakkausten määrä', 'ei ole häiriömerkintää perusrekisterissä ja joista ei ole ilmoitusta Fimean häiriötiedostossa', 'se ei tarkoita, ettei hoitoa olisi',
     'kysy apteekista tai lääkäriltä, ennen kuin lääkkeesi loppuu', 'Eläinlääkkeestä kysy eläinlääkäriltä tai apteekista.']
 };
 
@@ -79,6 +79,46 @@ test('the shortage list shows the note with its cards, and the passed-start sent
   assert.doesNotMatch(withPassed('list').innerHTML, /does not confirm/);
   const [, empty] = await listPage([]);
   assert.equal(empty('list-note').hidden, true);
+});
+
+// A browser can keep an older page, without the note, and still get the new scripts: the host serves a new file at the old address.
+function oldPage(files, current) {
+  const elements = {}, inserted = [];
+  const make = id => ({id, value: '', textContent: '', innerHTML: '', hidden: true, open: false, dataset: {}, className: '', parentElement: {hidden: false}, addEventListener() {}, setAttribute() {}, querySelector: () => ({}),
+    parentNode: {insertBefore(node, before) { elements[node.id] = node; inserted.push([node.id, before.id]); }}});
+  const get = id => elements[id] || (id.startsWith('list-note') ? null : (elements[id] = make(id)));
+  const document = {getElementById: get, createElement: () => make(''), documentElement: {dataset: {}, classList: {add() {}, remove() {}, toggle() {}}}, querySelector: () => ({}), querySelectorAll: () => []};
+  const fetch = url => url === 'current.json' && current ? Promise.resolve({ok: true, json: () => Promise.resolve(current)}) : new Promise(() => {});
+  const ctx = vm.createContext({Intl, Date, URL, URLSearchParams, setTimeout, clearTimeout, matchMedia: () => ({matches: false}), document, navigator: {language: 'en'},
+    localStorage: {getItem: () => 'en', setItem() {}}, fetch, location: {search: '', href: 'http://x/shortages.html'}, history: {replaceState() {}}});
+  vm.runInContext(['i18n.js', 'lib.js', ...files].map(read).join('\n'), ctx);
+  return [ctx, get, inserted];
+}
+
+test('old markup with new scripts: the shortage list makes the missing note and shows the cards', async () => {
+  const [ctx, get, inserted] = oldPage(['shortages.js'], {events: [notice('111111'), notice('222222', PASSED)], snapshot_date: day(0), generated_at: 'x', source_metadata: {}});
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(count(get('list').innerHTML, '<article class="pkg'), 2);
+  assert.deepEqual(inserted, [['list-note', 'list']], 'made once, above the list');
+  const note = get('list-note');
+  assert.equal(note.hidden, false);
+  assert.equal(note.className, 'list-note');
+  for (const s of STATEMENTS.en) assert.ok(note.innerHTML.includes(s), s);
+  assert.ok(note.innerHTML.includes('href="about.html#impact"') && note.innerHTML.includes('does not confirm that the shortage has started'));
+  // Another draw and another language reuse it.
+  run(ctx, "language='fi'; draw()");
+  assert.equal(inserted.length, 1);
+  for (const s of STATEMENTS.fi) assert.ok(note.innerHTML.includes(s), s);
+});
+
+test('old markup with new scripts: the professional page makes the missing note above its cards', () => {
+  const [ctx, get, inserted] = oldPage(['home.js']);
+  run(ctx, `data = {newest: [${JSON.stringify(notice('111111'))}], longest: [], forms: {}, short_now: 1, expected_soon: 0, impact: null, total: 1, company_count: 1, snapshot_date: '${day(0)}'}; renderHome()`);
+  assert.equal(count(get('newest').innerHTML, '<article class="pkg'), 1);
+  assert.deepEqual(inserted, [['list-note', 'newest']]);
+  assert.equal(get('list-note').hidden, false);
+  assert.doesNotMatch(get('list-note').innerHTML, /does not confirm/);
+  assert.notEqual(get('facts').innerHTML, '', 'the rest of the page is still drawn');
 });
 
 test('search results ask the pharmacy, give the source and speak of past listings once, however many rows', () => {

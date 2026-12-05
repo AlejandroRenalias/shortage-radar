@@ -46,7 +46,7 @@ function histTexts(ctx, lang) {
   run(ctx, `language='${lang}'`);
   const args = {histTimes: [[1], [2], [14]], histEndNow: [['12 Jan 2027']], histEndLast: [['12 Jan 2027']], histEndNone: [['14']],
     histEndChanged: [[1, 1, 0, 1, '14'], [3, 2, 1, 31, '14'], [2, 0, 2, 0, '14']], histLeftLatest: [['3 Oct 2026']], histEndShort: [[3, 2, 1], [1, 1, 0]], histCoverShort: [[1, '15 Sep', '15 Sep 2026'], [32, '15 Sep', '30 Nov 2026']],
-    histCover: [[1, '15 Sep 2026', '15 Sep 2026'], [32, '15 Sep 2026', '30 Nov 2026']], histEarlier1: [['18 Nov 2024']], histEarlierN: [[3, '18 Nov 2024', '2 Dec 2024']]};
+    histCover: [[1, '15 Sep 2026', '15 Sep 2026'], [32, '15 Sep 2026', '30 Nov 2026']], histSeen: [['18 Nov 2024 and 15 Sep–4 Dec 2026']], histNoData: [['18 Nov 2024', '15 Sep 2026']], histEarlier1: [['18 Nov 2024']], histEarlierN: [[3, '18 Nov 2024', '2 Dec 2024']]};
   for (const key of Object.keys(t).filter(k => /^hist[A-Z]/.test(k))) {
     if (typeof t[key] === 'string') { out.push([key, t[key]]); continue; }
     assert.ok(args[key], `${lang} ${key}: add sample arguments`);
@@ -227,10 +227,13 @@ test('a whole answer shows the card once, in the page language; a language chang
   assert.match(seen, /<dt class="hist-k">Company’s estimated end date<\/dt><dd class="hist-v">Estimate now: 12 Jan 2027<\/dd><dd class="hist-n">Changed 3 times \(2 later, 1 earlier\)<\/dd>/);
   assert.match(seen, /<p class="hist-cover">32 captures, 15 Sep to 30 Nov 2026<\/p>/);
   assert.equal((seen.match(/class="hist-fact"/g) || []).length, 4, 'three facts and the estimate');
+  // When it was seen, in plain words, once, with the stretch without captures.
+  assert.match(seen, /<p class="hist-seen">Seen on the list: 18 Nov 2024, 15 Sep–23 Sep 2026 and 19 Oct–30 Nov 2026\. There is no data between 18 Nov 2024 and 15 Sep 2026\.<\/p>/);
+  assert.doesNotMatch(html, /Not observed/);
   assert.doesNotMatch(seen, /counted only when|Already on the list|Only changes|Earlier: one capture|unknown time/, 'every explanation is in the disclosure');
   assert.match(more, /^<details class="hist-more"><summary>About these numbers<\/summary>/);
   assert.doesNotMatch(more, /<details[^>]* open/, 'closed by default');
-  for (const part of ['Already on the list in the first capture of the archive. When that listing began is unknown.', 'A new period is counted only when the package is listed again after a capture without it. This is not a count of company reports.', 'Not observed between 18 Nov 2024 and 15 Sep 2026.',
+  for (const part of ['Already on the list in the first capture of the archive. When that listing began is unknown.', 'A new period is counted only when the package is listed again after a capture without it. This is not a count of company reports.',
     'The company’s estimate changed 3 times in the same notice: 2 later, 1 earlier. Largest move to a later date: 31 days. Only changes between captures at most 14 days apart are counted. A start date edited between those captures does not make a new notice; a new notification date or company does.',
     'Archive: 32 captures from 15 Sep 2026 to 30 Nov 2026. Earlier: one capture on 18 Nov 2024. Days between captures are unknown time.']) assert.ok(more.includes(part), part);
   assert.equal((html.match(/<h[1-6]/g) || []).length, 1, 'one heading, level 2');
@@ -300,14 +303,15 @@ test('a package that left the list says so, with the date of the latest capture,
   }
 });
 
-test('the medicine page puts the alternatives first, then the timeline, the advice and the card slot, once', () => {
+test('the medicine page puts the advice first, then the alternatives, the timeline and the card slot, once', () => {
   const [ctx, get] = env();
   ready(ctx);
   run(ctx, "shard.events = [{NordicArticleNumber:'437717', name:'Vaxigrip', UnavailableFrom:'2026-10-19', EndingDate:'2027-01-12', first_seen:'2026-10-19', last_seen:'2026-11-30', removed_on:null, spans:[], gaps:[], Company:'X', atc:'J07BB02'}]; shard.groups = {}; render()");
   const html = get('medicine').innerHTML;
   const at = s => html.indexOf(s);
   assert.ok(at('class="top-dates"') > 0 && at('class="top-dates"') < at('id="impact-title"'), 'dates in the top card');
-  assert.ok(at('id="impact-title"') < at('id="tl-title"') && at('id="tl-title"') < at('id="what-title"') && at('id="what-title"') < at('id="history-slot"'));
+  assert.ok(at('id="what-title"') > 0 && at('id="what-title"') < at('class="top-dates"') && at('id="impact-title"') < at('id="tl-title"') && at('id="tl-title"') < at('id="history-slot"'));
+  assert.equal((html.match(/id="what-title"/g) || []).length, 1, 'the advice is said once');
   assert.equal((html.match(/id="history-slot"/g) || []).length, 1);
   assert.equal(get('history-slot').innerHTML, '', 'no card before the request has settled');
 });
@@ -359,4 +363,23 @@ test('the card has no stretch line, no removal day and no first-absence wording 
   assert.ok(run(ctx, "copy.en.histEndChanged(1, 1, 0, 5, '14')").endsWith(note) && run(ctx, "copy.en.histEndChanged(2, 0, 2, 0, '14')").endsWith(note));
   assert.equal(run(ctx, 'copy.en.histFirstArchive'), 'Already on the list in the first capture of the archive. When that listing began is unknown.');
   assert.equal(run(ctx, 'copy.fi.histFirstArchive'), 'Jo listalla arkiston ensimmäisessä kaappauksessa. Listauksen alkamisajankohta ei ole tiedossa.');
+});
+
+test('without a usable card, a notice with a gap or one that left still says when it was seen, inside "History"', async () => {
+  const gap = {NordicArticleNumber: '437717', first_seen: '2024-11-18', last_seen: '2026-11-30', removed_on: null, Valid: 'K', UnavailableFrom: '2024-11-01',
+    spans: [{first_seen: '2024-11-18', last_seen: '2024-11-18'}, {first_seen: '2026-09-15', last_seen: '2026-11-30'}], gaps: [{from: '2024-11-18', to: '2026-09-15', days: 666}]};
+  const [ctx, get] = env(() => Promise.resolve({ok: false, status: 404, json: () => Promise.reject(Error('404'))}));
+  ready(ctx, {shard: pageOf([gap])});
+  run(ctx, "language = 'fi'");
+  await run(ctx, "loadHistory('437717')");
+  const html = get('history-slot').innerHTML;
+  assert.match(html, /<h2 id="hist-title">Historia Fimean listalla<\/h2>/);
+  assert.match(html, /<p class="hist-seen">Nähty listalla 18\.11\.2024 ja 15\.9\.–30\.11\.2026\. Päivien 18\.11\.2024 ja 15\.9\.2026 väliltä ei ole tietoa\.<\/p>/);
+  assert.doesNotMatch(html, /hist-fact|<details[^>]* open/, 'no numbers from a card that could not be used');
+  // A notice that left after a stretch without captures: that stretch has no data either.
+  const left = {...gap, spans: [{first_seen: '2026-09-15', last_seen: '2026-10-20'}], gaps: [], last_seen: '2026-10-20', removed_on: '2026-11-30', removed_after_gap: true};
+  const [other, slot] = env(() => Promise.resolve({ok: false, status: 404, json: () => Promise.reject(Error('404'))}));
+  ready(other, {shard: pageOf([left])});
+  await run(other, "loadHistory('437717')");
+  assert.match(slot('history-slot').innerHTML, /Seen on the list: 15 Sep–20 Oct 2026\. There is no data between 20 Oct 2026 and 30 Nov 2026\./);
 });
