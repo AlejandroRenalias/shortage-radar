@@ -1,10 +1,10 @@
-import hashlib
 import re
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+import assets
 import check_design
 from pages import PAGES, footer, header, render_pages
 from site_url import SITE_URL, page_url
@@ -105,7 +105,7 @@ def test_home_top_keeps_headline_strip_search_and_one_closed_dropdown_for_the_re
 
 def test_404_page_uses_absolute_paths():
     html = render_pages(749)['404.html']
-    assert 'href="/style.css?v=' in html and 'src="/lib.js?v=' in html
+    assert re.search(r'href="/assets/style\.[0-9a-f]{10}\.css"', html) and re.search(r'src="/assets/lib\.[0-9a-f]{10}\.js"', html)
     assert 'href="/shortages.html"' in html
     assert 'rel="canonical"' not in html
 
@@ -121,6 +121,9 @@ def test_every_script_and_style_a_page_loads_exists():
     for f in PAGE_FILES:
         for ref in re.findall(r'(?:src|href)="([^"/:#?]+\.(?:js|css|woff2|svg|png))"', out[f]):
             assert (ROOT / 'site' / ref).exists(), (f, ref)
+        # Scripts, style sheets and fonts are addressed in assets/, which the build writes (assets.py).
+        for ref in re.findall(r'(?:src|href)="(assets/[^"]+)"', out[f]):
+            assert ref in {assets.address(name) for name in assets.sources()}, (f, ref)
 
 
 def test_without_scripts_dead_controls_are_hidden_and_the_data_files_are_linked():
@@ -174,14 +177,14 @@ def test_every_face_of_the_site_font_family_declares_the_same_weight_range():
         ranges = [re.search(r'unicode-range:([^;}]+)', f).group(1) for f in faces]
         assert 'U+0000-00FF' in ranges[0] and 'U+0100-02BA' in ranges[1]
         assert (ROOT / f'site/fonts/OFL-{family}.txt').is_file()
-    # Self-hosted only, each address versioned by the file's content, and the preload names the same address.
+    # Self-hosted only. The published style sheet names each font by the hash of its content, and the preload names the same file.
     addresses = re.findall(r"url\('([^']+)'\)", css)
     assert len(addresses) == 4
-    for address in addresses:
-        name, version = re.fullmatch(r'(fonts/[\w-]+\.woff2)\?v=([0-9a-f]{10})', address).groups()
-        assert hashlib.sha256((ROOT / 'site' / name).read_bytes()).hexdigest()[:10] == version, name
+    assert all((ROOT / 'site' / re.fullmatch(r'(fonts/[\w-]+\.woff2)', a)[1]).is_file() for a in addresses)
+    published = re.findall(r"url\('([^']+)'\)", assets.content('style.css').decode('utf-8'))
+    assert published == [assets.hashed_name(a) for a in addresses]
     for address in (a for a in addresses if '-latin.woff2' in a):
-        assert f'<link rel="preload" href="{address}" as="font" type="font/woff2" crossorigin>' in html
+        assert f'<link rel="preload" href="{assets.address(address)}" as="font" type="font/woff2" crossorigin>' in html
     assert 'fonts.googleapis' not in html + css and 'fonts.gstatic' not in html + css
 
 
@@ -223,7 +226,7 @@ def test_tab_bar_blends_in_clears_content_and_respects_motion_and_safe_area():
 def test_home_is_the_patient_page_and_the_old_home_is_the_professional_page():
     out = render_pages(749, {'substitute': 5, 'no_alternative': 1, 'nogroup': 1, 'vet': 1}, None, 3, '2026-11-24')
     home, pros = out['index.html'], out['professionals.html']
-    assert 'data-page="index"' in home and 'src="patient.js?v=' in home and 'data-page="professionals"' in pros and 'src="home.js?v=' in pros
+    assert 'data-page="index"' in home and 'src="assets/patient.' in home and 'data-page="professionals"' in pros and 'src="assets/home.' in pros
     # First screen: the question, the search and the hint, then a status line, the week facts and three shortcuts, then the one closed dropdown; no strip, triage or charts.
     main = home[home.index('<main'):home.index('</main>')]
     assert main.index('data-i18n="ptQuestion"') < main.index('role="search"') < main.index('data-i18n="ptHint"') < main.index('<details')

@@ -19,7 +19,7 @@ CARD = re.compile(r'<li><a class="pt-go" href="my\.html">.*?</a></li>', re.S)
 def test_my_page_is_registered_and_in_the_build():
     assert PAGES['my']['file'] == 'my.html' and PAGES['my']['nav'] is None
     out = render_pages(*ARGS)
-    assert 'my.html' in out and 'data-page="my"' in out['my.html'] and '<script src="my.js?v=' in out['my.html']
+    assert 'my.html' in out and 'data-page="my"' in out['my.html'] and '<script src="assets/my.' in out['my.html']
     assert (ROOT / 'site/my.js').exists()
     # build.py writes every page that render_pages returns, so nothing but the registration is needed there.
     build = (ROOT / 'scripts/build.py').read_text(encoding='utf-8')

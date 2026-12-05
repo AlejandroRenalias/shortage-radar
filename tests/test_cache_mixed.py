@@ -1,15 +1,13 @@
-"""Browser caches keep a file for 10 minutes: versioned script and style addresses, and one build time in the files that pages combine."""
-import hashlib
+"""Browser caches keep a file for 10 minutes: hashed script and style file names, and one build time in the files that pages combine."""
 import json
 import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+import assets
 from pages import render_pages
 from test_build import row
-
-SITE = Path(__file__).resolve().parents[1] / 'site'
 ASSET = re.compile(r'(?:<script src|<link rel="stylesheet" href)="([^"]+)"')
 
 
@@ -18,9 +16,9 @@ def test_every_script_and_style_address_carries_a_hash_of_the_file():
         addresses = ASSET.findall(html)
         assert len(addresses) >= 4, page
         for address in addresses:
-            path, _, version = address.partition('?v=')
-            name = path.removeprefix('/')
-            assert version == hashlib.sha256((SITE / name).read_bytes()).hexdigest()[:10], (page, address)
+            found = re.fullmatch(r'/?assets/([a-z0-9-]+)\.([0-9a-f]{10})\.(js|css)', address)
+            assert found, (page, address)
+            assert found[2] == assets.digest(assets.content(f'{found[1]}.{found[3]}')), (page, address)
 
 
 def test_my_and_research_pages_can_show_a_load_error():
