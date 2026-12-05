@@ -132,3 +132,7 @@ The December 2026 deep-research findings are leads, not verified integration con
 After Kanta integration: investigate FI-03. When Fimea or Apteekkariliitto replies: reassess FI-01, FI-02 and relevant analytics. After the Finnish foundation, medicine pages, analytics and research milestones are stable: review Nordic Phase 5. Revisit long-term statistical ideas only when data quality and history meet their prerequisites.
 
 Source context: 4 December 2026 Shortage Radar technical audit, subsequent data-source deep research and project discussions. This file records ideas and constraints, not independently verified source claims. See [README](../README.md) and [technical internals](internals.md) for the existing system.
+
+## 8. Charting, researches
+
+The trends chart and other research designs can be improved. Not a big deal, but can be made with more impressions, and more readability.
