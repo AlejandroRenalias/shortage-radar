@@ -942,7 +942,7 @@ html[data-page="shortages"] .home-section h2{font-size:27px;line-height:1.25;mar
   html[data-page="shortages"] .filters::details-content{content-visibility:visible;display:block;height:auto}
 }
 @media (min-width:760px) and (max-width:979px){
-  html[data-page="shortages"] .filter-grid{grid-template-columns:repeat(4,minmax(0,1fr));align-items:start}
+  html[data-page="shortages"] .filter-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
   /* Each radio group is one wrapping line across the page, so the list starts higher */
   html[data-page="shortages"] .choice{grid-column:1 / -1;display:flex;flex-wrap:wrap;column-gap:var(--gap-4)}
   html[data-page="shortages"] .choice legend{float:left;width:100%}
