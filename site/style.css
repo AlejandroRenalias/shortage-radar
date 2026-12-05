@@ -1023,7 +1023,9 @@ html[data-page="shortages"] .home-section h2{font-size:24px;font-weight:700;line
   html[data-searching][data-page="shortages"] .page-head{padding-block:var(--s2) 0}
   html[data-searching][data-page="shortages"] .page-head h1{font-size:24px;margin:0}
   html[data-searching][data-page="shortages"] .list-note{margin-bottom:var(--s3);font-size:.8825rem;line-height:1.4}
-  html[data-searching][data-page="shortages"] :is(.row-kind,.row-group,.cell-date,#copy-link){display:none}
+  /* Only the ungrouped table: a row that the reader opens in the view by medicine keeps all its fields */
+  html[data-searching][data-page="shortages"] #list>.short-table :is(.row-kind,.row-group,.cell-date){display:none}
+  html[data-searching][data-page="shortages"] #copy-link{display:none}
 }
 @media (min-width:760px){
   /* Wide screens: the filters are always shown */

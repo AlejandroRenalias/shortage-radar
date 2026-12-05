@@ -58,6 +58,21 @@ test('a medicine without an interchangeable package opens to a table of its pack
   assert.doesNotMatch(html, /<svg/);
 });
 
+test('a grouped search at phone width keeps dates, their notes, the medicine group and the group link visible', async () => {
+  const events = [notice('111111', {impact: 'no_alternative', other_packages_count: 0, EndingDate: day(-1)})];
+  const grouped = await listPage(events, {search: '?q=testol&impact=no_alternative'});
+  for (const part of ['class="row-kind"', 'class="row-group"', 'class="cell-date"', '<small>', '<small class="late">']) assert.ok(grouped.includes(part), part);
+  // In the view by medicine the table sits inside an opened row, never directly in #list; in the plain list it is the direct child.
+  assert.match(grouped, /^<details class="crit-row">/);
+  assert.match(await listPage(events, {search: '?q=testol'}), /^<table class="short-table">/);
+  // So every rule that hides one of these fields (or a part of one) must be limited to that direct child.
+  const css = read('style.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const hiding = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m => /display:\s*none/.test(m[2]))
+    .map(m => m[1].trim()).filter(s => s.includes('"shortages"') && /\.(row-kind|row-group|cell-date|cell-v|late)\b/.test(s));
+  assert.deepEqual(hiding, ['html[data-searching][data-page="shortages"] #list>.short-table :is(.row-kind,.row-group,.cell-date)']);
+  assert.match(css, /html\[data-searching\]\[data-page="shortages"\] #copy-link\{display:none\}/);
+});
+
 test('the search field is labelled and rectangular, and the filters are native controls', () => {
   const code = "import sys;sys.path.insert(0,'scripts');from pages import shortages;sys.stdout.reconfigure(encoding='utf-8');print(shortages())";
   const html = execFileSync('python', ['-c', code], {encoding: 'utf8'});
