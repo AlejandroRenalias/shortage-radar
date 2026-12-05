@@ -1,6 +1,6 @@
 # Future ideas and research backlog
 
-Last updated: 2026-12-04
+Last updated: 2026-12-05
 
 This is a living record of ideas for Shortage Radar, not the active development plan or a promise to deliver features. Its purpose is to keep good ideas from being forgotten while we work on the Finnish service.
 
@@ -34,7 +34,9 @@ Ask the Association of Finnish Pharmacies (Suomen Apteekkariliitto) about permit
 Investigate whether Fimea can provide a machine-readable feed of suspected shortages shown in [Fimea Lääkehaku](https://fimea.fi/laakehaut_ja_luettelot/laakehaku) but not included in its open shortage file. Keep suspected and company-reported shortages separate. Do not scrape or present suspected cases as confirmed.
 
 ### FI-03 — Kela quarterly price notifications (hintailmoitusluettelot)
-**Status:** Investigate after Kanta integration.
+**Status:** Investigated: postponed (December 2026).
+
+The investigation found that the asterisk marker corresponds to the Kanta field Laakevaihto=1, so it repeats information already imported from Kanta. Seven quarterly files are saved for later research. Revisit only if a new, non-duplicate use appears.
 
 The December 2026 research report identified a possible package-level signal related to price corridors and manufacturer-reported general availability. Check the original Kela/Hila documentation and sample historical Excel files before adopting it.
 
@@ -78,6 +80,20 @@ These extend the active analytics roadmap rather than replace it. Some basic ver
 - Explore research views for substance groups, market changes and historical shortage episodes, based on demonstrated user needs.
 - Seek feedback from pharmacists, researchers and a small set of real users; prioritize clarity and patient safety over additional dashboards.
 - Keep Farmasto and Apteekki.fi as complementary linked services rather than duplicating their medicine-information features. Revisit integration only if a new authorized source adds unique value.
+- **Alerts for followed medicines:** optional notification (for example email) when a followed package gets a shortage notice or a changed end date. Privacy-first, with no account if possible. Investigate delivery method and data minimisation.
+- **Pharmacist review of the Finnish texts:** approved, not yet started. Ask a pharmacist to review patient-facing Finnish wording before wider promotion.
+
+## Discoverability
+
+**Status:** Investigate.
+
+Help people find the service through search engines:
+- Page titles and descriptions for each medicine page.
+- Structured data where appropriate.
+- A sitemap and Google Search Console.
+- Plain-language Finnish page text.
+
+No paid ads.
 
 ## 4. Nordic expansion — proposed Phase 5
 
@@ -129,10 +145,16 @@ The December 2026 deep-research findings are leads, not verified integration con
 
 ## 7. When to revisit
 
-After Kanta integration: investigate FI-03. When Fimea or Apteekkariliitto replies: reassess FI-01, FI-02 and relevant analytics. After the Finnish foundation, medicine pages, analytics and research milestones are stable: review Nordic Phase 5. Revisit long-term statistical ideas only when data quality and history meet their prerequisites.
+FI-03 was investigated and postponed in December 2026; revisit it only if a new, non-duplicate use appears. When Fimea or Apteekkariliitto replies: reassess FI-01, FI-02 and relevant analytics. After the Finnish foundation, medicine pages, analytics and research milestones are stable: review Nordic Phase 5. Revisit long-term statistical ideas only when data quality and history meet their prerequisites.
 
 Source context: 4 December 2026 Shortage Radar technical audit, subsequent data-source deep research and project discussions. This file records ideas and constraints, not independently verified source claims. See [README](../README.md) and [technical internals](internals.md) for the existing system.
 
-## 8. Charting, researches
+## 8. Charting and research views
 
-The trends chart and other research designs can be improved. Not a big deal, but can be made with more impressions, and more readability.
+**Status:** Investigate. This fits the ongoing site redesign.
+
+Improve the readability of the Trends chart and the research charts, especially on phones:
+- Axis labels, line weight and point markers.
+- Legend and gap shading.
+- Clearer annotations for capture gaps.
+- One consistent chart style that matches [DESIGN.md](DESIGN.md).
