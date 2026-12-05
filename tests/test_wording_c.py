@@ -85,11 +85,11 @@ def test_eu_pages_explain_critical_in_both_languages_and_show_one_at_a_time():
         assert not re.search(r'Kysy apteekista|saatavuushäiriö|Nämä sivut|lääke', en), name
         assert not re.search(r'\b(Not medical advice|A listing does not|Shortage packages|Ongoing)\b', fi), name
         assert 'Details:' not in fi, name
-    # The short line and the tiles come before the long text, which sits in closed "Details" folds.
+    # The advice and the counts come before the long text, which sits in a closed fold.
     page = out['critical.html']
-    assert page.index('eu-advice-short') < page.index('class="eu-tiles"') < page.index('<details class="eu-fold eu-notes">')
-    assert '<details class="eu-fold eu-notes" open' not in page
-    notes = page[page.index('<details class="eu-fold eu-notes">'):page.index('<details class="eu-fold eu-charts-fold"')]
+    assert page.index('class="el-safety"') < page.index('class="el-num"') < page.index('<details class="el-info" id="eu-info">')
+    assert '<details class="el-info" id="eu-info" open' not in page
+    notes = page[page.index('<details class="el-info" id="eu-info">'):page.index('<div class="el-cols">')]
     assert explained in notes and 'This is not medical advice.' in notes and 'EU list version 2.1.' in notes
     # The Finnish label names that the explanation gives are the impact chips of the site.
     fi_names = [re.findall(key + r': "([^"]+)"', JS)[1] for key in ('impactChip_substitute', 'impactChip_no_alternative')]

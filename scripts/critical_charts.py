@@ -66,40 +66,16 @@ def route_counts(rows, status='ongoing'):
     return out
 
 
-def route_row(rows):
+def route_line(rows):
+    """One sentence: the ongoing exact matches by the route of the product."""
     counts = route_counts(rows)
-    items = ''.join(f'<li>{route_icon(k, 22)}<span><strong>{n:,}</strong> {bi(E(ROUTE_NAMES[k]).lower(), E(ROUTE_NAMES_FI[k]).lower())}</span></li>' for k, n in counts.items())
-    return f'<ul class="eu-routes"{swap_attr("aria-label", "chart.routes.label")}>{items}</ul>'
-
-
-HATCH = ('<defs><pattern id="eu-hatch-later" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--white)"/>'
-         '<path d="M0 0v6" stroke="var(--soon)" stroke-width="3"/></pattern></defs>')
-
-
-def bar_svg(parts, top):
-    """One bar track as SVG (a style attribute is blocked by the page's content security policy). `parts` is [(class, count)] drawn left to right."""
-    x, rects = 0.0, []
-    for cls, n in parts:
-        w = n / top * 100
-        if n:
-            rects.append(f'<rect x="{x:.2f}%" width="{w:.2f}%" height="14" class="{cls}"/>')
-        x += w
-    return f'<svg class="eu-bar-svg" width="100%" height="14" aria-hidden="true" focusable="false"><rect width="100%" height="14" rx="7" class="eu-bar-bg"/>{HATCH}{"".join(rects)}</svg>'
-
-
-def match_bars(ongoing, types, names):
-    """Horizontal bars of ongoing shortages by match type; one table for screen readers."""
-    top = max([ongoing[t] for t in types] + [1])
-    bars = ''.join(
-        f'<li class="eu-bar-row"><span class="eu-bar-name">{E(names[t])}</span><span class="eu-bar-track">{bar_svg([(f"eu-bar-{t}", ongoing[t])], top)}</span>'
-        f'<span class="eu-bar-value">{ongoing[t]:,}</span></li>' for t in types)
-    table = ''.join(f'<tr><th scope="row">{E(names[t])}</th><td>{ongoing[t]:,}</td></tr>' for t in types)
-    return (f'<figure class="eu-chart"><figcaption>Ongoing packages checked, by match</figcaption><ul class="eu-bars" aria-hidden="true">{bars}</ul>'
-            f'<div class="sr-only"><table><caption>Ongoing packages checked, by match</caption><thead><tr><th scope="col">Match</th><th scope="col">Packages</th></tr></thead><tbody>{table}</tbody></table></div></figure>')
+    en = ', '.join(f'{n:,} {ROUTE_NAMES[k].lower()}' for k, n in counts.items())
+    fi = ', '.join(f'{n:,} {ROUTE_NAMES_FI[k].lower()}' for k, n in counts.items())
+    return f'<p class="el-routes">{t("chart.routes.line", list=(en, fi))}</p>'
 
 
 def group_bars(rows):
-    """Stacked horizontal bars by ATC group: ongoing solid, starts later hatched."""
+    """Horizontal bars by ATC group: a filled bar for ongoing shortages, an outlined one for those that start later; a table holds the same numbers."""
     groups = {}
     for r in rows:
         letter = (r.get('atc') or '')[:1]
@@ -113,14 +89,18 @@ def group_bars(rows):
     for letter in sorted(groups):
         g = groups[letter]
         name = bi(E(ATC_GROUPS[letter]), E(ATC_GROUPS_FI[letter]))
-        bars.append(f'<li class="eu-bar-row"><span class="eu-bar-name"><b>{letter}</b> {name}</span>'
-                    f'<span class="eu-bar-track">{bar_svg([("eu-bar-ongoing", g["ongoing"]), ("eu-bar-later", g["upcoming"])], top)}</span>'
-                    f'<span class="eu-bar-value">{g["ongoing"] + g["upcoming"]:,}</span></li>')
+        # The bars use at most 94 % of the track, so a bar with both parts keeps its gap inside it.
+        width = g['ongoing'] / top * 94
+        svg = f'<rect width="{width:.2f}%" height="14" rx="2" class="el-bar-on"/>' if g['ongoing'] else ''
+        if g['upcoming']:
+            svg += f'<svg x="{width + 1:.2f}%" width="{max(g["upcoming"] / top * 94, 2.5):.2f}%" height="14"><rect width="100%" height="14" class="el-bar-later"/></svg>'
+        later = f' <span class="el-bar-extra">{t("chart.later.one" if g["upcoming"] == 1 else "chart.later.many", n=g["upcoming"])}</span>' if g['upcoming'] else ''
+        bars.append(f'<li><span class="el-bar-name"><b>{letter}</b> {name}</span><span class="el-bar-line"><svg class="el-bar" width="100%" height="14" aria-hidden="true" focusable="false">{svg}</svg>'
+                    f'<span class="el-bar-value">{g["ongoing"]:,}</span>{later}</span></li>')
         table.append(f'<tr><th scope="row">{letter} {name}</th><td>{g["ongoing"]:,}</td><td>{g["upcoming"]:,}</td></tr>')
-    legend = f'<p class="eu-legend"><span><svg class="eu-key-svg" viewBox="0 0 24 12" width="24" height="12" aria-hidden="true"><rect width="24" height="12" rx="3" class="eu-bar-ongoing"/></svg>{t("chart.ongoing")}</span><span><svg class="eu-key-svg" viewBox="0 0 24 12" width="24" height="12" aria-hidden="true"><rect width="24" height="12" rx="3" class="eu-bar-later"/></svg>{t("chart.later")}</span></p>'
-    return (f'<figure class="eu-chart"><figcaption>{t("chart.groups.caption")}</figcaption>{legend}<ul class="eu-bars" aria-hidden="true">{"".join(bars)}</ul>'
+    return (f'<p>{t("chart.groups.note")}</p><ul class="el-bars" aria-hidden="true">{"".join(bars)}</ul>'
             f'<div class="sr-only"><table><caption>{t("chart.groups.table")}</caption><thead><tr><th scope="col">{t("chart.group")}</th><th scope="col">{t("chart.ongoing")}</th><th scope="col">{t("chart.later")}</th></tr></thead>'
-            f'<tbody>{"".join(table)}</tbody></table></div></figure>')
+            f'<tbody>{"".join(table)}</tbody></table></div>')
 
 
 def timeline_strip(notices, archive_start, snapshot_date):

@@ -164,9 +164,10 @@ def test_upcoming_notices_are_counted_apart_from_ongoing_ones():
     assert counts['ongoing']['exact'] == 1 and counts['upcoming']['exact'] == 2
     assert [r['status'] for r in rows if r['match_type'] == 'exact'] == ['ongoing', 'upcoming', 'upcoming']   # ongoing first
     page = render_critical({'eu': EU, 'rows': rows, 'counts': counts, 'history': {}, 'archive_start': '2026-09-15', 'snapshot_date': '2026-11-23', 'source_metadata': {}})['critical.html']
-    assert 'Fimea file saved' in page and '>23 Nov 2026<' in page and 'Starts later' in page and 'on 30 Nov 2026' in page and 'on 7 Dec 2026' in page
+    assert 'Fimea file saved' in page and '>23 Nov 2026<' in page and '30 Nov 2026' in page and '7 Dec 2026' in page
+    assert page.count('class="st soon"><span class="l-en" lang="en">Starts later') == 2   # only the rows that are not ongoing carry a status label
     assert 'Starts later.' in page and 'has not started yet (2 exact match' in page and '2 more start later.' in page
-    assert 'data-status="upcoming"' in page and 'id="eu-status"' in page
+    assert 'data-status="upcoming"' in page and 'id="eu-status"' in page and 'name="eu-status" value="upcoming"' in page
 
 
 def test_history_counts_shortages_and_marks_what_is_last_seen():
@@ -286,7 +287,7 @@ def test_pages_cover_every_code_and_the_methods():
                            'snapshot_date': '2026-11-23', 'source_metadata': {}})
     assert len(out) == 299 + 2
     page = out['critical.html']
-    assert 'EU critical medicines list: shortages in Finland' in page and 'Critical medicines in Finland' not in page and 'version 2.1' in page and page.count('<tr data-type=') == 4 and 'European Medicines Agency' in page
+    assert 'EU critical medicines list: shortages in Finland' in page and 'Critical medicines in Finland' not in page and 'version 2.1' in page and page.count('<tr class="el-row" data-type=') == 4 and 'European Medicines Agency' in page
     assert 'Last seen 12 Nov 2026' in out['critical-A02BC05.html'] and 'Row in the EMA file' in out['critical-A02BC05.html']
     for needle in ('CC BY 4.0', 'legal-notice', '416337', '019235', 'has no history', 'estimates', 'Ingredient not confirmed', '389066', 'Voimassa K', 'days between captures'):
         assert needle in out['critical-methods.html'], needle
@@ -450,8 +451,8 @@ def test_headline_tile_and_atc_chart_count_exact_matches_only():
     checked, exact = sum(counts['ongoing'][t] for t in C.TYPES), counts['ongoing']['exact']
     assert checked > exact > 0
     page = render_critical(_two_row_page_data(rows))['critical.html']
-    assert f'<span class="eu-num">{exact:,}</span><span class="eu-tile-label"><span class="l-en" lang="en">Exact match</span>' in page      # a box keeps the number and a short label
-    assert f'Of {checked:,} ongoing packages checked' in page and 'class="eu-info"' in page                 # the longer text sits behind the "i"
+    assert f'<a class="el-num" href="#m-exact"><b>{exact:,}</b> <span class="l-en" lang="en">exact match</span>' in page    # the number leads to its explanation
+    assert f'Of {checked:,} ongoing packages checked' in page and 'id="m-exact"' in page
     groups = page[page.index('<caption><span class="l-en" lang="en">Exact matches by ATC group'):]
     groups = groups[:groups.index('</table>')]
     assert sum(int(m) for m in re.findall(r'<td>(\d+)</td>', groups)) == exact     # ongoing and starts-later columns add up to the exact matches
@@ -479,4 +480,4 @@ def test_timeline_strip_hatches_only_the_gaps_in_the_captures():
 
 def test_long_urls_wrap_in_the_notes_and_other_credit_text():
     css = (Path(__file__).resolve().parents[1] / 'site/style.css').read_text(encoding='utf-8')
-    assert '.eu-notes,.eu-info-text,.eu-list,.eu-more,.eu-code-page,.eu-facts{overflow-wrap:anywhere}' in css
+    assert '.eu-notes,.el,.eu-code-page,.eu-facts{overflow-wrap:anywhere}' in css

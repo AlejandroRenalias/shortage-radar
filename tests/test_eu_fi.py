@@ -82,10 +82,9 @@ def test_a_built_page_names_its_title_and_description_in_both_languages():
 
 def test_options_placeholders_and_aria_labels_carry_both_languages():
     page = W.eu_pages()['critical.html']
-    assert 'data-en="All matches" data-fi="Kaikki täsmäykset"' in page and 'data-fi-placeholder="Nimi, vaikuttava aine, ATC-koodi, yritys tai VNR"' in page
-    assert 'data-en="Exact match" data-fi="Täsmällinen osuma"' in page and 'data-fi-aria-label="Saatavuushäiriöpakkausten sivut"' in page
-    assert 'data-fi-aria-label="Lisätietoa: Täsmällinen osuma"' in page
-    assert plain('tile.info', 1, label='X') == 'Lisätietoa: X'
+    assert '<span class="l-en" lang="en">All matches</span><span class="l-fi" lang="fi">Kaikki täsmäykset</span>' in page and 'data-fi-placeholder="Nimi, aine, ATC, VNR"' in page
+    assert 'Nimi, vaikuttava aine, ATC-koodi, yritys tai VNR' in page and 'data-fi-aria-label="Saatavuushäiriöpakkausten sivut"' in page
+    assert 'data-fi-aria-label="Lisätiedot: ' in page
 
 
 def test_the_language_menu_decides_which_text_shows():
@@ -97,17 +96,22 @@ def _page(name='critical.html'):
     return W.eu_pages()[name]
 
 
-def test_the_estimated_end_label_is_in_the_row_markup_for_phones():
+def test_a_phone_row_names_both_dates_in_the_markup():
     page = _page()
-    assert '<span class="eu-end-label"><span class="l-en" lang="en">Estimated end</span><span class="l-fi" lang="fi">Arvioitu päättyminen</span></span> <span class="eu-end">' in page
+    assert re.search(r'<p class="el-dates"><span><span class="l-en" lang="en">Reported start</span><span class="l-fi" lang="fi">Alku</span> <b>', page)
+    assert '<span class="l-en" lang="en">Estimated end</span><span class="l-fi" lang="fi">Arvioitu loppu</span> <b>' in page
     css = (ROOT / 'site/style.css').read_text(encoding='utf-8')
     assert '::before{content:"Ends ' not in css and 'Päättyy' not in css      # the label is text in the page, not generated content
-    assert '.eu-table .eu-end-label{display:none}' in css and '.eu-table .eu-end-label{display:inline' in css
+    assert '.el-table .el-med .el-dates{display:none}' in css      # the wide table has the same dates in its own columns
 
 
-def test_status_and_reported_start_are_separated_in_the_markup():
+def test_only_a_row_that_is_not_ongoing_carries_a_status_label():
     page = _page()
-    assert 'Ongoing <span class="note">reported start' in page and 'Käynnissä <span class="note">ilmoitettu alkamispäivä' in page
+    rows = re.findall(r'<tr class="el-row" data-type="[^"]+" data-status="(\w+)".*?</tr>', page, re.S)
+    labels = ['class="st soon"' in r.group(0) for r in re.finditer(r'<tr class="el-row".*?</tr>', page, re.S)]
+    assert rows and labels == [status == 'upcoming' for status in rows]
+    assert '<span class="l-en" lang="en">Reported start</span><span class="l-fi" lang="fi">Ilmoitettu alkamispäivä</span></th>' in page
+
 
 
 def test_the_route_chip_names_the_combined_group_and_the_actual_route_stays_in_details():
