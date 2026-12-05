@@ -101,10 +101,10 @@ function lineChart(list, maxGap, opts) {
   let x0 = pad;
   segments.forEach((s, i) => {
     const width = room * spans[i] / whole, x = p => s.length === 1 ? x0 + width / 2 : x0 + width * (dayNumber(p.date) - dayNumber(s[0].date)) / (dayNumber(s[s.length - 1].date) - dayNumber(s[0].date));
-    if (s.length > 1) add(svg, svgEl('polyline', {points: s.map(p => `${x(p).toFixed(1)},${y(p.count).toFixed(1)}`).join(' '), fill: 'none', stroke: '#00704b', 'stroke-width': opts.stroke, 'vector-effect': 'non-scaling-stroke'}));
-    else add(svg, svgEl('circle', {cx: x(s[0]).toFixed(1), cy: y(s[0].count).toFixed(1), r: opts.stroke + 0.5, fill: '#00704b'}));
+    if (s.length > 1) add(svg, svgEl('polyline', {points: s.map(p => `${x(p).toFixed(1)},${y(p.count).toFixed(1)}`).join(' '), fill: 'none', stroke: '#0c5159', 'stroke-width': opts.stroke, 'vector-effect': 'non-scaling-stroke'}));
+    else add(svg, svgEl('circle', {cx: x(s[0]).toFixed(1), cy: y(s[0].count).toFixed(1), r: opts.stroke + 0.5, fill: '#0c5159'}));
     x0 += width;
-    if (i < segments.length - 1) { add(svg, svgEl('rect', {x: x0, y: pad, width: gapWidth, height: h - 2 * pad, fill: '#e3ece7'})); x0 += gapWidth; }
+    if (i < segments.length - 1) { add(svg, svgEl('rect', {x: x0, y: pad, width: gapWidth, height: h - 2 * pad, fill: '#e7decb'})); x0 += gapWidth; }
   });
   return svg;
 }

@@ -98,7 +98,7 @@ function answerFor(text, now, past, names, pastFailed = false) {
   }
   return items.length ? items : [{state: names ? 'notfound' : 'unchecked'}];
 }
-const stateLine = (icon, text) => `<p class="pt-state">${uiIcon(icon, 26)}<span>${esc(text)}</span></p>`;
+const stateLine = text => `<p class="pt-state">${esc(text)}</p>`;
 function packageHead(e, id) {
   const t = copy[language], pack = packText(e);
   return `<h2 class="pt-name" id="${id}">${esc(nameWithStrength(e) || t.unavailable)}</h2>` + (pack ? `<p class="pt-pack">${esc(pack)}</p>` : '');
@@ -113,12 +113,12 @@ function notListedRow(item, i) {
   const t = copy[language], e = item.e, id = `pt-card-${i}`, past = item.state === 'notlisted', href = past ? medicineHref(e) : '';
   const body = `<div class="pt-row-body">${past ? packageHead(e, id) : `<h2 class="pt-name" id="${id}">${esc(e.name)}</h2>`}<p class="pt-tag">${esc(t.ptNotListed)}</p>`
     + (past ? `<p class="pt-earlier">${esc(t.ptEarlier(dateText(e.last_seen)))}</p>` : '') + '</div>';
-  return `<li class="pt-row">${href ? `<a class="pt-row-link" href="${href}">${body}${uiIcon('chevron', 22)}</a>` : body}</li>`;
+  return `<li class="pt-row">${href ? `<a class="pt-row-link" href="${href}">${body}</a>` : body}</li>`;
 }
 // Names that are not on the list now: the sentences they share once, above a compact list.
 function notListedMarkup(items, first = 0) {
   const t = copy[language], shared = [t.ptNotListedNote, items.some(item => item.state === 'notlisted') ? t.pastNote : ''].filter(Boolean).join(' ');
-  return `<section class="pt-card pt-notlisted"><p class="pt-once">${uiIcon('info', 22)}<span>${esc(shared)}</span></p><ul class="pt-rows">${items.map((item, i) => notListedRow(item, first + i)).join('')}</ul></section>`;
+  return `<section class="pt-card pt-notlisted"><p class="pt-once">${esc(shared)}</p><ul class="pt-rows">${items.map((item, i) => notListedRow(item, first + i)).join('')}</ul></section>`;
 }
 // The whole answer. What every card would repeat is written once: the ask (and the passed-start sentence) before the shortage cards, the source after all.
 function resultsMarkup(items) {
@@ -131,16 +131,17 @@ function resultsMarkup(items) {
 function cardMarkup(item, i) {
   if (NOT_LISTED.includes(item.state)) return notListedMarkup([item], i);
   const t = copy[language], id = `pt-card-${i}`;
-  if (item.state === 'suggest') return `<article class="pt-card pt-suggest">${stateLine('unknown', t.ptDidYouMean)}<ul class="pt-suggest-list">${item.labels.map(label => `<li><button type="button" class="btn-quiet" data-pt-query="${esc(label)}">${esc(label)}</button></li>`).join('')}</ul></article>`;
-  if (item.state === 'unchecked') return `<article class="pt-card pt-notfound">${stateLine('unknown', t.ptUnchecked)}<p class="pt-next">${esc(t.ptNotFoundNext)}</p></article>`;
-  if (item.state === 'vnrunchecked') return `<article class="pt-card pt-notfound">${stateLine('unknown', t.ptVnrUnchecked)}<p class="pt-next">${esc(t.ptVnrNext)}</p></article>`;
-  if (item.state === 'vnrnotfound') return `<article class="pt-card pt-notfound">${stateLine('unknown', t.ptVnrNotFound)}<p class="pt-earlier">${esc(t.ptNotFoundNote)}</p><p class="pt-next">${esc(t.ptVnrNext)}</p></article>`;
-  if (item.state === 'notfound') return `<article class="pt-card pt-notfound">${stateLine('unknown', t.ptNotFound)}<p class="pt-earlier">${esc(t.ptNotFoundNote)}</p><p class="pt-next">${esc(t.ptNotFoundNext)}</p></article>`;
+  if (item.state === 'suggest') return `<article class="pt-card pt-suggest">${stateLine(t.ptDidYouMean)}<ul class="pt-suggest-list">${item.labels.map(label => `<li><button type="button" class="pt-suggest-name" data-pt-query="${esc(label)}">${esc(label)}</button></li>`).join('')}</ul></article>`;
+  if (item.state === 'unchecked') return `<article class="pt-card pt-notfound">${stateLine(t.ptUnchecked)}<p class="pt-next">${esc(t.ptNotFoundNext)}</p></article>`;
+  if (item.state === 'vnrunchecked') return `<article class="pt-card pt-notfound">${stateLine(t.ptVnrUnchecked)}<p class="pt-next">${esc(t.ptVnrNext)}</p></article>`;
+  if (item.state === 'vnrnotfound') return `<article class="pt-card pt-notfound">${stateLine(t.ptVnrNotFound)}<p class="pt-earlier">${esc(t.ptNotFoundNote)}</p><p class="pt-next">${esc(t.ptVnrNext)}</p></article>`;
+  if (item.state === 'notfound') return `<article class="pt-card pt-notfound">${stateLine(t.ptNotFound)}<p class="pt-earlier">${esc(t.ptNotFoundNote)}</p><p class="pt-next">${esc(t.ptNotFoundNext)}</p></article>`;
   const e = item.e, soon = statusOf(e) === 'soon', href = medicineHref(e);
-  return `<article class="pt-card pt-shortage" aria-labelledby="${id}">${packageHead(e, id)}${stateLine(soon ? 'soon' : 'now', soon ? t.ptShortageSoon : t.ptShortage)}`
-    + `<dl class="pt-dates"><div><dt>${esc(soon ? t.startsLabel : t.ptStartLabel)}</dt><dd>${esc(dateText(e.UnavailableFrom))}</dd></div><div><dt>${esc(t.ptEndLabel)}</dt><dd>${e.EndingDate ? esc(dateText(e.EndingDate)) : esc(t.notKnown)}</dd></div></dl>`
-    + (startPassed(e) ? `<p class="pt-earlier">${esc(t.startPassedShort)}</p>` : '')
-    + (href ? `<a class="btn pt-open" href="${href}" aria-describedby="${id}"><span>${esc(t.ptOpen)}</span>${uiIcon('arrow', 20)}</a>` : '')
+  const sign = `<p class="pt-sign"><span class="st ${soon ? 'soon' : 'short'}">${esc(soon ? t.soon : t.out)}</span></p>`;
+  return `<article class="pt-card pt-shortage${soon ? ' pt-upcoming' : ''}" aria-labelledby="${id}"><div class="pt-head">${packageHead(e, id)}${sign}${stateLine(soon ? t.ptShortageSoon : t.ptShortage)}</div>`
+    + `<div class="pt-when"><dl class="pt-dates"><div><dt>${esc(soon ? t.startsLabel : t.ptStartLabel)}</dt><dd>${esc(dateText(e.UnavailableFrom))}</dd></div><div><dt>${esc(t.ptEndLabel)}</dt><dd>${e.EndingDate ? esc(dateText(e.EndingDate)) : esc(t.notKnown)}</dd></div></dl>`
+    + (startPassed(e) ? `<p class="pt-earlier">${esc(t.startPassedShort)}</p>` : '') + '</div>'
+    + (href ? `<a class="pt-open" href="${href}" aria-describedby="${id}">${esc(t.ptOpen)}</a>` : '')
     + '</article>';
 }
 // The name index loads on the first search, so a visit without a search does not pay for it. It is retried when the visitor searches again.
@@ -156,22 +157,67 @@ function ensureNames() {
     render();
   }).catch(() => { namesStarted = false; namesFailed = true; render(); });
 }
-// The part under the search: the status card (one status line and the week facts) and the shortcuts. Numbers come only from summary.json and week.json, the same files the other pages use.
-// The static HTML has no count and the card starts hidden: it is shown only when summary.json has loaded, so no build count is ever shown as current and no empty box is drawn.
+// The count sentence with its two numbers and the word after each marked: the words and the order are those of heroLine.
+function countMarkup(line, now, soon) {
+  let out = '', rest = line;
+  for (const [n, cls] of [[now, 'short'], [soon, 'soon']]) {
+    const at = n ? rest.indexOf(numberText(n)) : -1;
+    if (at < 0) continue;
+    const word = rest.indexOf(' ', at + numberText(n).length + 1), end = word < 0 ? rest.length : word;
+    out += `${esc(rest.slice(0, at))}<b class="${cls}">${esc(rest.slice(at, end))}</b>`;
+    rest = rest.slice(end);
+  }
+  return out + esc(rest);
+}
+// The latest started shortages: the packages on the list now whose reported start is newest, from current.json. A notice that has not started is never one.
+const LATEST = 4;
+function latestShortages(rows, now = todayUTC()) {
+  return onePerVnr(rows).filter(e => statusOf(e, now) === 'now').sort((a, b) => (b.UnavailableFrom || '').localeCompare(a.UnavailableFrom || '') || byName(a, b)).slice(0, LATEST);
+}
+function latestRow(e, now = todayUTC()) {
+  const t = copy[language], end = parsedDate(e.EndingDate), spec = [strengthShown(e), packText(e)].filter(Boolean).join(', ');
+  const dates = end ? t.ptLatestDates(dateText(e.UnavailableFrom), dateText(e.EndingDate)) : t.ptLatestNoEnd(dateText(e.UnavailableFrom));
+  return `<li><a class="pt-latest-name" href="${esc(resultHref(e))}">${esc(e.name || t.unavailable)}</a><span class="pt-latest-spec">${esc(spec)}</span>`
+    + `<span class="st short">${esc(t.out)}</span><span class="pt-latest-dates">${esc(dates)}</span>`
+    + (end && end.valueOf() < now ? `<span class="pt-latest-late">${esc(lateText(e, t))}</span>` : '') + '</li>';
+}
+// A browser can keep the home page of before this script, which has no such block, or the older texts: then nothing is drawn.
+function renderLatest() {
+  const box = $('pt-latest');
+  if (!box || !copy[language].ptLatestDates) return;
+  // The count above comes from summary.json: from another build than the list, the rows are not shown beside it.
+  const rows = currentRows && !(summary && !sameBuild(currentBuild, summary)) ? latestShortages(currentRows) : [];
+  box.hidden = !rows.length;
+  $('pt-latest-rows').innerHTML = rows.map(e => latestRow(e)).join('');
+}
+// The part under the search: today's counts, the latest started shortages, the week and the links. Counts come only from summary.json and week.json, the same files the other pages use.
+// The static HTML has no count and the status text starts hidden: it is shown only when summary.json has loaded, so no build count is ever shown as current and no empty box is drawn.
 // A search hides it (see .pt-searching in style.css), so an answer is never pushed down.
 function renderExtra() {
   const t = copy[language], count = $('pt-count');
   if (!count) return;
-  if (summary && Number.isFinite(summary.short_now)) { count.textContent = t.heroLine(summary.short_now, summary.expected_soon || 0); $('pt-status').hidden = false; }
+  if (summary && Number.isFinite(summary.short_now)) { count.innerHTML = countMarkup(t.heroLine(summary.short_now, summary.expected_soon || 0), summary.short_now, summary.expected_soon || 0); $('pt-status').hidden = false; }
   const box = $('pt-week');
-  // The week's counts are shown only beside the summary of the same build; this box is inside the card that needs the summary.
+  // The week's counts are shown only beside the summary of the same build.
   box.hidden = !week || !summary;
   if (box.hidden) return;
-  $('pt-week-title').textContent = t.factsTitle;
-  if (!sameBuild(week, summary)) { $('pt-week-since').textContent = t.mixedBuild; $('pt-week-facts').innerHTML = ''; return; }
-  $('pt-week-since').textContent = t.factsSince(dateText(week.from));
-  const facts = [[t.factNew, week.new, t.factNewNote], [t.factLeft, week.left, t.factLeftNote]];
-  $('pt-week-facts').innerHTML = facts.map(([label, value, note]) => `<div class="pt-fact"><dd class="pt-fact-num">${esc(numberText(value))}</dd><dt>${esc(label)}</dt><dd class="pt-fact-note">${esc(note)}</dd></div>`).join('');
+  const mixed = !sameBuild(week, summary), added = $('pt-week-new');
+  if (added) {
+    $('pt-week-since').textContent = mixed ? t.mixedBuild : t.factsSince(dateText(week.from));
+    $('pt-week-list').hidden = mixed;
+    added.textContent = mixed ? '' : numberText(week.new);
+    $('pt-week-left').textContent = mixed ? '' : numberText(week.left);
+    return;
+  }
+  // A home page kept from before: its week block is a title and one line of text.
+  $('pt-week-title').textContent = `${t.factsTitle}.`;
+  // A browser can keep the home page of before this script (the host serves a new file at the old address). It has no note element:
+  // the explanation of "Left the list" is then written after the numbers, in the old week container.
+  const note = $('pt-week-note');
+  if (note) note.hidden = mixed;   // the note explains "Left the list", so it goes with the numbers
+  if (mixed) { $('pt-week-since').textContent = t.mixedBuild; $('pt-week-facts').textContent = ''; return; }
+  $('pt-week-since').textContent = `${t.factsSince(dateText(week.from))}.`;
+  $('pt-week-facts').textContent = `${t.factNew}: ${numberText(week.new)}. ${t.factLeft}: ${numberText(week.left)}.${note ? '' : ` ${t.factLeftNote}`}`;
 }
 // The "My medicines" card: a badge with the number of changes waiting to be seen. It comes from what this device saved (and is checked again once per visit), and shows only when there is something.
 let unsavedChanges = null;   // changes found in this visit that could not be saved (storage full): the badge still counts them
@@ -191,6 +237,7 @@ function render() {
   // At the first deployment of versioned addresses a browser can run this script with the older lib.js it kept: say that the data did not load (a reload fixes it).
   if (typeof sameBuild !== 'function') { showLoadError(); return; }
   renderExtra();
+  renderLatest();
   followBadge();
   const section = $('pt-page');
   if (section && section.classList) section.classList.toggle('pt-searching', Boolean(query));
@@ -199,7 +246,7 @@ function render() {
   if (!query || !ready) { box.innerHTML = ''; $('pt-more-row').hidden = true; return; }
   // A card says what the current list and the earlier list say together, and the count above it comes from the summary: from different builds, no card.
   if ([pastBuild, summary].some(other => other && !sameBuild(currentBuild, other))) {
-    box.innerHTML = `<article class="pt-card pt-notfound">${stateLine('unknown', copy[language].mixedBuild)}<p class="pt-next">${esc(copy[language].ptNotFoundNext)}</p></article>`;
+    box.innerHTML = `<article class="pt-card pt-notfound">${stateLine(copy[language].mixedBuild)}<p class="pt-next">${esc(copy[language].ptNotFoundNext)}</p></article>`;
     $('pt-more-row').hidden = true;
     return;
   }

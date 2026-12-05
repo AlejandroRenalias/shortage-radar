@@ -1,9 +1,11 @@
+import hashlib
 import re
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+import check_design
 from pages import PAGES, footer, header, render_pages
 from site_url import SITE_URL, page_url
 
@@ -162,13 +164,25 @@ def test_every_face_of_the_site_font_family_declares_the_same_weight_range():
     the browser picks one of them for a weight, and every character it does not cover falls back to Arial.
     The digits face once had 100 900 against the letters' 200 800, and all letters rendered in Arial."""
     css = (ROOT / 'site/style.css').read_text(encoding='utf-8')
-    faces = re.findall(r"@font-face\{font-family:'Atkinson Hyperlegible Next';([^}]*)\}", css)
-    assert len(faces) == 3
-    assert {re.search(r'font-weight:([\d ]+);', f).group(1) for f in faces} == {'200 800'}
-    ranges = [re.search(r'unicode-range:([^;}]+)', f).group(1) for f in faces]
-    assert any(r == 'U+0030-0039' for r in ranges)
     html = render_pages(749)['professionals.html']
-    assert 'fonts/atkinson-latin.woff2' in html and 'fonts/public-sans-digits.woff2' in html
+    for family in ('Figtree', 'Literata'):
+        faces = re.findall(r"@font-face\{font-family:'" + family + r"';([^}]*)\}", css)
+        assert len(faces) == 2, family
+        assert {re.search(r'font-weight:([\d ]+);', f).group(1) for f in faces} == {'400 700'}
+        assert all('font-display:swap' in f for f in faces)
+        # Latin and latin-ext, so that every Finnish and Nordic letter has a face.
+        ranges = [re.search(r'unicode-range:([^;}]+)', f).group(1) for f in faces]
+        assert 'U+0000-00FF' in ranges[0] and 'U+0100-02BA' in ranges[1]
+        assert (ROOT / f'site/fonts/OFL-{family}.txt').is_file()
+    # Self-hosted only, each address versioned by the file's content, and the preload names the same address.
+    addresses = re.findall(r"url\('([^']+)'\)", css)
+    assert len(addresses) == 4
+    for address in addresses:
+        name, version = re.fullmatch(r'(fonts/[\w-]+\.woff2)\?v=([0-9a-f]{10})', address).groups()
+        assert hashlib.sha256((ROOT / 'site' / name).read_bytes()).hexdigest()[:10] == version, name
+    for address in (a for a in addresses if '-latin.woff2' in a):
+        assert f'<link rel="preload" href="{address}" as="font" type="font/woff2" crossorigin>' in html
+    assert 'fonts.googleapis' not in html + css and 'fonts.gstatic' not in html + css
 
 
 def test_tab_bar_markup_has_five_solid_icon_tabs_and_one_current_page():
@@ -195,7 +209,7 @@ def test_tab_bar_blends_in_clears_content_and_respects_motion_and_safe_area():
     assert 'position:fixed' in nav and 'left:0;right:0;bottom:0' in nav
     # The bar blends in: the same surface and rule as the header.
     header = re.search(r'\n\.site-header\{([^}]*)\}', css).group(1)
-    assert 'background:var(--white)' in nav and 'background:var(--white)' in header and 'border-top:1px solid var(--line)' in nav
+    assert 'background:var(--paper)' in nav and 'background:var(--paper)' in header and 'border-top:1px solid var(--line)' in nav
     assert 'env(safe-area-inset-bottom)' in nav
     assert 'box-shadow' not in nav and 'border-radius' not in nav and 'var(--ink)' not in nav
     assert re.search(r'--nav-h:68px', css) and re.search(r'body\{[^}]*padding-bottom:calc\(var\(--nav-h\) \+ env\(safe-area-inset-bottom\)\)', css)
@@ -336,11 +350,45 @@ def test_home_extras_are_not_hidden_on_phones_and_a_search_is_the_only_thing_tha
 
 def test_phone_home_puts_the_extras_right_under_the_search_with_no_spacer():
     css = (ROOT / 'site' / 'style.css').read_text(encoding='utf-8')
-    # No min-height on the first block, so no empty area sits between the search and the status card.
-    first = [rule for rule in re.findall(r'\.pt-first\{[^}]*\}', css) if 'min-height:0' not in rule]
+    # No min-height on the first block, so no empty area sits between the search and the status text.
+    first = re.findall(r'\.pt-first\{[^}]*\}', css)
     assert first and all('min-height' not in rule for rule in first)
-    # The phone block (below 720px) keeps the card, the week facts and the shortcuts shown at 390px; only the long notes may go.
-    phone = css[css.index('@media (max-width:719px){\n  .pt{'):css.index('@media (min-width:720px){\n  html[data-page="index"] main')]
-    assert '.pt-extra{margin-top:var(--s3)' in phone
-    hidden = re.findall(r'([^{}]+)\{display:none\}', phone)
-    assert all(sel.strip() in ('.pt-fact-note', '.pt-go-text span') for sel in hidden), hidden
+    # No width hides a part of the home page: only the hidden attribute and a search do.
+    hidden = [sel.strip() for sel in re.findall(r'([^{}\n]*\.pt[^{}\n]*)\{display:none\}', css)]
+    assert all(sel.endswith('[hidden]') or sel in ('.pt-searching .pt-extra', '.pt-results:empty', '.pt-fresh span:empty') for sel in hidden), hidden
+
+
+def test_home_has_no_decoration_and_a_labelled_search_field():
+    html = render_pages(749)['index.html']
+    main = html[html.index('<main'):html.index('</main>')]
+    # No picture, icon, gradient art or visually hidden field label (docs/DESIGN.md).
+    assert '<svg' not in main and 'pt-art' not in main
+    assert '<label for="q" data-i18n="ptLabel">Medicine name</label>' in main
+
+
+def test_home_styles_break_no_design_rule():
+    css = (ROOT / 'site' / 'style.css').read_text(encoding='utf-8')
+    found = [(line, selector, rule) for line, selector, rule, _ in check_design.violations(css) if '.pt' in selector or 'data-page="index"' in selector]
+    assert found == []
+    # The older shared styles that the home page uses are taken back on the page.
+    # .pt-dates is also used by the static laake/ pages: their rules stay, and the home page's own rules are scoped under .pt.
+    assert '.pt-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3);align-items:start;padding:var(--s2) 0}' in css
+    assert '.pt .pt-dates{gap:var(--s4);padding:0}' in css
+    for selector in ('.pt .state{', '.pt .pt-info{', '.pt-search .searchrow input{', 'html[data-page="index"] .stale,html[data-page="index"] .noscript{background:var(--surface)'):
+        assert selector in css, selector
+
+
+
+def test_layouts_keep_labels_on_one_line_and_leave_no_empty_panel():
+    css = (ROOT / 'site' / 'style.css').read_text(encoding='utf-8')
+    # The shortage list is a table only where the label and the longest word fit their columns.
+    assert '@media (min-width:1200px){' in css and '@media (max-width:1199px){' in css
+    assert '[data-page="medicine"] .alt-state .st.short{white-space:nowrap}' in css
+    # The upcoming label ends in a date and is a full sentence: it must be able to wrap, or the table leaves its panel at 1100 px.
+    assert not re.search(r'\.alt-state \.st(\.soon)?\{white-space:nowrap', css)
+    # A long name in the longest-running list wraps instead of widening a 320 px page.
+    assert '.longest li>div{min-width:0;overflow-wrap:anywhere}' in css
+    # A phone search hides the count of critical packages, and the panel with it when nothing else is in it.
+    assert 'html[data-searching][data-page="shortages"] .list-panel:not(:has(>:not([hidden],.crit-callout))){display:none}' in css
+    # The list page has one side margin, not one on each nested column.
+    assert 'html[data-page="shortages"] .list-layout>.wrap{width:auto;margin-inline:0}' in css

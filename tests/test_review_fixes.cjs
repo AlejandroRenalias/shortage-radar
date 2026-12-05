@@ -54,7 +54,7 @@ test('C2: each other package states why it does not meet the check; none is call
   const groups = {'0042': {available: [], short: [item('000002', {listed: true}), item('000003', {listed: true, upcoming_start: '2026-12-04'}), item('000004', {listed: false})]}};
   const html = env('medicine.js').impactMarkup({NordicArticleNumber: '000001', atc: 'A04', substitution_group: '0042', impact: 'no_alternative', other_packages_count: 0}, groups);
   assert.doesNotMatch(html, /short too|>Short in the register</i);
-  assert.deepEqual([...html.matchAll(/class="alt-flag">([^<]*)</g)].map(m => m[1]),
+  assert.deepEqual([...html.matchAll(/class="st (?:short|soon)">([^<]*)</g)].map(m => m[1]),
     ['On Fimea’s shortage list', 'Listed as upcoming, reported start 4 Dec 2026', 'Shortage flag in the register']);
   assert.doesNotMatch(env('medicine.js', 'fi').impactMarkup({NordicArticleNumber: '000001', atc: 'A04', substitution_group: '0042', impact: 'no_alternative'}, groups), /Saatavuushäiriö myös|muiden pakkausten saatavuudessa/);
 });
