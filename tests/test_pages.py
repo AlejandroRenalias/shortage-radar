@@ -377,3 +377,14 @@ def test_home_styles_break_no_design_rule():
     for selector in ('.pt .state{', '.pt .pt-info{', '.pt-search .searchrow input{', 'html[data-page="index"] .stale,html[data-page="index"] .noscript{background:var(--surface)'):
         assert selector in css, selector
 
+
+
+def test_layouts_keep_labels_on_one_line_and_leave_no_empty_panel():
+    css = (ROOT / 'site' / 'style.css').read_text(encoding='utf-8')
+    # The shortage list is a table only where the label and the longest word fit their columns.
+    assert '@media (min-width:1200px){' in css and '@media (max-width:1199px){' in css
+    assert '[data-page="medicine"] .alt-state .st{white-space:nowrap}' in css
+    # A long name in the longest-running list wraps instead of widening a 320 px page.
+    assert '.longest li>div{min-width:0;overflow-wrap:anywhere}' in css
+    # A phone search hides the count of critical packages, and the panel with it when nothing else is in it.
+    assert 'html[data-searching][data-page="shortages"] .list-panel:not(:has(>:not([hidden],.crit-callout))){display:none}' in css

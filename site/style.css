@@ -930,6 +930,8 @@ html[data-page="shortages"] .home-section h2{font-size:27px;line-height:1.25;mar
   html[data-searching][data-page="shortages"] .results{padding-top:var(--gap-2)}
   html[data-searching][data-page="shortages"] .list-panel{margin-bottom:var(--gap-2);padding:var(--gap-2) var(--gap-3);font-size:15px;line-height:1.4}
   html[data-searching][data-page="shortages"] .list-note{line-height:1.4}
+  /* The count of critical packages is not shown during a search: a panel with nothing else to show goes with it */
+  html[data-searching][data-page="shortages"] .list-panel:not(:has(>:not([hidden],.crit-callout))){display:none}
   /* Only the ungrouped table: a row that the reader opens in the view by medicine keeps all its fields */
   html[data-searching][data-page="shortages"] #list>.short-table :is(.row-kind,.row-group,.cell-date){display:none}
   html[data-searching][data-page="shortages"] #copy-link{display:none}
