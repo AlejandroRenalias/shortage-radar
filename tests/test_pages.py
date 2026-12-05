@@ -198,7 +198,7 @@ def test_tab_bar_blends_in_clears_content_and_respects_motion_and_safe_area():
     assert 'background:var(--white)' in nav and 'background:var(--white)' in header and 'border-top:1px solid var(--line)' in nav
     assert 'env(safe-area-inset-bottom)' in nav
     assert 'box-shadow' not in nav and 'border-radius' not in nav and 'var(--ink)' not in nav
-    assert re.search(r'--nav-h:61px', css) and re.search(r'body\{[^}]*padding-bottom:calc\(var\(--nav-h\) \+ env\(safe-area-inset-bottom\)\)', css)
+    assert re.search(r'--nav-h:68px', css) and re.search(r'body\{[^}]*padding-bottom:calc\(var\(--nav-h\) \+ env\(safe-area-inset-bottom\)\)', css)
     assert re.search(r'\.nav a\{[^}]*min-height:var\(--nav-h\)', css)
     assert re.search(r'\.nav a\[aria-current="page"\]\{[^}]*color:var\(--green-ink\);font-weight:700', css)
     assert '.nav a:focus-visible{' in css

@@ -77,7 +77,7 @@ test('the medicine page has the two text links after the timeline, and says once
       assert.doesNotMatch(block, /class="btn|→/);
       // After the alternatives and the timeline.
       assert.ok(html.indexOf('id="tl-title"') > 0 && html.indexOf('id="tl-title"') < html.indexOf('class="vnr-links"'));
-      if (!event.removed_on) assert.ok(html.indexOf('impact-panel') < html.indexOf('id="tl-title"'));
+      if (!event.removed_on) assert.ok(html.indexOf('id="tl-title"') < html.indexOf('impact-panel'));
     }
   }
 });

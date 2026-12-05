@@ -39,11 +39,12 @@ const summary = html => text(panel(html).match(/<p class="impact [\s\S]*?<\/p>/)
 // The panel's text before anything folded.
 const sections = html => panel(html).split('<h3>').slice(1).map(part => ({title: part.split('</h3>')[0], rows: [...part.split('<p class="alt-stock">')[0].matchAll(/<td role="cell" class="alt-pack"><strong>([^<]*)</g)].map(m => m[1].replace(/ /g, ' '))}));
 
-test('the parts come in order: status, advice, main action, key facts, alternatives, timeline, services, other actions, history, details', () => {
+test('the parts come in order: status, timeline, advice, main action, key facts, alternatives, services, other actions, history, details', () => {
   for (const lang of ['en', 'fi']) {
     // A recent register date, so the page is not called old and has its pharmacy button.
     const html = page(lang, EVENT, GROUPS, {source_metadata: {register_date: day(0)}});
-    const marks = ['class="status-line"', 'class="market-line"', 'id="what-title"', 'id="pharm-btn"', 'class="top-dates"', 'id="impact-title"', 'id="tl-title"', 'class="vnr-links"', 'class="panel actions"', 'id="history-slot"', 'class="panel det"', 'class="source-note"'];
+    assert.match(html, /<\/div><\/article><section class="panel timeline"/, 'the timeline comes right after the status box');
+    const marks = ['class="status-line"', 'class="market-line"', 'id="tl-title"', 'id="what-title"', 'id="pharm-btn"', 'class="top-dates', 'id="impact-title"', 'class="vnr-links"', 'class="panel actions"', 'id="history-slot"', 'class="panel det"', 'class="source-note"'];
     const at = marks.map(m => html.indexOf(m));
     assert.ok(at.every(x => x > 0), `${lang}: ${at}`);
     assert.deepEqual(at.slice().sort((a, b) => a - b), at, lang);
@@ -57,9 +58,29 @@ test('the parts come in order: status, advice, main action, key facts, alternati
 });
 
 test('the key facts show the reported start, the company estimate, the VNR and the ATC code in the top card', () => {
-  const top = page('fi').match(/<dl class="top-dates">[\s\S]*?<\/dl>/)[0];
+  const top = page('fi').match(/<dl class="top-dates[^"]*">[\s\S]*?<\/dl>/)[0];
   assert.deepEqual([...top.matchAll(/<dt>([^<]*)<\/dt>/g)].map(m => m[1]), ['Ilmoitettu alkamispäivä', 'Yrityksen arvioima päättyminen', 'VNR', 'ATC']);
   assert.match(top, /<div class="fact-code"><dt>VNR<\/dt><dd>011111<\/dd><\/div><div class="fact-code"><dt>ATC<\/dt><dd>N02BE01<\/dd><\/div>/);
+});
+
+test('a narrow screen does not show the dates twice: with a start and an estimate the key facts keep only the codes there', () => {
+  const dl = event => page('fi', event).match(/<dl class="top-dates[^"]*">[\s\S]*?<\/dl>/)[0];
+  const timeline = event => text(page('fi', event).match(/<section class="panel timeline"[\s\S]*?<\/section>/)[0]);
+  const fi = iso => iso.split('-').reverse().map(Number).join('.');
+  for (const event of [EVENT, {...EVENT, removed_on: '2026-12-01'}]) {
+    const html = dl(event);
+    assert.match(html, /^<dl class="top-dates dates-in-timeline">/);
+    assert.deepEqual([...html.matchAll(/<div class="([^"]*)"><dt>([^<]*)</g)].map(m => [m[1], m[2]]),
+      [['date-cell', 'Ilmoitettu alkamispäivä'], ['date-cell', 'Yrityksen arvioima päättyminen'], ['fact-code', 'VNR'], ['fact-code', 'ATC']]);
+    // What the narrow screen hides, the timeline above has: both dates.
+    for (const date of [event.UnavailableFrom, event.EndingDate]) assert.ok(timeline(event).includes(fi(date)), date);
+  }
+  assert.ok(timeline(EVENT).includes('Tänään'));
+  // Without an estimate (or a start) the timeline does not have all of them, so nothing is hidden.
+  for (const change of [{EndingDate: ''}, {UnavailableFrom: ''}]) assert.match(dl({...EVENT, ...change, end_changes: []}), /^<dl class="top-dates">/);
+  const css = fs.readFileSync('site/style.css', 'utf8');
+  assert.match(css, /@media \(max-width:959px\)\{\s*\.top-dates\.dates-in-timeline\{[^}]*\}\s*\.top-dates\.dates-in-timeline>\.date-cell\{display:none\}/);
+  assert.equal(css.split('date-cell').length - 1, 1, 'hidden only below the width that has the side column');
 });
 
 test('the market line says what the register marks, dated, and the page says once that it does not show stock', () => {
@@ -71,7 +92,7 @@ test('the market line says what the register marks, dated, and the page says onc
       for (const state of ['yes', 'no', '']) {
         const html = page(lang, event, GROUPS, {market: state ? {'011111': state} : {}});
         assert.equal(html.split(sentence).length - 1, 1, `${lang} ${state}`);
-        assert.ok(html.indexOf('class="status-box"') < html.indexOf(sentence) && html.indexOf(sentence) < html.indexOf('class="top-dates"'), 'in the status box');
+        assert.ok(html.indexOf('class="status-box"') < html.indexOf(sentence) && html.indexOf(sentence) < html.indexOf('class="top-dates'), 'in the status box');
         assert.doesNotMatch(text(html), /ei ole varastotieto\.|This is not stock information/);
       }
     }

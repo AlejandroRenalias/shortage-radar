@@ -13,7 +13,7 @@ html.i18n-pending body{animation:reveal-fallback 0s 2s both}@keyframes reveal-fa
   --icon-fill:#d3e8de;
   --sub:#067647;--sub-tint:#eef7f2;--sub-line:#bfe3cd;--crit:#8a4b00;--crit-tint:#fdf4e3;--crit-line:#e6cf9f;--crit-bar:#b7791f;--nog:#4a625c;--nog-tint:#f3f6f5;--nog-line:#d3ded9;--nog-bar:#6f877e;
   --font:'Atkinson Hyperlegible Next','Atkinson Fallback',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
-  --nav-h:61px;--header-h:60px;--header-stick:var(--header-h);
+  --nav-h:68px;--header-h:60px;--header-stick:var(--header-h);
   font-family:var(--font);color:var(--text);background:var(--surface);font-size:18px;line-height:1.55;
   scroll-padding-top:calc(var(--header-stick) + 12px);scroll-padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom) + 16px);
   -webkit-text-size-adjust:100%;text-size-adjust:100%;
@@ -54,17 +54,16 @@ img,svg{max-width:100%}
 .brand{display:flex;align-items:center;color:var(--ink);font-weight:700;font-size:20px;letter-spacing:-.01em;text-decoration:none;min-height:44px}
 .brand:hover{color:var(--green-dark)}
 /* Tab bar. Below 720px: a full-width bar fixed to the bottom edge, same surface, border and font as the header. From 720px the links sit in the header instead (see the media queries below). */
-.nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:var(--white);border-top:1px solid var(--line)}
-.nav a{--cut:var(--white);position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:var(--nav-h);padding:7px 1px 6px;color:var(--muted);font-size:12px;font-weight:400;line-height:1.1;text-decoration:none;text-align:center;hyphens:manual;overflow-wrap:normal;-webkit-tap-highlight-color:transparent;transition:color .15s ease}
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:1fr 1.5fr 1fr 1fr 1fr;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:var(--white);border-top:1px solid var(--line)}
+.nav a{--cut:var(--white);position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:var(--nav-h);padding:6px 1px 5px;color:var(--muted);font-size:14px;font-weight:400;line-height:1.15;text-decoration:none;text-align:center;hyphens:manual;overflow-wrap:normal;-webkit-tap-highlight-color:transparent;transition:color .15s ease}
 .nav a:hover{background:var(--mint);--cut:var(--mint)}
 .nav a:focus-visible{outline:3px solid var(--green);outline-offset:-3px;border-radius:8px}
 .nav a[aria-current="page"]{color:var(--green-ink);font-weight:700;animation:tab-fade .15s ease both}
 .nav-mark{pointer-events:none;position:absolute;top:-1px;left:50%;width:32px;margin-left:-16px;height:3px;border-radius:0 0 3px 3px;background:var(--green-ink)}
-.ic-b{width:24px;height:24px;fill:currentColor;stroke:currentColor;stroke-width:1.2;stroke-linejoin:round;overflow:visible}
+.ic-b{width:22px;height:22px;fill:currentColor;stroke:currentColor;stroke-width:1.2;stroke-linejoin:round;overflow:visible}
 .ic-b .c{fill:none;stroke:var(--cut,var(--white));stroke-width:2.2;stroke-linecap:round}
 .ic-b .k{fill:var(--cut,var(--white));stroke:none}
-@media (max-width:389px){.nav a{font-size:11.5px}}
-@media (max-width:339px){.nav a{padding-inline:0;font-size:11px}}
+@media (max-width:339px){.nav a{padding-inline:0}}
 /* Tab motion: on every page load the green mark of the active tab fades and grows in once. CSS only, no knowledge of the previous page. */
 @media (max-width:719px) and (prefers-reduced-motion:no-preference){
   .nav a[aria-current="page"] .nav-mark{animation:tab-mark .2s ease-out both}
@@ -75,7 +74,7 @@ img,svg{max-width:100%}
 @keyframes tab-fade{from{opacity:.4}to{opacity:1}}
 /* The language choice is plain text with a rule between the two; the chosen one is bold. */
 .lang{display:inline-flex}
-.lang button{font:inherit;font-size:15px;font-weight:400;min-height:44px;min-width:44px;padding:0 10px;border:0;background:transparent;color:var(--muted);cursor:pointer}
+.lang button{font:inherit;font-size:16px;font-weight:400;min-height:44px;min-width:44px;padding:0 10px;border:0;background:transparent;color:var(--muted);cursor:pointer}
 .lang button+button{border-left:1px solid var(--line)}
 .lang button:hover{color:var(--ink);text-decoration:underline;text-underline-offset:4px}
 .lang button[aria-pressed="true"]{color:var(--ink);font-weight:700;text-decoration:none}
@@ -327,13 +326,16 @@ select{font:inherit;min-height:44px;width:100%;border:1.5px solid var(--line-str
 .links a{display:inline-flex;min-height:44px;align-items:center}
 
 /* Footer */
-.site-footer{background:var(--white);border-top:1px solid var(--line-strong);padding-block:24px;font-size:15px;line-height:1.5}
+.site-footer{background:var(--white);border-top:1px solid var(--line-strong);padding-block:24px;font-size:16px;line-height:1.5}
+/* Secondary text of the header, footer and medicine page: darker than elsewhere (docs/DESIGN.md) */
+.site-header,.site-footer,html[data-page="medicine"] main{--muted:#33423e}
+.foot p{max-width:48ch}
 .foot{display:grid;gap:8px 24px;grid-template-columns:1fr 1fr}
 .foot-about{grid-column:1/-1;margin-bottom:12px}
 .foot p{margin:0 0 8px;color:var(--muted)}
 .foot-brand{display:flex;align-items:center;gap:10px;font-weight:700;color:var(--ink)!important;font-size:16px}
-.foot-times{font-size:14px}
-.foot-title{font-size:15px;font-weight:700;margin-bottom:4px}
+.foot-times{font-size:15px}
+.foot-title{font-size:16px;font-weight:700;margin-bottom:4px}
 .foot ul{list-style:none;margin:0;padding:0}
 .foot li a{display:inline-flex;align-items:center;min-height:44px}
 .foot a,.foot p{overflow-wrap:anywhere}
@@ -531,7 +533,7 @@ html:not(.js) .needs-js{display:none}
   .site-header .header-bar{display:grid;grid-template-columns:auto 1fr auto;gap:36px;min-height:64px}
   /* Wide screens: text links beside the name, the current page underlined on the header's own line. The icons stay in the phone's bottom bar. */
   .nav{position:static;display:flex;align-self:stretch;justify-content:flex-start;gap:26px;padding:0;background:transparent;border:0}
-  .nav a{flex-direction:row;min-height:44px;padding:0;border-block:3px solid transparent;color:var(--text);font-size:15px;white-space:nowrap}
+  .nav a{flex-direction:row;min-height:44px;padding:0;border-block:3px solid transparent;color:var(--text);font-size:16px;white-space:nowrap}
   .nav a:hover{background:transparent;color:var(--green-ink)}
   .nav a:focus-visible{outline-offset:2px;border-radius:4px}
   .nav a[aria-current="page"]{color:var(--ink);font-weight:700;border-bottom-color:var(--green-ink);animation:none}
@@ -983,9 +985,13 @@ html.pharm-open,html.pharm-open body{overflow:hidden}
    Scoped to the page, so the other pages keep their look until their own change. */
 html[data-page="medicine"]{background:var(--white);font-size:17px;line-height:1.5}
 [data-page="medicine"] main h1,[data-page="medicine"] main h2,[data-page="medicine"] main h3{font-weight:700;letter-spacing:0}
-[data-page="medicine"] main h2{font-size:1.25rem;line-height:1.3;margin:0 0 var(--s3)}
-[data-page="medicine"] main h3{font-size:1rem;margin:var(--s5) 0 var(--s2)}
-[data-page="medicine"] .back{font-size:.9375rem}
+[data-page="medicine"] main h2{font-size:1.4rem;line-height:1.3;margin:0 0 var(--s3)}
+[data-page="medicine"] main h3{font-size:1.125rem;line-height:1.35;margin:var(--s6) 0 var(--s2)}
+[data-page="medicine"] main{font-variant-numeric:tabular-nums}
+/* A line of text holds about 70 characters */
+[data-page="medicine"] main :is(p,li,dd){max-width:48ch}
+[data-page="medicine"] .alt-table td,[data-page="medicine"] .tl-item{max-width:none}
+[data-page="medicine"] .back{font-size:1rem}
 [data-page="medicine"] .not-found h1{margin:var(--s2) 0 var(--s3);font-size:2rem;line-height:1.2}
 [data-page="medicine"] .state{background:none;border-block:1px solid var(--line);border-radius:0;padding-inline:0}
 [data-page="medicine"] .btn,[data-page="medicine"] .btn-quiet{min-height:44px;padding:0 var(--s4);border-radius:var(--r-ctl);border-width:1px}
@@ -995,36 +1001,54 @@ html[data-page="medicine"]{background:var(--white);font-size:17px;line-height:1.
 [data-page="medicine"] .btn-quiet:hover{background:var(--surface);border-color:var(--ink)}
 [data-page="medicine"] .searchrow{border-radius:var(--r-ctl);border-width:1px;padding-left:var(--s3)}
 [data-page="medicine"] :focus-visible{border-radius:var(--r-ctl)}
-[data-page="medicine"] .read-more>summary,[data-page="medicine"] .alts-more>summary,[data-page="medicine"] .hist-more>summary{display:list-item;min-height:0;padding:10px 0;font-size:.9375rem;font-weight:400;color:var(--green-ink)}
-[data-page="medicine"] .panel{background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:var(--s5) 0 0;margin-top:var(--s5)}
+[data-page="medicine"] .read-more>summary,[data-page="medicine"] .alts-more>summary,[data-page="medicine"] .hist-more>summary{display:list-item;min-height:0;padding:10px 0;font-size:1rem;font-weight:400;color:var(--green-ink)}
+[data-page="medicine"] .panel{background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:var(--s6) 0 0;margin-top:var(--s6)}
+/* The timeline follows the status closely: it is part of the answer */
+[data-page="medicine"] .label+.timeline{padding-top:var(--s5);margin-top:var(--s5)}
 .med-flow{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;padding-bottom:var(--s6)}
 .med-flow>*{min-width:0}
 .med-flow>.back{justify-self:start;margin-top:var(--s2)}
 /* Name, strength and pack, form and group; then the one box of the page */
 .label h1{font-size:1.75rem;line-height:1.2;margin:var(--s2) 0 var(--s1);overflow-wrap:anywhere}
 .label .pkg-spec{font-size:1.125rem;gap:0 var(--s4)}
-.label .pkg-kind{flex-direction:row;flex-wrap:wrap;gap:0 var(--s4);font-size:.9375rem}
+.label .pkg-kind{flex-direction:row;flex-wrap:wrap;gap:0 var(--s4);font-size:.9rem}
 .status-box{margin-top:var(--s4);padding:var(--s3) var(--s4);border:1px solid var(--line-strong);border-radius:var(--r-ctl)}
 .status-box p{margin:0}
 .status-box .pkg-tab{display:block;padding:0;font-size:1rem;font-weight:700}
 .label.pkg-ended{--tab-fg:var(--ink)}
 .status-box .status-line{padding:0;margin-top:var(--s1);font-size:1rem}
-.status-box .market-line,.status-box .no-stock{margin-top:var(--s2);font-size:.875rem;line-height:1.4;color:var(--muted)}
+.status-box .market-line,.status-box .no-stock{margin-top:var(--s2);font-size:.9rem;line-height:1.5;color:var(--muted)}
 .status-box .no-stock{margin-top:0}
 /* Key facts: rows with thin lines; a side column on wide screens */
 .top-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--s4);margin:var(--s4) 0 0}
 .top-dates>div{border-top:1px solid var(--line);padding:var(--s2) 0;min-width:0}
-.top-dates dt{font-size:.875rem;color:var(--muted);line-height:1.35}
-.top-dates dd{margin:2px 0 0;color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.top-dates dd.top-note{font-size:.875rem;font-weight:400;color:var(--muted);line-height:1.35}
-.top-dates .fact-code dd{font-size:1.1875rem;line-height:1.3;user-select:all}
+.top-dates dt{font-size:.9rem;color:var(--muted);line-height:1.45}
+.top-dates dd{margin:2px 0 0;color:var(--ink);font-size:1.125rem;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
+.top-dates dd.top-note{font-size:.9rem;font-weight:400;color:var(--muted);line-height:1.45}
+.top-dates .fact-code dd{font-size:1.25rem;line-height:1.35;letter-spacing:.01em;user-select:all}
 @media (max-width:339px){.top-dates .fact-code dd{font-size:1rem}}
 @media (min-width:600px){.top-dates{grid-template-columns:repeat(4,minmax(0,1fr))}}
+/* Without the side column the timeline has just shown these dates: only the codes stay */
+@media (max-width:959px){
+  .top-dates.dates-in-timeline{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .top-dates.dates-in-timeline>.date-cell{display:none}
+}
 /* Interchangeable packages: one sentence, then real tables */
-.impact-panel .impact{padding:0;border:0;font-size:1rem;line-height:1.5;max-width:68ch}
-.alt-note,.alt-stock{margin:0 0 var(--s2);font-size:.875rem;line-height:1.4;color:var(--muted)}
+.impact-panel .impact{padding:0;border:0;font-size:1rem;line-height:1.5}
+.alt-note,.alt-stock{margin:0 0 var(--s2);font-size:.9rem;line-height:1.5;color:var(--muted)}
 .alt-stock{margin:var(--s2) 0 0}
-[data-page="medicine"] .alt-table th{color:var(--ink);font-weight:700;border-bottom:1px solid var(--line-strong)}
+/* Tables: 16 px, room between rows, the name in normal weight on its own line, pack size under it */
+[data-page="medicine"] .alt-table{font-size:.9375rem;line-height:1.45}
+[data-page="medicine"] .alt-table th{font-size:.9375rem;color:var(--ink);font-weight:700;border-bottom:1px solid var(--line-strong)}
+[data-page="medicine"] .alt-table td{padding-block:var(--s3)}
+[data-page="medicine"] .alt-pack strong{font-weight:400;color:var(--ink)}
+[data-page="medicine"] .alt-table .stock-link{font-size:.9375rem}
+@media (min-width:720px){[data-page="medicine"] .alt-pack{width:31%}[data-page="medicine"] .alt-holder{width:23%}[data-page="medicine"] .alt-state{width:33%}}
+@media (max-width:719px){[data-page="medicine"] .alt-table tr{padding:var(--s3) 0;row-gap:2px}[data-page="medicine"] .alt-table td{padding:0}}
+/* Timeline: labels and notes are secondary text, the dates are large and even */
+[data-page="medicine"] .tl-item strong,[data-page="medicine"] .tl-item small,[data-page="medicine"] .tl-earlier small{font-size:.9rem;line-height:1.45}
+[data-page="medicine"] .tl-date{font-size:1.125rem;line-height:1.4}
+[data-page="medicine"] .tl-item .tl-date{color:var(--ink);font-weight:700}
 .group-link{margin:var(--s2) 0 0}
 .group-link a{display:inline-flex;align-items:center;min-height:44px}
 /* Timeline and earlier estimates */
@@ -1039,17 +1063,17 @@ html[data-page="medicine"]{background:var(--white);font-size:17px;line-height:1.
   [data-page="medicine"] .tl-item:not(:last-child):has(+ .seg-ahead)::before{width:4px;height:100%;background:repeating-linear-gradient(180deg,var(--line-strong) 0 6px,transparent 6px 9px)}
   [data-page="medicine"] .tl-item:not(:last-child):has(+ .seg-unknown)::before{width:4px;height:100%;background:repeating-linear-gradient(180deg,var(--line-strong) 0 2px,transparent 2px 5px)}
 }
-.tl-key{list-style:none;margin:var(--s2) 0 0;padding:0;font-size:.875rem;line-height:1.45;color:var(--muted)}
+.tl-key{list-style:none;margin:var(--s3) 0 0;padding:0;font-size:.9rem;line-height:1.5;color:var(--muted)}
 /* The one main action, under the advice */
 .primary-action{margin:var(--s4) 0 0}
-.hist-seen{margin:0 0 var(--s3);max-width:68ch}
+.hist-seen{margin:0 0 var(--s3)}
 /* The two services: text links with the external mark */
-.vnr-links{margin-top:var(--s5);padding-top:var(--s5);border-top:1px solid var(--line)}
+.vnr-links{margin-top:var(--s6);padding-top:var(--s6);border-top:1px solid var(--line)}
 .vnr-links ul{list-style:none;margin:0;padding:0}
 .vnr-links li+li{margin-top:var(--s3)}
 .ext-link{display:inline-block;padding:10px 0;line-height:1.4}
 .ext-link .uicon{display:inline;margin-left:6px;vertical-align:-2px}
-.path-note,.links-opens{margin:0;max-width:68ch;font-size:.875rem;line-height:1.45;color:var(--muted)}
+.path-note,.links-opens{margin:0;font-size:.9rem;line-height:1.5;color:var(--muted)}
 .links-opens{margin-top:var(--s3)}
 /* Show at the pharmacy, copy the link, follow */
 .action-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3)}
@@ -1059,15 +1083,18 @@ html[data-page="medicine"]{background:var(--white);font-size:17px;line-height:1.
 [data-page="medicine"] .actions .btn-quiet:hover{text-decoration-thickness:2px}
 [data-page="medicine"] .actions .follow-btn[aria-pressed="true"]{color:var(--ink);font-weight:700}
 [data-page="medicine"] .actions .follow-btn:disabled{color:var(--muted);text-decoration:none}
-.what p,.vnr-links h2+ul{max-width:68ch}
+.vnr-links h2+ul{max-width:48ch}
+[data-page="medicine"] .follow-note,[data-page="medicine"] .read-more p,[data-page="medicine"] .hist-k,[data-page="medicine"] .hist-n,[data-page="medicine"] .hist-pharm,[data-page="medicine"] .hist-cover,[data-page="medicine"] .hist-more p,[data-page="medicine"] .details dt,[data-page="medicine"] .note,[data-page="medicine"] .status-box .no-stock{line-height:1.5}
+[data-page="medicine"] .follow-note,[data-page="medicine"] .hist-k,[data-page="medicine"] .hist-n,[data-page="medicine"] .hist-cover,[data-page="medicine"] .hist-more p,[data-page="medicine"] .details dt{font-size:.9rem}
+[data-page="medicine"] .read-more p,[data-page="medicine"] .hist-pharm,[data-page="medicine"] .note{font-size:1rem}
 /* History and package details: closed rows */
 [data-page="medicine"] .panel.history,[data-page="medicine"] .panel.det{padding-top:var(--s2)}
 [data-page="medicine"] .panel.det{margin-top:var(--s2)}
-[data-page="medicine"] main .hist-fold>summary h2{margin:0;font-size:1.125rem}
+[data-page="medicine"] main .hist-fold>summary h2{margin:0;font-size:1.25rem}
 [data-page="medicine"] .hist-v{font-size:1.125rem}
 .hist-slot:not(:empty)+.det{margin-top:var(--s2)}
 @media (min-width:600px){[data-page="medicine"] .details div{grid-template-columns:16rem minmax(0,1fr);gap:var(--s4);padding-bottom:var(--s2);border-bottom:1px solid var(--line)}}
-[data-page="medicine"] .source-note{padding:var(--s4) 0 0;margin-top:var(--s5);border-top:1px solid var(--line);font-size:.875rem}
+[data-page="medicine"] .source-note{max-width:none;padding:var(--s4) max(0px,calc(100% - 48ch)) 0 0;margin-top:var(--s5);border-top:1px solid var(--line);font-size:.9rem;line-height:1.5}
 [data-page="medicine"] .pkg{border-radius:0;border-width:1px 0 0}
 [data-page="medicine"] .pkg-icon{display:none}
 [data-page="medicine"] .pkg-main{grid-template-columns:minmax(0,1fr);padding-inline:0}

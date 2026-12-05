@@ -148,8 +148,10 @@ function topDatesMarkup(e, left) {
   const t = copy[language], model = timelineModel(e, left ? parsedDate(e.last_seen).valueOf() : todayUTC());
   const startNote = !left && model.daysSinceStart !== null ? t.tlDuration(model.daysSinceStart) : '';
   const endNotes = model.late ? [t.tlPast(model.daysPastEstimate), lateText(e, t)] : model.estimatePast ? [t.estimatePassed] : !left && model.daysToEstimate !== null ? [t.tlRemaining(model.daysToEstimate)] : [];
-  const cell = (label, value, notes, code) => `<div${code ? ' class="fact-code"' : ''}><dt>${esc(label)}</dt><dd>${esc(value)}</dd>${notes.map(x => `<dd class="top-note">${esc(x)}</dd>`).join('')}</div>`;
-  return `<dl class="top-dates">${cell(t.tlStart, e.UnavailableFrom ? dateText(e.UnavailableFrom) : t.notKnown, startNote ? [startNote] : [])}${cell(t.tlEnd, e.EndingDate ? dateText(e.EndingDate) : t.notKnown, endNotes)}`
+  const cell = (label, value, notes, code) => `<div class="${code ? 'fact-code' : 'date-cell'}"><dt>${esc(label)}</dt><dd>${esc(value)}</dd>${notes.map(x => `<dd class="top-note">${esc(x)}</dd>`).join('')}</div>`;
+  // With a start and an estimate the timeline above shows both dates (and today, or the last listing), so a narrow screen shows only the codes here (style.css).
+  const inTimeline = parsedDate(e.UnavailableFrom) && parsedDate(e.EndingDate);
+  return `<dl class="top-dates${inTimeline ? ' dates-in-timeline' : ''}">${cell(t.tlStart, e.UnavailableFrom ? dateText(e.UnavailableFrom) : t.notKnown, startNote ? [startNote] : [])}${cell(t.tlEnd, e.EndingDate ? dateText(e.EndingDate) : t.notKnown, endNotes)}`
     + `${cell(t.vnr, e.NordicArticleNumber || t.notKnown, [], true)}${cell('ATC', e.atc || t.notKnown, [], true)}</dl>`;
 }
 // The register's marketing flag of the package (scripts/triage.py market_state), dated. 'yes' is not a statement about pharmacy stock.
@@ -415,11 +417,11 @@ function render() {
   const pharmacyOk = !staleData(shard), meta = shard.source_metadata || {}, registerDate = sourceDays(meta).register, vnrOf = e.NordicArticleNumber;
   const market = marketText((shard.market || {})[vnrOf], registerDate);
   const extra = {classes: (shard.pack_sizes || {})[vnrOf], registerDate, kanta: meta.kanta};
-  // Top to bottom: the answer (package and status), what to do and the main action; then the key facts, the alternatives, the timeline,
+  // Top to bottom: the answer (package and status), the timeline, what to do and the main action; then the key facts, the alternatives,
   // the other services, and what is read less often.
   root.innerHTML = `<div class="med-flow"><a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(t.medBack)}</span></a>${labelMarkup(e, status, market)}`
-    + `${whatMarkup(e)}${primaryAction(pharmacyOk)}${topDatesMarkup(e, left)}${left ? '' : impactMarkup(e, shard.groups, extra)}`
     + timelineMarkup(e, left, {foldEarlier: true, key: true, noRange: true})
+    + `${whatMarkup(e)}${primaryAction(pharmacyOk)}${topDatesMarkup(e, left)}${left ? '' : impactMarkup(e, shard.groups, extra)}`
     + (events.length > 1 ? otherNotices(events, now) : '')
     + `${serviceLinksMarkup(vnrOf)}${actionsMarkup()}<div id="history-slot" class="hist-slot"></div>${detailsMarkup(e)}`
     + `<p class="source-note">${esc(sourceLine(e, left, shard.snapshot_date))} <a href="https://fimea.fi/en/about_us/open-data">${esc(t.sourceLink)}</a></p></div>`;

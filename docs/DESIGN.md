@@ -18,24 +18,43 @@ No illustrations, background shapes, gradients, hero sections, stat tiles, or ic
 
 `python scripts/check_design.py` lists what `site/style.css` still breaks. `--strict` exits 1; a later change turns it into a test.
 
-## Tokens (`site/style.css`, `:root`)
+## Colours (`site/style.css`)
 
-| Use | Token | Value |
+| Use | Token | Value | Contrast on white |
+|---|---|---|---|
+| Headings, names, values | `--ink` | `#0f2a24` | 15.3:1 |
+| Body text | `--text` | `#1a2a25` | 15.0:1 |
+| Secondary text (header, footer, medicine page) | `--muted` | `#33423e` | 10.6:1 |
+| The one accent: links and the primary action (white text on it: the same ratio) | `--green-ink` | `#00704b` | 6.1:1 |
+| Status only: shortage | `--red` | `#a32a1f` | 7.2:1 |
+| Status only: upcoming | `--soon` | `#264a78` | 9.0:1 |
+
+All text passes WCAG AA (4.5:1). Page, header, footer and bottom bar are white. Rules `--line` `#d3ded9`; control borders `--line-strong` `#6b857c`. Corner radius of controls and the box `--r-ctl` 3 px. Spacing `--s1`…`--s8`: 4, 8, 12, 16, 24, 32, 48, 64 px. Older pages keep the lighter `--muted` `#435650` until their change.
+
+## Text
+
+Font: Atkinson Hyperlegible Next, digits from Public Sans.
+
+| Text | Size | Line height |
 |---|---|---|
-| Page, header, footer, bottom bar | `--white` | `#fff` |
-| Headings / body text / secondary text | `--ink` / `--text` / `--muted` | `#0f2a24` / `#1a2a25` / `#435650` |
-| Rules / control borders | `--line` / `--line-strong` | `#d3ded9` / `#6b857c` |
-| The one accent: links and the primary action | `--green-ink` | `#00704b` |
-| Status only: shortage / upcoming | `--red` / `--soon` | `#a32a1f` / `#264a78` |
-| Corner radius of controls and the box | `--r-ctl` | `3px` |
-| Spacing | `--s1`…`--s8` | 4, 8, 12, 16, 24, 32, 48, 64 px |
+| Body, status, advice | 17 px (never under 16) | 1.5 |
+| Secondary: meta lines, notes under headings, table notes, side-column labels | 15 px (never under 14) | 1.5 |
+| Tables, including column heads | 16 px (never under 15) | 1.45, 12 px above and below each row |
+| H1 | 30 px, 36 px from 600 px | 1.2 |
+| H2 | 24 px, bold; 32 px above it plus a rule, 12 px below | 1.3 |
+| H3 | 19 px, bold; 32 px above, 8 px below | 1.35 |
+| Timeline and key-fact dates; VNR and ATC | 19 px bold; 21 px bold | 1.4 |
+| Bottom bar, footer notes / header links, footer | 14 to 15 px / 16 px | 1.15 for bar labels |
 
-Font: Atkinson Hyperlegible Next, digits from Public Sans. Body 17 px; small text 15 px; H1 30 to 36 px; H2 21 px; H3 17 px. Headings 700. Numbers and codes use `tabular-nums`.
+- A line of text holds about 70 characters (`max-width:48ch`).
+- Numbers, dates and codes use `tabular-nums`.
+- In a table the package name is in normal weight; strength follows the name, pack size is on the next line.
 
 ## Patterns
 
 - **Page:** flat white, left aligned. Sections are parted by a heading and a thin rule, not by cards. One H1, H2 for sections.
-- **Order:** the answer, what to do and the main action, then the evidence, then the method.
+- **Order (medicine page):** name and status; the timeline; what to do and the main action; the alternatives; then the rest.
+- **Say a date once on a narrow screen:** when the timeline shows start, today and estimate, the key facts there show only VNR and ATC. The side column on wide screens shows all four.
 - **Box:** only where there is a real boundary, for example the status summary. One per page.
 - **Status:** a short word in the status colour. "No longer on the list" is neutral, not green.
 - **Buttons:** rectangle, 3 px corners, at least 44 px high, no arrows, no icons. One primary action; the others are plain text actions.
