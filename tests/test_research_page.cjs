@@ -9,7 +9,7 @@ const run = code => vm.runInContext(code, ctx);
 
 // A small DOM: enough for the page, which builds its elements with createElement(NS), textContent and setAttribute.
 class Node {
-  constructor(tag) { this.tag = tag; this.attrs = {}; this.kids = []; this.own = ''; this.className = ''; this.hidden = false; }
+  constructor(tag) { this.tag = tag; this.attrs = {}; this.kids = []; this.own = ''; this.className = ''; this.hidden = false; this.style = {}; }
   setAttribute(k, v) { this.attrs[k] = String(v); }
   getAttribute(k) { return this.attrs[k]; }
   appendChild(n) { this.kids.push(n); return n; }
@@ -186,13 +186,15 @@ test('categories: each row has its count, its change over 8 weeks with the old v
   // Direction colour: red-brown for more, green-grey for fewer, muted for none.
   const spans = f.root.find('span').filter(s => /rs-cat-delta/.test(s.className));
   assert.deepEqual(spans.map(s => s.className).sort(), ['rs-cat-delta rs-down', 'rs-cat-delta rs-down', 'rs-cat-delta rs-down', 'rs-cat-delta rs-flat', 'rs-cat-delta rs-up', 'rs-cat-delta rs-up']);
-  // One line per row, each with a dot on the latest capture, and the start and end values written at its ends.
+  // One line per row, a dot on the latest capture, and the start and end values written at its ends.
   assert.equal(lines(f).length, 6);
   for (const s of lines(f)) {
     assert.equal(s.find('polyline').length, 1);
-    assert.equal(s.find('circle').length, 1);
     assert.equal(s.getAttribute('role'), 'img');
   }
+  const dots = f.root.find('span').filter(s => s.className === 'rs-dot');
+  assert.equal(dots.length, 6);
+  assert.ok(dots.every(d => /^\d+\.\d{2}%$/.test(d.style.top)));
   assert.match(f.text, /175191/);
 });
 
@@ -203,7 +205,8 @@ test('each row line uses its own scale: the first capture of the window sits at 
   assert.equal(pts.length, 57);                                     // the window runs from 10 Oct to 5 Dec: 57 captures
   assert.equal(pts[0][1], 42);                                      // the bottom of the drawing (48 - 6)
   assert.equal(pts[pts.length - 1][1], 6);                          // the top of the drawing
-  assert.deepEqual(n.find('circle')[0].attrs.cy, '6.0');
+  assert.equal(n.getAttribute('data-end-y'), '6.0');                 // the dot of N sits at the top
+  assert.equal(lines(f).filter(x => x !== n).length, 5);
 });
 
 test('no 8-week comparison: a gap since 8 weeks ago, or no capture within 3 days of it, shows no change and no invented line', async () => {

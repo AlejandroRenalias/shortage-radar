@@ -91,7 +91,8 @@ function categoryName(code) {
   return `${code} · ${t['rsAtc_' + code] || t.rsAtcUnknown}`;
 }
 // A line chart of counts for the capture days of `list` ({date, count}); the line stops at a gap longer than `maxGap`. 0 is the bottom of the scale,
-// unless `opts.own` is set: then the lowest count of the list is the bottom, so the line uses the whole height. `opts.dot` marks the last capture.
+// unless `opts.own` is set: then the lowest count of the list is the bottom, so the line uses the whole height.
+// The height of the latest point is set as `data-end-y` on the svg, so a caller can put a dot there.
 function lineChart(list, maxGap, opts) {
   const w = opts.width, h = opts.height, pad = opts.pad, counts = list.map(x => x.count);
   const low = opts.own ? Math.min(...counts) : 0, top = Math.max(low + 1, ...counts);
@@ -109,7 +110,7 @@ function lineChart(list, maxGap, opts) {
     x0 += width;
     if (i < segments.length - 1) { add(svg, svgEl('rect', {x: x0, y: pad, width: gapWidth, height: h - 2 * pad, fill: '#e7decb'})); x0 += gapWidth; }
   });
-  if (opts.dot && end) add(svg, svgEl('circle', {cx: end.x.toFixed(1), cy: end.y.toFixed(1), r: 3.5, fill: '#0c5159'}));
+  if (end) svg.setAttribute('data-end-y', end.y.toFixed(1));
   return svg;
 }
 function tableOf(head, rows) {
@@ -153,10 +154,13 @@ function categoriesCard(d) {
     add(row, add(el('div', 'rs-cat-change'), el('span', `rs-cat-delta ${way}`, delta), el('span', 'rs-cat-old', `${shortDate(from)}: ${n(old)}`)));
     // The line of this row only: its own scale, the count on the first day at the left and on the latest day at the right, and a dot on the latest day.
     const mine = days.slice(base).map((x, k) => ({date: x.date, count: cat.series[base + k]}));
-    const chart = lineChart(mine, d.trend.max_gap_days, {width: 240, height: 48, pad: 6, gap: 10, stroke: 2, cls: 'rs-line-svg', own: true, dot: true, par: 'xMidYMid meet'});
+    const chart = lineChart(mine, d.trend.max_gap_days, {width: 600, height: 48, pad: 6, gap: 10, stroke: 2, cls: 'rs-line-svg', own: true});
     chart.setAttribute('role', 'img');
     chart.setAttribute('aria-label', t.rsCatSpark(name, dateText(from), dateText(latest), n(old), n(cat.now)));
-    add(row, add(el('div', 'rs-cat-line'), el('span', 'rs-end', n(old)), chart, el('span', 'rs-end rs-end-last', n(cat.now))));
+    // The dot sits on the latest point: its height in the drawing (48 units) as a share of the height, its place at the right edge (6 of 600 units).
+    const dot = el('span', 'rs-dot');
+    dot.style.top = `${(Number(chart.getAttribute('data-end-y')) / 48 * 100).toFixed(2)}%`;
+    add(row, add(el('div', 'rs-cat-line'), el('span', 'rs-end', n(old)), add(el('div', 'rs-cat-plot'), chart, dot), el('span', 'rs-end rs-end-last', n(cat.now))));
     add(list, row);
   });
   add(c, list);
