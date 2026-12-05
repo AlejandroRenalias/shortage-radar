@@ -375,19 +375,27 @@ def medicines():
 
 
 def trends():
-    return f'''<div class="wrap page-head"><h1 data-i18n="trendsTitle">Trends</h1><p class="lead" data-i18n="trendsIntro">How many packages Fimea lists as short, and how that has changed.</p><p class="data-date needs-js" id="data-date"></p></div>
-<div class="wrap trend-grid needs-js">
-<div class="panel-wide"><a class="path path-go" href="research.html"><svg class="uicon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false"><path d="M4 20h16M7 16v-5M12 16V5M17 16V9"/></svg><span class="path-body"><strong data-i18n="trendsResearchTitle">Research</strong><span data-i18n="trendsResearchText">Categories, long-term counts and how packages spread over companies.</span></span><span class="btn"><span data-i18n="trendsResearchCta">Open research</span><span aria-hidden="true">→</span></span></a></div>
-<section class="panel panel-wide" aria-labelledby="chart-title"><h2 id="chart-title" data-i18n="chartTitle">Packages on the list over time</h2><p id="history-note" class="note"></p><div id="chart" class="chart"></div><p id="rss-note" class="note"></p>
-<details class="data-table"><summary data-i18n="tableToggle">Show the chart data as a table</summary><div id="chart-table"></div></details></section>
-<section class="panel" id="week" aria-labelledby="week-title"><h2 id="week-title" data-i18n="weekTitle">This week</h2><p id="week-window" class="note"></p><dl class="mini-facts" id="week-facts"></dl><p><a id="feed-link" href="feed.xml" data-feed data-i18n="feedLink">Follow changes (feed)</a></p></section>
-<section class="panel" aria-labelledby="longest-title"><h2 id="longest-title" data-i18n="longestTitle">Earliest reported starts</h2><p class="note" data-i18n="longestNote">Current shortages ranked by the start date the company reported. Days since that date are not days observed on the list: the archive has gaps.</p><ol id="longest-list" class="longest"></ol></section>
-<section class="panel" aria-labelledby="group-title"><h2 id="group-title" data-i18n="byGroup">By medicine group</h2><p class="note" data-i18n="byGroupNote">Packages on the list, by medicine group.</p><div id="atc"></div></section>
-<section class="panel panel-wide" id="new-crit" aria-labelledby="new-crit-title"><h2 id="new-crit-title" data-i18n="newCritTitle">Newly without an interchangeable package in the data</h2><p class="note" data-i18n="newCritIntro">Days when the captures first show a substitution group with no other package that qualified in those captures. A package did not qualify when it was on that capture’s shortage list or its market end date had passed. The register’s own flags count only on the register’s day, as explained below.</p><ol id="new-crit-list" class="crit-events"></ol><p id="new-crit-method" class="note"></p><div id="triage-record"></div><p><a href="about.html#impact" data-i18n="impactLink">What the impact label means</a></p></section>
-<section class="panel panel-wide" id="end-changes" aria-labelledby="end-changes-title"><h2 id="end-changes-title" data-i18n="endChangesTitle">End dates that changed</h2><p id="end-changes-text" class="big-note"></p><p id="end-changes-note" class="note"></p></section>
-<section class="panel panel-wide cite" id="cite-box" aria-labelledby="cite-title" hidden><h2 id="cite-title" data-i18n="citeTitle">Cite this site</h2><p class="note" data-i18n="citeIntro">Use the data date and the source when you cite these figures.</p><p id="citation" class="citation"></p><button type="button" class="btn" id="copy-cite" data-i18n="copyCite">Copy citation</button> <span id="copy-status" role="status"></span></section>
+    return f'''<div class="pg"><div class="wrap pg-head"><h1 data-i18n="trendsTitle">Trends</h1><p class="pg-lead" data-i18n="trendsIntro">How many packages Fimea lists as short, and how that has changed.</p><p class="data-date needs-js" id="data-date"></p></div>
+<div class="needs-js">
+<div class="wrap"><a class="tr-research" href="research.html"><svg class="uicon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false"><path d="M4 20h16M7 16v-5M12 16V5M17 16V9"/></svg><span class="tr-research-text"><strong data-i18n="trendsResearchTitle">Research</strong><span data-i18n="trendsResearchText">Categories, long-term counts and how packages spread over companies.</span></span><span class="btn"><span data-i18n="trendsResearchCta">Open research</span><span aria-hidden="true">→</span></span></a></div>
+<div class="wrap pg-cols pg-main-side">
+<section class="pg-panel pg-top" aria-labelledby="chart-title"><h2 id="chart-title" data-i18n="chartTitle">Packages on the list over time</h2><div id="chart" class="tr-chart"></div>
+<details class="data-table"><summary data-i18n="tableToggle">Show the chart data as a table</summary><div id="chart-table"></div></details><p id="history-note" class="note"></p><p id="rss-note" class="note"></p></section>
+<section class="pg-panel" id="week" aria-labelledby="week-title"><h2 id="week-title" data-i18n="weekTitle">This week</h2><dl class="tr-week" id="week-facts"></dl><p id="week-window" class="note"></p><p><a class="pg-tap" id="feed-link" href="feed.xml" data-feed data-i18n="feedLink">Follow changes (feed)</a></p></section>
 </div>
-<div class="wrap">{load_error()}</div>'''
+<div class="wrap pg-cols pg-half">
+<section class="pg-sec" aria-labelledby="longest-title"><h2 id="longest-title" data-i18n="longestTitle">Earliest reported starts</h2><p class="note" data-i18n="longestNote">Current shortages ranked by the start date the company reported. Days since that date are not days observed on the list: the archive has gaps.</p>
+<table class="tr-table"><thead><tr><th scope="col" data-i18n="thMedicine">Medicine</th><th scope="col" class="pg-n" data-i18n="thSinceStart">Days since the reported start</th></tr></thead><tbody id="longest-list"></tbody></table></section>
+<section class="pg-sec" aria-labelledby="group-title"><h2 id="group-title" data-i18n="byGroup">By medicine group</h2><p class="note" data-i18n="byGroupNote">Packages on the list, by medicine group.</p><table class="tr-table tr-groups"><tbody id="atc"></tbody></table></section>
+</div>
+<div class="wrap"><section class="pg-panel" id="new-crit" aria-labelledby="new-crit-title"><h2 id="new-crit-title" data-i18n="newCritTitle">Newly without an interchangeable package in the data</h2><p class="note" data-i18n="newCritIntro">Days when the captures first show a substitution group with no other package that qualified in those captures. A package did not qualify when it was on that capture’s shortage list or its market end date had passed. The register’s own flags count only on the register’s day, as explained below.</p>
+<table class="tr-table tr-stack"><thead><tr><th scope="col" data-i18n="thSubstance">Active substance and strength</th><th scope="col" data-i18n="thProducts">Products</th><th scope="col" data-i18n="thChange">Change</th></tr></thead><tbody id="new-crit-list"></tbody></table>
+<p id="new-crit-method" class="note"></p><div id="triage-record"></div><p><a class="pg-tap" href="about.html#impact" data-i18n="impactLink">What the impact label means</a></p></section></div>
+<div class="wrap pg-cols pg-half">
+<section class="pg-sec" id="end-changes" aria-labelledby="end-changes-title"><h2 id="end-changes-title" data-i18n="endChangesTitle">End dates that changed</h2><p id="end-changes-text"></p><p id="end-changes-note" class="note"></p></section>
+<section class="pg-sec" id="cite-box" aria-labelledby="cite-title" hidden><h2 id="cite-title" data-i18n="citeTitle">Cite this site</h2><p data-i18n="citeIntro">Use the data date and the source when you cite these figures.</p><p id="citation" class="pg-cite"></p><button type="button" class="btn" id="copy-cite" data-i18n="copyCite">Copy citation</button> <span id="copy-status" role="status"></span></section>
+</div></div>
+<div class="wrap">{load_error()}</div></div>'''
 
 
 def about():

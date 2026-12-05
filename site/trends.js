@@ -2,34 +2,40 @@
 let data, historyData, weekData, historyFailed = false, chartWidth = 0;
 function bars(id, counts, limit) {
   const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, limit), max = entries[0]?.[1] || 1;
-  $(id).innerHTML = entries.map(([name, n]) => `<div class="barrow"><span class="bar-label">${esc(name)}</span><strong>${numberText(n)}</strong><svg class="bar-svg" viewBox="0 0 100 3" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="3" fill="#e7decb"/><rect width="${n / max * 100}" height="3" fill="#0c5159"/></svg></div>`).join('');
+  $(id).innerHTML = entries.map(([name, n]) => `<tr><th scope="row">${esc(name)}<svg class="tr-bar" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect width="${(n / max * 100).toFixed(1)}" height="10"/></svg></th><td class="pg-n">${numberText(n)}</td></tr>`).join('');
 }
+// The line of the captures. Segments are runs of captures at most `maxGap` days apart; a longer gap is a grey band with no line across it.
+// The first day of each segment and the last capture are named under the plot, and the latest count above it.
 function drawChart(history, maxGap, width = 400) {
   const t=copy[language];
   if (history.length < 2) { $('chart').textContent=t.chartEmpty; return; }
   const day=h=>Date.parse(h.date)/86400000, segments=[];
   history.forEach(h=>{const g=segments[segments.length-1]; if(g && day(h)-day(g[g.length-1])<=maxGap) g.push(h); else segments.push([h]);});
-  const last=history[history.length-1], latest=numberText(last.count);
-  // Leave a right gutter for the localized value, with space between it and the last point.
-  const plotRight=width-16-9*latest.length;
-  const counts=history.map(h=>h.count), lo=Math.max(0,Math.floor((Math.min(...counts)-20)/50)*50), hi=Math.ceil((Math.max(...counts)+20)/50)*50, y=n=>150-125*(n-lo)/(hi-lo);
-  const band=Math.min(26,150/Math.max(1,segments.length-1)), room=plotRight-40-band*(segments.length-1), spans=segments.map(g=>Math.max(day(g[g.length-1])-day(g[0]),1)), sum=spans.reduce((a,b)=>a+b,0), minimum=Math.min(14,room/segments.length/2);
-  const widths=spans.map(s=>minimum+(room-minimum*segments.length)*s/sum); let x0=40, svg='', gaps=[];
+  const last=history[history.length-1], latest=numberText(last.count), left=40, right=width-6, top=30, bottom=226;
+  const counts=history.map(h=>h.count), lo=Math.max(0,Math.floor((Math.min(...counts)-20)/50)*50), hi=Math.ceil((Math.max(...counts)+20)/50)*50, y=n=>bottom-(bottom-top)*(n-lo)/(hi-lo);
+  const band=Math.min(66,170/Math.max(1,segments.length-1)), room=right-left-band*(segments.length-1), spans=segments.map(g=>Math.max(day(g[g.length-1])-day(g[0]),1)), sum=spans.reduce((a,b)=>a+b,0), minimum=Math.min(18,room/segments.length/2);
+  const widths=spans.map(s=>minimum+(room-minimum*segments.length)*s/sum); let x0=left, svg='', gaps=[], starts=[];
   segments.forEach((g,i)=>{
     const w=widths[i], x=h=>g.length===1 ? x0+w/2 : x0+w*(day(h)-day(g[0]))/(day(g[g.length-1])-day(g[0]));
-    if(g.length>1) svg+=`<polyline points="${g.map(h=>`${x(h).toFixed(1)},${y(h.count).toFixed(1)}`).join(' ')}" fill="none" stroke="#0c5159" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
-    svg+=g.map(h=>`<circle cx="${x(h).toFixed(1)}" cy="${y(h.count).toFixed(1)}" r="2.6" fill="${h.imported ? '#fbf7ee' : '#0c5159'}" stroke="#0c5159" stroke-width="1.2"><title>${esc(t.capturePoint(dateText(h.date),numberText(h.count),h.imported ? t.importedSource : t.savedSource))}</title></circle>`).join('');
+    if(g.length>1) svg+=`<polyline points="${g.map(h=>`${x(h).toFixed(1)},${y(h.count).toFixed(1)}`).join(' ')}" fill="none" stroke="#0c5159" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
+    svg+=g.map(h=>`<circle cx="${x(h).toFixed(1)}" cy="${y(h.count).toFixed(1)}" r="3.2" fill="${h.imported ? '#fbf7ee' : '#0c5159'}" stroke="#0c5159" stroke-width="1.5"><title>${esc(t.capturePoint(dateText(h.date),numberText(h.count),h.imported ? t.importedSource : t.savedSource))}</title></circle>`).join('');
+    starts.push({x:x0, date:g[0].date});
     x0+=w;
-    if(i<segments.length-1) {const days=Math.round(day(segments[i+1][0])-day(g[g.length-1])); gaps.push(numberText(days)); svg+=`<rect x="${x0}" y="10" width="${band}" height="140" fill="#e7decb"/>`; x0+=band;}
+    if(i<segments.length-1) {const days=Math.round(day(segments[i+1][0])-day(g[g.length-1])); gaps.push(numberText(days)); svg+=`<rect x="${x0}" y="${top}" width="${band}" height="${bottom-top}" fill="#e7decb"/>`; x0+=band;}
   });
-  const mid=(lo+hi)/2, tick=(n,dy)=>`<text x="36" y="${y(n)+dy}" font-size="14" fill="#575042" text-anchor="end">${numberText(n)}</text>`;
-  const grid=`<path d="M40 ${y(hi)}H${plotRight}M40 ${y(mid)}H${plotRight}M40 150H${plotRight}" stroke="#d3c8b0" fill="none"/>${tick(hi,5)}${tick(mid,5)}${tick(lo,5)}`;
-  const label=`<text x="${plotRight+8}" y="${(y(last.count)+5).toFixed(1)}" font-size="14" font-weight="600" fill="#262119">${latest}</text>`;
-  $('chart').innerHTML=`<svg viewBox="0 0 ${width} 170" role="img" aria-label="${esc(t.chartSummary(dateText(history[0].date),dateText(last.date),numberText(last.count),gaps.join(', ')))}">${grid}${svg}${label}</svg><div class="chart-labels"><span>${esc(dateText(history[0].date))}</span><span>${numberText(last.count)}, ${esc(dateText(last.date))}</span></div><div class="chart-labels"><span>${esc(t.savedLegend)}</span><span>${esc(t.importedLegend)}</span></div>${lo>0 ? `<div class="chart-labels"><span>${esc(t.axisNote(numberText(lo)))}</span></div>` : ''}${gaps.length ? `<div class="chart-labels"><span>${esc(gaps.map(g=>t.noCaptures(g)).join('; '))}</span></div>` : ''}`;
+  const mid=(lo+hi)/2, tick=n=>`<text x="0" y="${y(n)+5}" font-size="14" fill="#575042">${numberText(n)}</text>`;
+  const grid=`<path d="M${left} ${y(hi)}H${width}M${left} ${y(mid)}H${width}M${left} ${bottom}H${width}" stroke="#d3c8b0" fill="none"/>${tick(hi)}${tick(mid)}${tick(lo)}`;
+  // Dates under the plot: a date that would run into the one before it goes on a second line. A date is about 85 px wide.
+  let end=0, below='';
+  starts.forEach(s=>{const second=s.x<end || s.x+85>width-90; below+=`<text x="${s.x.toFixed(1)}" y="${bottom+(second && s.x<end ? 38 : 20)}" font-size="14" fill="#575042">${esc(dateText(s.date))}</text>`; if(!(s.x<end)) end=s.x+90;});
+  below+=`<text x="${width}" y="${bottom+20}" font-size="14" fill="#575042" text-anchor="end">${esc(dateText(last.date))}</text>`;
+  const label=`<text x="${width}" y="16" font-size="15" font-weight="600" fill="#262119" text-anchor="end">${latest}</text>`;
+  const legend=[t.savedLegend, t.importedLegend, ...(lo>0 ? [t.axisNote(numberText(lo))] : []), ...gaps.map(g=>t.greyArea(t.noCaptures(g)))];
+  $('chart').innerHTML=`<svg viewBox="0 0 ${width} 268" role="img" aria-label="${esc(t.chartSummary(dateText(history[0].date),dateText(last.date),latest,gaps.join(', ')))}">${grid}${svg}${below}${label}</svg><p class="tr-legend">${legend.map(x=>`<span>${esc(x)}</span>`).join('')}</p>`;
 }
 function drawTable(history) {
   const t = copy[language];
-  $('chart-table').innerHTML = `<table><thead><tr><th scope="col">${esc(t.thDate)}</th><th scope="col">${esc(t.thCount)}</th><th scope="col">${esc(t.thSource)}</th></tr></thead><tbody>${history.slice().reverse().map(h => `<tr><td>${esc(dateText(h.date))}</td><td>${numberText(h.count)}</td><td>${esc(h.imported ? t.importedSource : t.savedSource)}</td></tr>`).join('')}</tbody></table>`;
+  $('chart-table').innerHTML = `<table class="tr-table"><thead><tr><th scope="col">${esc(t.thDate)}</th><th scope="col">${esc(t.thCount)}</th><th scope="col">${esc(t.thSource)}</th></tr></thead><tbody>${history.slice().reverse().map(h => `<tr><td>${esc(dateText(h.date))}</td><td>${numberText(h.count)}</td><td>${esc(h.imported ? t.importedSource : t.savedSource)}</td></tr>`).join('')}</tbody></table>`;
 }
 // `mixed`: the week file is from another build than the page's counts, so none of its numbers are shown.
 function drawWeek(w, mixed) {
@@ -53,12 +59,12 @@ function drawCritical(h) {
   const from = (gaps.length ? gaps[gaps.length - 1] : h.history[0]).date;
   $('new-crit-list').innerHTML = list.slice(0, 12).map(c => {
     const names = [...new Set((c.packages || []).map(p => p.name).filter(Boolean))].join(', ');
-    return `<li><div><strong><a href="medicine.html?vnr=${esc(c.vnrs[0])}">${esc([c.medicine || names, strengthText(c)].filter(Boolean).join(' '))}</a></strong>${names ? `<small>${esc(names)}</small>` : ''}</div><span class="crit-when">${esc(t.newCritItem(dateText(c.date), dateText(c.after)))}</span></li>`;
-  }).join('') || `<li>${esc(t.newCritNone)}</li>`;
+    return `<tr><td><a href="medicine.html?vnr=${esc(c.vnrs[0])}">${esc([c.medicine || names, strengthText(c)].filter(Boolean).join(' '))}</a></td><td>${esc(names)}</td><td>${esc(t.newCritItem(dateText(c.date), dateText(c.after)))}</td></tr>`;
+  }).join('') || `<tr><td colspan="3">${esc(t.newCritNone)}</td></tr>`;
   $('new-crit-method').textContent = t.newCritMethod(numberText(list.length), dateText(from));
   const rec = h.triage_counts || [];
   const levels = rec.some(r => r.unknown) ? [...IMPACT_LEVELS, 'unknown'] : IMPACT_LEVELS;
-  $('triage-record').innerHTML = rec.length ? `<h3>${esc(t.triageRecTitle)}</h3><p class="note">${esc(t.triageRecNote(dateText(rec[0].date)))}</p><div class="data-table"><table><thead><tr><th scope="col">${esc(t.thDate)}</th>${levels.map(k => `<th scope="col">${esc(t['impact_' + k])}</th>`).join('')}</tr></thead><tbody>${rec.slice().reverse().map(r => `<tr><td>${esc(dateText(r.date))}</td>${levels.map(k => `<td>${numberText(impactCount(r, k))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '';
+  $('triage-record').innerHTML = rec.length ? `<p class="note">${esc(t.triageRecNote(dateText(rec[0].date)))}</p><h3>${esc(t.triageRecTitle)}</h3><div class="tr-scroll" tabindex="0"><table class="tr-table tr-record"><thead><tr><th scope="col">${esc(t.thDate)}</th>${levels.map(k => `<th scope="col">${esc(t['impact_' + k])}</th>`).join('')}</tr></thead><tbody>${rec.slice().reverse().map(r => `<tr><td>${esc(dateText(r.date))}</td>${levels.map(k => `<td>${numberText(impactCount(r, k))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '';
 }
 function drawDates(d) {
   $('data-date').textContent = copy[language].dataDate(dateText(d.snapshot_date));
@@ -80,7 +86,7 @@ function renderData() {
   for (const [prefix, n] of Object.entries(d.atc)) { const group = prefix && groupName(prefix); if (group) atc[group] = (atc[group] || 0) + n; }
   drawDates(d);
   const now = todayUTC(), longest = d.longest.filter(e => parsedDate(e.UnavailableFrom) && parsedDate(e.UnavailableFrom).valueOf() <= now).slice(0, 5);
-  $('longest-list').innerHTML = longest.map(e => `<li><div><strong><a href="medicine.html?vnr=${esc(e.NordicArticleNumber)}">${esc(nameWithStrength(e) || t.unavailable)}</a></strong><small>${esc(packText(e))}</small><small>${esc(e.Company)}</small><small>${esc(t.since)} ${esc(dateText(e.UnavailableFrom))}</small></div><span class="duration">${esc(t.days(daysBetween(parsedDate(e.UnavailableFrom).valueOf(), now)).replace(/ /g, ' '))}</span></li>`).join('');
+  $('longest-list').innerHTML = longest.map(e => `<tr><td><a class="tr-name" href="medicine.html?vnr=${esc(e.NordicArticleNumber)}">${esc(nameWithStrength(e) || t.unavailable)}</a><small>${esc([packText(e), e.Company].filter(Boolean).join(', '))}</small><small>${esc(t.since)} ${esc(dateText(e.UnavailableFrom))}</small></td><td class="pg-n">${esc(t.days(daysBetween(parsedDate(e.UnavailableFrom).valueOf(), now)).replace(/ /g, '\u00a0'))}</td></tr>`).join('');
   drawWeek(weekData, !!weekData && !sameBuild(d, weekData)); bars('atc', atc, 30);
 }
 if (typeof document !== 'undefined' && document.documentElement.dataset && document.documentElement.dataset.page === 'trends') {
