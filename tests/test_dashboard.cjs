@@ -920,7 +920,7 @@ test('the impact filter is kept in the address and narrows the list', () => {
   assert.deepEqual(run('no_alternative'), ['B']); assert.deepEqual(run('vet'), ['D']); assert.deepEqual(run(''), ['A', 'B', 'C', 'D']);
   const list = pages['shortages.html'];
   for (const level of ['', 'no_alternative', 'substitute', 'nogroup', 'vet']) assert.match(list, new RegExp(`name="impact" value="${level}"`));
-  assert.ok(list.indexOf('name="impact"') < list.indexOf('name="status"'), 'impact is the first filter');
+  assert.ok(list.indexOf('name="status"') < list.indexOf('name="impact"'), 'status is the first filter, then impact');
   assert.match(list, /href="shortages\.html\?impact=no_alternative" id="crit-show"/);
 });
 
@@ -987,7 +987,7 @@ test('the medicine page shows the impact label with the other packages of the gr
   const critical = env.impactMarkup({NordicArticleNumber:'147881', atc:'N05AH04', substitution_group:'1299', other_packages_count:0, impact:'no_alternative'}, groups);
   assert.match(critical, /No interchangeable package found in the data: no other package in its substitution group meets the check \(on the market and not short in the register, and not on the shortage list\)\. This does not mean there is no treatment\. Talk to your pharmacist or doctor before your medicine runs out\./);
   assert.match(critical, /The official data has no other interchangeable package on the market that passes the shortage check: no shortage flag in the basic register and no listing in Fimea’s shortage file\./);
-  assert.match(critical, /<strong>Ketipinor 200&nbsp;mg|<strong>Ketipinor 200\u00a0mg/); assert.match(critical, /Orion Corporation/); assert.match(critical, /<span class="alt-flag">On Fimea’s shortage list<\/span>/, 'each row states its own reason');
+  assert.match(critical, /<strong>Ketipinor 200&nbsp;mg|<strong>Ketipinor 200\u00a0mg/); assert.match(critical, /Orion Corporation/); assert.match(critical, /<span class="st short">On Fimea’s shortage list<\/span>/, 'each row states its own reason');
   assert.doesNotMatch(critical, /Quetiapin Hexal/, 'the package itself is not its own alternative');
   assert.match(critical, /Substitution group 1299\./); assert.match(critical, /href="about\.html#impact"/);
   const substitute = env.impactMarkup({NordicArticleNumber:'138828', atc:'N06AB03', substitution_group:'0381', other_packages_count:1, impact:'substitute'}, groups);
@@ -1411,7 +1411,7 @@ test('the safety wording: one label for an interchangeable package, no "usually"
     assert.match(html, lang === 'en' ? /no other package in its substitution group meets the check \(on the market and not short in the register, and not on the shortage list\)/ : /mikään ryhmän muu pakkaus ei täytä tarkistusta/, lang);
     assert.match(html, lang === 'en' ? /<h2 id="impact-title">Interchangeable packages in the data<\/h2>/ : /<h2 id="impact-title">Vaihtokelpoiset pakkaukset aineistossa<\/h2>/, lang);
     assert.match(html, /Atrovent Eco/);
-    assert.match(html, lang === 'en' ? /<span class="alt-flag">On Fimea’s shortage list<\/span>/ : /<span class="alt-flag">Fimean saatavuushäiriölistalla<\/span>/, lang);
+    assert.match(html, lang === 'en' ? /<span class="st short">On Fimea’s shortage list<\/span>/ : /<span class="st short">Fimean saatavuushäiriölistalla<\/span>/, lang);
   }
   vm.runInContext("language='en'", atro);
   assert.match(pages['professionals.html'], /<h2 id="triage-title" data-i18n="impactQuestion">Interchangeable packages in the data<\/h2>/);
@@ -1802,15 +1802,15 @@ test('home status line and week facts show the numbers of summary.json and week.
   const [env, get] = pageEnv(['patient.js']);
   const week = {from: '2026-11-23', to: '2026-11-30', new: 56, left: 41};
   vm.runInContext(`summary=${JSON.stringify({short_now: 736, expected_soon: 36})}; week=${JSON.stringify(week)}; renderExtra();`, env);
-  assert.equal(get('pt-count').textContent, 'Fimea’s list: 736 packages in shortage now, 36 more expected to start within 2 weeks.');
+  assert.equal(withoutTags(get('pt-count').innerHTML), 'Fimea’s list: 736 packages in shortage now, 36 more expected to start within 2 weeks.');
+  // The two numbers are marked in the sentence, each with the word after it; the words are those of the string.
+  assert.deepEqual([...get('pt-count').innerHTML.matchAll(/<b class="(\w+)">([^<]+)<\/b>/g)].map(m => [m[1], m[2]]), [['short', '736 packages'], ['soon', '36 more']]);
   assert.equal(get('pt-week').hidden, false);
-  assert.equal(get('pt-week-title').textContent, 'This week.');
-  assert.equal(get('pt-week-facts').textContent, 'New on the list: 56. Left the list: 41.');
-  assert.equal(get('pt-week-note').hidden, false);
+  assert.equal(get('pt-week-since').textContent, 'Since 23 Nov 2026');
+  assert.deepEqual([get('pt-week-new').textContent, get('pt-week-left').textContent, get('pt-week-list').hidden], ['56', '41', false]);
   vm.runInContext("language='fi'; renderExtra();", env);
-  assert.match(get('pt-count').textContent, /736 pakkauksella.*36 lisää/);
+  assert.match(withoutTags(get('pt-count').innerHTML), /736 pakkauksella.*36 lisää/);
   assert.match(get('pt-week-since').textContent, /23\.11\.2026/);
-  assert.equal(get('pt-week-facts').textContent, 'Uudet listalla: 56. Poistuneet listalta: 41.');
   // No week.json: the week block stays hidden.
   vm.runInContext("week=null; renderExtra();", env);
   assert.equal(get('pt-week').hidden, true);
@@ -1820,11 +1820,12 @@ test('home status numbers equal summary.json when it is built', { skip: !fs.exis
   const s = JSON.parse(fs.readFileSync('site/summary.json', 'utf8'));
   const [env, get] = pageEnv(['patient.js']);
   vm.runInContext(`summary=${JSON.stringify(s)}; renderExtra();`, env);
-  assert.ok(get('pt-count').textContent.includes(numberOf(s.short_now)) && (!s.expected_soon || get('pt-count').textContent.includes(numberOf(s.expected_soon))));
+  assert.ok(withoutTags(get('pt-count').innerHTML).includes(numberOf(s.short_now)) && (!s.expected_soon || withoutTags(get('pt-count').innerHTML).includes(numberOf(s.expected_soon))));
   const html = fs.readFileSync('site/index.html', 'utf8');
   assert.ok(html.includes('<p class="pt-count" id="pt-count"></p>'), 'the built home page carries no count');
 });
 function numberOf(n) { return new Intl.NumberFormat('en-GB').format(n); }
+function withoutTags(html) { return html.replace(/<[^>]+>/g, ''); }
 // The home page's own start-up (patient.js with data-page="index"), with the JSON files answered by `fetchImpl`.
 function indexEnv(fetchImpl) {
   const elements = {};
@@ -1840,12 +1841,12 @@ const reply = (body, ok = true) => Promise.resolve({ok, json: () => Promise.reso
 test('the home status card is filled from summary.json, and the numbers equal the file', { skip: !fs.existsSync('site/summary.json') }, async () => {
   const fromSite = url => fs.existsSync('site/' + url) ? reply(JSON.parse(fs.readFileSync('site/' + url, 'utf8'))) : reply(null, false);
   const [env, get] = indexEnv(fromSite);
-  assert.equal(get('pt-count').textContent, '', 'the card is empty before the data loads');
+  assert.equal(get('pt-count').innerHTML, '', 'the card is empty before the data loads');
   assert.equal(get('pt-status').hidden, true, 'the card is hidden before the data loads');
   await settle();
   const s = JSON.parse(fs.readFileSync('site/summary.json', 'utf8'));
   const expected = `Fimea’s list: ${numberOf(s.short_now)} ${s.short_now === 1 ? 'package' : 'packages'} in shortage now${s.expected_soon ? `, ${numberOf(s.expected_soon)} more expected to start within 2 weeks` : ''}.`;
-  assert.equal(get('pt-count').textContent, expected);
+  assert.equal(withoutTags(get('pt-count').innerHTML), expected);
   assert.equal(get('pt-status').hidden, false);
 });
 
@@ -1854,7 +1855,7 @@ test('week.json failing: the card shows the count and no week block', { skip: !f
   const [env, get] = indexEnv(fromSite);
   await settle();
   assert.equal(get('pt-status').hidden, false);
-  assert.notEqual(get('pt-count').textContent, '');
+  assert.notEqual(get('pt-count').innerHTML, '');
   assert.equal(get('pt-week').hidden, true);
 });
 
@@ -1862,7 +1863,7 @@ test('with current.json and summary.json both failing, the status card shows no 
   const failing = url => url === 'current.json' || url === 'summary.json' ? reply(null, false) : reply({events: [], snapshot_date: '2026-11-30', last_checked: '2026-11-30', source_metadata: {}, names: [], substances: []});
   const [env, get] = indexEnv(failing);
   await settle();
-  assert.equal(get('pt-count').textContent, '');
+  assert.equal(get('pt-count').innerHTML, '');
   assert.equal(get('pt-status').hidden, true);
   assert.equal(get('load-error').hidden, false);
 });

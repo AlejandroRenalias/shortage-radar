@@ -23,7 +23,7 @@ from datetime import date, datetime
 from html import escape
 
 from packs import strength_label
-from pages import PAGES, PREVIEW, PREVIEW_ALT, asset, icon
+from pages import PAGES, PREVIEW, PREVIEW_ALT, asset, font_preloads, icon
 from pilot_list import FOLDER, PILOT, path
 from site_url import page_url
 from source_age import HELSINKI, iso_day, stale_reasons
@@ -309,13 +309,13 @@ def document(entry, body, meta, day=None):
     return ('<!doctype html>\n<html lang="fi" data-page="laake">\n<head>\n<meta charset="utf-8">\n'
             '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; img-src \'self\' data:; style-src \'self\'; script-src \'self\'; base-uri \'none\'; form-action \'none\'">\n'
             '<meta name="referrer" content="no-referrer">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-            f'<meta name="description" content="{d}">\n<meta name="theme-color" content="#fbfdfc">\n<link rel="canonical" href="{url}">\n'
+            f'<meta name="description" content="{d}">\n<meta name="theme-color" content="#f1eadc">\n<link rel="canonical" href="{url}">\n'
             f'<meta property="og:title" content="{t}"><meta property="og:description" content="{d}"><meta property="og:type" content="website"><meta property="og:url" content="{url}">'
             f'<meta property="og:image" content="{PREVIEW}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="{PREVIEW_ALT}">'
             '<meta property="og:locale" content="fi_FI"><meta name="twitter:card" content="summary_large_image">\n'
             '<link rel="alternate" type="application/atom+xml" title="Saatavuustutka: muutokset (suomi)" href="../feed-fi.xml">\n'
             '<link rel="icon" href="../favicon.svg" type="image/svg+xml"><link rel="icon" href="../favicon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="../apple-touch-icon.png">\n'
-            '<link rel="preload" href="../fonts/atkinson-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="../fonts/public-sans-digits.woff2" as="font" type="font/woff2" crossorigin>\n'
+            f'{font_preloads("../")}\n'
             f'<title>{t}</title><link rel="stylesheet" href="{asset("../", "style.css")}">'
             + ''.join(f'<script src="{asset("../", name)}" defer></script>' for name in ('i18n.js', 'lib.js', 'laake.js'))
             + '</head>\n<body>\n'

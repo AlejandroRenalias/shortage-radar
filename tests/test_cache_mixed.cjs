@@ -106,10 +106,10 @@ test('D5: the home page and the professional page show no week counts of another
   for (const w of [old.week, fresh.week]) {
     const mixed = w === old.week;
     const home = await open('patient.js', {page: 'index', files: {'summary.json': fresh.summary, 'week.json': w, 'current.json': {...meta(NEW, '2026-12-02'), events: []}, 'removed.json': {...meta(NEW, '2026-12-02'), events: []}}});
-    assert.equal(home.get('pt-week-facts').textContent.includes('31'), !mixed);
-    assert.equal(home.get('pt-week-facts').textContent.includes('32'), false);
+    assert.equal(home.get('pt-week-new').textContent, mixed ? '' : '31');
+    assert.equal(home.get('pt-week-left').textContent, mixed ? '' : '41');
     assert.equal(home.get('pt-week-since').textContent === en.mixedBuild, mixed);
-    assert.equal(home.get('pt-week-note').hidden, mixed);
+    assert.equal(home.get('pt-week-list').hidden, mixed);
     const pros = load(['home.js'], {page: 'professionals', files: {'summary.json': fresh.summary, 'week.json': w}});
     pros.get('hero-line').dataset = {count: '1', soon: '0'};
     pros.run(); await settle();
@@ -180,7 +180,8 @@ test('a home page kept from before has no week note: the new script still answer
   const page = load(['patient.js'], {page: 'index', search: '?q=lixiana',
     files: {'summary.json': fresh.summary, 'week.json': fresh.week, 'current.json': listFile(NEW, [notice()]), 'removed.json': listFile(NEW, []), 'names.json': {names: [], substances: []}}});
   const get = page.document.getElementById;
-  page.document.getElementById = id => id === 'pt-week-note' ? null : get(id);
+  // Such a page has none of the newer elements either: no week note, no week numbers, no block of the latest shortages.
+  page.document.getElementById = id => ['pt-week-note', 'pt-week-new', 'pt-week-left', 'pt-week-list', 'pt-latest', 'pt-latest-rows'].includes(id) ? null : get(id);
   page.get('loading').hidden = false;
   page.run(); await settle();
   assert.equal(page.document.documentElement.dataset.appReady, 'true');

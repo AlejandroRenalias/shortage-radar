@@ -137,7 +137,8 @@ function cardMarkup(item, i) {
   if (item.state === 'vnrnotfound') return `<article class="pt-card pt-notfound">${stateLine(t.ptVnrNotFound)}<p class="pt-earlier">${esc(t.ptNotFoundNote)}</p><p class="pt-next">${esc(t.ptVnrNext)}</p></article>`;
   if (item.state === 'notfound') return `<article class="pt-card pt-notfound">${stateLine(t.ptNotFound)}<p class="pt-earlier">${esc(t.ptNotFoundNote)}</p><p class="pt-next">${esc(t.ptNotFoundNext)}</p></article>`;
   const e = item.e, soon = statusOf(e) === 'soon', href = medicineHref(e);
-  return `<article class="pt-card pt-shortage${soon ? ' pt-upcoming' : ''}" aria-labelledby="${id}"><div class="pt-head">${packageHead(e, id)}${stateLine(soon ? t.ptShortageSoon : t.ptShortage)}</div>`
+  const sign = `<p class="pt-sign"><span class="st ${soon ? 'soon' : 'short'}">${esc(soon ? t.soon : t.out)}</span></p>`;
+  return `<article class="pt-card pt-shortage${soon ? ' pt-upcoming' : ''}" aria-labelledby="${id}"><div class="pt-head">${packageHead(e, id)}${sign}${stateLine(soon ? t.ptShortageSoon : t.ptShortage)}</div>`
     + `<div class="pt-when"><dl class="pt-dates"><div><dt>${esc(soon ? t.startsLabel : t.ptStartLabel)}</dt><dd>${esc(dateText(e.UnavailableFrom))}</dd></div><div><dt>${esc(t.ptEndLabel)}</dt><dd>${e.EndingDate ? esc(dateText(e.EndingDate)) : esc(t.notKnown)}</dd></div></dl>`
     + (startPassed(e) ? `<p class="pt-earlier">${esc(t.startPassedShort)}</p>` : '') + '</div>'
     + (href ? `<a class="pt-open" href="${href}" aria-describedby="${id}">${esc(t.ptOpen)}</a>` : '')
@@ -156,19 +157,60 @@ function ensureNames() {
     render();
   }).catch(() => { namesStarted = false; namesFailed = true; render(); });
 }
-// The part under the search: the status text (one status line and one line of week counts) and the links. Numbers come only from summary.json and week.json, the same files the other pages use.
+// The count sentence with its two numbers and the word after each marked: the words and the order are those of heroLine.
+function countMarkup(line, now, soon) {
+  let out = '', rest = line;
+  for (const [n, cls] of [[now, 'short'], [soon, 'soon']]) {
+    const at = n ? rest.indexOf(numberText(n)) : -1;
+    if (at < 0) continue;
+    const word = rest.indexOf(' ', at + numberText(n).length + 1), end = word < 0 ? rest.length : word;
+    out += `${esc(rest.slice(0, at))}<b class="${cls}">${esc(rest.slice(at, end))}</b>`;
+    rest = rest.slice(end);
+  }
+  return out + esc(rest);
+}
+// The latest started shortages: the packages on the list now whose reported start is newest, from current.json. A notice that has not started is never one.
+const LATEST = 4;
+function latestShortages(rows, now = todayUTC()) {
+  return onePerVnr(rows).filter(e => statusOf(e, now) === 'now').sort((a, b) => (b.UnavailableFrom || '').localeCompare(a.UnavailableFrom || '') || byName(a, b)).slice(0, LATEST);
+}
+function latestRow(e, now = todayUTC()) {
+  const t = copy[language], end = parsedDate(e.EndingDate), spec = [strengthShown(e), packText(e)].filter(Boolean).join(', ');
+  const dates = end ? t.ptLatestDates(dateText(e.UnavailableFrom), dateText(e.EndingDate)) : t.ptLatestNoEnd(dateText(e.UnavailableFrom));
+  return `<li><a class="pt-latest-name" href="${esc(resultHref(e))}">${esc(e.name || t.unavailable)}</a><span class="pt-latest-spec">${esc(spec)}</span>`
+    + `<span class="st short">${esc(t.out)}</span><span class="pt-latest-dates">${esc(dates)}</span>`
+    + (end && end.valueOf() < now ? `<span class="pt-latest-late">${esc(lateText(e, t))}</span>` : '') + '</li>';
+}
+// A browser can keep the home page of before this script, which has no such block, or the older texts: then nothing is drawn.
+function renderLatest() {
+  const box = $('pt-latest');
+  if (!box || !copy[language].ptLatestDates) return;
+  // The count above comes from summary.json: from another build than the list, the rows are not shown beside it.
+  const rows = currentRows && !(summary && !sameBuild(currentBuild, summary)) ? latestShortages(currentRows) : [];
+  box.hidden = !rows.length;
+  $('pt-latest-rows').innerHTML = rows.map(e => latestRow(e)).join('');
+}
+// The part under the search: today's counts, the latest started shortages, the week and the links. Counts come only from summary.json and week.json, the same files the other pages use.
 // The static HTML has no count and the status text starts hidden: it is shown only when summary.json has loaded, so no build count is ever shown as current and no empty box is drawn.
 // A search hides it (see .pt-searching in style.css), so an answer is never pushed down.
 function renderExtra() {
   const t = copy[language], count = $('pt-count');
   if (!count) return;
-  if (summary && Number.isFinite(summary.short_now)) { count.textContent = t.heroLine(summary.short_now, summary.expected_soon || 0); $('pt-status').hidden = false; }
+  if (summary && Number.isFinite(summary.short_now)) { count.innerHTML = countMarkup(t.heroLine(summary.short_now, summary.expected_soon || 0), summary.short_now, summary.expected_soon || 0); $('pt-status').hidden = false; }
   const box = $('pt-week');
-  // The week's counts are shown only beside the summary of the same build; this box is inside the card that needs the summary.
+  // The week's counts are shown only beside the summary of the same build.
   box.hidden = !week || !summary;
   if (box.hidden) return;
+  const mixed = !sameBuild(week, summary), added = $('pt-week-new');
+  if (added) {
+    $('pt-week-since').textContent = mixed ? t.mixedBuild : t.factsSince(dateText(week.from));
+    $('pt-week-list').hidden = mixed;
+    added.textContent = mixed ? '' : numberText(week.new);
+    $('pt-week-left').textContent = mixed ? '' : numberText(week.left);
+    return;
+  }
+  // A home page kept from before: its week block is a title and one line of text.
   $('pt-week-title').textContent = `${t.factsTitle}.`;
-  const mixed = !sameBuild(week, summary);
   // A browser can keep the home page of before this script (the host serves a new file at the old address). It has no note element:
   // the explanation of "Left the list" is then written after the numbers, in the old week container.
   const note = $('pt-week-note');
@@ -195,6 +237,7 @@ function render() {
   // At the first deployment of versioned addresses a browser can run this script with the older lib.js it kept: say that the data did not load (a reload fixes it).
   if (typeof sameBuild !== 'function') { showLoadError(); return; }
   renderExtra();
+  renderLatest();
   followBadge();
   const section = $('pt-page');
   if (section && section.classList) section.classList.toggle('pt-searching', Boolean(query));

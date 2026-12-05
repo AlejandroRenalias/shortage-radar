@@ -1,3 +1,4 @@
+import hashlib
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -163,13 +164,25 @@ def test_every_face_of_the_site_font_family_declares_the_same_weight_range():
     the browser picks one of them for a weight, and every character it does not cover falls back to Arial.
     The digits face once had 100 900 against the letters' 200 800, and all letters rendered in Arial."""
     css = (ROOT / 'site/style.css').read_text(encoding='utf-8')
-    faces = re.findall(r"@font-face\{font-family:'Atkinson Hyperlegible Next';([^}]*)\}", css)
-    assert len(faces) == 3
-    assert {re.search(r'font-weight:([\d ]+);', f).group(1) for f in faces} == {'200 800'}
-    ranges = [re.search(r'unicode-range:([^;}]+)', f).group(1) for f in faces]
-    assert any(r == 'U+0030-0039' for r in ranges)
     html = render_pages(749)['professionals.html']
-    assert 'fonts/atkinson-latin.woff2' in html and 'fonts/public-sans-digits.woff2' in html
+    for family in ('Figtree', 'Literata'):
+        faces = re.findall(r"@font-face\{font-family:'" + family + r"';([^}]*)\}", css)
+        assert len(faces) == 2, family
+        assert {re.search(r'font-weight:([\d ]+);', f).group(1) for f in faces} == {'400 700'}
+        assert all('font-display:swap' in f for f in faces)
+        # Latin and latin-ext, so that every Finnish and Nordic letter has a face.
+        ranges = [re.search(r'unicode-range:([^;}]+)', f).group(1) for f in faces]
+        assert 'U+0000-00FF' in ranges[0] and 'U+0100-02BA' in ranges[1]
+        assert (ROOT / f'site/fonts/OFL-{family}.txt').is_file()
+    # Self-hosted only, each address versioned by the file's content, and the preload names the same address.
+    addresses = re.findall(r"url\('([^']+)'\)", css)
+    assert len(addresses) == 4
+    for address in addresses:
+        name, version = re.fullmatch(r'(fonts/[\w-]+\.woff2)\?v=([0-9a-f]{10})', address).groups()
+        assert hashlib.sha256((ROOT / 'site' / name).read_bytes()).hexdigest()[:10] == version, name
+    for address in (a for a in addresses if '-latin.woff2' in a):
+        assert f'<link rel="preload" href="{address}" as="font" type="font/woff2" crossorigin>' in html
+    assert 'fonts.googleapis' not in html + css and 'fonts.gstatic' not in html + css
 
 
 def test_tab_bar_markup_has_five_solid_icon_tabs_and_one_current_page():
@@ -196,7 +209,7 @@ def test_tab_bar_blends_in_clears_content_and_respects_motion_and_safe_area():
     assert 'position:fixed' in nav and 'left:0;right:0;bottom:0' in nav
     # The bar blends in: the same surface and rule as the header.
     header = re.search(r'\n\.site-header\{([^}]*)\}', css).group(1)
-    assert 'background:var(--white)' in nav and 'background:var(--white)' in header and 'border-top:1px solid var(--line)' in nav
+    assert 'background:var(--paper)' in nav and 'background:var(--paper)' in header and 'border-top:1px solid var(--line)' in nav
     assert 'env(safe-area-inset-bottom)' in nav
     assert 'box-shadow' not in nav and 'border-radius' not in nav and 'var(--ink)' not in nav
     assert re.search(r'--nav-h:68px', css) and re.search(r'body\{[^}]*padding-bottom:calc\(var\(--nav-h\) \+ env\(safe-area-inset-bottom\)\)', css)
@@ -361,6 +374,6 @@ def test_home_styles_break_no_design_rule():
     # .pt-dates is also used by the static laake/ pages: their rules stay, and the home page's own rules are scoped under .pt.
     assert '.pt-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3);align-items:start;padding:var(--s2) 0}' in css
     assert '.pt .pt-dates{gap:var(--s4);padding:0}' in css
-    for selector in ('.pt .state{', '.pt .pt-info{', '.pt-search .searchrow{border-radius:var(--r-ctl)', 'html[data-page="index"] .stale,html[data-page="index"] .noscript{background:var(--white)'):
+    for selector in ('.pt .state{', '.pt .pt-info{', '.pt-search .searchrow input{', 'html[data-page="index"] .stale,html[data-page="index"] .noscript{background:var(--surface)'):
         assert selector in css, selector
 

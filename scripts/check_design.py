@@ -1,16 +1,21 @@
-"""Report the styles that docs/DESIGN.md bans. `python scripts/check_design.py` lists them; `--strict` also exits 1 when there is one.
+"""Report what docs/DESIGN.md bans. `python scripts/check_design.py` lists it; `--strict` also exits 1 when there is something.
 
-It reads site/style.css only. Older pages still break the rules, so no test fails on the current file yet: the report shows what is left, and
-a later change can run it with --strict. The timeline (selectors with `.tl-`) may draw its dots and lines.
+It checks the style sheet (pill corners, gradients, glass, box shadows, left side bars) and the texts of the pages (emoji). The other rules of
+docs/DESIGN.md (no icon-card rows, no stat tiles, no text repeated in every row) need a person to look at the screenshots.
+The timeline (selectors with `.tl-`) may draw its dots and lines, and a round status dot is a circle.
 """
 import re
 import sys
 from pathlib import Path
 
-CSS = Path(__file__).resolve().parents[1] / 'site' / 'style.css'
-MAX_RADIUS = 4
+ROOT = Path(__file__).resolve().parents[1]
+CSS = ROOT / 'site' / 'style.css'
+# The files whose text reaches a page.
+TEXTS = ('site/*.js', 'scripts/pages.py', 'scripts/pilot_pages.py', 'scripts/critical_pages.py', 'scripts/critical_copy.py')
+MAX_RADIUS = 10
 MAX_SIDE_BORDER = 2
-TINT = re.compile(r'var\(--(?:mint|surface|icon-fill|[\w-]*tint)\b')
+EMOJI = re.compile('[\U0001F000-\U0001FAFF☀-➿⬀-⯿️]')
+DOT = re.compile(r'::?(?:before|after)\b|-dot\b')
 
 
 def rules(css):
@@ -40,7 +45,7 @@ def pixels(token, variables):
     if not m:
         return None
     number, unit = float(m.group(1)), m.group(2)
-    return number * 17 if unit in ('rem', 'em') else number
+    return number * 18 if unit in ('rem', 'em') else number
 
 
 def violations(css):
@@ -53,13 +58,14 @@ def violations(css):
             continue
         rule = None
         if prop.endswith('radius'):
-            sizes = [pixels(x, variables) for x in value.replace('!important', '').replace('/', ' ').split()]
-            if any(x is not None and x > MAX_RADIUS for x in sizes):
-                rule = 'radius above 4 px'
-        elif prop.startswith('background') and 'linear-gradient' in value:
+            tokens = value.replace('!important', '').replace('/', ' ').split()
+            sizes = [pixels(x, variables) for x in tokens]
+            if any(x is not None and x > MAX_RADIUS for x in sizes) and not (tokens == ['50%'] and DOT.search(selector)):
+                rule = 'radius above 10 px'
+        elif prop.startswith('background') and 'gradient(' in value:
             rule = 'gradient background'
-        elif prop.startswith('background') and TINT.search(value) and not re.search(r':(hover|focus|active)', selector):
-            rule = 'tinted panel'
+        elif prop in ('backdrop-filter', '-webkit-backdrop-filter') or (prop == 'filter' and 'blur(' in value):
+            rule = 'glass effect'
         elif prop == 'box-shadow':
             rule = 'box shadow'
         elif prop in ('border-left', 'border-left-width', 'border-inline-start', 'border-inline-start-width'):
@@ -71,10 +77,21 @@ def violations(css):
     return out
 
 
+def emoji(text):
+    """[(line, character)] for each emoji or picture symbol in a text."""
+    return [(n, m.group(0)) for n, line in enumerate(text.splitlines(), 1) for m in EMOJI.finditer(line)]
+
+
 def main(argv):
     found = violations(CSS.read_text(encoding='utf-8'))
     for line, selector, rule, declaration in found:
         print(f'site/style.css:{line}: {rule}: {selector} {{ {declaration} }}')
+    for pattern in TEXTS:
+        for path in sorted(ROOT.glob(pattern)):
+            for line, char in emoji(path.read_text(encoding='utf-8')):
+                name = path.relative_to(ROOT).as_posix()
+                found.append((line, name, 'emoji', f'U+{ord(char):04X}'))
+                print(f'{name}:{line}: emoji: U+{ord(char):04X}')
     totals = {}
     for _, _, rule, _ in found:
         totals[rule] = totals.get(rule, 0) + 1
@@ -83,4 +100,5 @@ def main(argv):
 
 
 if __name__ == '__main__':
+    sys.stdout.reconfigure(encoding='utf-8')
     sys.exit(main(sys.argv[1:]))

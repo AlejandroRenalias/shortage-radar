@@ -65,6 +65,11 @@ def asset(prefix, name):
     return f'{prefix}{name}?v={digest}'
 
 
+def font_preloads(prefix):
+    """The Latin faces of both families, at the same versioned addresses that style.css names."""
+    return ''.join(f'<link rel="preload" href="{asset(prefix, "fonts/" + name + ".woff2")}" as="font" type="font/woff2" crossorigin>' for name in ('figtree-latin', 'literata-latin'))
+
+
 def head(page, prefix, meta):
     url = page_url(meta['file'])
     csp = f"default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action {meta['form_action']}"
@@ -79,10 +84,10 @@ def head(page, prefix, meta):
           '<meta property="og:locale" content="en_GB"><meta property="og:locale:alternate" content="fi_FI">'
           f'<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{title}"><meta name="twitter:description" content="{desc}"><meta name="twitter:image" content="{PREVIEW}"><meta name="twitter:image:alt" content="{PREVIEW_ALT}">') if page != '404' else ''
     return (f'<head>\n<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="{csp}">\n<meta name="referrer" content="no-referrer">\n'
-            f'<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="description" content="{desc}">\n<meta name="theme-color" content="#fbfdfc">\n{canonical}\n{verification}{og}\n'
+            f'<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="description" content="{desc}">\n<meta name="theme-color" content="#f1eadc">\n{canonical}\n{verification}{og}\n'
             f'<link rel="alternate" type="application/atom+xml" title="Shortage Radar: changes (English)" href="{prefix}feed.xml"><link rel="alternate" type="application/atom+xml" title="Saatavuustutka: muutokset (suomi)" href="{prefix}feed-fi.xml">\n'
             f'<link rel="icon" href="{prefix}favicon.svg" type="image/svg+xml"><link rel="icon" href="{prefix}favicon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="{prefix}apple-touch-icon.png">\n'
-            f'<link rel="preload" href="{prefix}fonts/atkinson-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="{prefix}fonts/public-sans-digits.woff2" as="font" type="font/woff2" crossorigin>\n'
+            f'{font_preloads(prefix)}\n'
             f'<title>{escape(meta["title"])}</title><link rel="stylesheet" href="{asset(prefix, "style.css")}">{scripts}</head>')
 
 
@@ -209,13 +214,22 @@ def patient_home():
 </div>
 <div class="pt-extra" id="pt-extra">
 <section class="pt-status" id="pt-status" aria-labelledby="pt-status-title" hidden>
-<h2 class="sr-only" id="pt-status-title" data-i18n="ptStatusLabel">Fimea’s list today</h2>
+<h2 id="pt-status-title" data-i18n="ptStatusLabel">Fimea’s list today</h2>
 <div class="pt-status-main"><p class="pt-count" id="pt-count"></p>
 <p class="pt-fresh" id="hero-fresh" hidden><span id="hero-file"></span><span id="hero-checked"></span></p></div>
-<div class="pt-week" id="pt-week" hidden><p><strong id="pt-week-title"></strong> <span id="pt-week-since"></span> <span id="pt-week-facts"></span></p>
-<p class="pt-week-note" id="pt-week-note" data-i18n="factLeftNote">Packages removed from the list. This does not show that supply returned.</p></div>
 </section>
-<nav class="pt-paths" aria-labelledby="pt-paths-title"><h2 class="sr-only" id="pt-paths-title" data-i18n="pathsTitle">Where to next</h2><ul>{links}</ul></nav>
+<section class="pt-latest" id="pt-latest" aria-labelledby="pt-latest-title" hidden>
+<h2 id="pt-latest-title" data-i18n="ptLatestTitle">Latest started shortages</h2>
+<ul id="pt-latest-rows"></ul>
+<p class="pt-latest-all"><a href="shortages.html" data-i18n="medBack">All shortages</a></p>
+</section>
+<section class="pt-week" id="pt-week" aria-labelledby="pt-week-title" hidden>
+<h2 id="pt-week-title" data-i18n="factsTitle">This week</h2>
+<p class="pt-week-since" id="pt-week-since"></p>
+<dl id="pt-week-list"><div><dt data-i18n="factNew">New on the list</dt><dd class="pt-week-n" id="pt-week-new"></dd><dd class="pt-week-note" data-i18n="factNewNote">Packages added to the list.</dd></div>
+<div><dt data-i18n="factLeft">Left the list</dt><dd class="pt-week-n" id="pt-week-left"></dd><dd class="pt-week-note" id="pt-week-note" data-i18n="factLeftNote">Packages removed from the list. This does not show that supply returned.</dd></div></dl>
+</section>
+<nav class="pt-paths" aria-labelledby="pt-paths-title"><h2 id="pt-paths-title" data-i18n="pathsTitle">Where to next</h2><ul>{links}</ul></nav>
 </div>
 <details class="eu-fold eu-notes pt-info"><summary data-i18n="ptInfoTitle">More information</summary>
 <p data-i18n="ptInfoStock">This is not a stock check. A listing does not tell whether the medicine is at your pharmacy.</p>
@@ -294,23 +308,24 @@ def pilot_links():
 
 def shortages():
     return f'''<div class="wrap page-head"><h1 data-i18n="listTitle">Medicine shortages</h1><p class="lead" data-i18n="listIntro">Every package Fimea lists as short or soon to be short. Open a package to see its timeline.</p></div>
+<div class="wrap list-layout">
 <div class="wrap finder needs-js">
 <form id="finder" role="search" novalidate>
 <label class="search-label" for="search" data-i18n="searchLabel">Search shortages</label>
 <input id="search" type="search" autocomplete="off" maxlength="100" placeholder="e.g. Burana or ibuprofen" data-i18n-attr="placeholder=placeholder">
 <p class="hint" id="search-hint" data-i18n="hint">Search by medicine, active substance, ATC, company or VNR.</p>
-<details class="filters" id="filters"><summary><span data-i18n="filters">Filters</span><span id="filters-count"></span></summary>
+<details class="filters" id="filters"><summary><span data-i18n="filters">Filter and sort</span><span id="filters-count"></span></summary>
 <div class="filter-grid">
+<fieldset class="choice"><legend data-i18n="filterStatus">Status</legend>
+<label><input type="radio" name="status" value="" checked><span data-i18n="statusAll">All</span></label>
+<label><input type="radio" name="status" value="now"><span data-i18n="statusNow">Reported shortage</span></label>
+<label><input type="radio" name="status" value="soon"><span data-i18n="statusSoon">Reported as upcoming</span></label></fieldset>
 <fieldset class="choice choice-impact"><legend data-i18n="impactFilter">Impact</legend>
 <label><input type="radio" name="impact" value="" checked><span data-i18n="impactAll">All</span></label>
 <label><input type="radio" name="impact" value="no_alternative"><span data-i18n="impact_no_alternative">No interchangeable package found in the data</span></label>
 <label><input type="radio" name="impact" value="substitute"><span data-i18n="impact_substitute">Interchangeable package found in the data</span></label>
 <label><input type="radio" name="impact" value="nogroup"><span data-i18n="impact_nogroup">No substitution group</span></label>
 <label><input type="radio" name="impact" value="vet"><span data-i18n="impact_vet">Veterinary medicines</span></label></fieldset>
-<fieldset class="choice"><legend data-i18n="filterStatus">Status</legend>
-<label><input type="radio" name="status" value="" checked><span data-i18n="statusAll">All</span></label>
-<label><input type="radio" name="status" value="now"><span data-i18n="statusNow">Reported shortage</span></label>
-<label><input type="radio" name="status" value="soon"><span data-i18n="statusSoon">Reported as upcoming</span></label></fieldset>
 <div class="field"><label for="f-group" data-i18n="filterGroup">Medicine group</label><select id="f-group"></select></div>
 <div class="field"><label for="f-form" data-i18n="filterForm">Form</label><select id="f-form"></select></div>
 <div class="field"><label for="f-company" data-i18n="filterCompany">Company</label><select id="f-company"></select></div>
@@ -320,14 +335,17 @@ def shortages():
 </form>
 </div>
 <div class="wrap results needs-js">
+<div class="list-panel">
 <p class="crit-callout" id="crit-callout" hidden><span id="crit-callout-text"></span> <a href="shortages.html?impact=no_alternative" id="crit-show" data-i18n="critShow">Show them by medicine</a></p>
 <p class="crit-intro" id="crit-intro" data-i18n="critIntro" hidden>One row for each medicine and form. Open a row to see its packages.</p>
 <p class="note tile-note" id="tile-note" hidden></p>
-<div class="list-meta"><p id="result-count" aria-live="polite" aria-atomic="true"></p><button type="button" class="btn-quiet" id="copy-link" data-i18n="copyLink">Copy search link</button><span id="copy-status" role="status"></span></div>
 {list_note()}
+</div>
+<div class="list-meta"><p id="result-count" aria-live="polite" aria-atomic="true"></p><button type="button" class="btn-quiet" id="copy-link" data-i18n="copyLink">Copy search link</button><span id="copy-status" role="status"></span></div>
 <div id="list" class="pkg-list"><p class="state" id="loading">Loading…</p></div>
 <div class="more"><p id="more-count"></p><button type="button" class="btn" id="more" data-i18n="more" hidden>Show more</button></div>
 {load_error()}
+</div>
 </div>
 {pilot_links()}'''
 
@@ -405,7 +423,7 @@ def about():
 <section id="downloads" aria-labelledby="h-downloads"><h2 id="h-downloads" data-i18n="downloadsTitle">Downloads</h2><p><span data-i18n="downloadsText">Free to reuse under </span><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a><span data-i18n="downloadsTextRest">: name the Finnish Medicines Agency Fimea and the source files, link the licence, and say if you changed the data.</span></p><ul class="links"><li><a href="shortages.csv" data-i18n="dlCsv">Current shortages as a table (CSV)</a></li><li><a href="data.json" data-i18n="dlJson">Full data with event history (JSON)</a></li><li><a href="feed.xml" data-i18n="dlFeedEn">Changes of the last 14 days, English (Atom feed)</a></li><li><a href="feed-fi.xml" data-i18n="dlFeedFi">Changes of the last 14 days, Finnish (Atom feed)</a></li></ul></section>
 <section id="cite" aria-labelledby="h-cite"><h2 id="h-cite" data-i18n="citeTitle">Cite this site</h2><p id="citation" class="citation"></p><button type="button" class="btn" id="copy-cite" data-i18n="copyCite">Copy citation</button> <span id="copy-status" role="status"></span><p data-i18n="aboutCite">Fimea’s data is licensed under CC BY 4.0. This site selects, joins and transforms it.</p></section>
 <section id="privacy" aria-labelledby="h-privacy"><h2 id="h-privacy" data-i18n="privacyTitle">Privacy</h2><p data-i18n="privacyText">The site code adds no tracking, analytics, ads or cookies. The main address, shortage-radar.pages.dev, is hosted on Cloudflare Pages, and a copy is on GitHub Pages. So Cloudflare (main address) or GitHub (copy) receives the usual technical data of each page request, such as your IP address. On the main address, your browser may send Cloudflare technical reports about failed requests. Your language choice and the list of packages you follow are stored in your browser. If you follow packages, your browser asks the site host for public package data files based on that list. A search link that you open or reload contains the search text, so the host receives it.</p></section>
-<section id="licence" aria-labelledby="h-licence"><h2 id="h-licence" data-i18n="licenceTitle">Licence</h2><p data-i18n="licenceText">Code: MIT licence. Data: Fimea, CC BY 4.0, selected, joined and transformed by this site. Fonts: Atkinson Hyperlegible Next and Public Sans (digits), SIL Open Font License.</p><p><a href="https://github.com/AlejandroRenalias/shortage-radar" data-i18n="aboutGithub">Code, data files and method on GitHub</a></p></section>
+<section id="licence" aria-labelledby="h-licence"><h2 id="h-licence" data-i18n="licenceTitle">Licence</h2><p data-i18n="licenceText">Code: MIT licence. Data: Fimea, CC BY 4.0, selected, joined and transformed by this site. Fonts: Literata and Figtree, SIL Open Font License.</p><p><a href="https://github.com/AlejandroRenalias/shortage-radar" data-i18n="aboutGithub">Code, data files and method on GitHub</a></p></section>
 <section id="feedback" aria-labelledby="h-feedback"><a id="report"></a><h2 id="h-feedback" data-i18n="feedbackTitle">Feedback</h2><p data-i18n="feedbackText">Did you find an error? Open a report on GitHub. You need a GitHub account. The form asks for the page link, what is wrong and a source.</p><p data-i18n="feedbackPublic">Reports are public. Do not write personal or health details.</p><p><a class="btn" href="https://github.com/AlejandroRenalias/shortage-radar/issues/new?template=data-problem.yml" data-i18n="feedbackLink">Report an error on GitHub</a></p></section>
 </div></div>
 <div class="wrap">{load_error()}</div>'''

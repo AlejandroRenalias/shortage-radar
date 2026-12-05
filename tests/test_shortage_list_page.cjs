@@ -61,7 +61,7 @@ test('a medicine without an interchangeable package opens to a table of its pack
 test('a grouped search at phone width keeps dates, their notes, the medicine group and the group link visible', async () => {
   const events = [notice('111111', {impact: 'no_alternative', other_packages_count: 0, EndingDate: day(-1)})];
   const grouped = await listPage(events, {search: '?q=testol&impact=no_alternative'});
-  for (const part of ['class="row-kind"', 'class="row-group"', 'class="cell-date"', '<small>', '<small class="late">']) assert.ok(grouped.includes(part), part);
+  for (const part of ['class="row-kind"', 'class="row-group"', 'class="cell-date cell-start"', '<small>', '<small class="late">']) assert.ok(grouped.includes(part), part);
   // In the view by medicine the table sits inside an opened row, never directly in #list; in the plain list it is the direct child.
   assert.match(grouped, /^<details class="crit-row">/);
   assert.match(await listPage(events, {search: '?q=testol'}), /^<table class="short-table">/);

@@ -166,15 +166,13 @@ function headMarkup(e, snapshotDate) {
   return `<div class="med-head"><h1 class="pkg-name">${esc(e.name || t.unavailable)}</h1>`
     + (spec.length ? `<p class="form pkg-spec">${spec.map(x => `<span>${esc(x)}</span>`).join(' ')}</p>` : '')
     + `<p class="pkg-kind">${[formText(e.form), groupName(e.atc)].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join(' ')}</p>`
-    + (snapshotDate ? `<p class="data-dated">${dot()}<span>${esc(t.dataDate(dateText(snapshotDate)))}</span></p>` : '') + '</div>';
+    + (snapshotDate ? `<p class="data-dated"><span>${esc(t.dataDate(dateText(snapshotDate)))}</span></p>` : '') + '</div>';
 }
-// A small round mark before a word that already says the same.
-const dot = () => '<svg class="dot" viewBox="0 0 8 8" width="8" height="8" aria-hidden="true" focusable="false"><circle cx="4" cy="4" r="4"/></svg>';
 // The one box of the page: the status word, the company's estimate, what Fimea's list says, and the register's mark.
 // A notice that left the list shows no estimate here: its last listing is the answer.
 function labelMarkup(e, status, market = '') {
   const t = copy[language], left = status === 'left';
-  const tab = left ? esc(t.medLeft) : `${status === 'unknown' ? '' : uiIcon(status, 20)}<span>${esc(statusLabel(status))}</span>`;
+  const tab = left ? esc(t.medLeft) : `<span>${esc(statusLabel(status))}</span>`;
   const end = parsedDate(e.EndingDate), model = left ? null : timelineModel(e);
   const passed = !model ? '' : model.late ? lateText(e, t) : model.estimatePast ? t.estimatePassed : '';
   const estimate = left ? '' : `<p class="status-end">${end ? `${esc(t.tlEnd)}: <span>${esc(dateText(e.EndingDate))}</span>` : esc(t.tlNoEnd)}</p>${passed ? `<p class="status-passed">${esc(passed)}</p>` : ''}`;
@@ -336,6 +334,8 @@ function toggleFollow() {
 }
 // Why a package is not offered as an alternative: its notice on the list (upcoming ones named apart) or, off the list, the register's flag.
 const altReason = (p, t) => !p.listed ? t.altRegister : p.upcoming_start ? t.altUpcoming(dateText(p.upcoming_start)) : t.altListed;
+// The sign of a table row: a notice or a register flag, an upcoming notice, or plain text for no reported shortage.
+const altSign = (p, short) => !short ? 'ok' : p.listed && p.upcoming_start ? 'soon' : 'short';
 // One row for each other package of the group: those that meet the check first (they have the Apteekki.fi link), then those on the shortage list
 // or flagged in the register, each with its reason. A VNR that the register writes twice is one row.
 function altRows(e, group) {
@@ -348,7 +348,7 @@ function altRows(e, group) {
 function altTable(rows, caption, more, limit = 5) {
   const t = copy[language];
   const tr = ({p, short}) => `<tr role="row"><td role="cell" class="alt-pack"><strong>${esc(nameWithStrength(p) || p.name)}</strong>${packText(p) ? `<span>${esc(packText(p))}</span>` : ''}</td>`
-    + `<td role="cell" class="alt-holder">${esc(p.company)}</td><td role="cell" class="alt-state"><div class="alt-mark${short ? ' is-listed' : ''}">${dot()}<span${short ? ' class="alt-flag"' : ''}>${esc(short ? altReason(p, t) : t.altNoReport)}</span></div></td>`
+    + `<td role="cell" class="alt-holder">${esc(p.company)}</td><td role="cell" class="alt-state"><span class="st ${altSign(p, short)}">${esc(short ? altReason(p, t) : t.altNoReport)}</span></td>`
     + `<td role="cell" class="alt-link">${short ? '' : stockLink(p, t.checkStock)}</td></tr>`;
   const table = list => `<table role="table" class="alt-table"><caption class="sr-only">${esc(caption)}</caption><thead role="rowgroup"><tr role="row">${[t.thPackage, t.thHolder, t.thShortage, 'Apteekki.fi'].map(x => `<th role="columnheader" scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody role="rowgroup">${list.map(tr).join('')}</tbody></table>`;
   const rest = rows.slice(limit);
