@@ -56,6 +56,10 @@ test('search results keep every sentence, link only where a medicine page exists
     assert.equal(text(many).split(SEARCH[lang].never[1]).length - 1, 1, 'the shared sentence once');
     assert.equal(text(many).split(SEARCH[lang].never[2]).length - 1, 1, 'the source once');
     assert.equal((many.match(/class="pt-tag"/g) || []).length, 3, 'each name keeps its own status');
+    // Rows are text only: no icon, no filled button; the upcoming status has its own class (its own colour).
+    const rows = run(ctx, 'resultsMarkup([items.listed, items.upcoming, items.left, items.never])');
+    assert.doesNotMatch(rows, /<svg|class="btn[ "]/);
+    assert.equal((rows.match(/pt-shortage pt-upcoming/g) || []).length, 1);
   }
 });
 

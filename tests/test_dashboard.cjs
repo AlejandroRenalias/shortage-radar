@@ -1804,10 +1804,13 @@ test('home status line and week facts show the numbers of summary.json and week.
   vm.runInContext(`summary=${JSON.stringify({short_now: 736, expected_soon: 36})}; week=${JSON.stringify(week)}; renderExtra();`, env);
   assert.equal(get('pt-count').textContent, 'Fimea’s list: 736 packages in shortage now, 36 more expected to start within 2 weeks.');
   assert.equal(get('pt-week').hidden, false);
-  assert.match(get('pt-week-facts').innerHTML, />56<.*New on the list.*>41<.*Left the list/s);
+  assert.equal(get('pt-week-title').textContent, 'This week.');
+  assert.equal(get('pt-week-facts').textContent, 'New on the list: 56. Left the list: 41.');
+  assert.equal(get('pt-week-note').hidden, false);
   vm.runInContext("language='fi'; renderExtra();", env);
   assert.match(get('pt-count').textContent, /736 pakkauksella.*36 lisää/);
   assert.match(get('pt-week-since').textContent, /23\.11\.2026/);
+  assert.equal(get('pt-week-facts').textContent, 'Uudet listalla: 56. Poistuneet listalta: 41.');
   // No week.json: the week block stays hidden.
   vm.runInContext("week=null; renderExtra();", env);
   assert.equal(get('pt-week').hidden, true);

@@ -726,54 +726,10 @@ html:not([lang="fi"]) .l-fi-only{display:none}
 .md-notice-head{display:flex;flex-wrap:wrap;gap:0 var(--s3);margin:0 0 var(--s2)}
 .md-notice-head span{color:var(--muted)}
 
-/* Home for everyone: one question, one search box, answer cards. The status card and the first shortcut sit right under the search, on the first screen. */
-.pt{padding-block:var(--s5) var(--s6)}
-.pt-first{display:flex;flex-direction:column;gap:var(--s4);padding-top:var(--s5)}
-.pt-first>*{min-width:0}
-.pt h1{font-size:clamp(1.75rem,1.2rem + 3vw,3rem);line-height:1.12;max-width:20ch;overflow-wrap:anywhere}
-.pt-search{max-width:640px;width:100%}
-.pt-search .searchrow{min-height:64px}
-.pt-search .searchrow input{font-size:1.25rem;color:var(--ink)}
-.pt-search .searchrow .btn{min-height:52px;font-size:1.125rem}
-.pt-search .hint{font-size:1.25rem;color:var(--muted);margin:12px 0 0 18px;text-align:left}
-.pt-results{display:grid;gap:var(--s4);max-width:640px;width:100%}
-.pt-results:empty{display:none}
-.pt-card{background:var(--white);border:1px solid var(--line);border-radius:var(--r);padding:var(--s4);display:grid;gap:var(--s2);font-size:1.125rem;line-height:1.4;overflow-wrap:anywhere}
-.pt-card p,.pt-card dl,.pt-card h2{margin:0}
-.pt-notfound,.pt-suggest{border-left:6px solid var(--soon)}
-.pt-suggest-list{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:var(--s2)}
-.pt-note{margin:0;color:var(--muted);font-size:1rem;line-height:1.4}
-.pt-state{display:flex;gap:10px;align-items:flex-start;font-size:1.375rem;line-height:1.25;color:var(--ink);font-weight:500}
-.pt-state .uicon{margin-top:1px}
-.pt-shortage .pt-state{justify-self:start;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:var(--amber-tint);color:#6b2d04;font-size:.9375rem}
-.pt-shortage .pt-state .uicon{flex:none;width:18px;height:18px;margin:0}
-.pt-name{font-size:1.375rem;line-height:1.25}
-.pt-pack{color:var(--text)}
+/* Dates as two columns: the static medicine pages (laake/, scripts/pilot_pages.py). The home page sets its own under .pt below. */
 .pt-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3);align-items:start;padding:var(--s2) 0}
 .pt-dates dt{color:var(--muted);font-size:.9375rem}
 .pt-dates dd{margin:0;color:var(--ink);font-weight:500}
-.pt-earlier{color:var(--text)}
-.pt-next{color:var(--ink);font-weight:500}
-.pt-open{justify-content:space-between;min-height:52px;margin-top:var(--s1)}
-.pt-source{font-size:.9375rem;color:var(--muted)}
-.pt-once{display:flex;gap:10px;align-items:flex-start;color:var(--ink);font-weight:500}
-.pt-once .uicon{flex:none;margin-top:1px;color:var(--muted)}
-.pt-rows{list-style:none;margin:var(--s2) calc(-1 * var(--s4)) calc(-1 * var(--s4));padding:0}
-.pt-row{border-top:1px solid var(--line)}
-.pt-row>.pt-row-body,.pt-row-link{padding:var(--s3) var(--s4)}
-.pt-row-body{display:grid;gap:var(--s1);min-width:0}
-.pt-row-body .pt-name{font-size:1.125rem}
-.pt-row-body .pt-pack,.pt-row-body .pt-earlier{font-size:.9375rem}
-.pt-row-link{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);color:var(--ink);text-decoration:none}
-.pt-row-link:hover{background:var(--mint)}
-.pt-row-link:focus-visible{outline-offset:-3px}
-.pt-row-link>.uicon{flex:none;color:var(--green-ink)}
-.pt-tag{justify-self:start;padding:1px 10px;border-radius:999px;background:var(--nog-tint);border:1px solid var(--nog-line);color:var(--muted);font-size:.875rem}
-.pt-more{margin:0}
-.pt-more .btn-quiet{min-height:52px;font-size:1.125rem;padding:0 28px}
-.pt-info{max-width:640px;font-size:1.125rem}
-.pt-info>summary{font-size:1.125rem;min-height:52px}
-.pt-info a{display:inline-block;min-height:44px;padding-top:8px}
 
 /* Group page: one group of interchangeable packages. Facts only, in neutral colours: no level is coloured as good or bad. */
 .grp-page{max-width:760px;padding-bottom:var(--s5)}
@@ -812,87 +768,6 @@ html:not([lang="fi"]) .l-fi-only{display:none}
 .group-link{margin:12px 0 0}
 @media (max-width:719px){html[data-searching] #list>.pkg>.pkg-group{display:none}}
 
-/* Home, under the search: a status line, the week facts and three shortcuts, then a quiet picture. A search hides them (.pt-searching).
-   Below 720px they follow the search at once, in a compact form, so the first screen shows the card and the first shortcut. From 720px the column is centred and the page has a calm background. */
-.pt-extra{display:grid;gap:var(--s4);margin-top:var(--s5);max-width:640px}
-.pt-searching .pt-extra{display:none}
-.pt-status{background:var(--white);border:1px solid var(--line);border-radius:var(--r);padding:var(--s4);display:grid;gap:var(--s4)}
-.pt-status[hidden]{display:none}
-.pt-count{margin:0;font-size:1.125rem;line-height:1.4;color:var(--ink);font-weight:500}
-.pt-fresh{display:flex;flex-wrap:wrap;gap:0 .35em;color:var(--muted);font-size:.9375rem;line-height:1.4;margin:var(--s1) 0 0}
-.pt-fresh[hidden]{display:none}
-.pt-fresh span:empty{display:none}
-.pt-fresh:has(#hero-checked:not(:empty)) #hero-file::after{content:" ·"}
-.pt-week{border-top:1px solid var(--line);padding-top:var(--s3)}
-.pt-week[hidden]{display:none}
-.pt-week-head{margin:0 0 var(--s2);font-size:.9375rem;color:var(--muted)}
-.pt-week-head strong{color:var(--ink);font-weight:500}
-.pt-week-facts{margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s4)}
-.pt-fact dd,.pt-fact dt{margin:0}
-.pt-fact-num{font-size:1.75rem;line-height:1.15;font-weight:500;font-variant-numeric:tabular-nums;color:var(--ink)}
-.pt-fact dt{color:var(--text);font-size:1rem}
-.pt-fact-note{color:var(--muted);font-size:.875rem;line-height:1.35;margin-top:2px!important}
-.pt-paths ul{list-style:none;margin:0;padding:0;display:grid;gap:var(--s3)}
-.pt-go{--cut:var(--white);display:flex;align-items:center;gap:var(--s3);min-height:76px;padding:var(--s3) var(--s4);background:var(--white);border:1px solid var(--line);border-radius:var(--r);color:var(--ink);text-decoration:none;transition:border-color .15s,background-color .15s}
-.pt-go:hover{border-color:var(--green-ink);background:var(--mint);--cut:var(--mint)}
-.pt-go .ic-b{color:var(--green-ink);width:28px;height:28px}
-.pt-go-text{display:grid;gap:2px;flex:1;min-width:0;font-size:.9375rem;line-height:1.35;color:var(--muted)}
-.pt-go-text strong{font-size:1.125rem;color:var(--ink);font-weight:500}
-.pt-go-arrow{color:var(--green-ink)}
-.pt-art{display:none}
-@media (max-width:719px){
-  .pt{padding-block:var(--s3) var(--s5)}
-  .pt-first{padding-top:var(--s3);gap:var(--s3)}
-  .pt-search .searchrow{min-height:56px}
-  .pt-search .searchrow .btn{min-height:44px}
-  .pt-search .hint{font-size:1rem;margin-top:8px}
-  .pt-extra{margin-top:var(--s3);gap:var(--s3)}
-  .pt-status{padding:var(--s3);gap:var(--s2)}
-  .pt-count{font-size:1rem}
-  .pt-week{padding-top:var(--s2)}
-  .pt-week-head{margin-bottom:var(--s1);font-size:.875rem}
-  .pt-week-facts{gap:var(--s3)}
-  .pt-fact{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:var(--s2)}
-  .pt-fact-num{font-size:1.375rem}
-  .pt-fact dt{font-size:.875rem;line-height:1.25}
-  .pt-fact-note{display:none}
-  .pt-paths ul{gap:var(--s2)}
-  .pt-go{min-height:60px;padding:var(--s2) var(--s3);gap:var(--s2)}
-  .pt-go-text strong{font-size:1.0625rem}
-  .pt-go-text span{font-size:.875rem}
-  .pt-info{margin-top:var(--s1)}
-}
-@media (max-width:719px) and (max-height:800px){
-  .pt-go{min-height:52px}
-  .pt-go-text span{display:none}
-}
-@media (min-width:720px){
-  html[data-page="index"] main{display:flex;flex-direction:column;background:linear-gradient(180deg,var(--mint) 0,var(--surface) 560px)}
-  .pt{width:min(1120px,calc(100% - 48px));padding-block:var(--s6) var(--s6)}
-  .pt-first{min-height:0;align-items:center;text-align:center;padding-top:var(--s5);gap:var(--s4)}
-  .pt h1{font-size:clamp(2.75rem,2rem + 1.6vw,3.5rem);max-width:17ch;margin-inline:auto}
-  .pt-search,.pt-results{max-width:720px;margin-inline:auto}
-  .pt-search .searchrow{min-height:72px}
-  .pt-search .hint{text-align:center;margin:12px 0 0}
-  .pt-results{text-align:left}
-  .pt-extra{max-width:960px;margin-inline:auto;margin-top:var(--s5);gap:var(--s4)}
-  .pt-count{font-size:1.25rem}
-  .pt-week-facts{gap:var(--s5)}
-}
-@media (min-width:900px){
-  .pt-status{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:var(--s6);padding:var(--s4) var(--s5)}
-  .pt-week{border-top:0;border-left:1px solid var(--line);padding:0 0 0 var(--s6)}
-}
-@media (min-width:720px){
-  .pt-paths ul{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s4)}
-  .pt-paths li{display:flex}
-  .pt-go{flex:1;align-items:flex-start;flex-direction:column;gap:var(--s2);padding:var(--s4)}
-  .pt-go-arrow{display:none}
-  .pt-info{margin-inline:auto;margin-top:var(--s5)}
-  .pt-art{display:block;margin-top:auto;line-height:0}
-  .pt-art .eu-hero-art{height:clamp(120px,14vw,200px);border-radius:0;-webkit-mask-image:linear-gradient(to top,#000 45%,transparent);mask-image:linear-gradient(to top,#000 45%,transparent)}
-}
-
 /* My medicines: the follow button on the medicine page, the card on the home page and the my.html page. Same cards, spacing and green accent as the rest of the site. */
 .follow{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);margin-top:var(--s3);padding:var(--s3) var(--s4) var(--s4);border-top:1px solid var(--line)}
 .follow-btn{flex:none}
@@ -901,10 +776,6 @@ html:not([lang="fi"]) .l-fi-only{display:none}
 .follow-note{flex:1 1 14rem;margin:0;color:var(--muted);font-size:.9375rem;line-height:1.4}
 .follow-link{flex-basis:100%;font-size:.9375rem}
 .follow-link[hidden]{display:none}
-.pt-badge{flex:none;align-self:center;padding:2px 10px;border-radius:999px;background:var(--green-ink);color:#fff;font-size:.875rem;line-height:1.5;white-space:nowrap}
-.pt-badge[hidden]{display:none}
-@media (min-width:720px){.pt-go{position:relative}.pt-badge{position:absolute;top:var(--s3);right:var(--s3)}}
-@media (min-width:900px){.pt-paths ul{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .wrap.my{width:min(760px,calc(100% - 32px));margin-left:max(16px,calc((100% - 1120px) / 2));display:grid;gap:var(--s5);padding-block:var(--s3) var(--s7)}
 .my h2{margin:0 0 var(--s3)}
 .my>.state{margin:0}
@@ -1140,4 +1011,98 @@ html[data-page="medicine"]{background:var(--white);font-size:17px;line-height:1.
   .med-flow>.med-side{grid-column:2;grid-row:3 / -1;align-self:stretch;margin:var(--s5) 0 0;padding:0 0 0 var(--s5);border-top:0;border-left:1px solid var(--line)}
   .med-side .top-dates{grid-template-columns:minmax(0,1fr)}
   .med-side .top-dates>div:first-child{padding-top:0}
+}
+
+/* ---- Home (docs/DESIGN.md): flat white page, left aligned on the header's edge; rows with thin rules, text links, no cards and no pictures.
+   Every selector is scoped to the home page. The html[data-page="index"] rules take back shared older styles on this page only. */
+html[data-page="index"]{background:var(--white);font-size:17px;line-height:1.5}
+html[data-page="index"] main{--muted:#33423e;font-variant-numeric:tabular-nums}
+html[data-page="index"] :focus-visible{border-radius:var(--r-ctl)}
+html[data-page="index"] .nav a:focus-visible{border-radius:var(--r-ctl)}
+html[data-page="index"] .stale,html[data-page="index"] .noscript{background:var(--white);color:var(--ink);border-bottom:1px solid var(--line);font-weight:700}
+html[data-page="index"] .stale p{font-weight:700}
+.pt{padding-block:var(--s5) var(--s7);overflow-wrap:anywhere}
+.pt h1,.pt h2{font-weight:700;letter-spacing:0}
+.pt h1{font-size:30px;line-height:1.2;margin:0}
+.pt p,.pt dl,.pt dd{margin:0}
+.pt .state{margin:0;padding:var(--s3) 0;background:none;border-block:1px solid var(--line);border-radius:0}
+.pt .state[hidden]{display:none}
+.pt-first{display:flex;flex-direction:column;gap:var(--s4)}
+.pt-first>*{min-width:0}
+.pt-search{max-width:44rem;width:100%}
+.pt-search .searchrow{border-radius:var(--r-ctl);border-width:1px;padding:3px 3px 3px var(--s3)}
+.pt-search .searchrow input{font-size:1rem;color:var(--ink)}
+.pt-search .searchrow .btn{min-height:48px;padding:0 var(--s5);border-radius:var(--r-ctl);border-width:1px;background:var(--green-ink);border-color:var(--green-ink);font-weight:700}
+.pt-search .searchrow .btn:hover{background:var(--green-dark);border-color:var(--green-dark)}
+.pt-search .hint{margin:var(--s2) 0 0;font-size:15px;color:var(--muted)}
+/* The answer: one row for each package, parted by thin rules. What the rows share is written once above or below them. */
+.pt-results{display:grid;grid-template-columns:minmax(0,1fr);line-height:1.5}
+.pt-results:empty{display:none}
+.pt-results>.pt-note{padding-bottom:var(--s3)}
+.pt-card{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s3);align-content:start;padding:var(--s4) 0;border-top:1px solid var(--line)}
+.pt-name{font-size:19px;line-height:1.35;color:var(--ink)}
+.pt-state{font-weight:700;color:var(--ink)}
+.pt-shortage .pt-state{color:var(--red);margin-top:var(--s1)}
+.pt-shortage.pt-upcoming .pt-state{color:var(--soon)}
+.pt .pt-dates{gap:var(--s4);padding:0}
+.pt .pt-dates>div{display:flex;flex-direction:column;justify-content:space-between;height:100%}
+.pt .pt-dates dt{font-size:15px;color:var(--muted)}
+.pt .pt-dates dd{font-weight:400}
+.pt-open{justify-self:start;display:inline-flex;align-items:center;min-height:44px}
+.pt-next{color:var(--ink)}
+.pt-source{padding-top:var(--s3);border-top:1px solid var(--line);font-size:15px;color:var(--muted)}
+.pt-suggest{gap:0}
+.pt-suggest-list{list-style:none;margin:0;padding:0}
+.pt-suggest-name{min-height:44px;padding:0;border:0;background:none;font:inherit;color:var(--green-ink);text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.pt-once{color:var(--ink);max-width:44rem}
+.pt-rows{list-style:none;margin:0;padding:0}
+.pt-row{border-top:1px solid var(--line)}
+.pt-row:last-child{margin-bottom:calc(-1 * var(--s4))}
+.pt-row>.pt-row-body,.pt-row-link{display:block;padding:var(--s3) 0}
+.pt-row-link{color:inherit;text-decoration:none}
+.pt-row-link .pt-name{color:var(--green-ink);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.pt-row-link:hover .pt-name{text-decoration-thickness:2px}
+.pt-tag{color:var(--ink)}
+.pt-more .btn-quiet{min-height:44px;padding:0 var(--s4);border-radius:var(--r-ctl);border:1px solid var(--line-strong);color:var(--ink)}
+.pt-more .btn-quiet:hover{background:var(--white);border-color:var(--ink)}
+/* Under the search: the counts as text, then the other pages as rows. A search hides them (.pt-searching). */
+.pt-extra{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s5);align-items:start;margin-top:var(--s5);padding-top:var(--s4);border-top:1px solid var(--line)}
+.pt-searching .pt-extra{display:none}
+.pt-status{max-width:44rem}
+.pt-status[hidden]{display:none}
+.pt-count{color:var(--ink)}
+.pt-fresh{display:flex;flex-wrap:wrap;gap:0 .35em;font-size:15px;color:var(--muted)}
+.pt-fresh[hidden]{display:none}
+.pt-fresh span:empty{display:none}
+.pt-fresh:has(#hero-checked:not(:empty)) #hero-file::after{content:" \00b7"}
+.pt-status .pt-week{margin-top:var(--s4)}
+.pt-week[hidden],.pt-week-note[hidden]{display:none}
+.pt-week-note{font-size:15px;color:var(--muted)}
+.pt-paths ul{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.pt-paths li{border-bottom:1px solid var(--line)}
+.pt-go{display:block;padding:var(--s3) 0;text-decoration:none;color:var(--muted)}
+.pt-go-text{display:block}
+.pt-go-text strong{display:block;font-weight:700;color:var(--green-ink);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.pt-go:hover strong{text-decoration-thickness:2px}
+.pt-go-text span{display:block;font-size:15px}
+.pt-badge{display:block;font-size:15px;font-weight:700;color:var(--ink)}
+.pt-badge[hidden]{display:none}
+.pt .pt-info{max-width:44rem;margin:var(--s5) 0 0;padding:0;border:0;border-radius:0;background:none}
+.pt-info>summary{display:list-item;min-height:44px;padding:10px 0}
+.pt-info p{margin:var(--s2) 0}
+.pt-info a{display:inline-block;min-height:44px;padding-top:var(--s2)}
+@media (min-width:600px){.pt h1{font-size:36px}}
+@media (min-width:960px){
+  .pt-shortage{grid-template-columns:minmax(0,1fr) minmax(0,22rem) 12rem;column-gap:var(--s6);align-items:start}
+  .pt-shortage .pt-open{margin-top:calc(-1 * var(--s2))}
+  /* Without a search: the search, the counts and "More information" on the left, the other pages in a side column. A search takes the full width. */
+  .pt:not(.pt-searching){display:grid;grid-template-columns:minmax(0,1fr) 16.5rem;grid-template-rows:auto auto 1fr;column-gap:var(--s6);align-content:start}
+  .pt:not(.pt-searching)>*{grid-column:1;min-width:0}
+  .pt:not(.pt-searching) .pt-extra{display:contents}
+  .pt:not(.pt-searching) .pt-status{grid-column:1;grid-row:2;margin-top:var(--s5);padding-top:var(--s4);border-top:1px solid var(--line)}
+  .pt:not(.pt-searching) .pt-info{grid-row:3;align-self:start}
+  .pt:not(.pt-searching) .pt-paths{grid-column:2;grid-row:1 / span 3;align-self:start;padding-left:var(--s5);border-left:1px solid var(--line)}
+  .pt-paths ul{border-top:0}
+  .pt-paths li:last-child{border-bottom:0}
+  .pt-paths li:first-child .pt-go{padding-top:0}
 }

@@ -106,9 +106,10 @@ test('D5: the home page and the professional page show no week counts of another
   for (const w of [old.week, fresh.week]) {
     const mixed = w === old.week;
     const home = await open('patient.js', {page: 'index', files: {'summary.json': fresh.summary, 'week.json': w, 'current.json': {...meta(NEW, '2026-12-02'), events: []}, 'removed.json': {...meta(NEW, '2026-12-02'), events: []}}});
-    assert.equal(home.get('pt-week-facts').innerHTML.includes('31'), !mixed);
-    assert.equal(home.get('pt-week-facts').innerHTML.includes('32'), false);
+    assert.equal(home.get('pt-week-facts').textContent.includes('31'), !mixed);
+    assert.equal(home.get('pt-week-facts').textContent.includes('32'), false);
     assert.equal(home.get('pt-week-since').textContent === en.mixedBuild, mixed);
+    assert.equal(home.get('pt-week-note').hidden, mixed);
     const pros = load(['home.js'], {page: 'professionals', files: {'summary.json': fresh.summary, 'week.json': w}});
     pros.get('hero-line').dataset = {count: '1', soon: '0'};
     pros.run(); await settle();

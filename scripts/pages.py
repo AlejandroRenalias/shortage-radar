@@ -182,24 +182,24 @@ def strip_href(query, as_of):
 
 
 def patient_home():
-    """The home page for everyone: one question, one search box and the answer cards (site/patient.js).
-    Under the search sit the status card and three shortcuts. The card's numbers are not in this HTML: site/patient.js fills them from summary.json and week.json,
+    """The home page for everyone: one question, one search field and the answer rows (site/patient.js).
+    Under the search sit the status text and four links. The numbers are not in this HTML: site/patient.js fills them from summary.json and week.json,
     and hides the card when summary.json does not load, so a stale build count is never shown as current. A search hides them."""
-    cards = ''.join(
-        f'<li><a class="pt-go" href="{href}">{icon(ic)}<span class="pt-go-text"><strong data-i18n="{nav}">{label}</strong><span data-i18n="{text_key}">{text}</span></span>'
+    links = ''.join(
+        f'<li><a class="pt-go" href="{href}"><span class="pt-go-text"><strong data-i18n="{nav}">{label}</strong><span data-i18n="{text_key}">{text}</span></span>'
         + ('<span class="pt-badge" id="pt-my-badge" hidden></span>' if href == 'my.html' else '')
-        + '<svg class="uicon pt-go-arrow" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6"/></svg></a></li>'
-        for href, ic, nav, label, text_key, text in (
-            ('shortages.html', 'list', 'navShortages', 'Shortages', 'ptGoShortagesText', 'See every package on Fimea’s list, with its dates.'),
-            ('critical.html', 'shield', 'navEuList', 'EU list', 'ptGoEuText', 'Medicines the EU lists as critical, and which of them are on Fimea’s list.'),
-            ('trends.html', 'chart', 'navTrends', 'Trends', 'ptGoTrendsText', 'How the number of shortages changes over time.'),
-            ('my.html', 'follow', 'ptGoMy', 'My medicines', 'ptGoMyText', 'Follow packages on this device and see what changed.')))
+        + '</a></li>'
+        for href, nav, label, text_key, text in (
+            ('shortages.html', 'navShortages', 'Shortages', 'ptGoShortagesText', 'See every package on Fimea’s list, with its dates.'),
+            ('critical.html', 'navEuList', 'EU list', 'ptGoEuText', 'Medicines the EU lists as critical, and which of them are on Fimea’s list.'),
+            ('trends.html', 'navTrends', 'Trends', 'ptGoTrendsText', 'How the number of shortages changes over time.'),
+            ('my.html', 'ptGoMy', 'My medicines', 'ptGoMyText', 'Follow packages on this device and see what changed.')))
     return f'''<section class="pt wrap" id="pt-page">
 <div class="pt-first">
 <h1 id="pt-question" data-i18n="ptQuestion">Is your medicine on the shortage list?</h1>
 <form class="bigsearch pt-search" id="pt-form" action="shortages.html" method="get" role="search">
-<label class="sr-only" for="q" data-i18n="ptLabel">Medicine name</label>
-<div class="searchrow">{search_icon()}<input id="q" name="q" type="search" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search" maxlength="100" aria-describedby="pt-hint"><button type="submit" class="btn" data-i18n="searchButton">Search</button></div>
+<label for="q" data-i18n="ptLabel">Medicine name</label>
+<div class="searchrow"><input id="q" name="q" type="search" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search" maxlength="100" aria-describedby="pt-hint"><button type="submit" class="btn" data-i18n="searchButton">Search</button></div>
 <p class="hint" id="pt-hint" data-i18n="ptHint">E.g. Burana, Panadol, Lantus</p>
 </form>
 <p class="state" id="loading" hidden data-i18n="ptLoading">Loading the list…</p>
@@ -212,17 +212,17 @@ def patient_home():
 <h2 class="sr-only" id="pt-status-title" data-i18n="ptStatusLabel">Fimea’s list today</h2>
 <div class="pt-status-main"><p class="pt-count" id="pt-count"></p>
 <p class="pt-fresh" id="hero-fresh" hidden><span id="hero-file"></span><span id="hero-checked"></span></p></div>
-<div class="pt-week" id="pt-week" hidden><p class="pt-week-head"><strong id="pt-week-title"></strong> <span id="pt-week-since"></span></p><dl class="pt-week-facts" id="pt-week-facts"></dl></div>
+<div class="pt-week" id="pt-week" hidden><p><strong id="pt-week-title"></strong> <span id="pt-week-since"></span> <span id="pt-week-facts"></span></p>
+<p class="pt-week-note" id="pt-week-note" data-i18n="factLeftNote">Packages removed from the list. This does not show that supply returned.</p></div>
 </section>
-<nav class="pt-paths" aria-labelledby="pt-paths-title"><h2 class="sr-only" id="pt-paths-title" data-i18n="pathsTitle">Where to next</h2><ul>{cards}</ul></nav>
+<nav class="pt-paths" aria-labelledby="pt-paths-title"><h2 class="sr-only" id="pt-paths-title" data-i18n="pathsTitle">Where to next</h2><ul>{links}</ul></nav>
 </div>
 <details class="eu-fold eu-notes pt-info"><summary data-i18n="ptInfoTitle">More information</summary>
 <p data-i18n="ptInfoStock">This is not a stock check. A listing does not tell whether the medicine is at your pharmacy.</p>
 <p><span data-i18n="ptInfoSource">Source: Fimea, the Finnish Medicines Agency, open data (CC BY 4.0). The company reports the dates.</span> <a href="https://fimea.fi/en/about_us/open-data" data-fimea="data" data-i18n="sourceLink">Source and licence</a></p>
 <p><a href="about.html" data-i18n="footerFeedback">About and feedback</a></p>
 <p><a href="professionals.html" data-i18n="footerPros">For professionals</a></p></details>
-</section>
-<div class="pt-art">{hero_art()}</div>'''
+</section>'''
 
 
 def home(count, impact=None, soon=0, as_of=''):
