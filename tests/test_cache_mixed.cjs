@@ -176,6 +176,21 @@ test('D6: with an older lib.js kept by the browser, the home search shows the lo
   assert.equal(page.get('pt-results').innerHTML, '');
 });
 
+test('a home page kept from before has no week note: the new script still answers the search and keeps the removed-supply explanation', async () => {
+  const page = load(['patient.js'], {page: 'index', search: '?q=lixiana',
+    files: {'summary.json': fresh.summary, 'week.json': fresh.week, 'current.json': listFile(NEW, [notice()]), 'removed.json': listFile(NEW, []), 'names.json': {names: [], substances: []}}});
+  const get = page.document.getElementById;
+  page.document.getElementById = id => id === 'pt-week-note' ? null : get(id);
+  page.get('loading').hidden = false;
+  page.run(); await settle();
+  assert.equal(page.document.documentElement.dataset.appReady, 'true');
+  assert.ok(page.get('pt-results').innerHTML.includes(en.ptShortage), page.get('pt-results').innerHTML);
+  assert.equal(page.get('loading').hidden, true);
+  assert.equal(page.get('load-error').hidden, true);
+  assert.equal(page.get('pt-week').hidden, false);
+  assert.equal(page.get('pt-week-facts').textContent, `${en.factNew}: 31. ${en.factLeft}: 41. ${en.factLeftNote}`);
+});
+
 test('the new text is in English and Finnish', () => {
   assert.ok(en.mixedBuild && fi.mixedBuild && en.mixedBuild !== fi.mixedBuild);
 });

@@ -169,10 +169,13 @@ function renderExtra() {
   if (box.hidden) return;
   $('pt-week-title').textContent = `${t.factsTitle}.`;
   const mixed = !sameBuild(week, summary);
-  $('pt-week-note').hidden = mixed;   // the note explains "Left the list", so it goes with the numbers
+  // A browser can keep the home page of before this script (the host serves a new file at the old address). It has no note element:
+  // the explanation of "Left the list" is then written after the numbers, in the old week container.
+  const note = $('pt-week-note');
+  if (note) note.hidden = mixed;   // the note explains "Left the list", so it goes with the numbers
   if (mixed) { $('pt-week-since').textContent = t.mixedBuild; $('pt-week-facts').textContent = ''; return; }
   $('pt-week-since').textContent = `${t.factsSince(dateText(week.from))}.`;
-  $('pt-week-facts').textContent = `${t.factNew}: ${numberText(week.new)}. ${t.factLeft}: ${numberText(week.left)}.`;
+  $('pt-week-facts').textContent = `${t.factNew}: ${numberText(week.new)}. ${t.factLeft}: ${numberText(week.left)}.${note ? '' : ` ${t.factLeftNote}`}`;
 }
 // The "My medicines" card: a badge with the number of changes waiting to be seen. It comes from what this device saved (and is checked again once per visit), and shows only when there is something.
 let unsavedChanges = null;   // changes found in this visit that could not be saved (storage full): the badge still counts them
