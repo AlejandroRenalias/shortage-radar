@@ -4,7 +4,10 @@ The comparison and the rules run everywhere. The browser tests need Playwright w
 REQUIRE_BROWSER=1 there makes a missing browser a failure, not a skip).
 """
 import json
+import lzma
 import os
+import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -85,29 +88,39 @@ def test_a_page_that_is_gone_is_a_loss():
         {'address': 'a.html', 'lang': 'en', 'width': 390, 'kind': 'page', 'text': 'a.html'}]
 
 
-def fault(rule='list-row-text', value=15.0, width=390, address='shortages.html', element='td.cell > span'):
-    return {'rule': rule, 'value': value, 'width': width, 'address': address, 'lang': 'en', 'element': element, 'text': 'x'}
+def fault(value=15.0, rule='list-row-text', width=390, address='shortages.html', element='td.cell > span', lang='en'):
+    return {'rule': rule, 'value': value, 'width': width, 'address': address, 'lang': lang, 'element': element, 'text': 'x'}
 
 
-def test_a_known_fault_is_hidden_only_where_and_as_far_as_the_entry_says():
-    entry = {'rule': 'list-row-text', 'page': 'shortages.html*', 'element': 'td.cell > *', 'min_px': 15, 'widths': [390], 'reason': 'r'}
-    assert check_layout.split_known([fault()], [entry]) == ([], [])
-    others = [fault(value=14.5), fault(width=360), fault(address='about.html'), fault(element='li > a'), fault(rule='small-text')]
-    assert check_layout.split_known(others, [entry]) == (others, [entry])
+# Blocker 1: a fault of the base hides only the same fault, as large and as often.
+def test_the_faults_of_the_base_are_not_new():
+    base = [fault(), fault(), fault(404, 'sideways-scroll', element='body')]
+    assert check_layout.compare(list(base), base) == []
+    assert check_layout.compare([fault(15.5), fault(404, 'sideways-scroll', element='body')], base) == []
+
+
+@pytest.mark.parametrize('worse', [
+    fault(14.5), fault(width=360), fault(lang='fi'), fault(address='new.html'), fault(element='li > a'), fault(rule='small-text', value=13),
+])
+def test_a_smaller_text_or_another_place_is_new(worse):
+    assert check_layout.compare([worse], [fault()]) == [worse]
+
+
+def test_a_larger_overflow_or_one_more_occurrence_is_new():
+    base = [fault(404, 'sideways-scroll', element='body'), fault()]
+    wider = fault(2184, 'sideways-scroll', element='body')
+    assert check_layout.compare([wider, fault()], base) == [wider]
+    assert check_layout.compare([*base, fault()], base) == [fault()]
+
+
+def test_no_list_of_exempt_components_is_left():
+    assert not (ROOT / 'design-checks/layout-known.json').exists()
 
 
 def test_content_that_starts_below_the_middle_of_the_desktop_screen_is_a_fault():
     rules = lambda top, width=1440: [f['rule'] for f in check_layout.judge({'found': [], 'firstContent': top}, 'a.html', 'en', width)]
     assert rules(120) == [] and rules(460) == ['empty-first-screen'] and rules(None) == ['empty-first-screen']
     assert rules(2000, width=390) == []
-
-
-def test_every_known_fault_has_its_fields():
-    for entry in json.loads((ROOT / check_pages.KNOWN).read_text(encoding='utf-8')):
-        assert entry['reason'] and entry['page'] and entry['element']
-        assert set(entry.get('widths', [])) <= set(check_layout.WIDTHS)
-        assert ('min_px' in entry) == (entry['rule'] in check_layout.SIZE_RULES)
-    assert isinstance(json.loads((ROOT / check_pages.ALLOWED).read_text(encoding='utf-8')), list)
 
 
 def test_the_shards_are_all_the_visits_once():
@@ -152,7 +165,7 @@ def rules(browser, html, width=360):
 
 def collected(browser, html):
     view = opened(browser, html, 390)
-    out = view.evaluate(check_elements.COLLECT, [check_elements.NOTICES, check_elements.SAFETY_WORDS])
+    out = view.evaluate(check_elements.COLLECT, check_elements.arguments())
     view.close()
     return out
 
@@ -196,3 +209,111 @@ def test_the_browser_collects_buttons_menu_links_and_warnings(browser):
 def test_the_browser_sees_what_was_removed_or_hidden(browser, before, after, kind):
     changed = GOOD.replace(before, after)
     assert [k for k, _, _ in check_elements.missing(collected(browser, GOOD), collected(browser, changed))] == [kind]
+
+
+# Blocker 2: a small negative margin or a transform does not excuse a box that is wider than its container.
+@pytest.mark.parametrize('style', ['margin-left:-2px', 'transform:translateX(1px)'])
+def test_a_box_wider_than_its_container_is_found_inside_the_window(browser, style):
+    html = GOOD.replace('<h1>', f'<div style="width:100px;margin-left:20px"><div style="width:150px;height:20px;{style}"></div></div><h1>')
+    assert 'overflows-container' in rules(browser, html)
+
+
+def test_a_bleed_that_the_negative_margin_declares_is_no_fault(browser):
+    assert rules(browser, GOOD.replace('<h1>', '<div style="width:100px;margin-left:20px"><div style="margin-right:-44px;height:20px"></div></div><h1>')) == set()
+
+
+# Blocker 3: only text that can be seen counts for the first screen.
+def test_clipped_text_above_the_content_does_not_fill_the_first_screen(browser):
+    html = GOOD.replace('<main>', '<main><div style="height:20px;overflow:hidden"><h2 style="position:relative;top:-300px;margin:0">Clipped away</h2></div>'
+                        '<div style="height:1000px"></div>')
+    assert 'empty-first-screen' in rules(browser, html, 1440)
+
+
+# Blocker 5: a warning that cannot be seen is gone.
+STALE = '<p class="stale">The list may be out of date.</p>'
+
+
+@pytest.mark.parametrize('hidden', [
+    '<div style="opacity:0">{}</div>', '<div style="height:0;overflow:hidden">{}</div>', '<div style="height:6px;overflow:hidden">{}</div>',
+    '<div style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">{}</div>', '<div style="clip-path:inset(50%)">{}</div>',
+    '<div style="position:absolute;left:-9999px">{}</div>', '<div style="color:transparent">{}</div>',
+])
+def test_an_invisible_data_age_warning_is_lost(browser, hidden):
+    base = GOOD.replace('<h1>', STALE + '<h1>')
+    got = check_elements.missing(collected(browser, base), collected(browser, base.replace(STALE, hidden.format(STALE))))
+    assert [(k, t) for k, t, _ in got] == [('warning', 'The list may be out of date.')]
+
+
+def test_a_warning_in_a_fold_that_the_reader_can_open_is_kept(browser):
+    base = GOOD.replace('<h1>', STALE + '<h1>')
+    view = opened(browser, base.replace(STALE, f'<details><summary>More</summary>{STALE}</details>'), 390)
+    view.evaluate(check_pages.OPEN_FOLDS)
+    after = view.evaluate(check_elements.COLLECT, check_elements.arguments())
+    view.close()
+    assert check_elements.missing(collected(browser, base), after) == []
+
+
+# Blocker 4: the safety and freshness notes are listed by their text key, so one cannot go just because of its markup or wording.
+def about_page(tmp_path, html_change=lambda h: h):
+    import assets
+    import pages
+    assets.publish(tmp_path)
+    meta = dict(pages.PAGES['about'], script='about.js')
+    (tmp_path / 'about.html').write_text(html_change(pages.document('about', pages.about(), meta=meta)), encoding='utf-8')
+
+
+@pytest.mark.parametrize('lang', ['en', 'fi'])
+def test_removing_a_real_limit_from_the_about_page_is_a_loss(browser, tmp_path, lang):
+    views = {}
+    for name, change in (('base', lambda h: h), ('head', lambda h: re.sub(r'<li data-i18n="aboutLim3">.*?</li>', '', h, count=1))):
+        about_page(tmp_path / name, change)
+        server = check_pages.serve(tmp_path / name)
+        view = browser.new_page()
+        view.add_init_script(f"localStorage.setItem('language', '{lang}')")
+        view.goto(f'http://127.0.0.1:{server.server_port}/about.html')
+        view.wait_for_selector('html[data-app-ready="true"]', state='attached')
+        views[name] = view.evaluate(check_elements.COLLECT, check_elements.arguments())
+        view.close()
+        server.shutdown()
+    lost = [text for kind, text, _ in check_elements.missing(views['base'], views['head']) if kind == 'warning']
+    expected = {'en': 'A package that leaves the list is not proof that supply is back.', 'fi': None}[lang]
+    assert len(lost) == 1 and (expected is None or lost[0] == expected)
+
+
+def test_every_listed_safety_key_is_a_text_in_both_languages():
+    script = "const c = new Function(require('fs').readFileSync('site/i18n.js', 'utf8') + ';return copy')(); console.log(JSON.stringify({en: c.en, fi: c.fi}))"
+    texts = json.loads(subprocess.run(['node', '-e', script], cwd=ROOT, capture_output=True, text=True, encoding='utf-8', check=True).stdout)
+    assert {f'aboutLim{n}' for n in range(1, 6)} | {f'aboutNot{n}' for n in (1, 2, 3)} | {'stale', 'ptInfoStock'} <= set(check_elements.SAFETY_KEYS)
+    for key in check_elements.SAFETY_KEYS:
+        assert all(isinstance(texts[lang].get(key), str) for lang in ('en', 'fi')), key
+
+
+# Blocker 6: a pull request that changes data: both builds read that data on the same build date, each with its own code.
+def checkout(root, code, rows):
+    for path, text in {
+        'scripts/build.py': "from datetime import date, datetime, timezone\nfrom pathlib import Path\n"
+                            "rows = Path('data/rows.txt').read_text()\n"
+                            f"Path('site/out.txt').write_text(f'{code} {{rows}} {{date.today()}} {{datetime.now(timezone.utc).date()}}')\n",
+        'site/style.css': code, '.gitignore': 'site/out.txt\nsite/old.html\n',
+        'data/rows.txt': rows, 'data/snapshots/2026-11-07.txt': 'x', 'data/source/last-check.json': '{"last_checked": "2026-11-08"}',
+        'data/register/baseline.json': json.dumps({'register_last_modified': 'x', 'register_date': '2026-11-08', 'register_file': 'r.xml'}),
+    }.items():
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text(text, encoding='utf-8')
+    with lzma.open(root / 'data/register/baseline.xml.xz', 'wb') as packed:
+        packed.write(b'<r/>')
+    (root / 'site/old.html').write_text('left over from an earlier local build', encoding='utf-8')
+    subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+
+
+def test_a_data_only_change_is_built_into_both_sites_on_the_same_day(tmp_path):
+    checkout(tmp_path / 'base', 'base-code', 'old-rows')
+    checkout(tmp_path / 'head', 'head-code', 'new-rows')
+    out = {}
+    for name in ('base', 'head'):
+        built = check_pages.stage(tmp_path / name, tmp_path / 'head', tmp_path / 'staged' / name)
+        check_pages.build(built)
+        out[name] = (built / 'site/out.txt').read_text()
+        assert not (built / 'site/old.html').exists()
+    assert out == {name: f'{name}-code new-rows 2026-11-08 2026-11-08' for name in ('base', 'head')}
+    assert (tmp_path / 'base/data/rows.txt').read_text() == 'old-rows'
