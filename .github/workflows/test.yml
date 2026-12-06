@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -56,4 +56,4 @@ jobs:
           REQUIRE_BROWSER: '1'
       # The first parent of the pull request's merge commit is the tip of the base branch.
       - run: git worktree add ../base HEAD^1
-      - run: python scripts/check_pages.py --build --base ../base --shard ${{ matrix.shard }}/3
+      - run: python scripts/check_pages.py --build --base ../base --shard ${{ matrix.shard }}/4
