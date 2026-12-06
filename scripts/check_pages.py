@@ -3,6 +3,7 @@
     python scripts/check_pages.py                    layout of site/
     python scripts/check_pages.py --base ../base     also compare with the pages built in ../base (a checkout of the base branch)
     python scripts/check_pages.py --build ...        build the pages first, from the repository's own data (no download)
+    python scripts/check_pages.py --shard 1/3 ...    one third of the pages (CI runs the thirds side by side)
 
 Every page is opened in Finnish and English. Pages that show one package, group or search get one example of each kind of case. The
 browser's clock is set to the date of the data, so a build gives the same pages on any day; some pages are opened once more a month later,
@@ -120,45 +121,30 @@ async def settle(page, pending, errors):
     await page.evaluate('document.fonts.ready.then(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))')
 
 
-async def open_page(context, base_url, address, scenario):
-    """(page, load faults)."""
+async def open_page(browser, base_url, address, scenario, lang, width, follow, snapshot):
+    """(context, page, load faults). Every view has its own browser context, so what one page stores cannot change another."""
+    context = await browser.new_context(reduced_motion='reduce', viewport={'width': width, 'height': check_layout.HEIGHT})
+    await context.add_init_script(f"try {{ localStorage.setItem('language', {json.dumps(lang)}); localStorage.setItem({json.dumps(FOLLOW_KEY)}, {json.dumps(follow or '')}) }} catch (_) {{}}")
+    if snapshot:
+        day = datetime.fromisoformat(snapshot).replace(hour=12, tzinfo=timezone.utc)
+        await context.clock.set_fixed_time(day + timedelta(days=30 if scenario == 'month-later' else 0))
     page, pending, errors = await context.new_page(), set(), []
     page.on('request', lambda r: pending.add(r))
     page.on('requestfinished', lambda r: pending.discard(r))
     page.on('requestfailed', lambda r: pending.discard(r))
     page.on('pageerror', lambda error: errors.append(f'script error: {error}'))
-    width = context.load_width
-    await page.set_viewport_size({'width': width, 'height': check_layout.HEIGHT})
     await page.goto(base_url + address, wait_until='load')
     await settle(page, pending, errors)
     if scenario == 'dialog' and await page.locator('#pharm-btn').count():
         await page.click('#pharm-btn')
         await settle(page, pending, errors)
-    return page, errors
-
-
-async def contexts_for(browser, follow, snapshot):
-    """One browser context for each language, load width and clock."""
-    day = datetime.fromisoformat(snapshot).replace(hour=12, tzinfo=timezone.utc) if snapshot else None
-    out = {}
-    for lang in LANGS:
-        for width, _ in check_layout.LOADS:
-            for later in (False, True):
-                context = await browser.new_context(reduced_motion='reduce', viewport={'width': width, 'height': check_layout.HEIGHT})
-                script = f"try {{ localStorage.setItem('language', {json.dumps(lang)}); localStorage.setItem({json.dumps(FOLLOW_KEY)}, {json.dumps(follow or '')}) }} catch (_) {{}}"
-                await context.add_init_script(script)
-                if day:
-                    await context.clock.set_fixed_time(day + timedelta(days=30 if later else 0))
-                context.load_width = width
-                out[lang, width, later] = context
-    return out
+    return context, page, errors
 
 
 async def run_site(browser, site, todo, follow, snapshot, layout):
     """Open every visit. Returns ({(address, scenario, lang, width): collected elements}, layout faults)."""
     server = serve(site)
     base_url = f'http://127.0.0.1:{server.server_port}/'
-    contexts = await contexts_for(browser, follow, snapshot)
     elements, faults = {}, []
     jobs = asyncio.Queue()
     for address, scenario in todo:
@@ -173,7 +159,7 @@ async def run_site(browser, site, todo, follow, snapshot, layout):
             name = f'{address} [{scenario}]' if scenario else address
             if not (site / (urlsplit(address).path or 'index.html')).is_file():
                 continue
-            page, errors = await open_page(contexts[lang, load_width, scenario == 'month-later'], base_url, address, scenario)
+            context, page, errors = await open_page(browser, base_url, address, scenario, lang, load_width, follow, snapshot)
             elements[address, scenario, lang, load_width] = await page.evaluate(check_elements.COLLECT, [check_elements.NOTICES, check_elements.SAFETY_WORDS])
             if layout:
                 faults.extend({'rule': 'page-error', 'element': 'page', 'value': 0, 'text': e[:120], 'address': name, 'lang': lang, 'width': load_width} for e in errors)
@@ -188,13 +174,11 @@ async def run_site(browser, site, todo, follow, snapshot, layout):
                         # The trends chart is drawn again a moment after a resize.
                         await page.wait_for_timeout(250 if address.startswith('trends') else 20)
                     faults.extend(f for f in check_layout.judge(await page.evaluate(probe), name, lang, width) if f['rule'] != 'empty-first-screen')
-            await page.close()
+            await context.close()
 
     try:
         await asyncio.gather(*(worker() for _ in range(PARALLEL)))
     finally:
-        for context in contexts.values():
-            await context.close()
         server.shutdown()
     return elements, faults
 
@@ -209,10 +193,23 @@ def losses(base, head):
     return out
 
 
-async def check(root, base_root):
+def shard_of(todo, shard):
+    """The part `shard` = (number from 1, count) of the visits. The parts share nothing and together are all of them."""
+    number, count = shard
+    return todo[number - 1::count]
+
+
+async def check(root, base_root, shard=(1, 1)):
     from playwright.async_api import async_playwright
     site = root / 'site'
-    todo = visits(site)
+    base_site = base_root and base_root / 'site'
+    base_visits = visits(base_site) if base_root else []
+    if base_root and not base_visits:
+        raise SystemExit(f'no pages in {base_site}: build the base branch first')
+    # The base's addresses are also opened here, so a page whose address the data no longer names is still compared.
+    todo = shard_of(list(dict.fromkeys([*visits(site), *base_visits])), shard)
+    if not todo:
+        raise SystemExit(f'no pages in {site}: build it first')
     _, follow = samples(site)
     snapshot = (read_json(site / 'source.json') or {}).get('snapshot_date')
     async with async_playwright() as playwright:
@@ -225,23 +222,20 @@ async def check(root, base_root):
         print(f'\nLayout: {len(new)} new faults, {len(faults) - len(new)} known ({KNOWN})')
         for line in check_layout.report(new):
             print('  ' + line)
-        for entry in unused:
+        for entry in unused if shard[1] == 1 else []:
             print(f'  note: no page has this known fault now, remove the entry: {entry["rule"]} {entry["page"]} {entry["element"]}')
         failed |= bool(new)
         if base_root:
-            base_site = base_root / 'site'
             started = time.monotonic()
-            base_todo = visits(base_site)
-            base, _ = await run_site(browser, base_site, base_todo, follow, snapshot, layout=False)
-            if not base:
-                raise SystemExit(f'no pages in {base_site}: build the base branch first')
+            in_base = set(base_visits)
+            base, _ = await run_site(browser, base_site, [v for v in todo if v in in_base], follow, snapshot, layout=False)
             entries = check_elements.new_entries(read_json(root / ALLOWED, []), read_json(base_root / ALLOWED, []))
             lost = losses(base, head)
             bad, spare = check_elements.judge(lost, entries)
             print(f'\nNothing lost: {len(base)} base page views compared in {time.monotonic() - started:.0f} s; {len(bad)} losses, {len(lost) - len(bad)} allowed ({ALLOWED})')
             for line in check_elements.report(bad):
                 print('  ' + line)
-            for entry in spare:
+            for entry in spare if shard[1] == 1 else []:
                 print(f'  note: this new allow-list entry matches nothing: {entry}')
             failed |= bool(bad)
         await browser.close()
@@ -253,11 +247,14 @@ def main(argv=None):
     parser.add_argument('--root', type=Path, default=ROOT, help='checkout with a built site/')
     parser.add_argument('--base', type=Path, help='checkout of the base branch with a built site/')
     parser.add_argument('--build', action='store_true', help='build the site (and the base site) first')
+    parser.add_argument('--shard', default=(1, 1), type=lambda s: tuple(int(x) for x in s.split('/')), help='check one part of the pages, e.g. 1/3')
     args = parser.parse_args(argv)
+    if len(args.shard) != 2 or not 1 <= args.shard[0] <= args.shard[1]:
+        parser.error('--shard is NUMBER/COUNT, e.g. 1/3')
     if args.build:
         for root in filter(None, (args.root, args.base)):
             build(root.resolve())
-    return asyncio.run(check(args.root.resolve(), args.base and args.base.resolve()))
+    return asyncio.run(check(args.root.resolve(), args.base and args.base.resolve(), args.shard))
 
 
 if __name__ == '__main__':
