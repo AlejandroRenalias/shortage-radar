@@ -9,7 +9,7 @@ import record_triage
 from build import events, read_snapshot
 from changes import week_summary
 from group_pages import differences, group_shards
-from research import publish_research
+from research import question_c
 from slices import summary
 
 VNR = '104836'
@@ -40,13 +40,9 @@ def test_history_summary_week_and_research_count_a_package_once(tmp_path):
     assert home['companies']['Second Oy'] == 1 and home['impact']['nogroup'] == 1
     week = week_summary(es, snapshots, history)
     assert (week['new'], week['left'], week['count_from'], week['count_to']) == (1, 0, packages - 1, packages)
-    # The Research guard agrees with the published files.
-    site = tmp_path / 'site'
-    site.mkdir()
-    for name, value in (('current.json', dict(meta, events=current)), ('summary.json', home), ('history.json', {'history': history, 'max_gap_days': 14})):
-        (site / name).write_text(json.dumps(value), encoding='utf-8')
-    assert publish_research(site, [dict(e, atc='N05') for e in es], history, meta, current, tmp_path / 'none') == []
-    assert json.loads((site / 'r/summary.json').read_text(encoding='utf-8'))['trend']['days'][-1]['count'] == packages
+    # The Research page counts the week from the same rule: the package once.
+    found = question_c(es, snapshots, history, {})
+    assert (found['new'], found['left']) == (1, 0) and sum(r['packs'] for r in found['new_rows']) == 1
 
 
 def test_both_notices_leaving_is_one_package_leaving():

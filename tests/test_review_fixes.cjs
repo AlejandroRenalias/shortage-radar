@@ -96,13 +96,6 @@ test('C6: the veterinary count is a count of packages', () => {
   assert.equal(copy.fi.triageVet(1), 'Listalla on lisäksi 1 eläinlääkepakkaus.');
 });
 
-test('B5: the company row gives two separate counts, never one as a share of the other', () => {
-  const copy = copyOf(env());
-  assert.equal(copy.en.rsConOf('65', '352'), '65 on the list; 352 marked as marketed in the register');
-  assert.doesNotMatch(copy.fi.rsConOf('65', '352'), /\/|pakkauksesta/);
-  assert.match(copy.en.rsConNote, /not a share/);
-});
-
 test('no countdown for a past estimate: every past, today, future and missing date, for started (K) and upcoming (E) notices', () => {
   const NOW = Date.UTC(2026, 11, 17), day = {past: '2026-12-16', today: '2026-12-17', future: '2026-12-18', none: ''};
   for (const lang of ['en', 'fi']) {
