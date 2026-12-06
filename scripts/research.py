@@ -4,15 +4,16 @@ a question whose data cannot be used is null in r/summary.json, a `::warning::` 
 `a` Which medicines have no other pack of the same medicine outside the shortage list?
     The same medicine is the same active substances, strength and dosage form, read from the Kanta release that pack_size.py verified for the
     day (kanta.medicines). A medicine counts when it has an ongoing notice and no other pack of it is off the shortage file (upcoming notices
-    are on the file too) and not ruled out of the market by the Fimea register. Nor may any package of the Fimea substitution group of its
+    are on the file too) and not ruled out of the market by the Fimea register. The other packs are looked for in both Kanta and the register,
+    because a pack can be in one only (a special licence pack is not in Kanta). Nor may any package of the Fimea substitution group of its
     listed packs be so. Only human medicines. Whenever the data does not tell, the medicine does not count: a pack of a strength written in
     another way, a pack without a form, a pack the register does not know, the same ATC code under another substance number. A false
     "no other pack" is worse than a missed one.
 `b` Do the estimated end dates hold? Totals only: no company, medicine or group.
     One listing period for each package (an absence of MERGE_DAYS days or less does not split it) in the captures after the last long gap.
     The estimate is the first end date the archive shows for the period; periods count when that date is not before the first sight and at
-    least WINDOW_DAYS days before the latest capture, so each outcome is known. The outcome compares the estimate with the first capture
-    without the package; a package still listed counts as later. Leaving the list often only means that the date passed.
+    least WINDOW_DAYS days before the latest capture. The outcome compares the estimate with the first capture without the package; a package
+    still listed at the latest capture always counts as later, and the days until that capture are a lower limit. Leaving the list often only means that the date passed.
 `c` What changed this week? The packages of changes.week_events, the same rule and numbers as week.json (home and Trends pages).
 
 The file is checked against the published current.json and week.json, read back from disk; any difference withholds it. The build never
@@ -35,6 +36,7 @@ V = 2
 META_KEYS = ('archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked')
 QUESTIONS = ('a', 'b', 'c')
 MERGE_DAYS = 7
+MIN_ATC_AGREEMENT = 0.95
 WINDOW_DAYS = 14
 # With fewer periods than this, shares say too little and question b is left out.
 MIN_CASES = 50
@@ -99,7 +101,24 @@ def names(event, med=None):
 
 
 def _row(event, med):
-    return {'vnr': event['NordicArticleNumber'], 'name': names(event, med), 'strength': event.get('strength', ''), 'form': event.get('form', '')}
+    """The strength is the register's; where the register gives none (one product with several strengths), the package's own from Kanta;
+    '' when neither tells, and then the row is not shown."""
+    strength = (event.get('strength') or '').strip() or (med or {}).get('strength', '')
+    return {'vnr': event['NordicArticleNumber'], 'name': names(event, med), 'strength': strength, 'form': event.get('form', '')}
+
+
+def substance_words(names):
+    """What tells the substances of two sources apart when in doubt: the first word of each name, so salts, esters and water of
+    crystallisation ("Quetiapine fumarate", "Quetiapine") do not."""
+    return frozenset(name.casefold().split()[0] for name in names if name.strip())
+
+
+def check_atc(current, medicines):
+    """The ATC codes of Kanta are used to find other packs: they must be the register's for the listed packages."""
+    pairs = [(e['atc'], med['atc']) for e in current if e.get('atc') and (med := _medicine_of(medicines, e))]
+    same = sum(a == b for a, b in pairs)
+    if not pairs or same < MIN_ATC_AGREEMENT * len(pairs):
+        raise ValueError(f'The ATC code of Kanta is the register\'s for only {same} of {len(pairs)} listed notices')
 
 
 def _medicine_of(medicines, event):
@@ -110,9 +129,10 @@ def _medicine_of(medicines, event):
 def question_a(current, register_packs, members, medicines):
     """{'count', 'total', 'rows'}: of `total` medicines with an ongoing notice, `count` have no other pack. `current` are the notices on the
     list, `register_packs` and `members` come from build.register, `medicines` from kanta.medicines."""
+    check_atc(current, medicines)
     listed = {e['NordicArticleNumber'] for e in current}
     listed |= {e['current_vnr'] for e in current if e.get('current_vnr')}
-    old = {x: vnr for vnr, p in register_packs.items() for x in p['old'] if x not in register_packs}
+    old = {x: vnr for vnr, p in register_packs.items() if not vnr.startswith('#') for x in p['old'] if x not in register_packs}
 
     def could_be_free(vnr):
         """Not on the shortage file and not surely off the market. A package the register does not know could be."""
@@ -131,7 +151,32 @@ def question_a(current, register_packs, members, medicines):
         elif not m['substances']:
             unplaced.append(m)     # nothing says what it is: it could be any medicine of its form and strength
 
+    register_by_words, register_by_atc, register_unplaced = {}, {}, []
+    for key, record in register_packs.items():
+        if not could_be_free(key):
+            continue
+        for p in record['products']:
+            if p['human'] is False:
+                continue
+            words = substance_words(p['substances'])
+            if words:
+                register_by_words.setdefault(words, []).append(p)
+            if p['atc']:
+                register_by_atc.setdefault(p['atc'], []).append(p)
+            elif not words:
+                register_unplaced.append(p)
+
+    def other_in_register(med, event):
+        words = substance_words((event.get('substances') or '').split(', '))
+        strength = (event.get('strength') or '').strip() or med['strength']
+        # A record with neither substance nor ATC code (homeopathic products) could be this medicine only if it has the very same strength.
+        nameless = [p for p in register_unplaced if strength_signature(p['strength']) == strength_signature(strength)]
+        same = register_by_words.get(words, []) + register_by_atc.get(event.get('atc'), []) + register_by_atc.get(med['atc'], []) + nameless
+        return any((not p['form'] or not event.get('form') or p['form'] == event['form']) and not strengths_differ(p['strength'], strength) for p in same)
+
     def other_pack(med, event):
+        if other_in_register(med, event):
+            return True
         same = free_by_substances.get(med['substances'], []) + free_by_atc.get(med['atc'], []) + unplaced
         if any((not m['form'] or m['form'] == med['form']) and not strengths_differ(m['strength'], med['strength']) for m in same):
             return True
@@ -207,7 +252,8 @@ def question_b(snapshots):
             continue
         gone = days[period[-1] + 1] if period[-1] + 1 < len(days) else None
         late = days_between(estimate, gone or last)
-        outcome = 'later' if late > WINDOW_DAYS else 'earlier' if gone and late < -WINDOW_DAYS else 'within'
+        # Still listed: it has not left near its date, whatever the days so far (at least WINDOW_DAYS); `late` is a lower limit.
+        outcome = 'later' if gone is None or late > WINDOW_DAYS else 'earlier' if late < -WINDOW_DAYS else 'within'
         cases.append((outcome, late, gone))
         estimates.append(estimate)
     if len(cases) < MIN_CASES:
@@ -223,7 +269,8 @@ def question_b(snapshots):
 # ---- c
 def question_c(events, snapshots, history, medicines, no_other=()):
     """The packages that changes.week_events counts, one row for each medicine, strength, form and outcome. `no_other` are the rows of
-    question a: a new row of such a medicine is marked and comes first."""
+    question a: a new row of such a medicine is marked and comes first. A package whose strength is not known is counted but has no row
+    (`new_unlisted`, `left_unlisted`), because its row could not be told from that of another strength."""
     found = week_events(events, snapshots, history)
     if found is None:
         return None
@@ -241,6 +288,8 @@ def question_c(events, snapshots, history, medicines, no_other=()):
         for e in chosen:
             facts = describe(e)
             row = dict(_row(e, _medicine_of(medicines, e)), **facts)
+            if not row['strength']:
+                continue
             key = (row['name']['fi'], row['name']['en'], row['strength'], row['form'], *facts.values())
             out.setdefault(key, dict(row, packs=0))['packs'] += 1
         return list(out.values())
@@ -256,7 +305,8 @@ def question_c(events, snapshots, history, medicines, no_other=()):
     left_rows.sort(key=lambda r: (r['date'], r['name']['fi'].casefold()), reverse=True)
     return {'from': base['date'], 'to': history[-1]['date'], 'days': days_between(base['date'], history[-1]['date']),
             'new': len(new), 'left': len(left), 'upcoming': sum(map(upcoming, new)), 'reached': sum(map(reached, left)),
-            'new_rows': new_rows, 'left_rows': left_rows}
+            'new_rows': new_rows, 'left_rows': left_rows,
+            'new_unlisted': len(new) - sum(r['packs'] for r in new_rows), 'left_unlisted': len(left) - sum(r['packs'] for r in left_rows)}
 
 
 # ---- publishing
@@ -309,12 +359,12 @@ def differences(doc, site):
         why.append('meta')
     ongoing = {e['NordicArticleNumber'] for e in current['events'] if e.get('Valid') == 'K'}
     a, b, c = (doc[q] for q in QUESTIONS)
-    if a and (a['count'] != len(a['rows']) or a['count'] > a['total'] or any(r['vnr'] not in ongoing for r in a['rows'])):
+    if a and (a['count'] != len(a['rows']) or a['count'] > a['total'] or any(r['vnr'] not in ongoing or not r['strength'] for r in a['rows'])):
         why.append('a')
     if b and (b['within'] + b['later'] + b['earlier'] != b['n'] or b['within_after'] > b['within'] or b['later_listed'] > b['later']):
         why.append('b')
     if c and (week is None or any(c[k] != week[k] for k in ('from', 'to', 'days', 'new', 'left'))
-              or any(sum(r['packs'] for r in c[f'{k}_rows']) != c[k] for k in ('new', 'left'))):
+              or any(sum(r['packs'] for r in c[f'{k}_rows']) + c[f'{k}_unlisted'] != c[k] for k in ('new', 'left'))):
         why.append('week')
     return why
 

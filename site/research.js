@@ -22,7 +22,7 @@ const ROW = ['vnr', 'name', 'strength', 'form', 'packs'];
 function validRows(rows, extra, test) {
   return Array.isArray(rows) && rows.every(r => sameKeys(r, [...ROW, ...extra]) && isString(r.vnr) && /^[0-9]{6}$/.test(r.vnr)
     && sameKeys(r.name, ['fi', 'en']) && isString(r.name.fi) && r.name.fi !== '' && isString(r.name.en) && r.name.en !== ''
-    && isString(r.strength) && isString(r.form) && Number.isInteger(r.packs) && r.packs >= 1 && test(r));
+    && isString(r.strength) && r.strength !== '' && isString(r.form) && Number.isInteger(r.packs) && r.packs >= 1 && test(r));
 }
 function validA(a) {
   return sameKeys(a, ['count', 'total', 'rows']) && isCount(a.count) && isCount(a.total) && a.count <= a.total
@@ -35,11 +35,11 @@ function validB(b) {
     && (b.later ? isCount(b.median_late) : b.median_late === null) && ['from', 'to', 'first_capture', 'last_capture'].every(k => realDate(b[k]));
 }
 function validC(c) {
-  return sameKeys(c, ['from', 'to', 'days', 'new', 'left', 'upcoming', 'reached', 'new_rows', 'left_rows']) && realDate(c.from) && realDate(c.to) && c.from < c.to
-    && ['days', 'new', 'left', 'upcoming', 'reached'].every(k => isCount(c[k])) && c.upcoming <= c.new && c.reached <= c.left
+  return sameKeys(c, ['from', 'to', 'days', 'new', 'left', 'upcoming', 'reached', 'new_rows', 'left_rows', 'new_unlisted', 'left_unlisted']) && realDate(c.from) && realDate(c.to) && c.from < c.to
+    && ['days', 'new', 'left', 'upcoming', 'reached', 'new_unlisted', 'left_unlisted'].every(k => isCount(c[k])) && c.upcoming <= c.new && c.reached <= c.left
     && validRows(c.new_rows, ['date', 'upcoming', 'no_other'], r => realDate(r.date) && typeof r.upcoming === 'boolean' && typeof r.no_other === 'boolean')
     && validRows(c.left_rows, ['date', 'reached'], r => realDate(r.date) && typeof r.reached === 'boolean')
-    && sum(c.new_rows.map(r => r.packs)) === c.new && sum(c.left_rows.map(r => r.packs)) === c.left;
+    && sum(c.new_rows.map(r => r.packs)) + c.new_unlisted === c.new && sum(c.left_rows.map(r => r.packs)) + c.left_unlisted === c.left;
 }
 function validData(d) {
   if (!sameKeys(d, ['v', 'archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked', 'kanta', 'a', 'b', 'c'])) return false;
@@ -83,6 +83,9 @@ function rowList(head, rows, showAll) {
 }
 const method = parts => add(el('details', 'rs-how'), el('summary', null, copy[language].rsHow), ...parts.map(text => el('p', null, text)));
 
+// The packages that have no row because their strength is not known.
+const unlisted = k => k ? el('p', 'rs-counts', copy[language].rsCUnlisted(numberText(k))) : null;
+
 // ---- The questions, in menu order. A further question is one more entry here and one more key in the file.
 const QUESTIONS = [
   {key: 'a', id: 'no-other-pack', text: 'rsA', value: a => numberText(a.count), body(a) {
@@ -107,8 +110,8 @@ const QUESTIONS = [
       (r.upcoming ? t.rsStarts : t.rsStarted)(shortDate(r.date))));
     const leftRows = c.left_rows.map(r => row(r, [r.packs > 1 ? t.rsPacks(n(r.packs)) : '', r.reached ? t.rsReached : t.rsBefore], shortDate(r.date)));
     return [el('p', 'rs-answer', t.rsCAnswer(n(c.new), n(c.left), shortDate(c.from), dateText(c.to))), el('p', 'rs-counts', t.rsCShort),
-      el('h3', null, t.rsCNew), rowList([t.rsMedicine, t.rsCStart], newRows, t.rsShowRows(n(newRows.length))),
-      el('h3', null, t.rsCLeft), rowList([t.rsMedicine, t.rsCGone], leftRows, t.rsShowRows(n(leftRows.length))),
+      el('h3', null, t.rsCNew), rowList([t.rsMedicine, t.rsCStart], newRows, t.rsShowRows(n(newRows.length))), unlisted(c.new_unlisted),
+      el('h3', null, t.rsCLeft), rowList([t.rsMedicine, t.rsCGone], leftRows, t.rsShowRows(n(leftRows.length))), unlisted(c.left_unlisted),
       method([t.rsCHow(dateText(c.from), n(c.days)), t.rsCRows(n(c.upcoming), n(c.new), n(c.reached), n(c.left))])];
   }}
 ];

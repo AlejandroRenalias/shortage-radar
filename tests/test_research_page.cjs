@@ -33,7 +33,7 @@ function sample() {
     v: 2, archive_start: '2024-11-18', snapshot_date: '2026-12-05', source_metadata: {}, generated_at: '2026-12-05T05:00:00+00:00', last_checked: null, kanta: {version: '2026.024'},
     a: {count: 7, total: 40, rows: rows(7, {end: '2027-04-19'})},
     b: {n: 100, within: 54, within_after: 40, later: 40, later_listed: 25, earlier: 6, median_late: 35, from: '2026-09-15', to: '2026-11-21', first_capture: '2026-09-15', last_capture: '2026-12-05'},
-    c: {from: '2026-11-28', to: '2026-12-05', days: 7, new: 3, left: 2, upcoming: 1, reached: 1,
+    c: {from: '2026-11-28', to: '2026-12-05', days: 7, new: 3, left: 2, upcoming: 1, reached: 1, new_unlisted: 0, left_unlisted: 0,
         new_rows: [item('200000', {date: '2026-12-08', upcoming: true, no_other: true}), item('200001', {packs: 2, date: '2026-11-30', upcoming: false, no_other: false})],
         left_rows: [item('300000', {date: '2026-12-05', reached: true}), item('300001', {date: '2026-12-05', reached: false})]},
   };
@@ -123,6 +123,7 @@ test('the answers: first five rows, the rest behind Show all, a note of what is 
   assert.match(nb(c.textContent), /no other pack found outside the list/);
   assert.match(nb(c.textContent), /estimated end date reached/);
   assert.match(nb(c.textContent), /Leaving the list does not prove that supply returned/);
+  assert.doesNotMatch(nb(c.textContent), /does not give their strength/);
   for (const p of panels()) assert.equal(p.byClass('rs-how').length, 1);
   assert.match(f.text, /Kela, Pharmaceutical Database \(CC BY 4\.0\)\..*Data date 5 Dec 2026\./);
 });
@@ -133,6 +134,7 @@ test('a bad file or a failed request shows only the neutral message', async () =
     a_count: d => { d.a.count = 8; }, a_total: d => { d.a.total = 3; }, a_kanta: d => { d.kanta = null; }, vnr: d => { d.a.rows[0].vnr = '1"><'; }, a_end: d => { d.a.rows[0].end = 'soon'; },
     a_name: d => { d.a.rows[0].name.en = ''; }, b_sum: d => { d.b.within += 1; }, b_after: d => { d.b.within_after = 55; }, b_median: d => { d.b.median_late = null; },
     b_company: d => { d.b.companies = []; }, c_sum: d => { d.c.new = 4; }, c_left: d => { d.c.left_rows.pop(); }, c_flag: d => { d.c.new_rows[0].upcoming = 'yes'; }, c_order: d => { d.c.to = d.c.from; },
+    no_strength: d => { d.a.rows[0].strength = ''; }, c_unlisted: d => { d.c.new_unlisted = 1; },
   };
   for (const [name, mutate] of Object.entries(mutations)) {
     const d = clone(sample()); mutate(d);
@@ -144,6 +146,12 @@ test('a bad file or a failed request shows only the neutral message', async () =
   assert.match((await flow('reject', 'fi')).text, /Vastauksia ei voi nyt näyttää/);
   await flow(sample());
   assert.equal(buttons().length, 3);
+});
+
+test('packages of unknown strength have no row and are said in a line under the list', async () => {
+  const d = sample(); d.c.new = 5; d.c.new_unlisted = 2;
+  await flow(d);
+  assert.match(nb(panels()[2].textContent), /their strength: 2\./);
 });
 
 test('text from the file is put in as text, and the page never writes HTML', async () => {

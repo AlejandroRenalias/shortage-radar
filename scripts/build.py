@@ -162,13 +162,15 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     records that have the VNR as their own; a VNR that is only an old VNR of a record has None.
     When `names` is a dict, it is filled with {'trade': Counter of every trade name, 'substances': Counter of every active substance name,
     'strengths': {trade name: set of the strengths the register writes for it}} for the name index (`name_index`).
-    When `packs` is a dict, it is filled with {vnr: {'market': triage.market_state, 'old': set of old VNRs}} for every record with a VNR of
-    its own, for the research page (research.py).
+    When `packs` is a dict, it is filled for every package record with {vnr: {'market': triage.market_state, 'old': set of old VNRs,
+    'products': [{'substances', 'atc', 'form', 'strength', 'human'}]}} for the research page (research.py). A record without a VNR gets a key
+    of its own that starts with `#`.
     `day` (default: today in Helsinki) is the day the register is read for; see triage.is_available_alternative.
     """
     day = day or helsinki_today()
     packages, exact, products, substances = {}, set(), {}, {}
     candidates = []
+    candidate_substances, human = [], {}     # for `packs`: the substance records of each candidate, and the HUM flag of each product
     pack_refs = set()
     current_shortages = set(current_shortages)
     for _, el in ET.iterparse(path, events=('end',)):
@@ -178,6 +180,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
             package = (el.get('Laakevalmiste-ref'), [x.get('Laakeaine-ref') for x in el.findall('Pakkaus_Laakeaine')], el.findtext('Pakkauskokoteksti', ''), vnr or '', unit.get('value', '') if unit is not None else '')
             old_vnrs = {x.text for x in el.findall('VanhaVNR') if x.text}
             pack_refs.add((el.get('Laakevalmiste-ref'), tuple(package[1])))
+            candidate_substances.append(package[1])
             candidates.append((el.get('Laakevalmiste-ref'), vnr, old_vnrs, register_flag(el, 'Kaupanolo/Kaupan'), register_flag(el, 'SaatavuushairioTiedot/Saatavuushairio'),
                                el.findtext('Kaupanolo/Kauppaantulopaiva'), el.findtext('Kaupanolo/Kaupastapoistumispaiva'), package[2], package[4]))
             if vnr in wanted:
@@ -197,6 +200,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
                 names['trade'][trade] += 1
                 # Every strength the register writes for the name, so a label such as "Panadol 500 mg" is found as a label, not only its name.
                 names['strengths'].setdefault(trade, set()).add(' '.join(el.findtext('Vahvuus', '').split()))
+            human[el.get('id')] = {'1': True, '0': False}.get((el.findtext('HUM') or '').strip())
             products[el.get('id')] = {'routes': routes, 'eu_flag': (el.findtext('EUKriittinenValmiste') or '').strip(), 'form_id': form.get('id', '') if form is not None else '', 'name': el.findtext('Kauppanimi', ''), 'strength': el.findtext('Vahvuus', ''), 'form': form.get('value', '') if form is not None else '', 'atc': atc.get('id', '') if atc is not None else '', 'atc_name': atc.get('value', '') if atc is not None else '', 'substitution_group': group.get('value', '') if group is not None else '', 'holder': el.findtext('Myyntilupa/Haltija', '')}
             el.clear()
         elif el.tag == 'Laakeaine':
@@ -226,9 +230,14 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     for c in candidates:
         own_records.setdefault(c[1], []).append({'market': c[3], 'entry': c[5], 'exit': c[6]})
     if packs is not None:
-        for c in candidates:
-            if c[1]:
-                packs.setdefault(c[1], {'old': set(), 'market': market_state(own_records[c[1]], day)})['old'].update(x for x in c[2] if x)
+        for i, (c, refs) in enumerate(zip(candidates, candidate_substances)):
+            ref, vnr = c[0], c[1]
+            record = packs.setdefault(vnr or f'#{i}', {'old': set(), 'products': [],
+                                                       'market': market_state(own_records[vnr] if vnr else [{'market': c[3], 'entry': c[5], 'exit': c[6]}], day)})
+            record['old'].update(x for x in c[2] if x)
+            product = products.get(ref, {})
+            record['products'].append({'substances': [s for r in refs for s in substances.get(r, []) if s], 'atc': product.get('atc', ''),
+                                       'form': product.get('form', ''), 'strength': product.get('strength', ''), 'human': human.get(ref)})
     result = {}
     for vnr, (ref, refs, pack, current_vnr, unit) in packages.items():
         if ref in products:

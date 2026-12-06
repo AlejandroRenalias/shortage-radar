@@ -50,11 +50,16 @@ def notice(vnr, valid='K', end='2027-01-01', atc='N05AH04', group='', **more):
 
 
 def packs(**markets):
-    return {v.lstrip('v'): {'market': m, 'old': set()} for v, m in markets.items()}
+    return {v.lstrip('v'): record(m) for v, m in markets.items()}
+
+
+def record(market='yes', old=(), **product):
+    """A register record; with no `product` it says nothing the register search can use (the Kanta search is tested on its own)."""
+    return {'market': market, 'old': set(old), 'products': [dict({'substances': ['Testine'], 'atc': 'A01AA01', 'form': 'x', 'strength': '', 'human': True}, **product)] if product else []}
 
 
 def ask(current, medicines, register=None, members=None):
-    register = register if register is not None else {v: {'market': 'yes', 'old': set()} for v in medicines}
+    register = register if register is not None else {v: record() for v in medicines}
     return question_a(current, register, members or {}, medicines)
 
 
@@ -90,8 +95,13 @@ def test_an_upcoming_notice_disqualifies_a_pack_as_the_other_pack_and_does_not_c
     assert ask([notice('2', valid='E')], {'2': med()}) == {'count': 0, 'total': 0, 'rows': []}
 
 
+def test_a_record_without_a_vnr_does_not_decide_for_its_old_number():
+    register = {'1': record(), '#3': record('no', old={'2'})}
+    assert question_a([notice('1')], register, {}, {'1': med(), '2': med()})['count'] == 0
+
+
 def test_an_old_number_of_a_listed_package_is_not_another_pack():
-    register = {'2': {'market': 'yes', 'old': {'1'}}}
+    register = {'2': record(old={'1'})}
     assert question_a([notice('1', current_vnr='2')], register, {}, {'1': med(), '2': med()})['count'] == 1
 
 
@@ -105,7 +115,82 @@ def test_a_free_package_of_the_substitution_group_disqualifies():
 def test_veterinary_and_unclear_listed_packages_are_left_out_of_the_count_and_the_total():
     current = [notice('1', atc='QN05'), notice('2'), notice('3'), notice('4')]
     medicines = {'1': med(), '2': med(strength=''), '3': med(human=None)}
+    medicines['1'] = med(atc='QN05')
     assert question_a(current, {}, {}, medicines) == {'count': 0, 'total': 0, 'rows': []}
+
+
+# ---- a: other packs that only the Fimea register has
+SAME = {'substances': ['Quetiapine'], 'atc': 'N05AH04', 'form': 'depottabletti', 'strength': '50 mg'}
+
+
+def with_register_only(**product):
+    """One listed medicine, and a marketed pack in the register that Kanta does not have."""
+    return ask([notice('1')], {'1': med()}, {'1': record(), '8': record(**dict(SAME, **product))})['count']
+
+
+def test_a_marketed_pack_that_only_the_register_has_is_another_pack():
+    assert with_register_only() == 0
+    assert with_register_only(substances=['Quetiapine hemifumarate'], atc='') == 0       # a salt is the same substance
+    assert ask([notice('1')], {'1': med()}, {'1': record(), '#4': record(**SAME)})['count'] == 0       # also without a VNR
+    assert ask([notice('1')], {'1': med()}, {'1': record(), '8': record('no', **SAME)})['count'] == 1    # not on the market
+    assert ask([notice('1'), notice('8', valid='E')], {'1': med(), '8': med()}, {'1': record(), '8': record(**SAME)})['count'] == 1     # on the list
+
+
+@pytest.mark.parametrize('product', [{'strength': '100 mg'}, {'form': 'tabletti'}, {'substances': ['Olanzapine'], 'atc': 'N05AH03'}, {'human': False}])
+def test_a_register_pack_of_another_medicine_does_not_count(product):
+    assert with_register_only(**product) == 1
+
+
+@pytest.mark.parametrize('product', [{'strength': ''}, {'strength': '50 mg/ml'}, {'form': ''}, {'substances': [], 'atc': ''}, {'substances': ['Quetiapine'], 'atc': ''},
+                                     {'atc': 'N05AH99'}, {'human': None}])
+def test_an_ambiguous_register_match_counts_as_another_pack(product):
+    assert with_register_only(**product) == 0
+
+
+def test_a_record_without_substance_and_atc_counts_only_with_the_same_strength():
+    assert with_register_only(substances=[], atc='', strength='6 D-potenssia') == 1       # a homeopathic tablet is not this medicine
+    assert with_register_only(substances=[], atc='', strength='') == 1
+    assert with_register_only(substances=[], atc='', strength='50mg') == 0
+
+
+def test_the_atc_of_kanta_must_be_that_of_the_register():
+    with pytest.raises(ValueError, match='ATC code'):
+        ask([notice('1')], {'1': med(atc='A01AA01')})
+    with pytest.raises(ValueError, match='ATC code'):
+        ask([notice('1')], {'1': med(atc='')})
+
+
+def test_the_register_gives_the_identity_of_every_package(tmp_path):
+    import build
+    path = tmp_path / 'register.xml'
+    path.write_text('<r><Laakevalmiste id="P"><Kauppanimi>N</Kauppanimi><ATC-koodi id="D10BA01"/><Vahvuus>20 mg</Vahvuus><Laakemuoto id="1" value="kapseli, pehmeä"/><HUM>1</HUM></Laakevalmiste>'
+                    '<Laakeaine id="S"><VaikuttavaAine><Aine value="Isotretinoin"/></VaikuttavaAine></Laakeaine>'
+                    '<Pakkaus Laakevalmiste-ref="P"><VNR-numero>838112</VNR-numero><Kaupanolo><Kaupan>1</Kaupan></Kaupanolo><Pakkaus_Laakeaine Laakeaine-ref="S"/></Pakkaus>'
+                    '<Pakkaus Laakevalmiste-ref="P"><Kaupanolo><Kaupan>0</Kaupan></Kaupanolo><Pakkaus_Laakeaine Laakeaine-ref="S"/></Pakkaus></r>', encoding='utf-8')
+    found = {}
+    build.register(path, set(), packs=found, day='2026-12-05')
+    identity = {'substances': ['Isotretinoin'], 'atc': 'D10BA01', 'form': 'kapseli, pehmeä', 'strength': '20 mg', 'human': True}
+    assert found['838112'] == {'old': set(), 'market': 'yes', 'products': [identity]}
+    assert [r['market'] for k, r in found.items() if k.startswith('#')] == ['no']
+
+
+# ---- Rows without a register strength
+def test_a_row_takes_the_strength_of_the_package_where_the_register_gives_none():
+    current = [notice('1', strength=''), notice('2', strength='')]
+    found = ask(current, {'1': med(strength='1 g'), '2': med(strength='2 g')})
+    assert [r['strength'] for r in found['rows']] == ['1 g', '2 g']
+
+
+def test_a_package_of_unknown_strength_is_counted_but_has_no_row():
+    es, snapshots, history = week()
+    for e in es:
+        e['strength'] = '' if e['NordicArticleNumber'] in ('4', '2') else e['strength']
+    found = question_c(es, snapshots, history, {})
+    assert (found['new'], found['new_unlisted'], found['left'], found['left_unlisted']) == (4, 1, 3, 2)
+    assert all(r['strength'] for r in found['new_rows'] + found['left_rows'])
+    assert sum(r['packs'] for r in found['new_rows']) == 3 and sum(r['packs'] for r in found['left_rows']) == 1
+    filled = question_c(es, snapshots, history, {'4': med(strength='7 mg')})
+    assert filled['new_unlisted'] == 0 and '7 mg' in [r['strength'] for r in filled['new_rows']]
 
 
 # ---- Missing fields
@@ -117,7 +202,7 @@ def release_zip(packages=20, **missing):
         body += ('<Laakepakkaus><Yksilointitiedot><TunnuksenTyyppi>1</TunnuksenTyyppi>'
                  f'<Yksilointitunnus>{i:06d}</Yksilointitunnus><VaikuttavaAine>' + ('<Laakeaine nro="7" suomeksi="aine"/>' if has('substances') else '') + '</VaikuttavaAine>'
                  + ('<Vahvuus>50 mg</Vahvuus>' if has('strength') else '') + ('<Laakemuoto koodi="10"/>' if has('form') else '') + '</Yksilointitiedot>'
-                 '<MuutTiedot>' + ('<LaakeKohde hum="1"/>' if has('human') else '') + '<ATC koodi="N05AH04"/></MuutTiedot></Laakepakkaus>')
+                 '<MuutTiedot>' + ('<LaakeKohde hum="1"/>' if has('human') else '') + ('<ATC koodi="N05AH04"/>' if has('atc') else '<ATC koodi="??"/>') + '</MuutTiedot></Laakepakkaus>')
     out = io.BytesIO()
     with zipfile.ZipFile(out, 'w') as z:
         z.writestr('a.xml', f'<Laaketietokanta xmlns="http://www.kanta.fi/skeemat/laaketietokanta/2022">{body}</Laaketietokanta>')
@@ -132,6 +217,17 @@ def test_kanta_medicine_fields_and_the_missing_field_case():
         name = 'substances' if field == 'substance_fi' else field
         with pytest.raises(ValueError, match='filled for only'):
             kanta.medicines(release_zip(**{name: 5}))
+
+
+def test_a_group_code_is_kept_but_does_not_count_as_a_full_atc():
+    data = release_zip()
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        xml = z.read('a.xml').decode('utf-8')
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, 'w') as z:
+        z.writestr('a.xml', xml.replace('koodi="N05AH04"', 'koodi="N05A"'))
+    with pytest.raises(ValueError, match='atc is filled for only 0'):
+        kanta.medicines(out.getvalue())
 
 
 def test_the_saved_releases_of_the_repository_have_the_fields():
@@ -181,6 +277,24 @@ def test_the_outcomes_of_the_end_dates_and_no_company_anywhere():
     assert found == {'n': 61, 'from': day[20], 'to': day[40], 'first_capture': day[0], 'last_capture': day[79],
                      'within': 40, 'within_after': 30, 'later': 12, 'later_listed': 12, 'earlier': 9, 'median_late': 59}
     assert 'Salainen' not in json.dumps(found)
+
+
+@pytest.mark.parametrize('days_before_last, outcome', [(14, 'later'), (15, 'later'), (20, 'later')])
+def test_a_package_still_listed_at_the_cutoff_is_never_on_time(days_before_last, outcome):
+    """First estimated 14 days before the latest capture, then extended: still listed there, so it did not leave near the date."""
+    day = days_from('2026-09-01', 40)
+    estimate = day[39 - days_before_last]
+    spans = {str(i): (estimate, range(0, 40)) for i in range(research.MIN_CASES)}
+    snapshots = captures(spans, n=40)
+    snapshots[-1] = (day[39], [dict(r, EndingDate='2027-06-01') for r in snapshots[-1][1]])
+    found = question_b(snapshots)
+    assert (found[outcome], found['within'], found['later_listed'], found['median_late']) == (research.MIN_CASES, 0, research.MIN_CASES, days_before_last)
+
+
+def test_a_package_gone_fourteen_days_after_its_date_is_on_time():
+    day = days_from('2026-09-01', 40)
+    found = question_b(captures({str(i): (day[10], range(0, 24)) for i in range(research.MIN_CASES)}, n=40))
+    assert (found['within'], found['later']) == (research.MIN_CASES, 0)
 
 
 def test_b_uses_the_captures_after_the_last_long_gap_and_needs_enough_periods():

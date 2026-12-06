@@ -41,7 +41,7 @@ def test_history_summary_week_and_research_count_a_package_once(tmp_path):
     week = week_summary(es, snapshots, history)
     assert (week['new'], week['left'], week['count_from'], week['count_to']) == (1, 0, packages - 1, packages)
     # The Research page counts the week from the same rule: the package once.
-    found = question_c(es, snapshots, history, {})
+    found = question_c([dict(e, strength='5 mg') for e in es], snapshots, history, {})
     assert (found['new'], found['left']) == (1, 0) and sum(r['packs'] for r in found['new_rows']) == 1
 
 
