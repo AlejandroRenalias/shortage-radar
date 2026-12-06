@@ -4,54 +4,88 @@ The pages of a pull request are compared with the pages of its base branch, page
 window. Something that the base shows and the pull request does not is a failure, unless design-checks/removed-allowed.json names it.
 Only an entry that the base branch does not have counts, so an entry cannot hide a later removal.
 
-A button, menu link or field must still be there as the same kind with the same text. A warning must still be on the page as text, as often
-as before, whatever its element or class is now. Numbers are compared as "#", so a date or a count that differs is not a removal.
+A button, menu link or field must still be there as the same kind with the same text. A warning must still be on the page as text that can
+be read (folds are opened first), as often as before, whatever its element or class is now: text that is transparent, cut away or parked
+outside the window does not count. Numbers are compared as "#", so a date or a count that differs is not a removal.
 """
 import re
 from collections import Counter
 from fnmatch import fnmatchcase
 
+from check_layout import SEEN
+
+# The safety and data-age notes of the site, by their key in site/i18n.js. The text of each is a warning wherever a page shows it, whatever
+# element holds it. Notes that the page scripts make from numbers and dates, and the notes of the EU and Finnish pages, are found by
+# NOTICES and SAFETY_WORDS. Add the key of a new safety note here.
+SAFETY_KEYS = (
+    # About the data: the three things, the limits, what to do, how the data is made, the labels
+    'aboutIntro', 'aboutNot1', 'aboutNot2', 'aboutNot3', 'aboutLim1', 'aboutLim2', 'aboutLim3', 'aboutLim4', 'aboutLim5', 'aboutIndep', 'aboutShows2',
+    'aboutSrcChanged', 'aboutSrcTimes', 'aboutSrcArchive', 'doIntro', 'doCheck', 'doAsk', 'doSubst', 'doDoctor', 'doUrgent', 'aboutGroup', 'aboutSource',
+    'aboutRecord', 'howUpdate', 'limitsUnlisted', 'limitsSuspected', 'limitsEndDate', 'aboutLimits', 'aboutAdvice', 'noticeTitle', 'impactAbout',
+    'aboutImpact_substitute', 'aboutImpact_critical', 'aboutImpact_nogroup', 'aboutImpact_vet', 'impactCaveat1', 'impactCaveatRule', 'impactCaveat2',
+    'impactCaveat3', 'impactCaveat4', 'privacyText', 'feedbackPublic',
+    # Footer, freshness and sources
+    'footerTag', 'footerTransform', 'footerNote', 'footerEma', 'stale', 'staleBuild', 'mixedBuild', 'historyError',
+    # Home, list, professionals, trends, research
+    'ptInfoStock', 'ptInfoSource', 'ptNotListed', 'ptNotListedNote', 'ptNotFound', 'ptNotFoundNote', 'ptNotFoundNext', 'ptUnchecked', 'ptNamesLimited',
+    'ptShortageNext', 'ptVnrNext', 'pastNote', 'empty', 'emptyFilteredSearch', 'heroReading', 'heroSub', 'stripSubNote', 'triageVetNote', 'triageHint',
+    'triageNote_substitute', 'triageNote_no_alternative', 'triageNote_nogroup', 'listIntro', 'listNote', 'startPassed', 'startPassedShort',
+    'factNewNote', 'factLeftNote', 'longestNote', 'byGroupNote', 'newCritIntro', 'citeIntro', 'aboutCite', 'rsLead', 'rsReview', 'rsNotListed',
+    'rsUnavailable',
+    # Medicine, group and history pages, My medicines
+    'medUnknown', 'tlNoEnd', 'tlEarlierNote', 'tlKeyUnconfirmed', 'tlKeyUnknown', 'whatText', 'whatTextRest', 'whatTextVet', 'whatUrgent', 'noStock',
+    'estCanChange', 'altNoReport', 'sizeSameNote', 'sizeOtherNote', 'sizeOtherAsk', 'altSumNone', 'altSumNogroup', 'altSumNoRegister', 'altNote',
+    'linkStockNote', 'linkInfoNote', 'impactText_substitute', 'impactText_no_alternative', 'impactText_nogroup', 'impactText_unknown', 'impactText_vet',
+    'histLeftNote', 'histFirstArchive', 'histFirstSeries', 'histTimesNote', 'histUnknown', 'mdReading', 'mdPackagesNote', 'mdLeftNote', 'grpStock',
+    'grpWithheld', 'followNote', 'pharmNotShown', 'myNoStock', 'myChNote', 'myStorage',
+)
 # Words that make a sentence a safety or data statement, so it is kept whatever its class is.
 SAFETY_WORDS = (r'no reported|not a stock|not medical|pharmac|doctor|veterinar|does not (show|mean|confirm|tell)|not necessarily|out of date|'
-                r'ei ilmoitettu|apteek|lääkär|farmaseut|varasto|ei tarkoita|ei kerro|vanhentu')
+                r'ei ilmoitettu|apteek|lääkär|farmaseut|varasto|ei tarkoita|ei kerro|vanhentu|\\bstock\\b|not proof|ei todista')
 NOTICES = ('.note, .hint, .state, .stale, .list-note p, .source-note, .stock-note, .path-note, .alt-note, .follow-note, .pt-note, .top-note, '
            '.pro-safety, .el-safety, .el-hint, .fact-note, .eu-advice-short, .crit-callout, .crit-intro, .pt-week-note, .pt-once, .pharm-note, '
            '.md-shared, .md-ours, .md-notice-source, .hist-n, .pt-fresh, .hero-fresh, .data-date, .foot-times, .st, .late, .ab-three li, '
-           '.eu-notes p, [role=alert], [role=note], [role=status]')
+           '.eu-notes p, .el-info-body p, .eu-tile, #limits li, #limits p, .grp-stock, .grp-summary, [role=alert], [role=note], [role=status]')
 
-COLLECT = r'''([notices, words]) => {
+COLLECT = '''([notices, words, keys]) => {
+''' + SEEN + r'''
 const safety = new RegExp(words, 'i');
 const clean = s => (s || '').replace(/\s+/g, ' ').trim();
-// Drawn at this width. The contents of a closed fold count: the reader can open it.
+// Taking up space at this width. For form fields, which a style may draw without showing the input itself.
 const shown = e => { for (let p = e; p && p.nodeType === 1; p = p.parentElement) { const s = getComputedStyle(p); if (s.display === 'none' || s.visibility === 'hidden') return false; } return true; };
 const textOf = e => {
   let out = '';
   const walker = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
-  while (walker.nextNode()) { const p = walker.currentNode.parentElement; if (!p.closest('script, style, noscript') && shown(p)) out += walker.currentNode.textContent; }
+  while (walker.nextNode()) { const node = walker.currentNode; if (!node.parentElement.closest('script, style, noscript') && (!node.textContent.trim() ? shown(node.parentElement) : readable(node))) out += node.textContent; }
   return clean(out);
 };
+// A button or link that can be seen: its own box is not cut away or transparent.
+const visible = e => shown(e) && !!seenPart(boxOf(e).getBoundingClientRect(), boxOf(e), false);
 const items = [];
 for (const e of document.body.querySelectorAll('button, input:not([type=hidden]), select, textarea, summary, [role=button], a.btn')) {
-  if (!shown(e)) continue;
   const field = ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.tagName);
+  if (field ? !shown(e) : !visible(e)) continue;
   const label = e.getAttribute('aria-label') || (field ? [...(e.labels || [])].map(textOf).join(' ') || e.getAttribute('placeholder') || e.name || e.id : textOf(e));
-  items.push([field || e.tagName === 'SELECT' ? 'field' : 'button', clean(label) + (['radio', 'checkbox'].includes(e.type) ? ` [${e.value}]` : '')]);
+  items.push([field ? 'field' : 'button', clean(label) + (['radio', 'checkbox'].includes(e.type) ? ` [${e.value}]` : '')]);
 }
 for (const a of document.body.querySelectorAll('header a[href], nav a[href], footer a[href]'))
-  if (shown(a)) items.push(['menu link', clean(a.getAttribute('aria-label') || textOf(a))]);
+  if (visible(a)) items.push(['menu link', clean(a.getAttribute('aria-label') || textOf(a))]);
+const raw = [...document.querySelectorAll('noscript')].map(e => clean(e.textContent.replace(/<[^>]*>/g, ' ')));
+const page = textOf(document.body) + ' ' + raw.join(' ');
 const noticed = new Set(document.body.querySelectorAll(notices));
 for (const e of document.body.querySelectorAll('p, li, dd, dt, small, strong, h2, h3'))
   if (safety.test(e.textContent) && !e.querySelector('p, li, div, ul, ol, table, section')) noticed.add(e);
-const said = new Map([...noticed].filter(shown).map(e => [e, textOf(e)]));
-// One warning once: a box and the only paragraph inside it have the same words.
-for (const [e, text] of said) {
-  let twice = false;
-  for (let p = e.parentElement; p; p = p.parentElement) twice ||= said.get(p) === text;
-  if (text && !twice) items.push(['warning', text]);
-}
-for (const e of document.querySelectorAll('noscript')) items.push(['warning', clean(e.textContent.replace(/<[^>]*>/g, ' '))]);
-return {items, text: textOf(document.body) + ' ' + [...document.querySelectorAll('noscript')].map(e => clean(e.textContent.replace(/<[^>]*>/g, ' '))).join(' ')};
+const warnings = new Set([...noticed].map(textOf));
+const texts = typeof copy === 'object' ? copy[document.documentElement.lang] || {} : {};
+for (const key of keys) if (typeof texts[key] === 'string' && page.includes(clean(texts[key]))) warnings.add(clean(texts[key]));
+for (const text of [...warnings, ...raw]) if (text) items.push(['warning', text]);
+return {items, text: page};
 }'''
+
+
+def arguments():
+    """What COLLECT is called with."""
+    return [NOTICES, SAFETY_WORDS, list(SAFETY_KEYS)]
 
 
 def normal(text):
@@ -59,19 +93,22 @@ def normal(text):
 
 
 def missing(base, head):
-    """[(kind, text, count missing)] of what `base` has and `head` lacks. Each is what the page collector returned: items and page text."""
-    have = Counter((kind, normal(text)) for kind, text in head['items'] if kind != 'warning')
-    page_text = normal(head['text'])
-    wanted, example = Counter(), {}
+    """[(kind, text, count missing)] of what `base` has and `head` lacks. Each is what the page collector returned: items and page text.
+
+    A button, menu link or field is counted by its items; a warning by how often its words are on the page."""
+    count = lambda items: Counter((kind, normal(text)) for kind, text in items)
+    wanted, have = count(base['items']), count(head['items'])
+    base_text, head_text = normal(base['text']), normal(head['text'])
+    example = {}
     for kind, text in base['items']:
-        key = (kind, normal(text))
-        wanted[key] += 1
-        example.setdefault(key, ' '.join(text.split()))
+        example.setdefault((kind, normal(text)), ' '.join(text.split()))
     out = []
-    for (kind, key), count in sorted(wanted.items()):
-        there = page_text.count(key) if kind == 'warning' else have[(kind, key)]
-        if there < count:
-            out.append((kind, example[(kind, key)], count - there))
+    for (kind, key), number in sorted(wanted.items()):
+        there = have[(kind, key)]
+        if kind == 'warning':
+            number, there = max(base_text.count(key), 1), head_text.count(key)
+        if there < number:
+            out.append((kind, example[(kind, key)], number - there))
     return out
 
 

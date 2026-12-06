@@ -1,11 +1,12 @@
 """Open every built page in Chromium and run the two page checks: layout (check_layout.py) and nothing lost (check_elements.py).
 
-    python scripts/check_pages.py                    layout of site/
-    python scripts/check_pages.py --base ../base     also compare with the pages built in ../base (a checkout of the base branch)
-    python scripts/check_pages.py --build ...        build the pages first, from the repository's own data (no download)
+    python scripts/check_pages.py --build --base ../base    build both checkouts and compare the pages with the base branch's
+    python scripts/check_pages.py --base ../base            the same on sites that are already built
+    python scripts/check_pages.py                           list every layout fault of site/
     python scripts/check_pages.py --shard 1/4 ...    one part of the pages (CI runs the parts side by side)
 
-Every page is opened in Finnish and English. Pages that show one package, group or search get one example of each kind of case. The
+--build copies each checkout's code into a temporary folder, gives both copies this checkout's data/ folder and builds both as of the date
+of the newest capture or source check in it, so the two sites differ only by the code. Every page is opened in Finnish and English. Pages that show one package, group or search get one example of each kind of case. The
 browser's clock is set to the date of the data, so a build gives the same pages on any day; some pages are opened once more a month later,
 when the old-data warnings show. Exit code 1 when a check fails. Needs Playwright with Chromium (version in .github/workflows/test.yml).
 """
@@ -18,6 +19,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -30,7 +32,6 @@ import check_elements
 import check_layout
 
 ROOT = Path(__file__).resolve().parents[1]
-KNOWN = 'design-checks/layout-known.json'
 ALLOWED = 'design-checks/removed-allowed.json'
 FOLLOW_KEY = 'sr-follow-v1'
 LANGS = ('en', 'fi')
@@ -42,15 +43,53 @@ def read_json(path, default=None):
     return json.loads(path.read_text(encoding='utf-8')) if path.exists() else default
 
 
+# Run a build as of a given day: noon UTC of that day is "now" for everything the build does.
+FROZEN = """
+import datetime as dt, runpy, sys
+at = dt.datetime.fromisoformat(sys.argv[1]).replace(hour=12, tzinfo=dt.timezone.utc)
+class Day(dt.date):
+    today = classmethod(lambda cls: cls(at.year, at.month, at.day))
+class Moment(dt.datetime):
+    now = classmethod(lambda cls, tz=None: cls.fromtimestamp(at.timestamp(), tz))
+dt.date, dt.datetime = Day, Moment
+sys.path.insert(0, 'scripts')
+sys.argv = ['scripts/build.py']
+runpy.run_path('scripts/build.py', run_name='__main__')
+"""
+
+
+def files_of(checkout, *paths):
+    """The files of a git checkout that are its own: tracked or not yet added, never the ignored build output."""
+    out = subprocess.run(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', *paths], cwd=checkout, capture_output=True, check=True)
+    return [name for name in out.stdout.decode('utf-8').split('\0') if name and (checkout / name).is_file()]
+
+
+def stage(code_root, data_root, destination):
+    """A copy to build in: the code of `code_root` with the data/ folder of `data_root`."""
+    for source, names in ((code_root, [n for n in files_of(code_root) if not n.startswith('data/')]), (data_root, files_of(data_root, 'data'))):
+        for name in names:
+            (destination / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source / name, destination / name)
+    return destination
+
+
+def build_day(root):
+    """The day both sites are built as of: the newest capture or source check in `root`'s data. (An earlier day would make the build refuse
+    the check date as a date in the future.)"""
+    checked = (read_json(root / 'data/source/last-check.json') or {}).get('last_checked') or ''
+    return max(checked, *(p.stem for p in (root / 'data/snapshots').rglob('????-??-??.txt')))
+
+
 def build(root):
-    """Build `root`'s site with its own code and data. Without a downloaded register the committed copy is used, so no network is needed."""
+    """Build a staged copy's site with its own code. The register is the committed copy, so no network is needed."""
     source = root / 'data/source'
     if not (source / 'register.xml').exists():
         with lzma.open(root / 'data/register/baseline.xml.xz') as packed, (source / 'register.xml').open('wb') as target:
             shutil.copyfileobj(packed, target)
         facts = read_json(root / 'data/register/baseline.json')
         (source / 'register-metadata.json').write_text(json.dumps({k: facts[k] for k in ('register_last_modified', 'register_date', 'register_file')}), encoding='utf-8')
-    subprocess.run([sys.executable, 'scripts/build.py'], cwd=root, check=True, env=dict(os.environ, PREVIOUS_SITE_URL=''))
+    environment = {k: v for k, v in os.environ.items() if k not in ('LAST_CHECKED', 'LEDGER_DAY', 'SITE_PATH')}
+    subprocess.run([sys.executable, '-c', FROZEN, build_day(root)], cwd=root, check=True, env=dict(environment, PREVIOUS_SITE_URL=''))
 
 
 def samples(site):
@@ -142,7 +181,10 @@ async def open_page(browser, base_url, address, scenario, lang, width, follow, s
     return context, page, errors
 
 
-async def run_site(browser, site, todo, follow, snapshot, layout):
+OPEN_FOLDS = "() => document.querySelectorAll('details').forEach(d => { d.open = true; })"
+
+
+async def run_site(browser, site, todo, follow, snapshot):
     """Open every visit. Returns ({(address, scenario, lang, width): collected elements}, layout faults)."""
     server = serve(site)
     base_url = f'http://127.0.0.1:{server.server_port}/'
@@ -161,20 +203,19 @@ async def run_site(browser, site, todo, follow, snapshot, layout):
             if not (site / (urlsplit(address).path or 'index.html')).is_file():
                 continue
             context, page, errors = await open_page(browser, base_url, address, scenario, lang, load_width, follow, snapshot)
-            elements[address, scenario, lang, load_width] = await page.evaluate(check_elements.COLLECT, [check_elements.NOTICES, check_elements.SAFETY_WORDS])
-            if layout:
-                faults.extend({'rule': 'page-error', 'element': 'page', 'value': 0, 'text': e[:120], 'address': name, 'lang': lang, 'width': load_width} for e in errors)
-                if load_width == max(check_layout.WIDTHS):
-                    # The first screen is the page as it loads, before the folds are opened.
-                    first = check_layout.judge(await page.evaluate(probe), name, lang, load_width)
-                    faults.extend(f for f in first if f['rule'] == 'empty-first-screen')
-                await page.evaluate("document.querySelectorAll('details').forEach(d => { d.open = true; })")
-                for width in widths:
-                    if width != load_width:
-                        await page.set_viewport_size({'width': width, 'height': check_layout.HEIGHT})
-                        # The trends chart is drawn again a moment after a resize.
-                        await page.wait_for_timeout(250 if address.startswith('trends') else 20)
-                    faults.extend(f for f in check_layout.judge(await page.evaluate(probe), name, lang, width) if f['rule'] != 'empty-first-screen')
+            faults.extend({'rule': 'page-error', 'element': f'page: {e[:120]}', 'value': 0, 'text': e[:120], 'address': name, 'lang': lang, 'width': load_width} for e in errors)
+            if load_width == max(check_layout.WIDTHS):
+                # The first screen is the page as it loads, before the folds are opened.
+                first = check_layout.judge(await page.evaluate(probe), name, lang, load_width)
+                faults.extend(f for f in first if f['rule'] == 'empty-first-screen')
+            await page.evaluate(OPEN_FOLDS)
+            elements[address, scenario, lang, load_width] = await page.evaluate(check_elements.COLLECT, check_elements.arguments())
+            for width in widths:
+                if width != load_width:
+                    await page.set_viewport_size({'width': width, 'height': check_layout.HEIGHT})
+                    # The trends chart is drawn again a moment after a resize.
+                    await page.wait_for_timeout(250 if address.startswith('trends') else 20)
+                faults.extend(f for f in check_layout.judge(await page.evaluate(probe), name, lang, width) if f['rule'] != 'empty-first-screen')
             await context.close()
 
     try:
@@ -212,28 +253,28 @@ async def check(root, base_root, shard=(1, 1)):
     if not todo:
         raise SystemExit(f'no pages in {site}: build it first')
     _, follow = samples(site)
-    snapshot = (read_json(site / 'source.json') or {}).get('snapshot_date')
+    source = read_json(site / 'source.json') or {}
+    snapshot = max(source.get('snapshot_date') or '', source.get('last_checked') or '') or None  # the browser's "today"
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch()
         started = time.monotonic()
-        head, faults = await run_site(browser, site, todo, follow, snapshot, layout=True)
+        head, faults = await run_site(browser, site, todo, follow, snapshot)
         print(f'{len(todo)} visits in {len(LANGS)} languages at widths {", ".join(map(str, check_layout.WIDTHS))}: {time.monotonic() - started:.0f} s')
-        failed = False
-        new, unused = check_layout.split_known(faults, read_json(root / KNOWN, []))
-        print(f'\nLayout: {len(new)} new faults, {len(faults) - len(new)} known ({KNOWN})')
-        for line in check_layout.report(new):
-            print('  ' + line)
-        for entry in unused if shard[1] == 1 else []:
-            print(f'  note: no page has this known fault now, remove the entry: {entry["rule"]} {entry["page"]} {entry["element"]}')
-        failed |= bool(new)
+        base, base_faults = {}, []
         if base_root:
             started = time.monotonic()
-            in_base = set(base_visits)
-            base, _ = await run_site(browser, base_site, [v for v in todo if v in in_base], follow, snapshot, layout=False)
+            base, base_faults = await run_site(browser, base_site, todo, follow, snapshot)
+            print(f'The same on the base: {time.monotonic() - started:.0f} s')
+        new = check_layout.compare(faults, base_faults)
+        print(f'\nLayout: {len(new)} new or worse faults; {len(faults) - len(new)} that the base has too')
+        for line in check_layout.report(new):
+            print('  ' + line)
+        failed = bool(new)
+        if base_root:
             entries = check_elements.new_entries(read_json(root / ALLOWED, []), read_json(base_root / ALLOWED, []))
             lost = losses(base, head)
             bad, spare = check_elements.judge(lost, entries)
-            print(f'\nNothing lost: {len(base)} base page views compared in {time.monotonic() - started:.0f} s; {len(bad)} losses, {len(lost) - len(bad)} allowed ({ALLOWED})')
+            print(f'\nNothing lost: {len(base)} base page views compared; {len(bad)} losses, {len(lost) - len(bad)} allowed ({ALLOWED})')
             for line in check_elements.report(bad):
                 print('  ' + line)
             for entry in spare if shard[1] == 1 else []:
@@ -245,18 +286,21 @@ async def check(root, base_root, shard=(1, 1)):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('--root', type=Path, default=ROOT, help='checkout with a built site/')
-    parser.add_argument('--base', type=Path, help='checkout of the base branch with a built site/')
-    parser.add_argument('--build', action='store_true', help='build the site (and the base site) first')
+    parser.add_argument('--root', type=Path, default=ROOT, help='checkout to check')
+    parser.add_argument('--base', type=Path, help='checkout of the base branch')
+    parser.add_argument('--build', action='store_true', help='build both in temporary copies, from the data of --root')
     parser.add_argument('--shard', default=(1, 1), type=lambda s: tuple(int(x) for x in s.split('/')), help='check one part of the pages, e.g. 1/4')
     args = parser.parse_args(argv)
     if len(args.shard) != 2 or not 1 <= args.shard[0] <= args.shard[1]:
         parser.error('--shard is NUMBER/COUNT, e.g. 1/4')
-    if args.build:
-        roots = [root.resolve() for root in (args.root, args.base) if root]
-        with ThreadPoolExecutor() as pool:  # separate checkouts, so the two builds can run at the same time
-            list(pool.map(build, roots))
-    return asyncio.run(check(args.root.resolve(), args.base and args.base.resolve(), args.shard))
+    root, base = args.root.resolve(), args.base and args.base.resolve()
+    if not args.build:
+        return asyncio.run(check(root, base, args.shard))
+    with tempfile.TemporaryDirectory(prefix='page-checks-', ignore_cleanup_errors=True) as folder:
+        staged = {source: stage(source, root, Path(folder) / name) for name, source in (('head', root), ('base', base)) if source}
+        with ThreadPoolExecutor() as pool:  # separate folders, so the two builds can run at the same time
+            list(pool.map(build, staged.values()))
+        return asyncio.run(check(staged[root], base and staged[base], args.shard))
 
 
 if __name__ == '__main__':
