@@ -151,7 +151,7 @@ def search_names(substances, pairs):
     return ' '.join(dict.fromkeys(sorted(x for x in found if x)))
 
 
-def register(path, wanted, current_shortages=(), members=None, details=None, day=None, names=None):
+def register(path, wanted, current_shortages=(), members=None, details=None, day=None, names=None, packs=None):
     """Register details for the wanted VNRs, with the count of other packages in the same substitution group that are
     on the market, not flagged short in the register and not in the current shortage file.
 
@@ -162,6 +162,8 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     records that have the VNR as their own; a VNR that is only an old VNR of a record has None.
     When `names` is a dict, it is filled with {'trade': Counter of every trade name, 'substances': Counter of every active substance name,
     'strengths': {trade name: set of the strengths the register writes for it}} for the name index (`name_index`).
+    When `packs` is a dict, it is filled with {vnr: {'market': triage.market_state, 'old': set of old VNRs}} for every record with a VNR of
+    its own, for the research page (research.py).
     `day` (default: today in Helsinki) is the day the register is read for; see triage.is_available_alternative.
     """
     day = day or helsinki_today()
@@ -223,6 +225,10 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     own_records = {}  # the records that have a VNR as their own, for the market flag of that package
     for c in candidates:
         own_records.setdefault(c[1], []).append({'market': c[3], 'entry': c[5], 'exit': c[6]})
+    if packs is not None:
+        for c in candidates:
+            if c[1]:
+                packs.setdefault(c[1], {'old': set(), 'market': market_state(own_records[c[1]], day)})['old'].update(x for x in c[2] if x)
     result = {}
     for vnr, (ref, refs, pack, current_vnr, unit) in packages.items():
         if ref in products:
@@ -399,7 +405,8 @@ def build():
     details = {}
     names = {'trade': Counter(), 'substances': Counter(), 'strengths': {}}
     day = helsinki_today()  # one day for the register's alternatives and for the choice of the Kanta release
-    products = register(ROOT / 'data/source/register.xml', {e['NordicArticleNumber'] for e in es}, current_vnrs, members, details, day, names)
+    register_packs = {}
+    products = register(ROOT / 'data/source/register.xml', {e['NordicArticleNumber'] for e in es}, current_vnrs, members, details, day, names, register_packs)
     search_words = {}
     for e in es:
         e.update(products.get(e['NordicArticleNumber'], {}))
@@ -495,16 +502,6 @@ def build():
     (ROOT / 'site/removed.json').write_text(json.dumps(dict(meta, events=[dict(r, substance_fi=search_words[r['NordicArticleNumber']]) if search_words.get(r['NordicArticleNumber']) else r for r in removed_index(es)]), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     home = summary(current, meta)
     (ROOT / 'site/summary.json').write_text(json.dumps(home, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
-    # The research page (r/summary.json) (research.py): checked against the files just written; whatever happens there, the build goes on.
-    try:
-        import hashlib
-        from research import publish_research
-        latest = snapshots[-1][0]
-        publish_research(ROOT / 'site', es, history, meta, current, shortages_sha256=hashlib.sha256((ROOT / 'data/snapshots' / ('imported' if latest in imported else '') / f'{latest}.txt').read_bytes()).hexdigest(),
-                         register_date=metadata.get('register_date') or register_date(register_path),
-                         register_sha256=hashlib.sha256(register_path.read_bytes()).hexdigest())
-    except Exception as error:
-        print(f'::warning::Research page not built: {type(error).__name__}: {ascii(str(error))}')
     # The five Finnish medicine pages of the SEO pilot (laake/<slug>.html) (pilot_pages.py). Unsafe data gives a neutral page; any other
     # failure fails the build (also checked at the end), because the sitemap and the shortage list name these five addresses.
     from pilot_pages import check_pilot, publish_pilot, register_identities
@@ -512,6 +509,12 @@ def build():
     week = week_file(week_summary(es, snapshots, history), metadata)
     week and week.update(generated_at=shard_meta['generated_at'])  # the same build time, for the same comparison
     (ROOT / 'site/week.json').write_text(json.dumps(week, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    # The research page (r/summary.json) (research.py): checked against current.json and week.json just written; whatever happens there, the build goes on.
+    try:
+        from research import publish_research
+        publish_research(ROOT / 'site', es, history, snapshots, meta, current, register_packs, members, release)
+    except Exception as error:
+        print(f'::warning::Research page not built: {type(error).__name__}: {ascii(str(error))}')
     for name, text in feeds(es, snapshots, history, critical).items():
         (ROOT / 'site' / name).write_text(text, encoding='utf-8', newline='\n')
     eu = eu_list.load_eu_list()

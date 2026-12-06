@@ -78,14 +78,25 @@ def _arrivals_and_exits(es, snapshots, since):
     return new, left
 
 
-def week_summary(es, snapshots, history):
-    """Compare the latest capture with the newest capture at least a week older; None when no such capture is close enough."""
+def week_events(es, snapshots, history):
+    """(the capture compared with, the events that are new since it, the events that left since it), comparing the latest capture with the
+    newest capture at least a week older; None when no such capture is close enough. The one rule for "new and left this week": the counts of
+    week.json (week_summary) and the rows of the research page (research.py) both come from here."""
     latest = history[-1]
     cutoff = _shift(latest['date'], WEEK_DAYS)
     base = next((h for h in reversed(history) if h['date'] <= cutoff), None)
     if base is None or (_day(latest['date']) - _day(base['date'])).days > MAX_WEEK_WINDOW_DAYS:
         return None
-    new, left = _arrivals_and_exits(es, snapshots, base['date'])
+    return (base, *_arrivals_and_exits(es, snapshots, base['date']))
+
+
+def week_summary(es, snapshots, history):
+    """The counts of week_events, in packages (VNR); None when there are too few captures."""
+    found = week_events(es, snapshots, history)
+    if found is None:
+        return None
+    base, new, left = found
+    latest = history[-1]
     return {'from': base['date'], 'to': latest['date'], 'days': (_day(latest['date']) - _day(base['date'])).days,
             'new': len({e['NordicArticleNumber'] for e in new}), 'left': len({e['NordicArticleNumber'] for e in left}), 'count_from': base['count'], 'count_to': latest['count']}
 
