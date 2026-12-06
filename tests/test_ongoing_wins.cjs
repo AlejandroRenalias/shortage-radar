@@ -63,3 +63,24 @@ test('the home search gives one card for the package, with the ongoing status an
     }
   }
 });
+
+for (const [current, old, name, start, end, reported, historical] of [
+  ['421130', '522103', 'Estradot', '2026-05-04', '2026-12-23', '2026-05-04', true],
+  ['518479', '541749', 'Olanzapine Viatris', '2026-08-29', '2027-08-30', '2026-04-01', false]
+]) {
+  test(name + ': a current or old number finds the ongoing notice under the old number', () => {
+    const active = {NordicArticleNumber: old, package_vnr: current, package_aliases: [old], name,
+      Valid: 'K', UnavailableFrom: start, EndingDate: end, DateOfTheNotification: reported};
+    const past = historical ? [{...active, NordicArticleNumber: current, UnavailableFrom: '2026-11-05',
+      EndingDate: '2026-12-02', DateOfTheNotification: '2026-11-05', removed_on: '2026-12-03'}] : [];
+    const [env] = load(['patient.js']);
+    for (const vnr of [current, old]) {
+      const items = env.answerFor(vnr, [active], past, null);
+      assert.deepEqual(Array.from(items, item => [item.state, item.e?.NordicArticleNumber, item.e?.EndingDate]),
+        [['shortage', old, end]], vnr);
+      const found = env.lookup(vnr, {events: vnr === current ? past : [active], linked_events: vnr === current ? [active] : past});
+      assert.equal(found.state, 'now', vnr);
+      assert.equal(found.events[0], active);
+    }
+  });
+}

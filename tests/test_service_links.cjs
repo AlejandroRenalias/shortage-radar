@@ -143,12 +143,13 @@ test('every package of the built data gets both links, and every listed alternat
       const html = get('medicine').innerHTML;
       assert.match(v, /^\d{6}$/);
       const [stock, info] = own(html);
-      assert.deepEqual(hrefs(stock, 'apteekki.fi').concat(hrefs(info, 'farmasto.fi')), [`https://www.apteekki.fi/laakehaku.html?ehto=${v}`, `https://www.farmasto.fi/search?q=${v}`], v);
-      const small = (html.match(/<a class="stock-link"[^>]*>/g) || []).map(a => a.match(/ehto=(\d{6})"/)[1]);
       const found = run(ctx, 'lookup(vnr, shard)'), e = found.events[0];
+      const actionVnr = e.package_vnr || e.NordicArticleNumber;
+      assert.deepEqual(hrefs(stock, 'apteekki.fi').concat(hrefs(info, 'farmasto.fi')), [`https://www.apteekki.fi/laakehaku.html?ehto=${actionVnr}`, `https://www.farmasto.fi/search?q=${actionVnr}`], v);
+      const small = (html.match(/<a class="stock-link"[^>]*>/g) || []).map(a => a.match(/ehto=(\d{6})"/)[1]);
       const group = found.state !== 'left' && run(ctx, 'impactOf')(e) === 'substitute' && (shard.groups || {})[e.substitution_group];
       // The table is split by pack size, so the rows are compared as a set; a VNR that the register writes twice is one row.
-      const want = group ? [...new Set(group.available.filter(p => p.vnr !== v && p.vnr !== e.current_vnr).map(p => p.vnr))] : [];
+      const want = group ? [...new Set(group.available.filter(p => p.vnr !== e.NordicArticleNumber && p.vnr !== e.current_vnr).map(p => p.vnr))] : [];
       assert.deepEqual(small.slice().sort(), want.sort(), v);
       pages++; alternatives += small.length;
     }

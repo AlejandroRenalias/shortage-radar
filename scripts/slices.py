@@ -25,16 +25,27 @@ def package_shards(events, meta, groups=None, market=None, pack_sizes=None):
     groups = groups or {}
     shards = {f'{n:02d}': dict(meta, events=[], groups={}) for n in range(100)}
     for e in events:
-        shard = shards[shard_name(e['NordicArticleNumber'])]
+        vnr = e['NordicArticleNumber']
+        own = shard_name(vnr)
+        shard = shards[own]
         shard['events'].append(e)
+        linked = {shard_name(v) for v in (e.get('package_vnr', vnr), *e.get('package_aliases', []))} - {own}
+        for suffix in linked:
+            shards[suffix].setdefault('linked_events', []).append(e)
         g = e.get('substitution_group')
         if not e.get('removed_on') and g in groups:
-            shard['groups'][g] = groups[g]
+            for suffix in linked | {own}:
+                shards[suffix]['groups'][g] = groups[g]
     for key, values in (('market', market), ('pack_sizes', pack_sizes)):
         for shard in shards.values():
             shard[key] = {}
         for vnr, value in (values or {}).items():
             shards[shard_name(vnr)][key][vnr] = value
+        for shard in shards.values():
+            for e in shard.get('linked_events', []):
+                vnr = e['NordicArticleNumber']
+                if vnr in (values or {}):
+                    shard[key][vnr] = values[vnr]
     return shards
 
 

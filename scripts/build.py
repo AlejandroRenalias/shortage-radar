@@ -12,6 +12,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import assets
+from audit_groups import shortage_join
 import critical as eu_list
 from changes import _shift, feeds, week_summary
 from gaps import MAX_GAP_DAYS, add_capture, days_between, gaps_of, is_gap
@@ -159,7 +160,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     history of the groups and for the list of alternatives on the medicine page.
     When `details` is a dict, it is filled with {vnr: {'routes', 'eu_flag', 'form_id', 'substances', 'market'}} for the wanted VNRs:
     what the critical medicines join and the medicine page need and the other files do not. `market` is triage.market_state of the
-    records that have the VNR as their own; a VNR that is only an old VNR of a record has None.
+    records that have the validated package VNR as their own.
     When `names` is a dict, it is filled with {'trade': Counter of every trade name, 'substances': Counter of every active substance name,
     'strengths': {trade name: set of the strengths the register writes for it}} for the name index (`name_index`).
     `day` (default: today in Helsinki) is the day the register is read for; see triage.is_available_alternative.
@@ -223,6 +224,18 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     own_records = {}  # the records that have a VNR as their own, for the market flag of that package
     for c in candidates:
         own_records.setdefault(c[1], []).append({'market': c[3], 'entry': c[5], 'exit': c[6]})
+    # Keep the existing product and substitution joins. Only give lookup and actions an alias
+    # when both the old number and its assigned current number identify one register record.
+    identities = [{'product': c[0], 'vnr': c[1], 'old': c[2]} for c in candidates]
+    relevant = {old for p in identities if p['vnr'] in wanted or p['old'] & wanted for old in p['old']}
+    matches = shortage_join(identities, relevant)['matched']
+    aliases = {}
+    for old, p in matches.items():
+        current = p['vnr']
+        if (old not in own_records and re.fullmatch(r'[0-9]{6}', old) and
+                re.fullmatch(r'[0-9]{6}', current or '') and len(own_records[current]) == 1):
+            aliases.setdefault(current, []).append(old)
+    by_old = {old: current for current, numbers in aliases.items() for old in numbers}
     result = {}
     for vnr, (ref, refs, pack, current_vnr, unit) in packages.items():
         if ref in products:
@@ -231,8 +244,11 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
             count = len(available.get(key, set()) - {vnr, current_vnr}) if key else 0
             names = list(dict.fromkeys(s for r in refs for s in substances.get(r, []) if s))
             result[vnr] = dict(product, current_vnr=current_vnr, pack=pack, pack_label=pack_label(pack, unit, product['form']), substances=', '.join(names), substance_fi=search_names(names, dictionary), other_packages_count=count)
+            if current_vnr in aliases and (vnr == current_vnr or by_old.get(vnr) == current_vnr):
+                result[vnr].update(package_vnr=current_vnr, package_aliases=aliases[current_vnr])
+            market_vnr = result[vnr].get('package_vnr', vnr)
             if details is not None:
-                details[vnr] = dict({k: products[ref][k] for k in ('routes', 'eu_flag', 'form_id')}, substances=names, market=market_state(own_records.get(vnr, []), day))
+                details[vnr] = dict({k: products[ref][k] for k in ('routes', 'eu_flag', 'form_id')}, substances=names, market=market_state(own_records.get(market_vnr, []), day))
     return result
 
 

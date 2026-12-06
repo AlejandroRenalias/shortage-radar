@@ -92,3 +92,18 @@ def test_removed_index_keeps_the_page_id_for_search():
     from removed import removed_index
     e = event('1', removed='2026-11-23', medicine_page='m0123456789ab', gaps=[], name='X')
     assert removed_index([e])[0]['medicine_page'] == 'm0123456789ab'
+
+
+def test_estradot_group_keeps_both_source_notices_in_one_package(tmp_path, monkeypatch):
+    packages = [pkg('421130', product='REL15772', old=('005650', '522103'), container=BOX)]
+    monkeypatch.setattr(medicine_pages, 'read_register', lambda path: packages)
+    identity = {'package_vnr': '421130', 'package_aliases': ['005650', '522103']}
+    past = event('421130', '2026-12-03', last_seen='2026-12-02', DateOfTheNotification='2026-11-05', **identity)
+    active = event('522103', last_seen='2026-12-06', DateOfTheNotification='2026-05-04', EndingDate='2026-12-23', **identity)
+    counts = build_pages('register.xml', '2026-12-06', {'522103'}, [past, active], META, tmp_path)
+    assert counts['packages_on_pages'] == counts['single_package_pages'] == 1
+    [file] = tmp_path.glob('m*.json')
+    [package] = json.loads(file.read_text(encoding='utf-8'))['packages']
+    assert package['vnr'] == '421130'
+    assert [(e['NordicArticleNumber'], e['DateOfTheNotification'], e['removed_on']) for e in package['events']] == [
+        ('522103', '2026-05-04', None), ('421130', '2026-11-05', '2026-12-03')]
