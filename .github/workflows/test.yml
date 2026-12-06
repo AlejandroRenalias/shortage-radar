@@ -32,3 +32,28 @@ jobs:
       - run: python -m pytest -q tests/test_after_deploy.py
         env:
           REQUIRE_BROWSER: '1'
+  # The rendered pages of the pull request, in a real browser: layout at set widths, and no button, menu link or warning lost
+  # against the base branch (scripts/check_pages.py). Both are built from the data in the repository, so nothing is downloaded.
+  design:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pytest playwright==1.65.2 && python -m playwright install --with-deps chromium
+      - if: matrix.shard == 1
+        run: python -m pytest -q tests/test_check_pages.py
+        env:
+          REQUIRE_BROWSER: '1'
+      # The first parent of the pull request's merge commit is the tip of the base branch.
+      - run: git worktree add ../base HEAD^1
+      - run: python scripts/check_pages.py --build --base ../base --shard ${{ matrix.shard }}/3

@@ -42,7 +42,13 @@ for (const a of document.body.querySelectorAll('header a[href], nav a[href], foo
 const noticed = new Set(document.body.querySelectorAll(notices));
 for (const e of document.body.querySelectorAll('p, li, dd, dt, small, strong, h2, h3'))
   if (safety.test(e.textContent) && !e.querySelector('p, li, div, ul, ol, table, section')) noticed.add(e);
-for (const e of noticed) { if (shown(e)) { const text = textOf(e); if (text) items.push(['warning', text]); } }
+const said = new Map([...noticed].filter(shown).map(e => [e, textOf(e)]));
+// One warning once: a box and the only paragraph inside it have the same words.
+for (const [e, text] of said) {
+  let twice = false;
+  for (let p = e.parentElement; p; p = p.parentElement) twice ||= said.get(p) === text;
+  if (text && !twice) items.push(['warning', text]);
+}
 for (const e of document.querySelectorAll('noscript')) items.push(['warning', clean(e.textContent.replace(/<[^>]*>/g, ' '))]);
 return {items, text: textOf(document.body) + ' ' + [...document.querySelectorAll('noscript')].map(e => clean(e.textContent.replace(/<[^>]*>/g, ' '))).join(' ')};
 }'''
