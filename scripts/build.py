@@ -253,7 +253,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
         return public, detail
 
     result = {}
-    for vnr in packages.keys() | exact.keys():
+    for vnr in sorted(packages.keys() | exact.keys()):
         if vnr in exact:
             rows = exact[vnr]
             applicable = [(package, dates) for package, dates in rows if market_dates_apply(dates, day)] or rows
