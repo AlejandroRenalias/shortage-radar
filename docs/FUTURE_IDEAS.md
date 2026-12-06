@@ -160,8 +160,14 @@ Improve the readability of the Trends chart and the research charts, especially 
 
 ## 9. Individual medicines
 
-In each medicine, more information about it can be displayed
-- what it is
-- how strong
-- price
-- compare
+**Status:** Investigate / extend existing medicine pages.
+
+Make individual medicine pages more useful to patients by bringing together basic medicine information, prices, comparisons and the existing shortage data.
+
+- **Medicine information:** active ingredient, strength, dosage form, package size and marketing-authorisation holder. Explain what the medicine is used for only when supported by official product information; link to the patient leaflet.
+- **Prices:** show the package price and its source date where reliable price data are available. Explore price per tablet, capsule or other comparable unit. Published prices are not necessarily the patient's final cost.
+- **Comparison:** compare different strengths and package sizes of the same medicine, and show officially interchangeable packages separately. Include package price, size, strength and reported shortage status in a simple comparison table.
+- **Shortage history:** bring together existing notices, estimated end dates and previous shortage episodes on the medicine page, with clear source dates.
+- **Useful links:** provide direct links to relevant official medicine information and Apteekki.fi Lääkehaku for pharmacy availability.
+
+Start with information already present in Fimea and Kela/Kanta data; investigate additional authorized sources only if needed.
