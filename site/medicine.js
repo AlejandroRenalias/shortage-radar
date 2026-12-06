@@ -88,7 +88,7 @@ const histSection = inner => `<section class="panel history" aria-labelledby="hi
 function noticeHistory(found) {
   const e = found.events[0];
   if (!e) return '';
-  const first = e.listed_at_first_capture ? e : shard.events.find(x => x.NordicArticleNumber === e.NordicArticleNumber && x.listed_at_first_capture);
+  const first = e.listed_at_first_capture ? e : packageEvents(shard).find(x => x.NordicArticleNumber === e.NordicArticleNumber && x.listed_at_first_capture);
   if (!(first || found.state === 'left' || (e.gaps && e.gaps.length))) return '';
   const spansOf = x => x.spans && x.spans.length ? x.spans : [{first_seen: x.first_seen, last_seen: x.last_seen}];
   // When the first capture belongs to an older notice, its first run of captures and its gaps are named with the shown notice's own.
@@ -129,7 +129,8 @@ function fillHistory() {
   const slot = $('history-slot');
   if (!slot || !shard || !historySettled) return;
   const c = historyShard && validVnr(vnr) ? historyShard.packages[vnr] : null, found = lookup(vnr, shard);
-  slot.innerHTML = c && agrees(c, shard, historyShard) ? historyMarkup(c, historyShard, found.events[0]) : noticeHistory(found);
+  const notice = found.events[0];
+  slot.innerHTML = c && notice?.NordicArticleNumber === vnr && agrees(c, shard, historyShard) ? historyMarkup(c, historyShard, notice) : noticeHistory(found);
 }
 // The register's full view of the package, folded at the end of the page.
 function detailsMarkup(e) {
@@ -223,7 +224,7 @@ function pharmacyModel(e, status, snapshotDate) {
     close: word('pharmClose'),
     fields: [
       field('name', 'pharmName', e.name, () => e.name),
-      field('vnr', 'pharmVnr', e.NordicArticleNumber, () => e.NordicArticleNumber),
+      field('vnr', 'pharmVnr', packageNumber(e), () => packageNumber(e)),
       field('strength', 'strength', e.strength, () => strengthText(e)),
       // Fimea's own Finnish form wording; in another language the page's name of the form.
       field('form', 'form', e.form, () => language === 'fi' ? e.form : formText(e.form)),
@@ -447,9 +448,9 @@ function render() {
   // secondary actions (a side column on wide screens, style.css), and what is read less often.
   root.innerHTML = `<div class="med-flow"><a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(t.medBack)}</span></a>${headMarkup(e, shard.snapshot_date)}${labelMarkup(e, status, market)}`
     + timelineMarkup(e, left, {foldEarlier: true, key: true, noRange: true, ago: true})
-    + `${whatMarkup(e, primaryAction(vnrOf, pharmacyOk))}${left ? '' : impactMarkup(e, shard.groups, extra)}`
+    + `${whatMarkup(e, primaryAction(packageNumber(e), pharmacyOk))}${left ? '' : impactMarkup(e, shard.groups, extra)}`
     + (events.length > 1 ? otherNotices(events, now) : '')
-    + `<div class="med-side">${topDatesMarkup(e, left)}${actionsMarkup(vnrOf, marketState)}</div>`
+    + `<div class="med-side">${topDatesMarkup(e, left)}${actionsMarkup(packageNumber(e), marketState)}</div>`
     + `<div id="history-slot" class="hist-slot"></div>${detailsMarkup(e)}`
     + `<p class="source-note">${esc(sourceLine(e, left, shard.snapshot_date))} <a href="https://fimea.fi/en/about_us/open-data">${esc(t.sourceLink)}</a></p></div>`;
   fillHistory();

@@ -117,6 +117,41 @@ def test_old_vnr_keeps_identity_and_maps_current(tmp_path):
     assert result['422093']['current_vnr'] == '158928'
 
 
+def test_lookup_links_only_unique_register_aliases(tmp_path):
+    from slices import package_shards
+
+    # Current/old pairs from the 6 Dec 2026 register, plus two competing claims for 000003.
+    path = tmp_path / 'register.xml'
+    packs = [
+        ('421130', ['005650', '522103']), ('518479', ['541749']),
+        ('196862', ['551292']), ('551292', ['196862']),
+        ('000001', ['000003']), ('000002', ['000003']),
+    ]
+    path.write_text('<Perusrekisteri>' + ''.join(
+        f'<Pakkaus Laakevalmiste-ref="p"><VNR-numero>{vnr}</VNR-numero>'
+        + ''.join(f'<VanhaVNR>{old}</VanhaVNR>' for old in aliases)
+        + '<Kaupanolo><Kaupan>1</Kaupan></Kaupanolo></Pakkaus>'
+        for vnr, aliases in packs
+    ) + '<Laakevalmiste id="p"><Kauppanimi>Example</Kauppanimi></Laakevalmiste></Perusrekisteri>', encoding='utf-8')
+    wanted = {'421130', '522103', '541749', '196862', '551292', '000003'}
+    details = {}
+    products = register(path, wanted, details=details, day='2026-12-06')
+    assert products['522103']['package_vnr'] == products['421130']['package_vnr'] == '421130'
+    assert products['421130']['package_aliases'] == ['005650', '522103']
+    assert products['541749']['package_vnr'] == '518479'
+    assert details['541749']['market'] == 'yes'
+    assert all('package_vnr' not in products[v] for v in ('196862', '551292', '000003'))
+
+    notices = [dict(products[v], NordicArticleNumber=v) for v in sorted(wanted)]
+    shards = package_shards(notices, {})
+    assert [e['NordicArticleNumber'] for e in shards['30']['events']] == ['421130']
+    assert [e['NordicArticleNumber'] for e in shards['30']['linked_events']] == ['522103']
+    assert [e['NordicArticleNumber'] for e in shards['50']['linked_events']] == ['421130', '522103']
+    assert [e['NordicArticleNumber'] for e in shards['79']['linked_events']] == ['541749']
+    for v in ('196862', '551292', '000003'):
+        assert all(e['NordicArticleNumber'] != v for s in shards.values() for e in s.get('linked_events', []))
+
+
 def test_build_gate_and_csv(tmp_path, monkeypatch):
     import csv
     import json

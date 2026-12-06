@@ -46,7 +46,7 @@ function packageMarkup(pkg) {
   const more = rest.length ? `<details class="md-more"><summary>${esc(t.mdOtherNotices(rest.length))}</summary>${rest.map(e => `<div class="md-notice"><p class="md-notice-head"><strong>${esc(t.reported)}: ${esc(e.DateOfTheNotification ? dateText(e.DateOfTheNotification) : '—')}</strong>${e.Company ? `<span>${esc(e.Company)}</span>` : ''}</p>${readingMarkup(e)}</div>`).join('')}</details>` : '';
   return `<article class="panel med-pkg is-${status}${pkg.vnr === selectedVnr ? ' is-selected' : ''}" aria-labelledby="${id}"><p class="pkg-tab md-tab pkg-${status === 'left' ? 'ended' : status}">${uiIcon(tab[1], 18)}<span>${esc(tab[0])}</span></p>`
     + `<h3 id="${id}" class="med-pkg-name">${packText(first) ? `${esc(packText(first))} <span class="md-vnr">${esc(t.mdVnr(pkg.vnr))}</span>` : esc(t.mdVnr(pkg.vnr))}</h3><p class="md-link"><a href="medicine.html?vnr=${esc(pkg.vnr)}">${esc(t.mdPackagePage)}</a></p>`
-    + `<section class="md-src md-src-fimea" aria-label="${esc(t.mdFimea)}"><h4>${esc(t.mdFimea)}</h4>${factsMarkup(first, pkg.vnr, true)}</section>`
+    + `<section class="md-src md-src-fimea" aria-label="${esc(t.mdFimea)}"><h4>${esc(t.mdFimea)}</h4>${factsMarkup(first, first.NordicArticleNumber || pkg.vnr, true)}</section>`
     + `<section class="md-src md-src-ours" aria-label="${esc(t.mdOurs)}"><h4>${esc(t.mdOurs)}</h4>${readingMarkup(first, true)}${more}</section></article>`;
 }
 function notFound(root) {
@@ -83,8 +83,9 @@ function scrollWhenReady(target) {
   ready.then(() => typeof requestAnimationFrame === 'function' ? requestAnimationFrame(go) : go());
 }
 // A package that this page does not list (an old link, a later build) opens on its own package page.
+const selectedPackage = (data, vnr) => (data?.packages || []).find(p => p.vnr === vnr || (p.events || []).some(e => packageMatches(e, vnr)));
 function packageUrlWhenAbsent(data, vnr) {
-  return validVnr(vnr) && (!data || data.missing || !(data.packages || []).some(p => p.vnr === vnr)) ? `medicine.html?vnr=${vnr}` : '';
+  return validVnr(vnr) && !selectedPackage(data, vnr) ? `medicine.html?vnr=${vnr}` : '';
 }
 // A missing file is an unknown address, not a load error.
 const loadPage = id => fetch(`m/${id}.json`, {cache: 'no-cache'}).then(r => r.status === 404 ? null : r.ok ? r.json() : Promise.reject(Error(id)));
@@ -93,6 +94,6 @@ if (typeof document !== 'undefined' && document.documentElement.dataset && docum
   selectedVnr = vnrFromSearch(location.search);
   start(render);
   (validId(medicineId) ? loadPage(medicineId) : Promise.resolve(null)).then(d => d || fetchJson('summary.json').then(s => ({missing: true, snapshot_date: s.snapshot_date, source_metadata: s.source_metadata, generated_at: s.generated_at, last_checked: s.last_checked})))
-    .then(d => { const away = packageUrlWhenAbsent(d, selectedVnr); if (away) return location.replace(away); page = d; renderChrome(d); render(); }).catch(showLoadError);
+    .then(d => { const away = packageUrlWhenAbsent(d, selectedVnr); if (away) return location.replace(away); selectedVnr = selectedPackage(d, selectedVnr)?.vnr || ''; page = d; renderChrome(d); render(); }).catch(showLoadError);
   markReady();
 }

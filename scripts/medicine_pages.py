@@ -8,7 +8,7 @@ What the page may say is bound by the page contract in the spec: the group says 
 No substitute claim, no stock claim, no history of the group. Fimea's substitution code and the impact label stay out of the page data.
 
 The page reads `m/<id>.json`. The same build puts `medicine_page: <id>` on every notice of a listed package, so the search can link to it.
-A notice joined to the register only by an old VNR is not placed: the page lists packages by their current VNR.
+An old VNR is placed only when the register validates its current package number.
 """
 import json
 
@@ -27,16 +27,17 @@ def verified_groups(packages, day, listed):
     return [g for g in groups if g['first_release_candidate']], groups
 
 
-def attach(events, verified, every_group):
-    """Set `medicine_page` on each notice whose VNR is the current VNR of a package in a verified group. Returns {group id: group}.
+def package_number(e):
+    return e.get('package_vnr', e['NordicArticleNumber'])
 
-    A VNR on two register records is not placed (group_lookup), and such a group is unsure anyway. A notice whose VNR is only an old VNR
-    of a register package is left without a page: the register can give an old VNR to more than one package."""
+
+def attach(events, verified, every_group):
+    """Set `medicine_page` on notices of packages in a verified group. Returns {group id: group}."""
     ids = {g['id'] for g in verified}
     where = group_lookup(every_group)
     pages = {}
     for e in events:
-        g = where.get(e['NordicArticleNumber'])
+        g = where.get(package_number(e))
         if g and g['id'] in ids:
             e['medicine_page'] = g['id']
             pages[g['id']] = g
@@ -52,7 +53,7 @@ def page_data(group, events, meta):
     first = sorted(mine, key=lambda e: (e['NordicArticleNumber'], e.get('removed_on') or '9999', e['first_seen']))[0]
     by_vnr = {}
     for e in mine:
-        by_vnr.setdefault(e['NordicArticleNumber'], []).append({k: v for k, v in e.items() if k not in NOT_FOR_MEDICINE_PAGE and k != 'medicine_page'})
+        by_vnr.setdefault(package_number(e), []).append({k: v for k, v in e.items() if k not in NOT_FOR_MEDICINE_PAGE and k != 'medicine_page'})
     packages = []
     for vnr in sorted(by_vnr, key=lambda v: (by_vnr[v][0].get('pack_label', {}).get('en', ''), v)):
         # Current notices first, then ended ones, the most recently seen first.
@@ -60,7 +61,7 @@ def page_data(group, events, meta):
         # The notice that stands for a listed package goes first (triage.one_per_vnr): the page reads the package's status from the first one.
         current = [e for e in notices if e.get('removed_on') is None]
         if current:
-            first_notice = one_per_vnr(current)[0]
+            first_notice = one_per_vnr(current, package_number)[0]
             notices = [first_notice] + [e for e in notices if e is not first_notice]
         packages.append({'vnr': vnr, 'events': notices})
     return dict({k: meta[k] for k in META_KEYS}, id=group['id'], medicine={
@@ -81,6 +82,10 @@ def build_pages(register_path, day, listed, events, meta, folder):
         old.unlink()
     for gid, group in pages.items():
         (folder / f'{gid}.json').write_text(json.dumps(page_data(group, events, meta), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
-    placed = {e['NordicArticleNumber'] for e in events if e.get('medicine_page')}
+    by_page = {gid: set() for gid in pages}
+    for e in events:
+        if e.get('medicine_page') in by_page:
+            by_page[e['medicine_page']].add(package_number(e))
+    placed = set().union(*by_page.values())
     return {'verified_groups': len(verified), 'pages': len(pages), 'packages_on_pages': len(placed),
-            'single_package_pages': sum(1 for gid in pages if len({e['NordicArticleNumber'] for e in events if e.get('medicine_page') == gid}) == 1)}
+            'single_package_pages': sum(len(vnrs) == 1 for vnrs in by_page.values())}

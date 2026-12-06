@@ -106,6 +106,8 @@ function textHas(text, term) {
   return pattern.test(text);
 }
 function searchMatches(e, query) {
+  const number = query.trim();
+  if (/^\d{6}$/.test(number) && packageMatches(e, number)) return true;
   const q=searchText(query.trim());
   const fields=[e.name,e.strength,e.substances,e.atc,e.Company,e.NordicArticleNumber].map(x=>searchText(x));
   // substance_fi: the Finnish names of the package's active substances (scripts/build.py). A name matches from its start (typing), or in a Finnish case form ("galantamiinia", "galantamiinin", "galantamiinilla"); no other tail, and never inside another word. It finds packages only; it says nothing about supply.
@@ -393,9 +395,9 @@ const startPassed = (e, now = todayUTC()) => statusOf(e, now) === 'soon' && Bool
 function statusLabel(status) { return {now: copy[language].out, soon: copy[language].soon, unknown: copy[language].startUnknown}[status]; }
 // A package is a VNR. Of several notices of one VNR the one that stands for the package: an ongoing notice (Valid K) always wins over one that has not
 // started; among notices of the same status the latest notification date, then the latest start date, then the company name. scripts/triage.py one_per_vnr is the same.
-function onePerVnr(notices) {
+function onePerVnr(notices, number = e => e.NordicArticleNumber) {
   const chosen = new Map(), rank = e => [e.Valid === 'K' ? '1' : '0', e.DateOfTheNotification || '', e.UnavailableFrom || '', e.Company || ''].join('\u0000');
-  for (const e of notices) { const old = chosen.get(e.NordicArticleNumber); if (!old || rank(e) > rank(old)) chosen.set(e.NordicArticleNumber, e); }
+  for (const e of notices) { const vnr = number(e), old = chosen.get(vnr); if (!old || rank(e) > rank(old)) chosen.set(vnr, e); }
   return [...chosen.values()];
 }
 // Current shortages first (newest reported start first), then those starting soon (soonest first).
@@ -513,7 +515,7 @@ function pastNotes(e) {
 }
 // The page a search result opens: the medicine page when the build made one for the package (scripts/medicine_pages.py), else the package page.
 // It carries the VNR of the result, so the medicine page opens at that package.
-const resultHref = (e, medicine = true) => medicine && /^m[0-9a-f]{12}$/.test(e.medicine_page || '') && /^\d{6}$/.test(e.NordicArticleNumber || '') ? `medicines.html?id=${e.medicine_page}&vnr=${e.NordicArticleNumber}` : `medicine.html?vnr=${e.NordicArticleNumber || ''}`;
+const resultHref = (e, medicine = true) => medicine && /^m[0-9a-f]{12}$/.test(e.medicine_page || '') && /^\d{6}$/.test(packageNumber(e) || '') ? `medicines.html?id=${e.medicine_page}&vnr=${packageNumber(e)}` : `medicine.html?vnr=${e.NordicArticleNumber || ''}`;
 function pastRow(e, level = 3) {
   const t = copy[language], spec = [strengthShown(e), packText(e)].filter(Boolean);
   return `<article class="pkg pkg-past"><p class="pkg-tab">${uiIcon('ended', 18)}<span>${esc(t.pastStatus)}</span></p>`
@@ -747,12 +749,18 @@ function wireCitation() {
 
 // ---- Packages in a data file (p/NN.json): the one rule for "is it on the list now" and "what is the company's estimate".
 // Used by the medicine page and by My medicines (my.js, patient.js), so there is no second definition.
+// package_vnr and package_aliases come from a unique register match. current_vnr is also used by the legacy product join.
+const packageNumber = e => /^\d{6}$/.test(e.package_vnr || '') ? e.package_vnr : e.NordicArticleNumber;
+const packageMatches = (e, vnr) => e.NordicArticleNumber === vnr || packageNumber(e) === vnr ||
+  (Array.isArray(e.package_aliases) && e.package_aliases.includes(vnr));
+const packageEvents = shard => shard.events.concat(shard.linked_events || []);
+
 // Finds the package for a number in its data file: the current notices, the one that stands for the package (onePerVnr) first, else the most recent one that left the list.
 function lookup(vnr, shard) {
   if (!/^\d{6}$/.test(vnr)) return {state: 'missing', events: []};
-  const mine = shard.events.filter(e => e.NordicArticleNumber === vnr);
+  const mine = packageEvents(shard).filter(e => packageMatches(e, vnr));
   const current = mine.filter(e => !e.removed_on).sort(defaultCompare(todayUTC()));
-  if (current.length) { const [first] = onePerVnr(current); return {state: statusOf(first), events: [first, ...current.filter(e => e !== first)]}; }
+  if (current.length) { const [first] = onePerVnr(current, packageNumber); return {state: statusOf(first), events: [first, ...current.filter(e => e !== first)]}; }
   const last = mine.map(e => e.last_seen || '').sort().pop();
   const gone = onePerVnr(mine.filter(e => (e.last_seen || '') === last));
   return gone.length ? {state: 'left', events: gone} : {state: 'missing', events: []};
@@ -826,7 +834,9 @@ const fwRow = e => FW_STATES.includes(e.Valid) && (e.removed_on === null || fwDa
 function usableShard(d, vnr, build) {
   if (!fwObject(d) || !Array.isArray(d.events) || !fwDate(d.snapshot_date)) return false;
   if (build !== undefined && !(typeof build === 'string' && build !== '' && d.generated_at === build)) return false;
-  return d.events.every(e => fwObject(e) && typeof e.NordicArticleNumber === 'string') && d.events.filter(e => e.NordicArticleNumber === vnr).every(fwRow);
+  if (d.linked_events !== undefined && !Array.isArray(d.linked_events)) return false;
+  const events = packageEvents(d);
+  return events.every(e => fwObject(e) && typeof e.NordicArticleNumber === 'string') && events.filter(e => packageMatches(e, vnr)).every(fwRow);
 }
 function followView(vnr, shard, build) {
   if (!usableShard(shard, vnr, build)) return null;

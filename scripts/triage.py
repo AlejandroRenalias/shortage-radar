@@ -37,7 +37,7 @@ SALT_WORDS = {
 }
 
 
-def one_per_vnr(notices):
+def one_per_vnr(notices, number=lambda e: e['NordicArticleNumber']):
     """The representative notice of each package. A package is a VNR, so every package count counts one notice for each VNR. An ongoing notice
     (`Valid` K) always wins over one that has not started; among notices of the same status the latest notification date wins, then the latest
     start date, then the company name. Its status, estimate and company stand for the package; the other notices stay in the data, each with its
@@ -45,8 +45,9 @@ def one_per_vnr(notices):
     chosen = {}
     for e in notices:
         key = (e.get('Valid') == 'K', e.get('DateOfTheNotification', ''), e.get('UnavailableFrom', ''), e.get('Company', ''))
-        if e['NordicArticleNumber'] not in chosen or key > chosen[e['NordicArticleNumber']][0]:
-            chosen[e['NordicArticleNumber']] = (key, e)
+        vnr = number(e)
+        if vnr not in chosen or key > chosen[vnr][0]:
+            chosen[vnr] = (key, e)
     return [e for _, e in chosen.values()]
 
 

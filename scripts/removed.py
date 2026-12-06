@@ -6,6 +6,7 @@ One row for each VNR that is not listed now: its most recently seen notice, with
 A row says only what the captures show; leaving the list does not show that supply returned.
 """
 FIELDS = ('NordicArticleNumber', 'name', 'strength', 'form', 'pack_label', 'substances', 'atc', 'Company', 'first_seen', 'last_seen', 'removed_on', 'removed_after_gap', 'gaps', 'medicine_page')
+FIELDS += ('package_vnr', 'package_aliases')
 
 
 def removed_index(events):
