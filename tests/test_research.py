@@ -55,7 +55,7 @@ def packs(**markets):
 
 def record(market='yes', old=(), **product):
     """A register record; with no `product` it says nothing the register search can use (the Kanta search is tested on its own)."""
-    return {'market': market, 'old': set(old), 'products': [dict({'substances': ['Testine'], 'atc': 'A01AA01', 'form': 'x', 'strength': '', 'human': True}, **product)] if product else []}
+    return {'market': market, 'old': set(old), 'products': [dict({'substances': ['Testine'], 'atc': 'A01AA01', 'form': 'x', 'form_id': '', 'strength': '', 'human': True}, **product)] if product else []}
 
 
 def ask(current, medicines, register=None, members=None):
@@ -147,10 +147,49 @@ def test_an_ambiguous_register_match_counts_as_another_pack(product):
     assert with_register_only(**product) == 0
 
 
-def test_a_record_without_substance_and_atc_counts_only_with_the_same_strength():
-    assert with_register_only(substances=[], atc='', strength='6 D-potenssia') == 1       # a homeopathic tablet is not this medicine
-    assert with_register_only(substances=[], atc='', strength='') == 1
-    assert with_register_only(substances=[], atc='', strength='50mg') == 0
+# The Dercutane case: a marketed capsule that only the register has, with fields missing or written another way.
+CAPSULE = {'substances': ('1',), 'substance_fi': ['isotretinoiini'], 'strength': '20 mg', 'form': '251', 'human': True, 'atc': 'D10BA01'}
+
+
+def dercutane(**product):
+    listed = notice('1', atc='D10BA01', substances='Isotretinoin', strength='20 mg', form='kapseli, pehmeä')
+    own = {'substances': ['Isotretinoin'], 'atc': 'D10BA01', 'form': 'kapseli, pehmeä', 'form_id': '251', 'strength': '20 mg'}
+    register = {'1': record(**own), '838112': record(**dict(own, **product))}
+    return question_a([listed], register, {}, {'1': CAPSULE})['count']
+
+
+@pytest.mark.parametrize('product', [
+    {},
+    {'substances': [], 'atc': ''}, {'substances': []}, {'atc': ''},
+    {'substances': [], 'atc': '', 'strength': ''}, {'strength': ''},
+    {'strength': '20 mg per capsule'}, {'strength': '20 mg/kapseli'}, {'substances': [], 'atc': '', 'strength': '20 mg / kapseli, pehmeä'},
+    {'form': 'Kapseli,  Pehmeä', 'form_id': ''}, {'form': 'KAPSELI , PEHMEÄ', 'form_id': '999'}, {'form': 'muu nimi'}, {'form': '', 'form_id': ''},
+])
+def test_unknown_or_partial_identity_is_a_possible_match(product):
+    assert dercutane(**product) == 0
+
+
+@pytest.mark.parametrize('product', [
+    {'substances': [], 'atc': '', 'strength': '10 mg'}, {'substances': [], 'atc': '', 'strength': '40 mg/kapseli'},
+    {'substances': [], 'atc': '', 'form': 'tabletti', 'form_id': '1'},
+    {'substances': ['Muu'], 'atc': 'A01AA01'},
+    {'substances': [], 'atc': '', 'strength': '6 D-potenssia'}, {'atc': '', 'strength': 'D6'}, {'substances': [], 'atc': '', 'strength': 'C30'},
+    {'atc': '', 'strength': 'D6, D4, C30, M, CM, LM I-VI'},
+])
+def test_a_surely_different_or_homeopathic_record_is_no_match(product):
+    assert dercutane(**product) == 1
+
+
+def test_per_unit_wording_is_the_same_strength():
+    for text in ('20 mg per capsule', '20 mg/kapseli', '20mg / kapseli', '20 mg per kapsel'):
+        assert strength_signature(text) == strength_signature('20 mg'), text
+    for text in ('20 mg/ml', '20 mg/annos', '20 mg/24 h'):
+        assert strength_signature(text) != strength_signature('20 mg'), text
+
+
+def test_the_sign_of_homeopathy_is_the_potency_and_nothing_else():
+    assert all(research.is_homeopathic(x) for x in ('D6', 'C30', 'd 12', '6 D-potenssia', 'D4, D4, D8', 'D4, D6, M, CM'))
+    assert not any(research.is_homeopathic(x) for x in ('', '20 mg', '800 IU', '50, 30, 20', 'M', 'CM', 'D-vitamiini', 'D3 800 IU'))
 
 
 def test_the_atc_of_kanta_must_be_that_of_the_register():
@@ -169,7 +208,7 @@ def test_the_register_gives_the_identity_of_every_package(tmp_path):
                     '<Pakkaus Laakevalmiste-ref="P"><Kaupanolo><Kaupan>0</Kaupan></Kaupanolo><Pakkaus_Laakeaine Laakeaine-ref="S"/></Pakkaus></r>', encoding='utf-8')
     found = {}
     build.register(path, set(), packs=found, day='2026-12-05')
-    identity = {'substances': ['Isotretinoin'], 'atc': 'D10BA01', 'form': 'kapseli, pehmeä', 'strength': '20 mg', 'human': True}
+    identity = {'substances': ['Isotretinoin'], 'atc': 'D10BA01', 'form': 'kapseli, pehmeä', 'form_id': '1', 'strength': '20 mg', 'human': True}
     assert found['838112'] == {'old': set(), 'market': 'yes', 'products': [identity]}
     assert [r['market'] for k, r in found.items() if k.startswith('#')] == ['no']
 

@@ -43,6 +43,13 @@ MIN_CASES = 50
 
 # ---- Strength: the free text of Kanta, e.g. "50 mg", "50mg", "0,5 mg/ml", "20/12,5 mg", "100 000 IU".
 _MASS = {'g': 1000, 'mg': 1, 'mikrog': Fraction(1, 1000), 'mcg': Fraction(1, 1000), 'µg': Fraction(1, 1000), 'μg': Fraction(1, 1000)}
+# "20 mg per capsule" and "20 mg/kapseli" are the amount in one unit of the form, the same as "20 mg". Volumes and doses ("/ml", "/annos") stay.
+_PER_UNIT = re.compile(r'(?:/|per)(?:kova|pehmeä|hard|soft)?(?:depottabletti|purutabletti|resoribletti|poretabletti|tabletti|tablet|kapseli|kapsel|capsule|annospussi|pussi|sachet|'
+                       r'injektiopullo|vial|ampulli|ampoule|esitäytettyruisku|ruisku|syringe|esitäytettykynä|kynä|laastari|patch|peräpuikko|puikko)s?(?![a-zåäö])')
+# The one positive sign of a homeopathic product in the register: a strength written as potencies ("D6", "C30", "DN, M, CM", "6 D-potenssia").
+# The register has no homeopathy flag, and a missing substance or ATC code says nothing.
+_POTENCY = r'(?:(?:d|dh|c|ch|ck|lm|q) ?(?:\d+|[ivx]+(?:-[ivx]+)?)|m|cm|xm|mm|\d+)'
+_HOMEOPATHIC = re.compile(rf'\d+ ?d-potenssia|(?=(?:d|dh|c|ch|ck|lm) ?\d){_POTENCY}(?:(?: ?[,/-] ?| ){_POTENCY})*[.,]?')
 _TOKEN = re.compile(r'(\d+(?:\.\d+)?)|(?<![a-z])(mikrog|mcg|µg|μg|mg|g)(?![a-z])')
 
 
@@ -51,7 +58,7 @@ def strength_signature(text):
     Two strengths with the same signature are the same strength. Spaces, the decimal comma and g/mg/mikrog do not matter."""
     text = unicodedata.normalize('NFC', text or '').casefold().replace(',', '.')
     text = re.sub(r'(?<![\d.])(\d{1,3})((?: \d{3})+)(?!\d)', lambda m: m[1] + m[2].replace(' ', ''), text)
-    text = re.sub(r'\s+', '', text)
+    text = _PER_UNIT.sub('', re.sub(r'\s+', '', text))
     if not text:
         return None
     shape, numbers, waiting, end = [], [], [], 0
@@ -84,6 +91,24 @@ def strengths_differ(a, b):
     if re.fullmatch(r'#[^#/+]*/#[^#/+]*', a[0]) and a[1][1] and b[1][1]:
         return a[1][0] / a[1][1] != b[1][0] / b[1][1]
     return True
+
+
+def is_homeopathic(strength):
+    return bool(_HOMEOPATHIC.fullmatch(' '.join((strength or '').casefold().split())))
+
+
+def form_label(text):
+    """A dosage form text without differences of case and spacing."""
+    return re.sub(r' ?([,/-]) ?', r'\1', ' '.join(unicodedata.normalize('NFC', text or '').casefold().split()))
+
+
+def forms_differ(product, codes, label):
+    """Is a register product surely of another dosage form than a listed package with the form codes `codes` and the form text `label`?
+    The same code or the same text is the same form; without a code and a text on either side nothing is sure."""
+    if product.get('form_id') and product['form_id'] in codes:
+        return False
+    theirs, mine = form_label(product['form']), form_label(label)
+    return theirs != mine and bool(theirs or (codes and product.get('form_id'))) and bool(mine or (codes and product.get('form_id')))
 
 
 # ---- Names, the same for a and c.
@@ -151,7 +176,7 @@ def question_a(current, register_packs, members, medicines):
         elif not m['substances']:
             unplaced.append(m)     # nothing says what it is: it could be any medicine of its form and strength
 
-    register_by_words, register_by_atc, register_unplaced = {}, {}, []
+    register_by_words, register_by_atc, register_partial, register_homeopathic = {}, {}, [], []
     for key, record in register_packs.items():
         if not could_be_free(key):
             continue
@@ -159,20 +184,23 @@ def question_a(current, register_packs, members, medicines):
             if p['human'] is False:
                 continue
             words = substance_words(p['substances'])
-            if words:
+            if is_homeopathic(p['strength']):
+                register_homeopathic.append(p)
+            elif words and p['atc']:
                 register_by_words.setdefault(words, []).append(p)
-            if p['atc']:
                 register_by_atc.setdefault(p['atc'], []).append(p)
-            elif not words:
-                register_unplaced.append(p)
+            else:
+                register_partial.append(p)     # the substance or the ATC code is missing: it could be any medicine
 
     def other_in_register(med, event):
         words = substance_words((event.get('substances') or '').split(', '))
         strength = (event.get('strength') or '').strip() or med['strength']
-        # A record with neither substance nor ATC code (homeopathic products) could be this medicine only if it has the very same strength.
-        nameless = [p for p in register_unplaced if strength_signature(p['strength']) == strength_signature(strength)]
-        same = register_by_words.get(words, []) + register_by_atc.get(event.get('atc'), []) + register_by_atc.get(med['atc'], []) + nameless
-        return any((not p['form'] or not event.get('form') or p['form'] == event['form']) and not strengths_differ(p['strength'], strength) for p in same)
+        own = register_packs.get(event.get('current_vnr') or event['NordicArticleNumber']) or {'products': []}
+        codes = {p['form_id'] for p in own['products'] if p.get('form_id')}
+        # A homeopathic product could be this medicine only if its potency is written as the very strength.
+        homeopathic = [p for p in register_homeopathic if strength_signature(p['strength']) == strength_signature(strength)]
+        same = register_by_words.get(words, []) + register_by_atc.get(event.get('atc'), []) + register_by_atc.get(med['atc'], []) + register_partial + homeopathic
+        return any(not forms_differ(p, codes, event.get('form', '')) and not strengths_differ(p['strength'], strength) for p in same)
 
     def other_pack(med, event):
         if other_in_register(med, event):
