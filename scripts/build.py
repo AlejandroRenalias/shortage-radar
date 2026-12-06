@@ -26,7 +26,7 @@ from site_url import SITE_URL
 from removed import removed_index
 from slices import package_shards, summary
 from source_age import register_date
-from triage import UNKNOWN, is_available_alternative, level, market_state, medicine_name, newly_critical, register_flag
+from triage import UNKNOWN, is_available_alternative, level, market_dates_apply, market_state, medicine_name, newly_critical, register_flag
 
 ROOT = Path(__file__).resolve().parents[1]
 # MAX_GAP_DAYS (scripts/gaps.py): captures further apart than this are not joined into one continuous series,
@@ -94,7 +94,7 @@ def read_snapshot(path):
 def group_key(product):
     """Fimea's substitution group code decides interchangeability; strength and form text are not compared because the
     register writes them differently inside one group ("20 mg/ml" and "20 mg/g", film-coated tablets and capsules)."""
-    return ' '.join(unicodedata.normalize('NFKC', product.get('substitution_group', '')).split()) or None
+    return ' '.join(unicodedata.normalize('NFKC', product.get('substitution_group') or '').split()) or None
 
 
 def one_word_substance_name(atc, name):
@@ -152,6 +152,11 @@ def search_names(substances, pairs):
     return ' '.join(dict.fromkeys(sorted(x for x in found if x)))
 
 
+def agreed_fields(rows):
+    """Keep only the fields shared by all applicable records."""
+    return {k: value for k, value in rows[0].items() if all(row[k] == value for row in rows[1:])}
+
+
 def register(path, wanted, current_shortages=(), members=None, details=None, day=None, names=None):
     """Register details for the wanted VNRs, with the count of other packages in the same substitution group that are
     on the market, not flagged short in the register and not in the current shortage file.
@@ -159,14 +164,14 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     When `members` is a dict, it is filled with {group: [package]} for every package with a substitution group, for the
     history of the groups and for the list of alternatives on the medicine page.
     When `details` is a dict, it is filled with {vnr: {'routes', 'eu_flag', 'form_id', 'substances', 'market'}} for the wanted VNRs:
-    what the critical medicines join and the medicine page need and the other files do not. `market` is triage.market_state of the
-    records that have the validated package VNR as their own.
+    what the critical medicines join and the medicine page need and the other files do not. Exact VNRs use the records whose market dates
+    allow them on `day`, or all exact records if none apply. When records disagree, only their shared fields are published.
     When `names` is a dict, it is filled with {'trade': Counter of every trade name, 'substances': Counter of every active substance name,
     'strengths': {trade name: set of the strengths the register writes for it}} for the name index (`name_index`).
     `day` (default: today in Helsinki) is the day the register is read for; see triage.is_available_alternative.
     """
     day = day or helsinki_today()
-    packages, exact, products, substances = {}, set(), {}, {}
+    packages, exact, products, substances = {}, {}, {}, {}
     candidates = []
     pack_refs = set()
     current_shortages = set(current_shortages)
@@ -177,11 +182,13 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
             package = (el.get('Laakevalmiste-ref'), [x.get('Laakeaine-ref') for x in el.findall('Pakkaus_Laakeaine')], el.findtext('Pakkauskokoteksti', ''), vnr or '', unit.get('value', '') if unit is not None else '')
             old_vnrs = {x.text for x in el.findall('VanhaVNR') if x.text}
             pack_refs.add((el.get('Laakevalmiste-ref'), tuple(package[1])))
-            candidates.append((el.get('Laakevalmiste-ref'), vnr, old_vnrs, register_flag(el, 'Kaupanolo/Kaupan'), register_flag(el, 'SaatavuushairioTiedot/Saatavuushairio'),
-                               el.findtext('Kaupanolo/Kauppaantulopaiva'), el.findtext('Kaupanolo/Kaupastapoistumispaiva'), package[2], package[4]))
+            market = register_flag(el, 'Kaupanolo/Kaupan')
+            entry = el.findtext('Kaupanolo/Kauppaantulopaiva')
+            exit_ = el.findtext('Kaupanolo/Kaupastapoistumispaiva')
+            candidates.append((package[0], vnr, old_vnrs, market, register_flag(el, 'SaatavuushairioTiedot/Saatavuushairio'),
+                               entry, exit_, package[2], package[4]))
             if vnr in wanted:
-                packages[vnr] = package
-                exact.add(vnr)
+                exact.setdefault(vnr, []).append((package, {'market': market, 'entry': entry, 'exit': exit_}))
             for old in (x.text for x in el.findall('VanhaVNR')):
                 if old in wanted and old not in exact:
                     previous = packages.get(old)
@@ -224,8 +231,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     own_records = {}  # the records that have a VNR as their own, for the market flag of that package
     for c in candidates:
         own_records.setdefault(c[1], []).append({'market': c[3], 'entry': c[5], 'exit': c[6]})
-    # Keep the existing product and substitution joins. Only give lookup and actions an alias
-    # when both the old number and its assigned current number identify one register record.
+    # Give lookup and actions an alias only when both the old number and its assigned current number identify one register record.
     identities = [{'product': c[0], 'vnr': c[1], 'old': c[2]} for c in candidates]
     relevant = {old for p in identities if p['vnr'] in wanted or p['old'] & wanted for old in p['old']}
     matches = shortage_join(identities, relevant)['matched']
@@ -236,19 +242,51 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
                 re.fullmatch(r'[0-9]{6}', current or '') and len(own_records[current]) == 1):
             aliases.setdefault(current, []).append(old)
     by_old = {old: current for current, numbers in aliases.items() for old in numbers}
+    def enrich(package):
+        ref, refs, pack, current_vnr, unit = package
+        product = products[ref]
+        ingredients = list(dict.fromkeys(s for r in refs for s in substances.get(r, []) if s))
+        public = {k: v for k, v in product.items() if k not in PRIVATE}
+        public.update(current_vnr=current_vnr, pack=pack, pack_label=pack_label(pack, unit, product['form']),
+                      substances=', '.join(ingredients), substance_fi=search_names(ingredients, dictionary))
+        detail = dict({k: product[k] for k in ('routes', 'eu_flag', 'form_id')}, substances=ingredients)
+        return public, detail
+
     result = {}
-    for vnr, (ref, refs, pack, current_vnr, unit) in packages.items():
-        if ref in products:
-            product = {k: v for k, v in products[ref].items() if k not in PRIVATE}
-            key = group_key(product)
-            count = len(available.get(key, set()) - {vnr, current_vnr}) if key else 0
-            names = list(dict.fromkeys(s for r in refs for s in substances.get(r, []) if s))
-            result[vnr] = dict(product, current_vnr=current_vnr, pack=pack, pack_label=pack_label(pack, unit, product['form']), substances=', '.join(names), substance_fi=search_names(names, dictionary), other_packages_count=count)
-            if current_vnr in aliases and (vnr == current_vnr or by_old.get(vnr) == current_vnr):
-                result[vnr].update(package_vnr=current_vnr, package_aliases=aliases[current_vnr])
-            market_vnr = result[vnr].get('package_vnr', vnr)
-            if details is not None:
-                details[vnr] = dict({k: products[ref][k] for k in ('routes', 'eu_flag', 'form_id')}, substances=names, market=market_state(own_records.get(market_vnr, []), day))
+    for vnr in sorted(packages.keys() | exact.keys()):
+        if vnr in exact:
+            rows = exact[vnr]
+            applicable = [(package, dates) for package, dates in rows if market_dates_apply(dates, day)] or rows
+            if any(package[0] not in products for package, _ in applicable):
+                continue
+            public_rows, detail_rows = zip(*(enrich(package) for package, _ in applicable))
+            product, detail = agreed_fields(public_rows), agreed_fields(detail_rows)
+            label_fields = ('name', 'strength', 'substances', 'substance_fi')
+            if vnr in current_shortages and any(field not in product for field in label_fields):
+                # The home search uses these labels only to withhold an absence claim.
+                labels = sorted({tuple(row[field] for field in label_fields) for row in public_rows})
+                detail['unresolved_search'] = [dict(zip(label_fields, label)) for label in labels]
+            # Null means the records disagree. An empty string means the register gives no group.
+            product.setdefault('substitution_group', None)
+            records = [dates for _, dates in applicable]
+        else:
+            package = packages[vnr]
+            if package[0] not in products:
+                continue
+            product, detail = enrich(package)
+            market_vnr = by_old[vnr] if by_old.get(vnr) == product['current_vnr'] else vnr
+            records = own_records.get(market_vnr, [])
+        current_vnr = product['current_vnr']
+        key = group_key(product)
+        if product['substitution_group'] is None:
+            product['other_packages_count'] = None
+        else:
+            product['other_packages_count'] = len(available.get(key, set()) - {vnr, current_vnr}) if key else 0
+        if current_vnr in aliases and (vnr == current_vnr or by_old.get(vnr) == current_vnr):
+            product.update(package_vnr=current_vnr, package_aliases=aliases[current_vnr])
+        result[vnr] = product
+        if details is not None:
+            details[vnr] = dict(detail, market=market_state(records, day))
     return result
 
 
@@ -429,8 +467,8 @@ def build():
         else:
             e.pop('other_packages_count', None)
     current = [e for e in es if e['removed_on'] is None]
-    unmatched = sorted({e['NordicArticleNumber'] for e in current if not e.get('name')})
-    matched = sum(bool(e.get('name')) for e in current)
+    unmatched = sorted(current_vnrs - products.keys())
+    matched = sum(e['NordicArticleNumber'] in products for e in current)
     if matched * 100 < len(current) * 95:
         raise ValueError(f'Register matched only {matched} of {len(current)} current rows')
     metadata_path = ROOT / 'data/source/metadata.json'
@@ -468,7 +506,15 @@ def build():
             writer.writerow([e['NordicArticleNumber'], e.get('current_vnr', ''), e.get('name', ''), e.get('strength', ''), e.get('form', ''), e.get('pack', ''), e.get('substances', ''), e.get('atc', ''), e['Company'], e['UnavailableFrom'], e['EndingDate'], e['DateOfTheNotification'], 'yes' if e.get('atc', '').startswith('Q') else 'no' if e.get('atc') else '', e.get('other_packages_count', 0) if e.get('substitution_group') else '', e.get('substitution_group', ''), e['impact'], metadata['source_credit'], *(e[name] for name in PACK_SIZE_FIELDS)])
     (ROOT / 'site/data.json').write_text(json.dumps(output, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     current_data = {k: output[k] for k in ('archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked')}
-    current_data['events'] = [dict(e, substance_fi=search_words[e['NordicArticleNumber']]) if search_words.get(e['NordicArticleNumber']) else e for e in current]
+    current_data['events'] = []
+    for e in current:
+        vnr = e['NordicArticleNumber']
+        search_event = dict(e)
+        if search_words.get(vnr):
+            search_event['substance_fi'] = search_words[vnr]
+        if labels := details.get(vnr, {}).get('unresolved_search'):
+            search_event['unresolved_search'] = labels
+        current_data['events'].append(search_event)
     history_data = {k: output[k] for k in ('history', 'end_changes', 'rss_counts', 'max_gap_days', 'newly_critical', 'triage_counts')}
     history_data['source_metadata'] = metadata
     history_data['generated_at'] = output['generated_at']  # the page compares it with summary.json before it draws them together

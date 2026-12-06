@@ -390,7 +390,7 @@ def test_a_download_missing_one_vnr_writes_the_day_with_that_package_unknown(fol
         results = validate_daily.run('2026-12-04', ledger_folder=folder / 'data/ledger', register_path=folder / 'data/source/register.xml',
                                      snapshot_folder=folder / 'data/snapshots')
         failed = [r for r in results if r.status == 'FAIL']
-        assert [r.number for r in failed] == [1] and failed[0].message == 'not in the register: 1: 100040'
+        assert [r.number for r in failed] == [1] and failed[0].message == 'register match or substitution group unresolved: 1: 100040'
         assert [r.number for r in results].count(1) == 1
 
 

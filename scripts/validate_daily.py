@@ -67,7 +67,7 @@ def check_join(rows, joined):
     names every VNR, not only the first examples; a row recorded as `unknown` is one of them whatever the register on disk says now."""
     missing = sorted(({r['vnr'] for r in rows} - set(joined)) | {r['vnr'] for r in rows if r['impact'] == UNKNOWN})
     if missing:
-        return Result(1, 'ledger VNRs join to the register', 'FAIL', f'not in the register: {len(missing)}: {", ".join(missing)}')
+        return Result(1, 'ledger VNRs join to the register', 'FAIL', f'register match or substitution group unresolved: {len(missing)}: {", ".join(missing)}')
     return Result(1, 'ledger VNRs join to the register', 'PASS', f'{len(rows)} rows join')
 
 

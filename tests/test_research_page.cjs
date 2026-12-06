@@ -230,10 +230,10 @@ test('the page has the same keys in English and Finnish', () => {
   assert.equal(keys('en').length, 50);
 });
 
-test('packages that are not in the register are a count of their own, never part of "no group"', async () => {
+test('packages with an unknown group are counted separately from packages without a group', async () => {
   const x = sample();
   x.groups = {in_groups: 600, no_group: 119, count: 400, top_packages: 80, single: 250, unknown: 1};
-  assert.match((await flow(x)).text, /119 packages have no group\..*Packages not found in the medicine register: 1\. Their group is not known\./);
+  assert.match((await flow(x)).text, /119 packages have no group\..*Packages with an unknown substitution group: 1\./);
   x.groups.no_group = 120;   // the unknown package counted twice
   assert.match((await flow(x)).text, UNAVAILABLE);
 });

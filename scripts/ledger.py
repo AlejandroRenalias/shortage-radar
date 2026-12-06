@@ -136,8 +136,8 @@ def rows_for(day, rows, register_path, shortage_path):
     for _, r in chosen.values():
         product = dict({'other_packages_count': 0}, **products.get(r['NordicArticleNumber'], {}), **r)
         known = r['NordicArticleNumber'] in products
-        # `group` null: the register does not have the package, so its group is not known. '' says it has none.
-        group = (product.get('substitution_group') or '') if known else None
+        # Null is an unknown group. An empty string means the register gives no group.
+        group = product.get('substitution_group', '') if known else None
         out.append(dict({'date': day, 'vnr': r['NordicArticleNumber'], 'group': group, 'impact': level(product) if known else UNKNOWN,
                          'alternatives': product['other_packages_count'] if group else None, 'register_date': register_date(register_path)}, **hashes, **pack_sizes[r['NordicArticleNumber']], **kanta_source))
     return sorted(out, key=lambda x: x['vnr'])

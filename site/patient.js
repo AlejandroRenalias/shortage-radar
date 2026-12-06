@@ -83,6 +83,10 @@ function answerFor(text, now, past, names, pastFailed = false) {
   // Cards come only from an exact label (see above), or from a typed package number (VNR). A word from the middle of a name ("asmin" in "Yasmin") or a typing mistake gets no card.
   const vnr = /^\d{6}$/.test(q), exact = vnr ? e => packageMatches(e, q) : e => labelMatches(e, parsed);
   const a = onePerVnr(now, packageNumber).filter(exact).sort(byName), b = ended.filter(exact).sort(byName);
+  // A conflicting register label can withhold an absence claim, but cannot identify a notice by name.
+  if (!vnr && now.some(e => e.unresolved_search?.some(label => labelMatches(label, parsed)) && !exact(e))) {
+    return [{state: 'nameuncertain'}, ...a.map(e => ({state: 'shortage', e}))];
+  }
   const taken = new Set([...a, ...b].map(e => fold(e.name)));
   const entries = names ? registerEntries(names) : {trade: {all: [], groups: new Map()}, substances: {all: [], groups: new Map()}};
   const match = e => ({e, m: labelMatch(e, parsed)});
@@ -134,6 +138,7 @@ function cardMarkup(item, i) {
   const t = copy[language], id = `pt-card-${i}`;
   if (item.state === 'suggest') return `<article class="pt-card pt-suggest">${stateLine(t.ptDidYouMean)}<ul class="pt-suggest-list">${item.labels.map(label => `<li><button type="button" class="pt-suggest-name" data-pt-query="${esc(label)}">${esc(label)}</button></li>`).join('')}</ul></article>`;
   if (item.state === 'unchecked') return `<article class="pt-card pt-notfound">${stateLine(t.ptUnchecked)}<p class="pt-next">${esc(t.ptNotFoundNext)}</p></article>`;
+  if (item.state === 'nameuncertain') return `<article class="pt-card pt-notfound">${stateLine(t.ptNameUncertain)}<p class="pt-next">${esc(t.ptVnrNext)}</p></article>`;
   if (item.state === 'vnrunchecked') return `<article class="pt-card pt-notfound">${stateLine(t.ptVnrUnchecked)}<p class="pt-next">${esc(t.ptVnrNext)}</p></article>`;
   if (item.state === 'vnrnotfound') return `<article class="pt-card pt-notfound">${stateLine(t.ptVnrNotFound)}<p class="pt-earlier">${esc(t.ptNotFoundNote)}</p><p class="pt-next">${esc(t.ptVnrNext)}</p></article>`;
   if (item.state === 'notfound') return `<article class="pt-card pt-notfound">${stateLine(t.ptNotFound)}<p class="pt-earlier">${esc(t.ptNotFoundNote)}</p><p class="pt-next">${esc(t.ptNotFoundNext)}</p></article>`;

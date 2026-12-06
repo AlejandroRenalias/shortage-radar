@@ -248,6 +248,83 @@ def test_medicine_pages_do_not_get_the_fields():
     assert set(ps.FIELDS) <= set(NOT_FOR_MEDICINE_PAGE)
 
 
+@pytest.mark.parametrize(('case', 'reverse'), [
+    ('historical', False), ('historical', True),
+    ('overlap', False), ('overlap', True),
+    ('name_conflict', False), ('name_conflict', True),
+    ('exit_on_build_day', True), ('single', False),
+])
+def test_topimax_exact_register_rows_in_package_page(tmp_path, monkeypatch, case, reverse):
+    vnr = '018486'
+    day = '2026-12-06'
+    codes = {**CODES, vnr: ('1484', '0014840060'), '018487': ('1484', '0014840060')}
+    register = repository(tmp_path, monkeypatch, releases=(current(codes),))
+    snapshot = tmp_path / 'data/snapshots/2026-12-04.txt'
+    notice = f'{vnr};K;2026-11-01;2026-12-31;2026-10-01;2026-11-01;Paranova'
+    snapshot.write_text(SNAPSHOT + notice + '\n', encoding='utf-8')
+
+    def pack(number, ref, market, entry, exit_='', short='0'):
+        return (f'<Pakkaus Laakevalmiste-ref="{ref}"><VNR-numero>{number}</VNR-numero>'
+                '<Pakkauskokoteksti>60</Pakkauskokoteksti><Kaupanolo>'
+                f'<Kaupan>{market}</Kaupan><Kauppaantulopaiva>{entry}</Kauppaantulopaiva>'
+                f'<Kaupastapoistumispaiva>{exit_}</Kaupastapoistumispaiva></Kaupanolo>'
+                f'<SaatavuushairioTiedot><Saatavuushairio>{short}</Saatavuushairio></SaatavuushairioTiedot></Pakkaus>')
+
+    ambiguous = case in ('overlap', 'name_conflict')
+    exit_ = '2026-12-07' if ambiguous else day if case == 'exit_on_build_day' else '2005-10-30'
+    old = pack(vnr, 'REL17080', '0', '2004-04-15', exit_)
+    marketed = pack(vnr, 'REL47768', '1', '2016-07-01', short='1')
+    rows = [marketed] if case == 'single' else [old, marketed]
+    if reverse:
+        rows.reverse()
+    old_name = 'AuditFormerBrand' if case == 'name_conflict' else 'Topimax'
+    products = ''.join(
+        f'<Laakevalmiste id="{ref}"><Kauppanimi>{name}</Kauppanimi><Vahvuus>100 mg</Vahvuus>'
+        f'<ATC-koodi id="N03"/><Substituutioryhma value="{group}"/></Laakevalmiste>'
+        for ref, group, name in [('REL17080', '', old_name), ('REL47768', '1484', 'Topimax')]
+    )
+    xml = register_xml().replace('</Perusrekisteri>', ''.join(rows) + pack('018487', 'REL47768', '1', '2016-07-01')
+                                 + products + '</Perusrekisteri>')
+    register.write_text(xml, encoding='utf-8')
+    (tmp_path / 'site').mkdir()
+    monkeypatch.setattr(build, 'read_rss_counts', lambda: [])
+    monkeypatch.setattr(build, 'helsinki_today', lambda: day)
+    build.build()
+
+    shard = json.loads((tmp_path / 'site/p/86.json').read_text(encoding='utf-8'))
+    event, = shard['events']
+    source, = [row for row in build.read_snapshot(snapshot) if row['NordicArticleNumber'] == vnr]
+    assert {key: event[key] for key in source} == source
+    assert event['current_vnr'] == vnr
+    data = json.loads((tmp_path / 'site/current.json').read_text(encoding='utf-8'))
+    search_event = next(e for e in data['events'] if e['NordicArticleNumber'] == vnr)
+    assert 'unresolved_search' not in event
+    if case == 'name_conflict':
+        assert 'name' not in event and 'name' not in search_event
+        assert search_event['unresolved_search'] == [
+            {'name': name, 'strength': '100 mg', 'substances': '', 'substance_fi': ''}
+            for name in ('AuditFormerBrand', 'Topimax')
+        ]
+    else:
+        assert event['name'] == 'Topimax'
+        assert 'unresolved_search' not in search_event
+    if ambiguous:
+        assert event['substitution_group'] is None
+        assert event['impact'] == 'unknown'
+        assert event['other_packages_count'] is None
+        assert vnr not in shard['market'] and vnr not in shard['pack_sizes']
+        assert shard['groups'] == {}
+        assert event['alternative_pack_size'] == 'unknown'
+    else:
+        assert event['substitution_group'] == '1484'
+        assert shard['market'][vnr] == 'yes'
+        assert event['impact'] == 'substitute'
+        assert [p['vnr'] for p in shard['groups']['1484']['available']] == ['018487']
+        assert shard['pack_sizes'][vnr] == {'018487': 'same'}
+        assert event['alternative_pack_size'] == 'same_size'
+    assert shard['source_metadata']['kanta']['used']
+
+
 def ledger_row(value, same=None, other=None, holders=None, impact='substitute', alternatives=3, sha='k'):
     return dict(fields(value, same, other, holders), vnr='100001', impact=impact, alternatives=alternatives, kanta_sha256=sha)
 
