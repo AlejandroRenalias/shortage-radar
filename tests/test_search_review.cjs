@@ -92,6 +92,37 @@ test('D3: a listed package number keeps its card when the earlier lists do not l
   assert.ok(html.includes(t.ptShortage), html);
 });
 
+test('a possible name of a listed package cannot produce a false absence', () => {
+  const [env] = load(['patient.js']);
+  env.rows = [
+    {NordicArticleNumber: '018486', Valid: 'K', strength: '100 mg', substitution_group: null,
+      unresolved_search: ['AuditFormerBrand', 'Topimax'].map(name => ({name, strength: '100 mg'}))},
+    {NordicArticleNumber: '111111', Valid: 'K', name: 'Topimax', strength: '100 mg'},
+  ];
+  env.past = [{NordicArticleNumber: '222222', name: 'AuditFormerBrand', strength: '100 mg', removed_on: '2026-12-01'}];
+  env.index = {names: ['Topimax|100 mg', 'AuditFormerBrand|100 mg', 'Panadol|500 mg'], substances: []};
+  const render = (q) => {
+    env.q = q;
+    return vm.runInContext('resultsMarkup(answerFor(q, rows, past, index))', env);
+  };
+  for (const [lang, message] of [
+    ['en', 'We could not confirm whether the reported shortage matches this name.'],
+    ['fi', 'Emme voineet varmistaa, koskeeko ilmoitettu saatavuushäiriö tätä nimeä.'],
+  ]) {
+    vm.runInContext('language=' + JSON.stringify(lang), env);
+    const t = vm.runInContext('copy[language]', env);
+    for (const name of ['Topimax', 'AuditFormerBrand']) {
+      const html = render(name + ' 100 mg');
+      assert.ok(html.includes(message), html);
+      assert.ok(!html.includes(t.ptNotListed), html);
+      assert.doesNotMatch(html, /medicine\.html\?vnr=018486/);
+    }
+    assert.match(render('Topimax 100 mg'), /medicine\.html\?vnr=111111/);
+    assert.match(render('018486'), /medicine\.html\?vnr=018486/);
+    assert.ok(render('Panadol 500 mg').includes(t.ptNotListed));
+  }
+});
+
 const medicine = (vnr, name, from, end) => ({NordicArticleNumber: vnr, name, medicine: name, strength: '1 mg', form: 'tabletti', atc: 'N01', impact: 'no_alternative', UnavailableFrom: from, EndingDate: end, removed_on: null});
 const GROUPS = [medicine('1', 'Alpha', '2026-05-01', '2027-03-01'), medicine('2', 'Beta', '2026-03-01', ''), medicine('3', 'Gamma', '2026-04-01', '2027-04-01'), medicine('4', 'Gamma', '2026-01-01', '2026-12-03'), medicine('5', 'Delta', '2026-02-01', '2027-01-01')];
 test('D4: the grouped view is ordered by the best package of each medicine for the chosen date sort', async () => {

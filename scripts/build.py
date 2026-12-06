@@ -261,6 +261,11 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
                 continue
             public_rows, detail_rows = zip(*(enrich(package) for package, _ in applicable))
             product, detail = agreed_fields(public_rows), agreed_fields(detail_rows)
+            label_fields = ('name', 'strength', 'substances', 'substance_fi')
+            if vnr in current_shortages and any(field not in product for field in label_fields):
+                # The home search uses these labels only to withhold an absence claim.
+                labels = sorted({tuple(row[field] for field in label_fields) for row in public_rows})
+                detail['unresolved_search'] = [dict(zip(label_fields, label)) for label in labels]
             # Null means the records disagree. An empty string means the register gives no group.
             product.setdefault('substitution_group', None)
             records = [dates for _, dates in applicable]
@@ -501,7 +506,15 @@ def build():
             writer.writerow([e['NordicArticleNumber'], e.get('current_vnr', ''), e.get('name', ''), e.get('strength', ''), e.get('form', ''), e.get('pack', ''), e.get('substances', ''), e.get('atc', ''), e['Company'], e['UnavailableFrom'], e['EndingDate'], e['DateOfTheNotification'], 'yes' if e.get('atc', '').startswith('Q') else 'no' if e.get('atc') else '', e.get('other_packages_count', 0) if e.get('substitution_group') else '', e.get('substitution_group', ''), e['impact'], metadata['source_credit'], *(e[name] for name in PACK_SIZE_FIELDS)])
     (ROOT / 'site/data.json').write_text(json.dumps(output, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     current_data = {k: output[k] for k in ('archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked')}
-    current_data['events'] = [dict(e, substance_fi=search_words[e['NordicArticleNumber']]) if search_words.get(e['NordicArticleNumber']) else e for e in current]
+    current_data['events'] = []
+    for e in current:
+        vnr = e['NordicArticleNumber']
+        search_event = dict(e)
+        if search_words.get(vnr):
+            search_event['substance_fi'] = search_words[vnr]
+        if labels := details.get(vnr, {}).get('unresolved_search'):
+            search_event['unresolved_search'] = labels
+        current_data['events'].append(search_event)
     history_data = {k: output[k] for k in ('history', 'end_changes', 'rss_counts', 'max_gap_days', 'newly_critical', 'triage_counts')}
     history_data['source_metadata'] = metadata
     history_data['generated_at'] = output['generated_at']  # the page compares it with summary.json before it draws them together

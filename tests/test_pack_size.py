@@ -251,6 +251,7 @@ def test_medicine_pages_do_not_get_the_fields():
 @pytest.mark.parametrize(('case', 'reverse'), [
     ('historical', False), ('historical', True),
     ('overlap', False), ('overlap', True),
+    ('name_conflict', False), ('name_conflict', True),
     ('exit_on_build_day', True), ('single', False),
 ])
 def test_topimax_exact_register_rows_in_package_page(tmp_path, monkeypatch, case, reverse):
@@ -269,16 +270,18 @@ def test_topimax_exact_register_rows_in_package_page(tmp_path, monkeypatch, case
                 f'<Kaupastapoistumispaiva>{exit_}</Kaupastapoistumispaiva></Kaupanolo>'
                 f'<SaatavuushairioTiedot><Saatavuushairio>{short}</Saatavuushairio></SaatavuushairioTiedot></Pakkaus>')
 
-    exit_ = {'overlap': '2026-12-07', 'exit_on_build_day': day}.get(case, '2005-10-30')
+    ambiguous = case in ('overlap', 'name_conflict')
+    exit_ = '2026-12-07' if ambiguous else day if case == 'exit_on_build_day' else '2005-10-30'
     old = pack(vnr, 'REL17080', '0', '2004-04-15', exit_)
     marketed = pack(vnr, 'REL47768', '1', '2016-07-01', short='1')
     rows = [marketed] if case == 'single' else [old, marketed]
     if reverse:
         rows.reverse()
+    old_name = 'AuditFormerBrand' if case == 'name_conflict' else 'Topimax'
     products = ''.join(
-        f'<Laakevalmiste id="{ref}"><Kauppanimi>Topimax</Kauppanimi><Vahvuus>100 mg</Vahvuus>'
+        f'<Laakevalmiste id="{ref}"><Kauppanimi>{name}</Kauppanimi><Vahvuus>100 mg</Vahvuus>'
         f'<ATC-koodi id="N03"/><Substituutioryhma value="{group}"/></Laakevalmiste>'
-        for ref, group in [('REL17080', ''), ('REL47768', '1484')]
+        for ref, group, name in [('REL17080', '', old_name), ('REL47768', '1484', 'Topimax')]
     )
     xml = register_xml().replace('</Perusrekisteri>', ''.join(rows) + pack('018487', 'REL47768', '1', '2016-07-01')
                                  + products + '</Perusrekisteri>')
@@ -292,8 +295,20 @@ def test_topimax_exact_register_rows_in_package_page(tmp_path, monkeypatch, case
     event, = shard['events']
     source, = [row for row in build.read_snapshot(snapshot) if row['NordicArticleNumber'] == vnr]
     assert {key: event[key] for key in source} == source
-    assert event['current_vnr'] == vnr and event['name'] == 'Topimax'
-    if case == 'overlap':
+    assert event['current_vnr'] == vnr
+    data = json.loads((tmp_path / 'site/current.json').read_text(encoding='utf-8'))
+    search_event = next(e for e in data['events'] if e['NordicArticleNumber'] == vnr)
+    assert 'unresolved_search' not in event
+    if case == 'name_conflict':
+        assert 'name' not in event and 'name' not in search_event
+        assert search_event['unresolved_search'] == [
+            {'name': name, 'strength': '100 mg', 'substances': '', 'substance_fi': ''}
+            for name in ('AuditFormerBrand', 'Topimax')
+        ]
+    else:
+        assert event['name'] == 'Topimax'
+        assert 'unresolved_search' not in search_event
+    if ambiguous:
         assert event['substitution_group'] is None
         assert event['impact'] == 'unknown'
         assert event['other_packages_count'] is None
