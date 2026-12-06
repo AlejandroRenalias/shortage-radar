@@ -1,271 +1,467 @@
-"""Research page data (scripts/research.py): shape, the build guard that withholds the file on any disagreement, gaps, missing denominators, and the words of the new strings."""
+"""Research page data (scripts/research.py): the three questions on small fixtures with their traps, the missing-field case, the guard
+that withholds the file, and the words of the strings."""
+import io
 import json
 import re
 import sys
+import zipfile
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+import kanta
 import research
-from gaps import MAX_GAP_DAYS
+from build import events
+from changes import week_summary
 from pages import PAGES, render_pages
-from research import build_research, category, differences, now_parts, publish_research, read_company_counts
+from research import differences, listing_periods, publish_research, question_a, question_b, question_c, strength_signature, strengths_differ
 
 ROOT = Path(__file__).resolve().parents[1]
-META = {'archive_start': '2026-11-01', 'snapshot_date': '2026-11-20', 'source_metadata': {}, 'generated_at': 'x', 'last_checked': None}
-DAYS = ['2026-11-01', '2026-11-02', '2026-11-03', '2026-11-20']   # 17 days between the third and the last capture: a gap
 
 
-def event(vnr, atc, company, first, last, group='', removed=None):
-    return {'NordicArticleNumber': vnr, 'atc': atc, 'Company': company, 'first_seen': first, 'last_seen': last, 'removed_on': removed, 'substitution_group': group}
+# ---- Strength text
+@pytest.mark.parametrize('a, b', [('50 mg', '50mg'), ('0,5 mg/ml', '0.5mg/ml'), ('0,5 mg/ml', '0,50 mg/ml'), ('1 g', '1000 mg'), ('500 mikrog', '0,5 mg'),
+                                  ('100 000 IU', '100000 IU'), ('20/12,5 mg', '20 / 12,5 mg'), ('1 MG', '1 mg')])
+def test_the_same_strength_written_another_way_is_the_same(a, b):
+    assert strength_signature(a) == strength_signature(b) and not strengths_differ(a, b)
 
 
-EVENTS = [event('1', 'N05AH', 'Alfa Oy', '2026-11-01', '2026-11-20', '0001'), event('2', 'N06AB', 'Alfa Oy', '2026-11-01', '2026-11-03', '0001', removed='2026-11-20'),
-          event('3', 'C09AA', 'Beta Oy', '2026-11-02', '2026-11-20', '0002'), event('4', 'Q07', 'Beta Oy', '2026-11-03', '2026-11-20'), event('5', '', 'Gamma Oy', '2026-11-20', '2026-11-20', '0003')]
+@pytest.mark.parametrize('a, b', [('50 mg', '5 mg'), ('0,5 mg/ml', '5 mg/ml'), ('500 mg', '1 g'), ('50 mikrog/g', '50 mg/g'), ('20/12,5 mg', '20/25 mg'), ('0,1 %', '1 %'), ('10 mg/ml', '20 mg/ml')])
+def test_clearly_different_strengths(a, b):
+    assert strengths_differ(a, b) and strengths_differ(b, a)
 
 
-def history_of(events, days):
-    return [{'date': d, 'count': sum(e['first_seen'] <= d <= e['last_seen'] for e in events), 'gap_days': None} for d in days]
+@pytest.mark.parametrize('a, b', [('20 mg/ml', '20 mg/g'), ('50 mg/5 ml', '10 mg/ml'), ('50 mg/5 ml', '100 mg/10 ml'), ('25 mg/g+25 mg/g', '25/25 mg/g'), ('50 U', '50 Allergan-yksikköä'),
+                                  ('1 mg/annos', '1 mg/suihke'), ('2 %', '20 mg/g'), ('', '50 mg'), ('15000 IU', '15000 KY')])
+def test_when_unsure_the_strengths_are_not_called_different(a, b):
+    assert not strengths_differ(a, b) and not strengths_differ(b, a)
 
 
-def site_of(tmp_path, events=EVENTS, days=DAYS, meta=META):
-    """A site folder with the three published files the guard reads, made from the same events as the research file."""
+# ---- a
+def med(substances=('1',), strength='50 mg', form='10', human=True, atc='N05AH04', fi=('ketiapiini',)):
+    return {'substances': tuple(substances), 'substance_fi': list(fi), 'strength': strength, 'form': form, 'human': human, 'atc': atc}
+
+
+def notice(vnr, valid='K', end='2027-01-01', atc='N05AH04', group='', **more):
+    return dict({'NordicArticleNumber': vnr, 'Valid': valid, 'EndingDate': end, 'DateOfTheNotification': '2026-11-01', 'UnavailableFrom': '2026-11-01', 'Company': 'Firma',
+                 'name': 'Tuote ' + vnr, 'substances': 'Quetiapine fumarate', 'strength': '50 mg', 'form': 'depottabletti', 'atc': atc, 'substitution_group': group}, **more)
+
+
+def packs(**markets):
+    return {v.lstrip('v'): record(m) for v, m in markets.items()}
+
+
+def record(market='yes', old=(), **product):
+    """A register record; with no `product` it says nothing the register search can use (the Kanta search is tested on its own)."""
+    return {'market': market, 'old': set(old), 'products': [dict({'substances': ['Testine'], 'atc': 'A01AA01', 'form': 'x', 'form_id': '', 'strength': '', 'human': True}, **product)] if product else []}
+
+
+def ask(current, medicines, register=None, members=None):
+    register = register if register is not None else {v: record() for v in medicines}
+    return question_a(current, register, members or {}, medicines)
+
+
+def test_a_medicine_counts_when_no_other_pack_of_it_is_off_the_list():
+    found = ask([notice('1', end='2027-02-01'), notice('2', end='2027-01-01')], {'1': med(), '2': med(strength='50mg')})
+    assert (found['count'], found['total']) == (1, 1)
+    assert found['rows'] == [{'vnr': '2', 'name': {'fi': 'Ketiapiini', 'en': 'Quetiapine'}, 'strength': '50 mg', 'form': 'depottabletti', 'packs': 2, 'end': '2027-01-01'}]
+    # A pack of the same medicine off the list and on the market: not counted.
+    assert ask([notice('1')], {'1': med(), '2': med(strength='50mg')})['count'] == 0
+    # The same pack when the register says it is not on the market: counted.
+    assert ask([notice('1')], {'1': med(), '2': med()}, packs(v1='yes', v2='no'))['count'] == 1
+
+
+@pytest.mark.parametrize('other', [med(strength='100 mg'), med(form='11'), med(substances=('2',), atc='N05AH03'), med(human=False)])
+def test_another_strength_form_substance_or_an_animal_medicine_is_not_the_same_medicine(other):
+    assert ask([notice('1')], {'1': med(), '2': other})['count'] == 1
+
+
+@pytest.mark.parametrize('other', [med(strength='50 mg/ml'), med(strength=''), med(form=''), med(substances=('9',)), med(substances=(), atc=''), med(human=None)])
+def test_when_the_data_does_not_tell_it_may_be_another_pack(other):
+    assert ask([notice('1')], {'1': med(), '2': other})['count'] == 0
+
+
+def test_a_pack_that_the_register_does_not_know_or_cannot_place_may_be_another_pack():
+    medicines = {'1': med(), '2': med()}
+    assert ask([notice('1')], medicines, packs(v1='yes'))['count'] == 0
+    assert ask([notice('1')], medicines, packs(v1='yes', v2=None))['count'] == 0
+
+
+def test_an_upcoming_notice_disqualifies_a_pack_as_the_other_pack_and_does_not_count_alone():
+    medicines = {'1': med(), '2': med()}
+    assert ask([notice('1'), notice('2', valid='E')], medicines)['count'] == 1
+    assert ask([notice('2', valid='E')], {'2': med()}) == {'count': 0, 'total': 0, 'rows': []}
+
+
+def test_a_record_without_a_vnr_does_not_decide_for_its_old_number():
+    register = {'1': record(), '#3': record('no', old={'2'})}
+    assert question_a([notice('1')], register, {}, {'1': med(), '2': med()})['count'] == 0
+
+
+def test_an_old_number_of_a_listed_package_is_not_another_pack():
+    register = {'2': record(old={'1'})}
+    assert question_a([notice('1', current_vnr='2')], register, {}, {'1': med(), '2': med()})['count'] == 1
+
+
+def test_a_free_package_of_the_substitution_group_disqualifies():
+    members = {'0007': [{'vnr': '1', 'old': set()}, {'vnr': '3', 'old': set()}]}
+    free = {'1': med(), '3': med(substances=('5',), atc='A01AA01')}
+    assert ask([notice('1', group='0007')], free, members=members)['count'] == 0
+    assert ask([notice('1', group='0007')], free, packs(v1='yes', v3='no'), members)['count'] == 1
+
+
+def test_veterinary_and_unclear_listed_packages_are_left_out_of_the_count_and_the_total():
+    current = [notice('1', atc='QN05'), notice('2'), notice('3'), notice('4')]
+    medicines = {'1': med(), '2': med(strength=''), '3': med(human=None)}
+    medicines['1'] = med(atc='QN05')
+    assert question_a(current, {}, {}, medicines) == {'count': 0, 'total': 0, 'rows': []}
+
+
+# ---- a: other packs that only the Fimea register has
+SAME = {'substances': ['Quetiapine'], 'atc': 'N05AH04', 'form': 'depottabletti', 'strength': '50 mg'}
+
+
+def with_register_only(**product):
+    """One listed medicine, and a marketed pack in the register that Kanta does not have."""
+    return ask([notice('1')], {'1': med()}, {'1': record(), '8': record(**dict(SAME, **product))})['count']
+
+
+def test_a_marketed_pack_that_only_the_register_has_is_another_pack():
+    assert with_register_only() == 0
+    assert with_register_only(substances=['Quetiapine hemifumarate'], atc='') == 0       # a salt is the same substance
+    assert ask([notice('1')], {'1': med()}, {'1': record(), '#4': record(**SAME)})['count'] == 0       # also without a VNR
+    assert ask([notice('1')], {'1': med()}, {'1': record(), '8': record('no', **SAME)})['count'] == 1    # not on the market
+    assert ask([notice('1'), notice('8', valid='E')], {'1': med(), '8': med()}, {'1': record(), '8': record(**SAME)})['count'] == 1     # on the list
+
+
+@pytest.mark.parametrize('product', [{'strength': '100 mg'}, {'form': 'tabletti'}, {'substances': ['Olanzapine'], 'atc': 'N05AH03'}, {'human': False}])
+def test_a_register_pack_of_another_medicine_does_not_count(product):
+    assert with_register_only(**product) == 1
+
+
+@pytest.mark.parametrize('product', [{'strength': ''}, {'strength': '50 mg/ml'}, {'form': ''}, {'substances': [], 'atc': ''}, {'substances': ['Quetiapine'], 'atc': ''},
+                                     {'atc': 'N05AH99'}, {'human': None}])
+def test_an_ambiguous_register_match_counts_as_another_pack(product):
+    assert with_register_only(**product) == 0
+
+
+# The Dercutane case: a marketed capsule that only the register has, with fields missing or written another way.
+CAPSULE = {'substances': ('1',), 'substance_fi': ['isotretinoiini'], 'strength': '20 mg', 'form': '251', 'human': True, 'atc': 'D10BA01'}
+
+
+def dercutane(**product):
+    listed = notice('1', atc='D10BA01', substances='Isotretinoin', strength='20 mg', form='kapseli, pehmeä')
+    own = {'substances': ['Isotretinoin'], 'atc': 'D10BA01', 'form': 'kapseli, pehmeä', 'form_id': '251', 'strength': '20 mg'}
+    register = {'1': record(**own), '838112': record(**dict(own, **product))}
+    return question_a([listed], register, {}, {'1': CAPSULE})['count']
+
+
+@pytest.mark.parametrize('product', [
+    {},
+    {'substances': [], 'atc': ''}, {'substances': []}, {'atc': ''},
+    {'substances': [], 'atc': '', 'strength': ''}, {'strength': ''},
+    {'strength': '20 mg per capsule'}, {'strength': '20 mg/kapseli'}, {'substances': [], 'atc': '', 'strength': '20 mg / kapseli, pehmeä'},
+    {'form': 'Kapseli,  Pehmeä', 'form_id': ''}, {'form': 'KAPSELI , PEHMEÄ', 'form_id': '999'}, {'form': 'muu nimi'}, {'form': '', 'form_id': ''},
+])
+def test_unknown_or_partial_identity_is_a_possible_match(product):
+    assert dercutane(**product) == 0
+
+
+@pytest.mark.parametrize('product', [
+    {'substances': [], 'atc': '', 'strength': '10 mg'}, {'substances': [], 'atc': '', 'strength': '40 mg/kapseli'},
+    {'substances': [], 'atc': '', 'form': 'tabletti', 'form_id': '1'},
+    {'substances': ['Muu'], 'atc': 'A01AA01'},
+    {'substances': [], 'atc': '', 'strength': '6 D-potenssia'}, {'atc': '', 'strength': 'D6'}, {'substances': [], 'atc': '', 'strength': 'C30'},
+    {'atc': '', 'strength': 'D6, D4, C30, M, CM, LM I-VI'},
+])
+def test_a_surely_different_or_homeopathic_record_is_no_match(product):
+    assert dercutane(**product) == 1
+
+
+def test_per_unit_wording_is_the_same_strength():
+    for text in ('20 mg per capsule', '20 mg/kapseli', '20mg / kapseli', '20 mg per kapsel'):
+        assert strength_signature(text) == strength_signature('20 mg'), text
+    for text in ('20 mg/ml', '20 mg/annos', '20 mg/24 h'):
+        assert strength_signature(text) != strength_signature('20 mg'), text
+
+
+def test_the_sign_of_homeopathy_is_the_potency_and_nothing_else():
+    assert all(research.is_homeopathic(x) for x in ('D6', 'C30', 'd 12', '6 D-potenssia', 'D4, D4, D8', 'D4, D6, M, CM'))
+    assert not any(research.is_homeopathic(x) for x in ('', '20 mg', '800 IU', '50, 30, 20', 'M', 'CM', 'D-vitamiini', 'D3 800 IU'))
+
+
+def test_the_atc_of_kanta_must_be_that_of_the_register():
+    with pytest.raises(ValueError, match='ATC code'):
+        ask([notice('1')], {'1': med(atc='A01AA01')})
+    with pytest.raises(ValueError, match='ATC code'):
+        ask([notice('1')], {'1': med(atc='')})
+
+
+def test_the_register_gives_the_identity_of_every_package(tmp_path):
+    import build
+    path = tmp_path / 'register.xml'
+    path.write_text('<r><Laakevalmiste id="P"><Kauppanimi>N</Kauppanimi><ATC-koodi id="D10BA01"/><Vahvuus>20 mg</Vahvuus><Laakemuoto id="1" value="kapseli, pehmeä"/><HUM>1</HUM></Laakevalmiste>'
+                    '<Laakeaine id="S"><VaikuttavaAine><Aine value="Isotretinoin"/></VaikuttavaAine></Laakeaine>'
+                    '<Pakkaus Laakevalmiste-ref="P"><VNR-numero>838112</VNR-numero><Kaupanolo><Kaupan>1</Kaupan></Kaupanolo><Pakkaus_Laakeaine Laakeaine-ref="S"/></Pakkaus>'
+                    '<Pakkaus Laakevalmiste-ref="P"><Kaupanolo><Kaupan>0</Kaupan></Kaupanolo><Pakkaus_Laakeaine Laakeaine-ref="S"/></Pakkaus></r>', encoding='utf-8')
+    found = {}
+    build.register(path, set(), packs=found, day='2026-12-05')
+    identity = {'substances': ['Isotretinoin'], 'atc': 'D10BA01', 'form': 'kapseli, pehmeä', 'form_id': '1', 'strength': '20 mg', 'human': True}
+    assert found['838112'] == {'old': set(), 'market': 'yes', 'products': [identity]}
+    assert [r['market'] for k, r in found.items() if k.startswith('#')] == ['no']
+
+
+# ---- Rows without a register strength
+def test_a_row_takes_the_strength_of_the_package_where_the_register_gives_none():
+    current = [notice('1', strength=''), notice('2', strength='')]
+    found = ask(current, {'1': med(strength='1 g'), '2': med(strength='2 g')})
+    assert [r['strength'] for r in found['rows']] == ['1 g', '2 g']
+
+
+def test_a_package_of_unknown_strength_is_counted_but_has_no_row():
+    es, snapshots, history = week()
+    for e in es:
+        e['strength'] = '' if e['NordicArticleNumber'] in ('4', '2') else e['strength']
+    found = question_c(es, snapshots, history, {})
+    assert (found['new'], found['new_unlisted'], found['left'], found['left_unlisted']) == (4, 1, 3, 2)
+    assert all(r['strength'] for r in found['new_rows'] + found['left_rows'])
+    assert sum(r['packs'] for r in found['new_rows']) == 3 and sum(r['packs'] for r in found['left_rows']) == 1
+    filled = question_c(es, snapshots, history, {'4': med(strength='7 mg')})
+    assert filled['new_unlisted'] == 0 and '7 mg' in [r['strength'] for r in filled['new_rows']]
+
+
+# ---- Missing fields
+def release_zip(packages=20, **missing):
+    """A small Kanta zip; `missing` names how many packages lack a field."""
+    body = ''
+    for i in range(packages):
+        has = lambda field: i >= missing.get(field, 0)
+        body += ('<Laakepakkaus><Yksilointitiedot><TunnuksenTyyppi>1</TunnuksenTyyppi>'
+                 f'<Yksilointitunnus>{i:06d}</Yksilointitunnus><VaikuttavaAine>' + ('<Laakeaine nro="7" suomeksi="aine"/>' if has('substances') else '') + '</VaikuttavaAine>'
+                 + ('<Vahvuus>50 mg</Vahvuus>' if has('strength') else '') + ('<Laakemuoto koodi="10"/>' if has('form') else '') + '</Yksilointitiedot>'
+                 '<MuutTiedot>' + ('<LaakeKohde hum="1"/>' if has('human') else '') + ('<ATC koodi="N05AH04"/>' if has('atc') else '<ATC koodi="??"/>') + '</MuutTiedot></Laakepakkaus>')
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, 'w') as z:
+        z.writestr('a.xml', f'<Laaketietokanta xmlns="http://www.kanta.fi/skeemat/laaketietokanta/2022">{body}</Laaketietokanta>')
+    return out.getvalue()
+
+
+def test_kanta_medicine_fields_and_the_missing_field_case():
+    found = kanta.medicines(release_zip(strength=1))
+    assert found['000001'] == {'substances': ('7',), 'substance_fi': ['aine'], 'strength': '50 mg', 'form': '10', 'human': True, 'atc': 'N05AH04'}
+    assert found['000000']['strength'] == ''
+    for field in kanta.MEDICINE_FIELDS:
+        name = 'substances' if field == 'substance_fi' else field
+        with pytest.raises(ValueError, match='filled for only'):
+            kanta.medicines(release_zip(**{name: 5}))
+
+
+def test_a_group_code_is_kept_but_does_not_count_as_a_full_atc():
+    data = release_zip()
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        xml = z.read('a.xml').decode('utf-8')
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, 'w') as z:
+        z.writestr('a.xml', xml.replace('koodi="N05AH04"', 'koodi="N05A"'))
+    with pytest.raises(ValueError, match='atc is filled for only 0'):
+        kanta.medicines(out.getvalue())
+
+
+def test_the_saved_releases_of_the_repository_have_the_fields():
+    entry = max((e for e in kanta.manifest(kanta.FOLDER).values() if e['status'] == 'ok'), key=lambda e: e['valid_from'])
+    found = kanta.medicines((kanta.FOLDER / entry['file']).read_bytes())
+    assert len(found) == entry['packages']
+
+
+# ---- b
+def days_from(first, n):
+    return [(date.fromisoformat(first) + timedelta(days=i)).isoformat() for i in range(n)]
+
+
+def captures(spans, first='2026-09-01', n=80):
+    """Daily captures; `spans` is {vnr: (estimate, [days on the list as offsets])}."""
+    days = days_from(first, n)
+    out = [(d, []) for d in days]
+    for vnr, (estimate, listed) in spans.items():
+        for i in listed:
+            out[i][1].append({'NordicArticleNumber': vnr, 'Valid': 'K', 'UnavailableFrom': first, 'EndingDate': estimate, 'DateOfTheNotification': first, 'Company': 'Salainen Oy'})
+    return out
+
+
+def test_an_absence_of_seven_days_is_one_period_and_of_eight_is_two():
+    found = listing_periods(captures({'a': ('2026-09-30', [0, 1, 8]), 'b': ('2026-09-30', [0, 1, 9])}, n=12))
+    assert found == [('a', [0, 1, 8]), ('b', [0, 1]), ('b', [9])]
+
+
+def test_the_outcomes_of_the_end_dates_and_no_company_anywhere():
+    day = days_from('2026-09-01', 80)
+    spans = {}
+    for i in range(30):      # left the day after the estimate: within, and only after the date
+        spans[f'w{i}'] = (day[20], range(0, 22))
+    for i in range(10):      # left two days before the estimate: within
+        spans[f'x{i}'] = (day[20], range(0, 18))
+    for i in range(12):      # still listed at the last capture: later
+        spans[f'l{i}'] = (day[20], range(0, 80))
+    for i in range(8):       # left 30 days before the estimate: earlier
+        spans[f'e{i}'] = (day[40], range(0, 10))
+    spans['moved'] = (day[20], range(0, 5))
+    snapshots = captures(spans)
+    snapshots[3][1][-1] = dict(snapshots[3][1][-1], EndingDate=day[70])      # a later estimate does not replace the first one
+    spans_not_counted = {'due-soon': (day[70], range(0, 10)), 'past-at-first-sight': (day[0], range(5, 10))}
+    for d, rows in captures(spans_not_counted):
+        dict(snapshots)[d].extend(rows)
+    found = question_b(snapshots)
+    assert found == {'n': 61, 'from': day[20], 'to': day[40], 'first_capture': day[0], 'last_capture': day[79],
+                     'within': 40, 'within_after': 30, 'later': 12, 'later_listed': 12, 'earlier': 9, 'median_late': 59}
+    assert 'Salainen' not in json.dumps(found)
+
+
+@pytest.mark.parametrize('days_before_last, outcome', [(14, 'later'), (15, 'later'), (20, 'later')])
+def test_a_package_still_listed_at_the_cutoff_is_never_on_time(days_before_last, outcome):
+    """First estimated 14 days before the latest capture, then extended: still listed there, so it did not leave near the date."""
+    day = days_from('2026-09-01', 40)
+    estimate = day[39 - days_before_last]
+    spans = {str(i): (estimate, range(0, 40)) for i in range(research.MIN_CASES)}
+    snapshots = captures(spans, n=40)
+    snapshots[-1] = (day[39], [dict(r, EndingDate='2027-06-01') for r in snapshots[-1][1]])
+    found = question_b(snapshots)
+    assert (found[outcome], found['within'], found['later_listed'], found['median_late']) == (research.MIN_CASES, 0, research.MIN_CASES, days_before_last)
+
+
+def test_a_package_gone_fourteen_days_after_its_date_is_on_time():
+    day = days_from('2026-09-01', 40)
+    found = question_b(captures({str(i): (day[10], range(0, 24)) for i in range(research.MIN_CASES)}, n=40))
+    assert (found['within'], found['later']) == (research.MIN_CASES, 0)
+
+
+def test_b_uses_the_captures_after_the_last_long_gap_and_needs_enough_periods():
+    old = [('2024-11-18', captures({'z': ('2024-12-01', [0])}, first='2024-11-18', n=1)[0][1])]
+    spans = {str(i): ('2026-09-10', range(0, 12)) for i in range(research.MIN_CASES)}
+    found = question_b(old + captures(spans))
+    assert (found['n'], found['first_capture']) == (research.MIN_CASES, '2026-09-01')
+    assert question_b(old + captures(dict(list(spans.items())[1:]))) is None
+
+
+# ---- c
+def row(vnr, valid='K', end='2026-12-01', start='2026-11-01', notified='2026-10-01'):
+    return {'NordicArticleNumber': vnr, 'Valid': valid, 'UnavailableFrom': start, 'EndingDate': end, 'DateOfTheNotification': notified, 'Updated': start, 'Company': 'Firma'}
+
+
+def week():
+    days = ['2026-11-28', '2026-11-30', '2026-12-02', '2026-12-05']
+    snapshots = [
+        (days[0], [row('1'), row('2', end='2026-11-29'), row('3', end='2027-01-01'), row('9')]),
+        # 3 is away for one capture and back (the site counts it as left and as new); 9 gets a new notice while it stays listed (neither).
+        (days[1], [row('1'), row('4'), row('9', notified='2026-11-29')]),
+        (days[2], [row('1'), row('3', end='2027-01-01'), row('9', notified='2026-11-29'), row('5', valid='E', start='2026-12-20'), row('6', valid='E', start='2026-12-20')]),
+        (days[3], [row('1'), row('3', end='2027-01-01'), row('9', notified='2026-11-29'), row('5', valid='E', start='2026-12-20'), row('6', valid='E', start='2026-12-20')]),
+    ]
+    es, history = events(snapshots)
+    for e in es:
+        e.update(name='Tuote', substances='Testine', strength='5 mg', form='tabletti', atc='N05')
+    return es, snapshots, history
+
+
+def test_the_week_is_the_week_of_the_site():
+    es, snapshots, history = week()
+    site, found = week_summary(es, snapshots, history), question_c(es, snapshots, history, {})
+    assert (site['new'], site['left']) == (4, 3)       # new: 3 (back), 4, 5, 6; left: 2, 3, 4
+    assert {k: found[k] for k in ('from', 'to', 'days', 'new', 'left')} == {k: site[k] for k in ('from', 'to', 'days', 'new', 'left')}
+    assert (found['upcoming'], found['reached']) == (2, 2)      # 5 and 6; of those that left, the estimate of 2 and of 4 had come
+    assert sum(r['packs'] for r in found['new_rows']) == 4 and sum(r['packs'] for r in found['left_rows']) == 3
+    assert [(r['packs'], r['upcoming']) for r in found['new_rows'] if r['date'] == '2026-12-20'] == [(2, True)]   # one row for one medicine
+
+
+def test_a_new_row_of_a_medicine_without_another_pack_comes_first():
+    es, snapshots, history = week()
+    es[[e['NordicArticleNumber'] for e in es].index('4')]['strength'] = '7 mg'
+    marked = [{'name': {'fi': 'Tuote', 'en': 'Testine'}, 'strength': '7 mg', 'form': 'tabletti'}]
+    found = question_c(es, snapshots, history, {}, marked)
+    assert [r['no_other'] for r in found['new_rows']][0] is True and sum(r['no_other'] for r in found['new_rows']) == 1
+
+
+def test_no_week_without_a_close_capture():
+    es, snapshots, history = week()
+    assert question_c(es, snapshots[-1:], history[-1:], {}) is None
+
+
+# ---- publishing
+def site_of(tmp_path):
+    es, snapshots, history = week()
+    meta = {'archive_start': history[0]['date'], 'snapshot_date': history[-1]['date'], 'source_metadata': {}, 'generated_at': 'x', 'last_checked': None}
+    current = [e for e in es if not e['removed_on']]
     site = tmp_path / 'site'
     site.mkdir()
-    current = [e for e in events if e['removed_on'] is None]
-    history = history_of(events, days)
     (site / 'current.json').write_text(json.dumps(dict(meta, events=current)), encoding='utf-8')
-    (site / 'summary.json').write_text(json.dumps(dict(meta, total=len(current))), encoding='utf-8')
-    (site / 'history.json').write_text(json.dumps({'history': history, 'max_gap_days': MAX_GAP_DAYS}), encoding='utf-8')
-    return site, current, history
+    (site / 'week.json').write_text(json.dumps(week_summary(es, snapshots, history)), encoding='utf-8')
+    return site, (es, history, snapshots, meta, current, {}, {})
 
 
-def counts_folder(tmp_path, rows, day='2026-11-20'):
-    folder = tmp_path / 'counts'
-    folder.mkdir(exist_ok=True)
-    (folder / f'{day}.jsonl').write_text(''.join(json.dumps(dict({'type': 'company', 'date': day}, **r)) + '\n' for r in rows), encoding='utf-8')
-    return folder
+def test_without_kanta_question_a_is_left_out_and_the_build_goes_on(tmp_path, capsys):
+    site, args = site_of(tmp_path)
+    assert publish_research(site, *args, release=None) == []
+    doc = json.loads((site / 'r/summary.json').read_text(encoding='utf-8'))
+    assert doc['v'] == 2 and doc['a'] is None and doc['kanta'] is None and doc['b'] is None and doc['c']['new'] == 4
+    out = capsys.readouterr().out
+    assert '::warning::Research question a left out' in out and '::warning::Research question b left out' in out
 
 
-def test_category_is_the_first_letter_of_the_atc_code():
-    assert [category(x) for x in ('N05AH', 'q07', '', None, '5X', 'ÄB')] == ['N', 'Q', '-', '-', '-', '-']
-
-
-def test_the_document_has_the_counts_of_the_data(tmp_path):
-    site, current, history = site_of(tmp_path)
-    doc = build_research(EVENTS, history, META, current)
-    assert doc['v'] == 1 and doc['archive'] == {'captures': 4, 'first': '2026-11-01', 'last': '2026-11-20'}
-    assert [d['count'] for d in doc['trend']['days']] == [h['count'] for h in history] == [2, 3, 4, 4]
-    # Sorted by count, then by code; the series are the counts on each capture day (notice 2 left the list: it is in the N series of the first three days, not in "now").
-    assert [(c['code'], c['now']) for c in doc['categories']] == [('-', 1), ('C', 1), ('N', 1), ('Q', 1)]
-    assert {c['code']: c['series'] for c in doc['categories']} == {'-': [0, 0, 0, 1], 'C': [0, 1, 1, 1], 'N': [2, 2, 2, 1], 'Q': [0, 0, 1, 1]}
-    assert doc['groups'] == {'in_groups': 3, 'no_group': 1, 'count': 3, 'top_packages': 3, 'single': 3}
-    assert doc['companies']['count'] == 3 and [(r['company'], r['listed']) for r in doc['companies']['top']] == [('Beta Oy', 2), ('Alfa Oy', 1), ('Gamma Oy', 1)]
-    assert differences(json.loads(json.dumps(doc)), site) == []
-
-
-def test_a_gap_longer_than_the_limit_is_a_gap_and_exactly_the_limit_is_not(tmp_path):
-    site, current, history = site_of(tmp_path)
-    doc = build_research(EVENTS, history, META, current)
-    assert doc['trend']['gaps'] == [{'from': '2026-11-03', 'to': '2026-11-20', 'days': 17}]
-    assert doc['trend']['run'] == {'first': '2026-11-20', 'last': '2026-11-20', 'days': 0, 'captures': 1}
-    days = ['2026-11-01', '2026-11-15', '2026-11-30']      # exactly 14 days, then 15 days
-    ev = [event('1', 'N', 'A', '2026-11-01', '2026-11-30')]
-    meta = dict(META, snapshot_date='2026-11-30')
-    doc = build_research(ev, history_of(ev, days), meta, ev)
-    assert doc['trend']['gaps'] == [{'from': '2026-11-15', 'to': '2026-11-30', 'days': 15}]
-    assert doc['trend']['run']['first'] == '2026-11-30' and doc['trend']['max_gap_days'] == MAX_GAP_DAYS == 14
-
-
-def test_the_document_has_no_verdict_and_no_medicine_name(tmp_path):
-    site, current, history = site_of(tmp_path)
-    text = json.dumps(build_research(EVENTS, history, META, current))
-    assert not re.search(r'\b(worsening|improving|worse|better|trend_verdict)\b', text)
-    assert 'name' not in set(re.findall(r'"(\w+)":', text))
-
-
-HASH, REGISTER = 'a' * 64, '2026-11-19'
-
-
-def ledger_folder(tmp_path, hashes=(HASH,), day='2026-11-20'):
-    folder = tmp_path / 'ledger'
+def test_a_missing_kanta_field_hides_question_a_with_a_warning(tmp_path, capsys):
+    import hashlib
+    from pack_size import Release
+    data = release_zip(strength=10)
+    folder = tmp_path / 'kanta'
     folder.mkdir()
-    (folder / f'{day[:7]}.jsonl').write_text(''.join(json.dumps({'date': day, 'vnr': str(i), 'shortages_sha256': h, 'register_sha256': REGISTER_HASH}) + '\n' for i, h in enumerate(hashes)), encoding='utf-8')
-    return folder
+    (folder / 'r.zip').write_bytes(data)
+    kanta.write_manifest(folder, {'2026.001': {'version': '2026.001', 'file': 'r.zip'}})
+    release = Release(True, '', '2026.001', '2026-12-01', '2026-12-14', hashlib.sha256(data).hexdigest(), {})
+    site, args = site_of(tmp_path)
+    assert publish_research(site, *args, release=release, folder=folder) == []
+    assert json.loads((site / 'r/summary.json').read_text(encoding='utf-8'))['a'] is None
+    assert 'strength is filled for only 10 of 20' in capsys.readouterr().out
 
 
-REGISTER_HASH = 'r' * 64
-
-
-def read(folder, ledger, day='2026-11-20', sha=HASH, register=REGISTER):
-    return read_company_counts(day, folder, ledger, sha, register, REGISTER_HASH)
-
-
-EV = [event(str(i), 'N', 'Alfa Oy', '2026-11-20', '2026-11-20') for i in range(3)] + [event('9', 'N', 'Beta Oy', '2026-11-20', '2026-11-20'), event('10', 'N', 'Gamma Oy', '2026-11-20', '2026-11-20')]
-ROWS = [{'company': 'Alfa Oy', 'listed': 3, 'on_market': 40, 'register_date': REGISTER}, {'company': 'Beta Oy', 'listed': 2, 'on_market': 9, 'register_date': REGISTER},
-        {'company': 'Gamma Oy', 'listed': 1, 'on_market': 0, 'register_date': REGISTER}]
-
-
-def test_denominators_only_when_the_counts_provably_describe_the_capture_of_the_page(tmp_path):
-    folder, ledger = counts_folder(tmp_path, ROWS), ledger_folder(tmp_path)
-    top = {r['company']: r['register_total'] for r in now_parts(EV, read(folder, ledger))['companies']['top']}
-    assert top == {'Alfa Oy': 40, 'Beta Oy': None, 'Gamma Oy': None}     # Beta: the counts say 2 listed, the list says 1; Gamma: a total below the listed count
-    # No file for the day, a broken file, no ledger rows, no way to say what the page used: no denominator at all.
-    assert read(folder, ledger, day='2026-11-21') == {}
-    (folder / '2026-11-22.jsonl').write_text('{not json', encoding='utf-8')
-    assert read(folder, ledger, day='2026-11-22') == {} and read(folder, ledger, day='') == {} and read(folder, ledger, day='../x') == {}
-    assert read(folder, tmp_path / 'no-ledger') == {} and read(folder, ledger, sha=None) == {} and read(folder, ledger, register=None) == {}
-    assert all(r['register_total'] is None for r in now_parts(EV, {})['companies']['top'])
-    site, current, history = site_of(tmp_path, EV, ['2026-11-20'])
-    assert build_research(EV, history, META, current)['counts_day'] is None
-    assert build_research(EV, history, META, current, read(folder, ledger))['counts_day'] == '2026-11-20'
-
-
-def test_counts_of_another_capture_give_the_count_only_for_every_company(tmp_path):
-    """Today's case: the counts file of 1 Dec carries the hash of the 30 Nov shortage file; the page was built from the 1 Dec file (another hash)."""
-    folder = counts_folder(tmp_path, ROWS)
-    cases = [((HASH,), 'b' * 64, REGISTER), ((HASH, 'b' * 64), HASH, REGISTER), ((), HASH, REGISTER), ((HASH,), HASH, '2026-11-30'), (('b' * 64,), HASH, REGISTER)]
-    for n, (ledger_hashes, sha, register) in enumerate(cases):
-        base = tmp_path / f'case{n}'
-        base.mkdir()
-        ledger = ledger_folder(base, ledger_hashes)
-        assert read(folder, ledger, sha=sha, register=register) == {}, n
-        site, current, history = site_of(base, EV, ['2026-11-20'])
-        assert publish_research(site, EV, history, META, current, folder, ledger, sha, register, REGISTER_HASH) == []
-        doc = json.loads((site / 'r' / 'summary.json').read_text(encoding='utf-8'))
-        assert [r['register_total'] for r in doc['companies']['top']] == [None, None, None] and doc['counts_day'] is None, n
-    ok = tmp_path / 'ok'
-    ok.mkdir()
-    site, current, history = site_of(ok, EV, ['2026-11-20'])
-    assert publish_research(site, EV, history, META, current, folder, ledger_folder(ok), HASH, REGISTER, REGISTER_HASH) == []
-    assert [r['register_total'] for r in json.loads((site / 'r' / 'summary.json').read_text(encoding='utf-8'))['companies']['top']] == [40, None, None]
-
-
-def test_a_package_is_a_vnr_two_notices_of_one_vnr_count_once(tmp_path):
-    late = dict(event('1', 'N05', 'Beta Oy', '2026-11-01', '2026-11-20', '0001'), DateOfTheNotification='2026-11-01')
-    ev = [dict(event('1', 'N05', 'Alfa Oy', '2026-11-01', '2026-11-20', '0001'), DateOfTheNotification='2026-10-01'), late, event('2', 'C09', 'Beta Oy', '2026-11-20', '2026-11-20', '0001')]
-    doc = build_research(ev, [{'date': '2026-11-01', 'count': 1}, {'date': '2026-11-20', 'count': 2}], META, ev)
-    assert [d['count'] for d in doc['trend']['days']] == [1, 2]
-    assert {c['code']: (c['now'], c['series']) for c in doc['categories']} == {'N': (1, [1, 1]), 'C': (1, [0, 1])}
-    # The company of the package is the one of its latest notice.
-    assert doc['companies']['count'] == 1 and [(r['company'], r['listed']) for r in doc['companies']['top']] == [('Beta Oy', 2)]
-    assert doc['groups'] == {'in_groups': 2, 'no_group': 0, 'count': 1, 'top_packages': 2, 'single': 0}
-    # Main's history counts notices: where that differs from packages, the file is withheld, and so it is when current.json holds two notices of one VNR.
-    with pytest.raises(ValueError):
-        build_research(ev, [{'date': '2026-11-01', 'count': 2}, {'date': '2026-11-20', 'count': 3}], META, ev)
-    site, current, history = site_of(tmp_path, ev, ['2026-11-01', '2026-11-20'])
-    assert publish_research(site, ev, history, META, current, tmp_path / 'none') == ['error']
-    assert not (site / 'r' / 'summary.json').exists()
-    doc['trend']['days'] = [{'date': '2026-11-01', 'count': 2}, {'date': '2026-11-20', 'count': 3}]
-    assert 'latest_total' in differences(doc, site)
-
-
-def test_every_historical_category_value_is_bounded_by_its_day_in_the_guard(tmp_path):
-    site, current, history = site_of(tmp_path)
-    doc = json.loads(json.dumps(build_research(EVENTS, history, META, current)))
+def test_the_file_is_withheld_when_it_disagrees_with_the_published_files(tmp_path, capsys):
+    site, args = site_of(tmp_path)
+    assert publish_research(site, *args, release=None) == []
+    doc = json.loads((site / 'r/summary.json').read_text(encoding='utf-8'))
     assert differences(doc, site) == []
-    code = next(c['code'] for c in doc['categories'] if c['series'] is not None)
-    for change in (lambda c: c['series'].__setitem__(0, 9999), lambda c: c['series'].__setitem__(1, -1), lambda c: c['series'].__setitem__(1, 1.5)):
-        bad = json.loads(json.dumps(doc))
-        change(next(c for c in bad['categories'] if c['code'] == code))
-        assert 'series' in differences(bad, site)
-    # Each value is within its day, but together the shown categories are more than the day (the first day has a total of 2).
-    bad = json.loads(json.dumps(doc))
-    for c in bad['categories']:
-        if c['series'] is not None:
-            c['series'][0] = 1
-    assert 'series' in differences(bad, site)
-
-
-def test_publish_writes_one_file_and_the_guard_withholds_on_any_disagreement(tmp_path, capsys):
-    site, current, history = site_of(tmp_path)
-    assert publish_research(site, EVENTS, history, META, current, tmp_path / 'none') == []
-    out = site / 'r' / 'summary.json'
-    assert json.loads(out.read_text(encoding='utf-8'))['v'] == 1 and sorted(p.name for p in (site / 'r').iterdir()) == ['summary.json']
-    # Each published file that disagrees with the document withholds it, and the old file is removed (never left from the day before).
-    for name, change in (('summary.json', lambda d: dict(d, total=d['total'] + 1)), ('current.json', lambda d: dict(d, events=d['events'][:-1])),
-                         ('current.json', lambda d: dict(d, snapshot_date='2026-11-19')), ('history.json', lambda d: dict(d, history=[dict(h, count=h['count'] + (h['date'] == '2026-11-02')) for h in d['history']]))):
+    for name, change in (('week.json', lambda d: dict(d, new=d['new'] + 1)), ('week.json', lambda d: None), ('current.json', lambda d: dict(d, snapshot_date='2026-12-04'))):
         original = (site / name).read_text(encoding='utf-8')
         (site / name).write_text(json.dumps(change(json.loads(original))), encoding='utf-8')
-        out.write_text('old', encoding='utf-8')
-        assert publish_research(site, EVENTS, history, META, current, tmp_path / 'none') != [], name
-        assert not out.exists(), name
+        assert publish_research(site, *args, release=None) != [], name
+        assert not (site / 'r/summary.json').exists()
         (site / name).write_text(original, encoding='utf-8')
+    assert publish_research(tmp_path / 'missing', *args, release=None) == ['error']
     assert 'withheld' in capsys.readouterr().out
-    assert publish_research(site, EVENTS, history, META, current, tmp_path / 'none') == [] and out.exists()
 
 
-def test_a_category_that_differs_from_current_json_withholds(tmp_path):
-    site, current, history = site_of(tmp_path)
-    doc = json.loads(json.dumps(build_research(EVENTS, history, META, current)))
-    assert differences(doc, site) == []
-    wrong = json.loads(json.dumps(doc))
-    wrong['categories'][0]['now'] += 1
-    assert 'categories' in differences(wrong, site)
-    wrong = json.loads(json.dumps(doc))
-    wrong['companies']['top'][0]['register_total'] = 0
-    assert 'denominator' in differences(wrong, site)
-    wrong = json.loads(json.dumps(doc))
-    wrong['groups']['no_group'] += 1
-    assert 'groups' in differences(wrong, site)
-
-
-def test_an_error_inside_the_module_never_fails_the_build(tmp_path, capsys):
-    site, current, history = site_of(tmp_path)
-    bad = [dict(h, count=h['count'] + 1) for h in history]       # day totals that the events cannot give
-    assert publish_research(site, EVENTS, bad, META, current, tmp_path / 'none') == ['error']
-    assert not (site / 'r' / 'summary.json').exists()
-    assert publish_research(tmp_path / 'missing', EVENTS, history, META, current, tmp_path / 'none') == ['error']
-    assert '::warning::Research page' in capsys.readouterr().out
-
-
-def test_research_is_a_page_outside_the_menu_and_the_home_page_does_not_link_to_it():
+# ---- page and words
+def test_research_is_a_page_outside_the_menu_with_one_link_from_trends():
     assert PAGES['research']['nav'] is None and PAGES['research']['file'] == 'research.html'
     out = render_pages(749)
     page = out['research.html']
     assert 'src="assets/research.' in page and 'data-page="research"' in page and page.count('<h1') == 1 and 'aria-current' not in page
-    assert 'research.html' not in out['index.html'] and 'research.html' not in out['about.html']
-    trends = out['trends.html']
-    assert trends.count('href="research.html"') == 1 and 'data-i18n="trendsResearchTitle">Research<' in trends and trends.index('data-i18n="trendsIntro"') < trends.index('href="research.html"') < trends.index('id="chart-title"')
-    assert 'data-i18n="trendsResearchCta">Open research<' in trends
-    main = page[page.index('<main'):page.index('</main>')]
-    assert 'research.html' not in out['professionals.html'] and 'href' not in main
+    assert 'data-i18n="rsStock">This page does not show pharmacy stock.' in page and 'needs-js rs" id="research"' in page and '<noscript>' in page
+    assert [name for name, html in out.items() if 'href="research.html' in html] == ['trends.html']
+    assert out['trends.html'].count('href="research.html"') == 1
 
 
-# --- The words of the new strings, EN and FI, with real word boundaries.
-BANNED_EN = [r'same day', r'available', r'unavailable', r'availability', r'supply', r'supplied', r'in stock', r'out of stock', r'shortage ended', r'resolved', r'back on the market',
-             r'safe', r'safer', r'substitute', r'worsening', r'improving', r'getting worse', r'getting better', r'worse', r'better', r'removed on', r'left the list on']
-BANNED_FI = [r'saman päivän', r'saatavilla', r'saatavuus', r'varastossa', r'turvallinen', r'korvaava', r'parantunut', r'huonontunut', r'ratkennut', r'loppunut', r'paranemassa', r'pahenemassa', r'markkinoille']
-
-
-def banned_in(text, words):
-    return [w for w in words if re.search(rf'\b{w}\b', text, re.I)]
-
-
-def new_lines(lang):
+def strings(lang):
     i18n = (ROOT / 'site' / 'i18n.js').read_text(encoding='utf-8')
-    en_part, fi_part = i18n.split('\n  fi: {', 1)
-    part = en_part if lang == 'en' else fi_part
-    lines = re.findall(r'^    ("?(?:rs[A-Za-z_-]*|title_research|desc_research|trendsResearch\w+)"?): (.+),\s*$', part, re.M)
-    assert len(lines) == 53, len(lines)
-    return lines
+    part = i18n.split('\n  fi: {', 1)[lang == 'fi']
+    return dict(re.findall(r'^    (rs[A-Za-z]+): (.+),\s*$', part, re.M))
 
 
-def test_the_new_strings_have_no_banned_word_in_english_or_finnish():
-    for lang, words in (('en', BANNED_EN), ('fi', BANNED_FI)):
-        for key, text in new_lines(lang):
-            assert banned_in(text, words) == [], (lang, key, text)
-    en, fi = dict(new_lines('en')), dict(new_lines('fi'))
-    assert list(en) == list(fi) and all(fi.values())
-    assert en['rsReview'] == '"Too few weeks of data to call a trend. Earliest useful review: about 1 Apr 2027."'
-    assert en['rsNotListed'] == '"This does not show if the pharmacy has it."'
-
-
-def test_the_word_scan_fails_on_available_and_worsening():
-    assert banned_in('The medicine is available at your pharmacy.', BANNED_EN) == ['available']
-    assert banned_in('Is it worsening?', BANNED_EN) == ['worsening']
-    assert banned_in('It is back on the market. Not in stock. The shortage ended.', BANNED_EN) == ['in stock', 'shortage ended', 'back on the market']
-    assert banned_in('Tämä lääke on saatavilla.', BANNED_FI) == ['saatavilla']
-    assert banned_in('Packages found in the data. Safeguard.', BANNED_EN) == []     # a word boundary: "Safeguard" is not "safe"
-    assert banned_in('Fimea lists 749 packages.', BANNED_EN) == []
+def test_both_languages_have_the_same_strings_and_the_safety_sentences():
+    en, fi = strings('en'), strings('fi')
+    assert list(en) == list(fi) and len(en) > 50 and all(en.values()) and all(fi.values())
+    assert 'does not prove that the medicine is available again' in en['rsBNotProof'] and 'ei todista' in fi['rsBNotProof'].lower()
+    assert 'does not show pharmacy stock' in en['rsStock'] and 'ei näytä apteekkien varastoja' in fi['rsStock']
+    assert 'The same count as on the home and Trends pages' in en['rsCShort']
+    # No verdict, no promise, and no word that says two medicines can be swapped.
+    for lang, words in ((en, r'\b(substitute|interchangeable|safe|reliable|reliability|ranking|worse|better|in stock|back on the market)\b'),
+                        (fi, r'(korvaava|vaihtokelpoinen|turvallinen|luotettav|parantunut|huonontunut)')):
+        assert [k for k, v in lang.items() if re.search(words, v, re.I)] == []

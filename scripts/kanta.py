@@ -110,6 +110,51 @@ def read_release(data, version):
     return start, end, rows(root)
 
 
+# The fields that the research page reads to tell "the same medicine" apart (scripts/research.py). A field that is filled for fewer packages
+# than this share is not used at all: a renamed or emptied field must not look like a difference between packages.
+MIN_FILLED = 0.9
+MEDICINE_FIELDS = ('substances', 'substance_fi', 'strength', 'form', 'human', 'atc')
+# A full ATC code of a substance ("N05AH04", veterinary "QN05AH04") and the shorter group codes that some packages have.
+FULL_ATC = re.compile(r'Q?[A-Z][0-9]{2}[A-Z]{2}[0-9]{2}')
+ANY_ATC = re.compile(r'Q?[A-Z](?:[0-9]{2}(?:[A-Z](?:[A-Z](?:[0-9]{2})?)?)?)?')
+
+
+def medicines(data):
+    """{vnr: {'substances', 'substance_fi', 'strength', 'form', 'human', 'atc'}} of the saved zip `data`, read from the original (the extract
+    does not have these fields). `substances` are the substance numbers, sorted; `human` is None when the file does not say. An empty value
+    means that the file has none, or for `atc` that it is not an ATC code. Raises when one of MEDICINE_FIELDS is filled for fewer than
+    MIN_FILLED of the packages; for `atc` only a full code counts as filled."""
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        members = [info for info in archive.infolist() if info.filename.lower().endswith('.xml')]
+        if len(members) != 1 or members[0].file_size > MAX_XML_BYTES:
+            raise ValueError('Expected one XML file of a normal size in the zip')
+        root = ET.fromstring(archive.read(members[0]))
+    found = {}
+    for package in root.findall(NS + 'Laakepakkaus'):
+        if text(package, 'Yksilointitiedot/TunnuksenTyyppi') != '1':
+            continue
+        vnr = text(package, 'Yksilointitiedot/Yksilointitunnus')
+        substances = [x.find(NS + 'Laakeaine') for x in package.findall(f'{NS}Yksilointitiedot/{NS}VaikuttavaAine')]
+        numbers = [x.get('nro', '') if x is not None else '' for x in substances]
+        form = package.find(f'{NS}Yksilointitiedot/{NS}Laakemuoto')
+        target = package.find(f'{NS}MuutTiedot/{NS}LaakeKohde')
+        atc = package.find(f'{NS}MuutTiedot/{NS}ATC')
+        hum = target.get('hum') if target is not None else None
+        found[vnr] = {
+            'substances': tuple(sorted(numbers)) if numbers and all(numbers) else (),
+            'substance_fi': [x.get('suomeksi', '') for x in substances if x is not None and x.get('suomeksi')],
+            'strength': text(package, 'Yksilointitiedot/Vahvuus'),
+            'form': form.get('koodi', '') if form is not None else '',
+            'human': hum == '1' if hum in ('0', '1') else None,
+            'atc': atc.get('koodi', '') if atc is not None and ANY_ATC.fullmatch(atc.get('koodi', '')) else '',
+        }
+    for field in MEDICINE_FIELDS:
+        filled = sum(bool(FULL_ATC.fullmatch(row[field])) if field == 'atc' else row[field] not in ((), [], '', None) for row in found.values())
+        if not found or filled < MIN_FILLED * len(found):
+            raise ValueError(f'{field} is filled for only {filled} of {len(found)} packages: the file layout may have changed')
+    return found
+
+
 def write(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name('.tmp-' + path.name)

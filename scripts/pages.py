@@ -34,8 +34,8 @@ PAGES = {
               'description': 'One group of interchangeable packages and which of them are on Fimea’s shortage list.', 'form_action': "'none'"},
     'my': {'file': 'my.html', 'nav': None, 'icon': None, 'title': 'My medicines | Shortage Radar',
            'description': 'Medicine packages you follow on this device, and what changed on Fimea’s shortage list since you last looked.', 'form_action': "'none'"},
-    'research': {'file': 'research.html', 'nav': None, 'icon': None, 'title': 'Research: counts from Fimea’s list | Shortage Radar',
-                 'description': 'Counts found in the archive of Fimea’s shortage list: categories, the number of packages over time, and companies.', 'form_action': "'none'"},
+    'research': {'file': 'research.html', 'nav': None, 'icon': None, 'title': 'Research: questions about Fimea’s list | Shortage Radar',
+                 'description': 'Questions about Fimea’s shortage list, one answer at a time: medicines with no other pack, estimated end dates and this week’s changes.', 'form_action': "'none'"},
     'medicines': {'file': 'medicines.html', 'nav': None, 'icon': None, 'title': 'Medicine and its packages | Shortage Radar',
                   'description': 'One medicine on Fimea’s shortage list, with the notices and history of each package.', 'form_action': "'self'"},
 }
@@ -365,9 +365,9 @@ def my():
 
 
 def research():
-    return '''<div class="wrap page-head"><h1 data-i18n="rsTitle">Research</h1><p class="lead" data-i18n="rsLead">Three questions, answered with counts of reported packages found in the data. This page does not show pharmacy stock.</p></div>
+    return '''<div class="wrap page-head rs-head"><h1 data-i18n="rsTitle">Shortages, examined</h1><p class="lead" data-i18n="rsLead">Questions about Fimea’s shortage list, one answer at a time.</p><p class="note" data-i18n="rsStock">This page does not show pharmacy stock. Ask your pharmacy what it has.</p></div>
 <div class="wrap needs-js rs" id="research"><p class="state" id="loading" data-i18n="rsLoading">Loading…</p></div>
-<div class="wrap">''' + load_error(link=False) + '</div>'   # the research page has no links in its main part
+<div class="wrap">''' + load_error(link=False) + '</div>'
 
 
 def medicines():
@@ -378,7 +378,7 @@ def medicines():
 def trends():
     return f'''<div class="pg"><div class="wrap pg-head"><h1 data-i18n="trendsTitle">Trends</h1><p class="pg-lead" data-i18n="trendsIntro">How many packages Fimea lists as short, and how that has changed.</p><p class="data-date needs-js" id="data-date"></p></div>
 <div class="needs-js">
-<div class="wrap"><a class="tr-research" href="research.html"><svg class="uicon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false"><path d="M4 20h16M7 16v-5M12 16V5M17 16V9"/></svg><span class="tr-research-text"><strong data-i18n="trendsResearchTitle">Research</strong><span data-i18n="trendsResearchText">Categories, long-term counts and how packages spread over companies.</span></span><span class="btn"><span data-i18n="trendsResearchCta">Open research</span><span aria-hidden="true">→</span></span></a></div>
+<div class="wrap"><a class="tr-research" href="research.html"><svg class="uicon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false"><path d="M4 20h16M7 16v-5M12 16V5M17 16V9"/></svg><span class="tr-research-text"><strong data-i18n="trendsResearchTitle">Research</strong><span data-i18n="trendsResearchText">Medicines with no other pack, estimated end dates and this week’s changes.</span></span><span class="btn"><span data-i18n="trendsResearchCta">Open research</span><span aria-hidden="true">→</span></span></a></div>
 <div class="wrap pg-cols pg-main-side">
 <section class="pg-panel pg-top" aria-labelledby="chart-title"><h2 id="chart-title" data-i18n="chartTitle">Packages on the list over time</h2><div id="chart" class="tr-chart"></div>
 <details class="data-table"><summary data-i18n="tableToggle">Show the chart data as a table</summary><div id="chart-table"></div></details><p id="history-note" class="note"></p><p id="rss-note" class="note"></p></section>

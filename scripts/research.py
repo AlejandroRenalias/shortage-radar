@@ -1,169 +1,405 @@
-"""Research page (site/research.html): three calm answers from data the build already holds. This module has no rules of its own about identity, "listed now" or gaps.
+"""Research page (site/research.html): questions answered one at a time from data the build already holds. Each question is built on its own;
+a question whose data cannot be used is null in r/summary.json, a `::warning::` is printed, and the page leaves it out.
 
-- Categories: how many packages on Fimea's list now have each ATC main group (first letter of `atc`; `-` when the register gives none), and the count on each capture day for the largest ones.
-- Trend: the number of packages on the list on each capture day (the `count` of `history`), with the stretches between captures that are more than MAX_GAP_DAYS apart (`gaps.py`).
-  A gap is unknown time: the page draws no line across it. No verdict is written anywhere; only counts.
-- Concentration: the companies with most packages on the list now, with the company's marketed packages from the daily counts file (`data/ledger/counts/YYYY-MM-DD.jsonl`) as a separate count (not a denominator: a listed package need not be marked as marketed), only when the ledger rows of that day carry the SHA-256 of the shortage file and of the register file this build used, the file's
-  register date is the page's and it says the same number of listed packages for the company; otherwise the count only. A package is a VNR: every tally counts one notice for each VNR. For groups only numbers, no names (no ranking of single medicines).
+`a` Which medicines have no other pack of the same medicine outside the shortage list?
+    The same medicine is the same active substances, strength and dosage form, read from the Kanta release that pack_size.py verified for the
+    day (kanta.medicines). A medicine counts when it has an ongoing notice and no other pack of it is off the shortage file (upcoming notices
+    are on the file too) and not ruled out of the market by the Fimea register. The other packs are looked for in both Kanta and the register,
+    because a pack can be in one only (a special licence pack is not in Kanta). Nor may any package of the Fimea substitution group of its
+    listed packs be so. Only human medicines. Whenever the data does not tell, the medicine does not count: a pack of a strength written in
+    another way, a pack without a form, a pack the register does not know, the same ATC code under another substance number. A false
+    "no other pack" is worse than a missed one.
+`b` Do the estimated end dates hold? Totals only: no company, medicine or group.
+    One listing period for each package (an absence of MERGE_DAYS days or less does not split it) in the captures after the last long gap.
+    The estimate is the first end date the archive shows for the period; periods count when that date is not before the first sight and at
+    least WINDOW_DAYS days before the latest capture. The outcome compares the estimate with the first capture without the package; a package
+    still listed at the latest capture always counts as later, and the days until that capture are a lower limit. Leaving the list often only means that the date passed.
+`c` What changed this week? The packages of changes.week_events, the same rule and numbers as week.json (home and Trends pages).
 
-The numbers are those of current.json and history.json. Before the file is written it is checked against the published current.json, summary.json and history.json (read back from disk);
-any difference withholds the file (no site/r/summary.json, the page says "Not available now"), a `::warning::` is printed and the build goes on. The build never fails because of this module.
+The file is checked against the published current.json and week.json, read back from disk; any difference withholds it. The build never
+fails because of this module.
 """
 import hashlib
 import json
 import re
-from collections import Counter
+import statistics
+import unicodedata
+from fractions import Fraction
 from pathlib import Path
 
-from gaps import MAX_GAP_DAYS, add_capture, days_between, is_gap
-from triage import UNKNOWN, one_per_vnr
+import kanta
+from changes import week_events
+from gaps import add_capture, days_between
+from triage import medicine_name, one_per_vnr
 
-V = 1
+V = 2
 META_KEYS = ('archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked')
-COUNTS = Path(__file__).resolve().parents[1] / 'data/ledger/counts'
-LEDGER = COUNTS.parent
-TOP_SERIES = 6        # categories with a count for each capture day
-TOP_COMPANIES = 10
-TOP_GROUPS = 10
-DAY = re.compile(r'\d{4}-\d{2}-\d{2}')
+QUESTIONS = ('a', 'b', 'c')
+MERGE_DAYS = 7
+MIN_ATC_AGREEMENT = 0.95
+WINDOW_DAYS = 14
+# With fewer periods than this, shares say too little and question b is left out.
+MIN_CASES = 50
+
+# ---- Strength: the free text of Kanta, e.g. "50 mg", "50mg", "0,5 mg/ml", "20/12,5 mg", "100 000 IU".
+_MASS = {'g': 1000, 'mg': 1, 'mikrog': Fraction(1, 1000), 'mcg': Fraction(1, 1000), 'µg': Fraction(1, 1000), 'μg': Fraction(1, 1000)}
+# "20 mg per capsule" and "20 mg/kapseli" are the amount in one unit of the form, the same as "20 mg". Volumes and doses ("/ml", "/annos") stay.
+_PER_UNIT = re.compile(r'(?:/|per)(?:kova|pehmeä|hard|soft)?(?:depottabletti|purutabletti|resoribletti|poretabletti|tabletti|tablet|kapseli|kapsel|capsule|annospussi|pussi|sachet|'
+                       r'injektiopullo|vial|ampulli|ampoule|esitäytettyruisku|ruisku|syringe|esitäytettykynä|kynä|laastari|patch|peräpuikko|puikko)s?(?![a-zåäö])')
+# The one positive sign of a homeopathic product in the register: a strength written as potencies ("D6", "C30", "DN, M, CM", "6 D-potenssia").
+# The register has no homeopathy flag, and a missing substance or ATC code says nothing.
+_POTENCY = r'(?:(?:d|dh|c|ch|ck|lm|q) ?(?:\d+|[ivx]+(?:-[ivx]+)?)|m|cm|xm|mm|\d+)'
+_HOMEOPATHIC = re.compile(rf'\d+ ?d-potenssia|(?=(?:d|dh|c|ch|ck|lm) ?\d){_POTENCY}(?:(?: ?[,/-] ?| ){_POTENCY})*[.,]?')
+_TOKEN = re.compile(r'(\d+(?:\.\d+)?)|(?<![a-z])(mikrog|mcg|µg|μg|mg|g)(?![a-z])')
 
 
-def category(atc):
-    """The ATC main group: the first letter of the ATC code, `-` when there is none."""
-    letter = (atc or '')[:1].upper()
-    return letter if 'A' <= letter <= 'Z' and len(letter) == 1 else '-'
+def strength_signature(text):
+    """(the text with every number as `#` and every mass unit of an amount as `mg`, the numbers, in mg where they are masses); None for no text.
+    Two strengths with the same signature are the same strength. Spaces, the decimal comma and g/mg/mikrog do not matter."""
+    text = unicodedata.normalize('NFC', text or '').casefold().replace(',', '.')
+    text = re.sub(r'(?<![\d.])(\d{1,3})((?: \d{3})+)(?!\d)', lambda m: m[1] + m[2].replace(' ', ''), text)
+    text = _PER_UNIT.sub('', re.sub(r'\s+', '', text))
+    if not text:
+        return None
+    shape, numbers, waiting, end = [], [], [], 0
+    for m in _TOKEN.finditer(text):
+        between = text[end:m.start()]
+        shape.append(between)
+        end = m.end()
+        if m[1]:
+            waiting.append(len(numbers))
+            numbers.append(Fraction(m[1]))
+            shape.append('#')
+        elif waiting and not between.endswith('/'):
+            # The unit of the amounts before it ("20/12.5mg" is two amounts in mg).
+            for i in waiting:
+                numbers[i] *= _MASS[m[2]]
+            waiting = []
+            shape.append('mg')
+        else:
+            shape.append(m[2])      # the unit under the line ("mg/g"): not an amount
+    shape.append(text[end:])
+    return ''.join(shape), tuple(numbers)
 
 
-def listed_counts(events, days):
-    """{category: [packages listed on each capture day]}, one package for each VNR. An event is listed on every capture from `first_seen` to `last_seen` (as history_cards.listed_days)."""
-    seen = {}
-    for e in events:
-        sets = seen.setdefault(category(e.get('atc')), [set() for _ in days])
-        for i, day in enumerate(days):
-            if e['first_seen'] <= day <= e['last_seen']:
-                sets[i].add(e['NordicArticleNumber'])
-    return {code: [len(x) for x in sets] for code, sets in seen.items()}
+def strengths_differ(a, b):
+    """Are two strength texts surely different? Only when both are written the same way and the numbers differ. "20 mg/ml" and "20 mg/g",
+    or "50 mg/5 ml" and "10 mg/ml", are not sure; nor are two amounts for a quantity with the same ratio ("50 mg/5 ml", "100 mg/10 ml")."""
+    a, b = strength_signature(a), strength_signature(b)
+    if a is None or b is None or a[0] != b[0] or a[1] == b[1]:
+        return False
+    if re.fullmatch(r'#[^#/+]*/#[^#/+]*', a[0]) and a[1][1] and b[1][1]:
+        return a[1][0] / a[1][1] != b[1][0] / b[1][1]
+    return True
 
 
-def archive_runs(days):
-    runs, previous = [], None
-    for day in days:
-        add_capture(runs, previous, day)
-        previous = day
-    return runs
+def is_homeopathic(strength):
+    return bool(_HOMEOPATHIC.fullmatch(' '.join((strength or '').casefold().split())))
 
 
-def sha256(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+def form_label(text):
+    """A dosage form text without differences of case and spacing."""
+    return re.sub(r' ?([,/-]) ?', r'\1', ' '.join(unicodedata.normalize('NFC', text or '').casefold().split()))
 
 
-def read_company_counts(day, folder=COUNTS, ledger=LEDGER, shortages_sha256=None, register_date=None, register_sha256=None):
-    """{company: (listed, on_market)} of the counts file of exactly `day`, only when the file provably describes the capture this build uses: the ledger rows of that day carry the
-    SHA-256 of the shortage file (`shortages_sha256`, the snapshot of the page) and of the register file (`register_sha256`, the register the build read; a row without it does not
-    count) and the company rows carry the register date of the page. Anything else, or a missing or broken
-    file: {} (then no denominator is known). The file name is the run day of the archive, so the name alone proves nothing."""
-    try:
-        if not DAY.fullmatch(day or '') or not shortages_sha256 or not register_date or not register_sha256:
-            return {}
-        hashes = set()
-        for line in (Path(ledger) / f'{day[:7]}.jsonl').read_text(encoding='utf-8').splitlines():
-            row = json.loads(line) if line.strip() else {}
-            if row.get('date') == day:
-                hashes.add((row.get('shortages_sha256'), row.get('register_sha256')))
-        out, dates = {}, set()
-        for line in (Path(folder) / f'{day}.jsonl').read_text(encoding='utf-8').splitlines():
-            row = json.loads(line) if line.strip() else {}
-            if row.get('type') == 'company' and isinstance(row.get('company'), str) and all(type(row.get(k)) is int for k in ('listed', 'on_market')):
-                out[row['company']] = (row['listed'], row['on_market'])
-                dates.add(row.get('register_date'))
-        return out if out and hashes == {(shortages_sha256, register_sha256)} and dates == {register_date} else {}
-    except Exception:
-        return {}
+def forms_differ(product, codes, label):
+    """Is a register product surely of another dosage form than a listed package with the form codes `codes` and the form text `label`?
+    The same code or the same text is the same form; without a code and a text on either side nothing is sure."""
+    if product.get('form_id') and product['form_id'] in codes:
+        return False
+    theirs, mine = form_label(product['form']), form_label(label)
+    return theirs != mine and bool(theirs or (codes and product.get('form_id'))) and bool(mine or (codes and product.get('form_id')))
 
 
-def now_parts(current, counts):
-    """The three answers about the packages on the list now, from the notices of current.json (a list of dicts with `atc`, `Company`, `substitution_group`)."""
-    current = one_per_vnr(current)
-    cats = Counter(category(e.get('atc')) for e in current)
-    items = sorted(cats.items(), key=lambda kv: (-kv[1], kv[0]))
-    by_company = Counter(e['Company'] for e in current)
-    top = sorted(by_company.items(), key=lambda kv: (-kv[1], kv[0].casefold(), kv[0]))[:TOP_COMPANIES]
+# ---- Names, the same for a and c.
+def _capital(text):
+    return text[:1].upper() + text[1:]
+
+
+def names(event, med=None):
+    """{'fi', 'en'}: the active substances (Finnish from Kanta, English from the register); the product name when they are not known, or
+    for a mixture of more than two."""
+    trade = event.get('name') or f"VNR {event['NordicArticleNumber']}"
+    finnish = list(dict.fromkeys((med or {}).get('substance_fi') or []))
+    english = medicine_name(event.get('substances', ''))
+    return {'fi': _capital(' + '.join(finnish)) if 0 < len(finnish) <= 2 else trade, 'en': _capital(english) if english else trade}
+
+
+def _row(event, med):
+    """The strength is the register's; where the register gives none (one product with several strengths), the package's own from Kanta;
+    '' when neither tells, and then the row is not shown."""
+    strength = (event.get('strength') or '').strip() or (med or {}).get('strength', '')
+    return {'vnr': event['NordicArticleNumber'], 'name': names(event, med), 'strength': strength, 'form': event.get('form', '')}
+
+
+def substance_words(names):
+    """What tells the substances of two sources apart when in doubt: the first word of each name, so salts, esters and water of
+    crystallisation ("Quetiapine fumarate", "Quetiapine") do not."""
+    return frozenset(name.casefold().split()[0] for name in names if name.strip())
+
+
+def check_atc(current, medicines):
+    """The ATC codes of Kanta are used to find other packs: they must be the register's for the listed packages."""
+    pairs = [(e['atc'], med['atc']) for e in current if e.get('atc') and (med := _medicine_of(medicines, e))]
+    same = sum(a == b for a, b in pairs)
+    if not pairs or same < MIN_ATC_AGREEMENT * len(pairs):
+        raise ValueError(f'The ATC code of Kanta is the register\'s for only {same} of {len(pairs)} listed notices')
+
+
+def _medicine_of(medicines, event):
+    return medicines.get(event.get('current_vnr') or event['NordicArticleNumber']) or medicines.get(event['NordicArticleNumber'])
+
+
+# ---- a
+def question_a(current, register_packs, members, medicines):
+    """{'count', 'total', 'rows'}: of `total` medicines with an ongoing notice, `count` have no other pack. `current` are the notices on the
+    list, `register_packs` and `members` come from build.register, `medicines` from kanta.medicines."""
+    check_atc(current, medicines)
+    listed = {e['NordicArticleNumber'] for e in current}
+    listed |= {e['current_vnr'] for e in current if e.get('current_vnr')}
+    old = {x: vnr for vnr, p in register_packs.items() if not vnr.startswith('#') for x in p['old'] if x not in register_packs}
+
+    def could_be_free(vnr):
+        """Not on the shortage file and not surely off the market. A package the register does not know could be."""
+        record = register_packs.get(vnr) or register_packs.get(old.get(vnr))
+        aliases = {vnr, old.get(vnr)} | (record['old'] if record else set())
+        return not aliases & listed and (record is None or record['market'] != 'no')
+
+    free_by_substances, free_by_atc, unplaced = {}, {}, []
+    for vnr, m in medicines.items():
+        if m['human'] is False or not could_be_free(vnr):
+            continue
+        if m['substances']:
+            free_by_substances.setdefault(m['substances'], []).append(m)
+        if len(m['atc']) >= 7:
+            free_by_atc.setdefault(m['atc'], []).append(m)
+        elif not m['substances']:
+            unplaced.append(m)     # nothing says what it is: it could be any medicine of its form and strength
+
+    register_by_words, register_by_atc, register_partial, register_homeopathic = {}, {}, [], []
+    for key, record in register_packs.items():
+        if not could_be_free(key):
+            continue
+        for p in record['products']:
+            if p['human'] is False:
+                continue
+            words = substance_words(p['substances'])
+            if is_homeopathic(p['strength']):
+                register_homeopathic.append(p)
+            elif words and p['atc']:
+                register_by_words.setdefault(words, []).append(p)
+                register_by_atc.setdefault(p['atc'], []).append(p)
+            else:
+                register_partial.append(p)     # the substance or the ATC code is missing: it could be any medicine
+
+    def other_in_register(med, event):
+        words = substance_words((event.get('substances') or '').split(', '))
+        strength = (event.get('strength') or '').strip() or med['strength']
+        own = register_packs.get(event.get('current_vnr') or event['NordicArticleNumber']) or {'products': []}
+        codes = {p['form_id'] for p in own['products'] if p.get('form_id')}
+        # A homeopathic product could be this medicine only if its potency is written as the very strength.
+        homeopathic = [p for p in register_homeopathic if strength_signature(p['strength']) == strength_signature(strength)]
+        same = register_by_words.get(words, []) + register_by_atc.get(event.get('atc'), []) + register_by_atc.get(med['atc'], []) + register_partial + homeopathic
+        return any(not forms_differ(p, codes, event.get('form', '')) and not strengths_differ(p['strength'], strength) for p in same)
+
+    def other_pack(med, event):
+        if other_in_register(med, event):
+            return True
+        same = free_by_substances.get(med['substances'], []) + free_by_atc.get(med['atc'], []) + unplaced
+        if any((not m['form'] or m['form'] == med['form']) and not strengths_differ(m['strength'], med['strength']) for m in same):
+            return True
+        own = {event['NordicArticleNumber'], event.get('current_vnr')}
+        return any(p['vnr'] not in own and could_be_free(p['vnr']) for p in members.get(event.get('substitution_group') or None, []))
+
+    found = {}
+    for e in one_per_vnr(current):
+        if e.get('Valid') != 'K' or (e.get('atc') or '').startswith('Q'):
+            continue
+        med = _medicine_of(medicines, e)
+        if not med or med['human'] is not True or not med['substances'] or not med['form'] or strength_signature(med['strength']) is None:
+            continue    # the data does not tell which medicine this is
+        key = (med['substances'], strength_signature(med['strength']), med['form'])
+        group = found.setdefault(key, {'events': [], 'other': False})
+        group['events'].append((e, med))
+        group['other'] = group['other'] or other_pack(med, e)
     rows = []
-    for name, n in top:
-        listed, on_market = counts.get(name, (None, None))
-        rows.append({'company': name, 'listed': n, 'register_total': on_market if listed == n and on_market >= n else None})
-    sizes = Counter(e['substitution_group'] for e in current if e.get('substitution_group'))
-    ordered = sorted(sizes.values(), reverse=True)
-    unknown = sum(e.get('impact') == UNKNOWN for e in current)  # not in the register: nothing is said about its group
-    return {'categories': items,
-            'companies': {'count': len(by_company), 'top': rows, 'top_packages': sum(r['listed'] for r in rows)},
-            'groups': dict({'in_groups': sum(sizes.values()), 'no_group': len(current) - sum(sizes.values()) - unknown, 'count': len(sizes), 'top_packages': sum(ordered[:TOP_GROUPS]),
-                            'single': sum(1 for n in ordered if n == 1)}, **({'unknown': unknown} if unknown else {}))}
+    for group in found.values():
+        if group['other']:
+            continue
+        events = sorted(group['events'], key=lambda x: (x[0]['EndingDate'], x[0]['NordicArticleNumber']))
+        rows.append(dict(_row(*events[0]), packs=len(events), end=events[0][0]['EndingDate']))
+    rows.sort(key=lambda r: (-r['packs'], r['end'], r['name']['fi'].casefold(), r['strength'], r['vnr']))
+    return {'count': len(rows), 'total': len(found), 'rows': rows}
 
 
-def build_research(events, history, meta, current, counts=None):
+# ---- b
+def recent_run(snapshots):
+    """The captures after the last gap longer than gaps.MAX_GAP_DAYS."""
+    spans, previous = [], None
+    for day, _ in snapshots:
+        add_capture(spans, previous, day)
+        previous = day
+    return [(d, rows) for d, rows in snapshots if d >= spans[-1]['first_seen']]
+
+
+def listing_periods(captures):
+    """[(vnr, [index of each capture that lists it])]: one period for each stretch on the list; an absence is not a new period when the next
+    capture with the package is at most MERGE_DAYS days after the last one with it."""
+    days = [d for d, _ in captures]
+    seen = {}
+    for i, (_, rows) in enumerate(captures):
+        for vnr in {r['NordicArticleNumber'] for r in rows}:
+            seen.setdefault(vnr, []).append(i)
+    out = []
+    for vnr, found in sorted(seen.items()):
+        period = [found[0]]
+        for i in found[1:]:
+            if i == period[-1] + 1 or days_between(days[period[-1]], days[i]) <= MERGE_DAYS:
+                period.append(i)
+            else:
+                out.append((vnr, period))
+                period = [i]
+        out.append((vnr, period))
+    return out
+
+
+def question_b(snapshots):
+    """Totals of how the first estimated end date of each period compares with the day the package left the list; None with too few periods."""
+    captures = recent_run(snapshots)
+    days = [d for d, _ in captures]
+    last = days[-1]
+    notices = [{} for _ in captures]
+    for i, (_, rows) in enumerate(captures):
+        for r in rows:
+            notices[i].setdefault(r['NordicArticleNumber'], []).append(r)
+    cases, estimates = [], []
+    for vnr, period in listing_periods(captures):
+        first = period[0]
+        estimate = one_per_vnr(notices[first][vnr])[0]['EndingDate']
+        if not (days[first] <= estimate and days_between(estimate, last) >= WINDOW_DAYS):
+            continue
+        gone = days[period[-1] + 1] if period[-1] + 1 < len(days) else None
+        late = days_between(estimate, gone or last)
+        # Still listed: it has not left near its date, whatever the days so far (at least WINDOW_DAYS); `late` is a lower limit.
+        outcome = 'later' if gone is None or late > WINDOW_DAYS else 'earlier' if late < -WINDOW_DAYS else 'within'
+        cases.append((outcome, late, gone))
+        estimates.append(estimate)
+    if len(cases) < MIN_CASES:
+        return None
+    count = lambda name: sum(c[0] == name for c in cases)
+    later = [c for c in cases if c[0] == 'later']
+    return {'n': len(cases), 'from': min(estimates), 'to': max(estimates), 'first_capture': days[0], 'last_capture': last,
+            'within': count('within'), 'within_after': sum(c[0] == 'within' and c[2] is not None and c[1] > 0 for c in cases),
+            'later': len(later), 'later_listed': sum(c[2] is None for c in later), 'earlier': count('earlier'),
+            'median_late': int(statistics.median(c[1] for c in later)) if later else None}
+
+
+# ---- c
+def question_c(events, snapshots, history, medicines, no_other=()):
+    """The packages that changes.week_events counts, one row for each medicine, strength, form and outcome. `no_other` are the rows of
+    question a: a new row of such a medicine is marked and comes first. A package whose strength is not known is counted but has no row
+    (`new_unlisted`, `left_unlisted`), because its row could not be told from that of another strength."""
+    found = week_events(events, snapshots, history)
+    if found is None:
+        return None
+    base, new, left = found
+    marked = {(r['name']['fi'], r['strength'], r['form']) for r in no_other}
+
+    def packages(chosen):
+        latest = {}     # one event for each package: the latest that was seen
+        for e in sorted(chosen, key=lambda e: (e['first_seen'], e.get('DateOfTheNotification', ''))):
+            latest[e['NordicArticleNumber']] = e
+        return [latest[v] for v in sorted(latest)]
+
+    def rows(chosen, describe):
+        out = {}
+        for e in chosen:
+            facts = describe(e)
+            row = dict(_row(e, _medicine_of(medicines, e)), **facts)
+            if not row['strength']:
+                continue
+            key = (row['name']['fi'], row['name']['en'], row['strength'], row['form'], *facts.values())
+            out.setdefault(key, dict(row, packs=0))['packs'] += 1
+        return list(out.values())
+
+    new, left = packages(new), packages(left)
+    upcoming = lambda e: e.get('Valid') == 'E'
+    reached = lambda e: e['EndingDate'] <= e['removed_on']
+    new_rows = rows(new, lambda e: {'date': e['UnavailableFrom'], 'upcoming': upcoming(e)})
+    for row in new_rows:
+        row['no_other'] = (row['name']['fi'], row['strength'], row['form']) in marked
+    left_rows = rows(left, lambda e: {'date': e['removed_on'], 'reached': reached(e)})
+    new_rows.sort(key=lambda r: (r['no_other'], r['date'], r['name']['fi'].casefold()), reverse=True)
+    left_rows.sort(key=lambda r: (r['date'], r['name']['fi'].casefold()), reverse=True)
+    return {'from': base['date'], 'to': history[-1]['date'], 'days': days_between(base['date'], history[-1]['date']),
+            'new': len(new), 'left': len(left), 'upcoming': sum(map(upcoming, new)), 'reached': sum(map(reached, left)),
+            'new_rows': new_rows, 'left_rows': left_rows,
+            'new_unlisted': len(new) - sum(r['packs'] for r in new_rows), 'left_unlisted': len(left) - sum(r['packs'] for r in left_rows)}
+
+
+# ---- publishing
+def kanta_medicines(release, folder=kanta.FOLDER):
+    """The medicine fields of the release that pack_size.verify accepted; raises when it accepted none, or the fields are not there."""
+    if release is None or not release.ok:
+        raise ValueError(f'Kanta cannot be used: {release.reason if release else "no release"}')
+    data = (Path(folder) / kanta.manifest(Path(folder))[release.version]['file']).read_bytes()
+    if hashlib.sha256(data).hexdigest() != release.sha256:
+        raise ValueError('The saved release changed during the build')
+    return kanta.medicines(data)
+
+
+def _attempt(name, make):
+    try:
+        found = make()
+        if found is None:
+            print(f'::warning::Research question {name} left out: not enough captures')
+        return found
+    except Exception as error:
+        print(f'::warning::Research question {name} left out: {type(error).__name__}: {ascii(str(error))}')
+        return None
+
+
+def build_research(events, history, snapshots, meta, current, register_packs, members, release, folder=kanta.FOLDER):
     """The document of site/r/summary.json. `events` are all events, `history` the capture list, `current` the notices on the list now."""
-    days = [h['date'] for h in history]
-    matrix = listed_counts(events, days)
-    totals = [sum(series[i] for series in matrix.values()) for i in range(len(days))]
-    if totals != [h['count'] for h in history]:
-        raise ValueError('day_counts')
-    parts = now_parts(current, counts or {})
-    runs = archive_runs(days)
-    run = runs[-1]
-    return dict({'v': V}, **{k: meta[k] for k in META_KEYS},
-                archive={'captures': len(days), 'first': days[0], 'last': days[-1]},
-                trend={'max_gap_days': MAX_GAP_DAYS, 'days': [{'date': h['date'], 'count': h['count']} for h in history],
-                       'gaps': [{'from': a, 'to': b, 'days': days_between(a, b)} for a, b in zip(days, days[1:]) if is_gap(a, b)],
-                       'run': {'first': run['first_seen'], 'last': run['last_seen'], 'days': days_between(run['first_seen'], run['last_seen']),
-                               'captures': sum(run['first_seen'] <= d <= run['last_seen'] for d in days)}},
-                categories=[{'code': code, 'now': n, 'series': matrix.get(code, [0] * len(days)) if i < TOP_SERIES else None} for i, (code, n) in enumerate(parts['categories'])],
-                companies=parts['companies'], groups=parts['groups'], counts_day=meta['snapshot_date'] if any(r['register_total'] is not None for r in parts['companies']['top']) else None)
+    try:
+        medicines, why = kanta_medicines(release, folder), None
+    except Exception as error:
+        medicines, why = {}, error
+
+    def a():
+        if why:
+            raise why
+        return question_a(current, register_packs, members, medicines)
+    found_a = _attempt('a', a)
+    found = {'a': found_a,
+             'b': _attempt('b', lambda: question_b(snapshots)),
+             'c': _attempt('c', lambda: question_c(events, snapshots, history, medicines, found_a['rows'] if found_a else ()))}
+    return dict({'v': V}, **{k: meta[k] for k in META_KEYS}, kanta={'version': release.version} if found_a else None, **found)
 
 
 def differences(doc, site):
-    """Reason codes (empty when the document agrees) against the published files of `site`: current.json, summary.json and history.json, read back from disk."""
+    """Reason codes (empty when the document agrees) against current.json and week.json of `site`, read back from disk."""
     why = []
     site = Path(site)
-    cur = json.loads((site / 'current.json').read_text(encoding='utf-8'))
-    summary = json.loads((site / 'summary.json').read_text(encoding='utf-8'))
-    hist = json.loads((site / 'history.json').read_text(encoding='utf-8'))
-    notices = one_per_vnr(cur['events'])     # packages: current.json keeps every notice
-    if [(d['date'], d['count']) for d in doc['trend']['days']] != [(h['date'], h['count']) for h in hist['history']]:
-        why.append('days')
-    # A package is a VNR: when main's totals count anything else than one for each VNR of current.json, nothing is published.
-    if doc['trend']['days'][-1]['count'] != len(notices) or len(notices) != summary['total']:
-        why.append('latest_total')
-    if doc['archive'] != {'captures': len(hist['history']), 'first': hist['history'][0]['date'], 'last': cur['snapshot_date']} or {doc['snapshot_date'], summary['snapshot_date']} != {cur['snapshot_date']}:
-        why.append('archive')
-    if any(doc[k] != cur[k] for k in META_KEYS):
+    current = json.loads((site / 'current.json').read_text(encoding='utf-8'))
+    week = json.loads((site / 'week.json').read_text(encoding='utf-8'))
+    if any(doc[k] != current[k] for k in META_KEYS):
         why.append('meta')
-    if doc['trend']['max_gap_days'] != hist['max_gap_days']:
-        why.append('max_gap')
-    again = now_parts(notices, {})
-    if [(c['code'], c['now']) for c in doc['categories']] != again['categories'] or sum(c['now'] for c in doc['categories']) != len(notices):
-        why.append('categories')
-    totals = [d['count'] for d in doc['trend']['days']]
-    shown = [c['series'] for c in doc['categories'] if c['series'] is not None]
-    for c in doc['categories']:
-        if c['series'] is not None and (len(c['series']) != len(totals) or c['series'][-1] != c['now'] or any(type(v) is not int or v < 0 or v > t for v, t in zip(c['series'], totals))):
-            why.append('series')
-            break
-    else:
-        # On every day the shown categories add up to at most the total of the day (the others are not shown).
-        if any(sum(x[i] for x in shown) > t for i, t in enumerate(totals)):
-            why.append('series')
-    if [(r['company'], r['listed']) for r in doc['companies']['top']] != [(r['company'], r['listed']) for r in again['companies']['top']] or doc['companies']['count'] != again['companies']['count']:
-        why.append('companies')
-    if any(r['register_total'] is not None and r['register_total'] < r['listed'] for r in doc['companies']['top']):
-        why.append('denominator')
-    if doc['groups'] != again['groups'] or doc['groups']['in_groups'] + doc['groups']['no_group'] + doc['groups'].get('unknown', 0) != len(notices):
-        why.append('groups')
-    return sorted(set(why))
+    ongoing = {e['NordicArticleNumber'] for e in current['events'] if e.get('Valid') == 'K'}
+    a, b, c = (doc[q] for q in QUESTIONS)
+    if a and (a['count'] != len(a['rows']) or a['count'] > a['total'] or any(r['vnr'] not in ongoing or not r['strength'] for r in a['rows'])):
+        why.append('a')
+    if b and (b['within'] + b['later'] + b['earlier'] != b['n'] or b['within_after'] > b['within'] or b['later_listed'] > b['later']):
+        why.append('b')
+    if c and (week is None or any(c[k] != week[k] for k in ('from', 'to', 'days', 'new', 'left'))
+              or any(sum(r['packs'] for r in c[f'{k}_rows']) + c[f'{k}_unlisted'] != c[k] for k in ('new', 'left'))):
+        why.append('week')
+    return why
 
 
-def publish_research(site, events, history, meta, current, counts_folder=COUNTS, ledger_folder=LEDGER, shortages_sha256=None, register_date=None, register_sha256=None):
-    """Write site/r/summary.json, or nothing when the document differs from the published files (reason codes returned, a warning printed). Never raises; an old file is removed first."""
+def publish_research(site, events, history, snapshots, meta, current, register_packs, members, release, folder=kanta.FOLDER):
+    """Write site/r/summary.json, or nothing when no question can be answered or the document differs from the published files (reason codes
+    returned, a warning printed). Never raises; an old file is removed first."""
     out = Path(site) / 'r'
     try:
         out.mkdir(exist_ok=True)
@@ -172,8 +408,8 @@ def publish_research(site, events, history, meta, current, counts_folder=COUNTS,
     except Exception as error:
         print(f'::warning::Research page: old file not removed: {type(error).__name__}: {ascii(str(error))}')
     try:
-        doc = json.loads(json.dumps(build_research(events, history, meta, current, read_company_counts(meta['snapshot_date'], counts_folder, ledger_folder, shortages_sha256, register_date, register_sha256))))
-        why = differences(doc, site)
+        doc = json.loads(json.dumps(build_research(events, history, snapshots, meta, current, register_packs, members, release, folder)))
+        why = differences(doc, site) if any(doc[q] for q in QUESTIONS) else ['empty']
         if not why:
             temp = out / 'summary.json.tmp'
             temp.write_text(json.dumps(doc, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')

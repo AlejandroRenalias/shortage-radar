@@ -151,7 +151,7 @@ def search_names(substances, pairs):
     return ' '.join(dict.fromkeys(sorted(x for x in found if x)))
 
 
-def register(path, wanted, current_shortages=(), members=None, details=None, day=None, names=None):
+def register(path, wanted, current_shortages=(), members=None, details=None, day=None, names=None, packs=None):
     """Register details for the wanted VNRs, with the count of other packages in the same substitution group that are
     on the market, not flagged short in the register and not in the current shortage file.
 
@@ -162,11 +162,15 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     records that have the VNR as their own; a VNR that is only an old VNR of a record has None.
     When `names` is a dict, it is filled with {'trade': Counter of every trade name, 'substances': Counter of every active substance name,
     'strengths': {trade name: set of the strengths the register writes for it}} for the name index (`name_index`).
+    When `packs` is a dict, it is filled for every package record with {vnr: {'market': triage.market_state, 'old': set of old VNRs,
+    'products': [{'substances', 'atc', 'form', 'form_id', 'strength', 'human'}]}} for the research page (research.py). A record without a VNR gets a key
+    of its own that starts with `#`.
     `day` (default: today in Helsinki) is the day the register is read for; see triage.is_available_alternative.
     """
     day = day or helsinki_today()
     packages, exact, products, substances = {}, set(), {}, {}
     candidates = []
+    candidate_substances, human = [], {}     # for `packs`: the substance records of each candidate, and the HUM flag of each product
     pack_refs = set()
     current_shortages = set(current_shortages)
     for _, el in ET.iterparse(path, events=('end',)):
@@ -176,6 +180,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
             package = (el.get('Laakevalmiste-ref'), [x.get('Laakeaine-ref') for x in el.findall('Pakkaus_Laakeaine')], el.findtext('Pakkauskokoteksti', ''), vnr or '', unit.get('value', '') if unit is not None else '')
             old_vnrs = {x.text for x in el.findall('VanhaVNR') if x.text}
             pack_refs.add((el.get('Laakevalmiste-ref'), tuple(package[1])))
+            candidate_substances.append(package[1])
             candidates.append((el.get('Laakevalmiste-ref'), vnr, old_vnrs, register_flag(el, 'Kaupanolo/Kaupan'), register_flag(el, 'SaatavuushairioTiedot/Saatavuushairio'),
                                el.findtext('Kaupanolo/Kauppaantulopaiva'), el.findtext('Kaupanolo/Kaupastapoistumispaiva'), package[2], package[4]))
             if vnr in wanted:
@@ -195,6 +200,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
                 names['trade'][trade] += 1
                 # Every strength the register writes for the name, so a label such as "Panadol 500 mg" is found as a label, not only its name.
                 names['strengths'].setdefault(trade, set()).add(' '.join(el.findtext('Vahvuus', '').split()))
+            human[el.get('id')] = {'1': True, '0': False}.get((el.findtext('HUM') or '').strip())
             products[el.get('id')] = {'routes': routes, 'eu_flag': (el.findtext('EUKriittinenValmiste') or '').strip(), 'form_id': form.get('id', '') if form is not None else '', 'name': el.findtext('Kauppanimi', ''), 'strength': el.findtext('Vahvuus', ''), 'form': form.get('value', '') if form is not None else '', 'atc': atc.get('id', '') if atc is not None else '', 'atc_name': atc.get('value', '') if atc is not None else '', 'substitution_group': group.get('value', '') if group is not None else '', 'holder': el.findtext('Myyntilupa/Haltija', '')}
             el.clear()
         elif el.tag == 'Laakeaine':
@@ -223,6 +229,15 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     own_records = {}  # the records that have a VNR as their own, for the market flag of that package
     for c in candidates:
         own_records.setdefault(c[1], []).append({'market': c[3], 'entry': c[5], 'exit': c[6]})
+    if packs is not None:
+        for i, (c, refs) in enumerate(zip(candidates, candidate_substances)):
+            ref, vnr = c[0], c[1]
+            record = packs.setdefault(vnr or f'#{i}', {'old': set(), 'products': [],
+                                                       'market': market_state(own_records[vnr] if vnr else [{'market': c[3], 'entry': c[5], 'exit': c[6]}], day)})
+            record['old'].update(x for x in c[2] if x)
+            product = products.get(ref, {})
+            record['products'].append({'substances': [s for r in refs for s in substances.get(r, []) if s], 'atc': product.get('atc', ''),
+                                       'form': product.get('form', ''), 'form_id': product.get('form_id', ''), 'strength': product.get('strength', ''), 'human': human.get(ref)})
     result = {}
     for vnr, (ref, refs, pack, current_vnr, unit) in packages.items():
         if ref in products:
@@ -399,7 +414,8 @@ def build():
     details = {}
     names = {'trade': Counter(), 'substances': Counter(), 'strengths': {}}
     day = helsinki_today()  # one day for the register's alternatives and for the choice of the Kanta release
-    products = register(ROOT / 'data/source/register.xml', {e['NordicArticleNumber'] for e in es}, current_vnrs, members, details, day, names)
+    register_packs = {}
+    products = register(ROOT / 'data/source/register.xml', {e['NordicArticleNumber'] for e in es}, current_vnrs, members, details, day, names, register_packs)
     search_words = {}
     for e in es:
         e.update(products.get(e['NordicArticleNumber'], {}))
@@ -495,16 +511,6 @@ def build():
     (ROOT / 'site/removed.json').write_text(json.dumps(dict(meta, events=[dict(r, substance_fi=search_words[r['NordicArticleNumber']]) if search_words.get(r['NordicArticleNumber']) else r for r in removed_index(es)]), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     home = summary(current, meta)
     (ROOT / 'site/summary.json').write_text(json.dumps(home, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
-    # The research page (r/summary.json) (research.py): checked against the files just written; whatever happens there, the build goes on.
-    try:
-        import hashlib
-        from research import publish_research
-        latest = snapshots[-1][0]
-        publish_research(ROOT / 'site', es, history, meta, current, shortages_sha256=hashlib.sha256((ROOT / 'data/snapshots' / ('imported' if latest in imported else '') / f'{latest}.txt').read_bytes()).hexdigest(),
-                         register_date=metadata.get('register_date') or register_date(register_path),
-                         register_sha256=hashlib.sha256(register_path.read_bytes()).hexdigest())
-    except Exception as error:
-        print(f'::warning::Research page not built: {type(error).__name__}: {ascii(str(error))}')
     # The five Finnish medicine pages of the SEO pilot (laake/<slug>.html) (pilot_pages.py). Unsafe data gives a neutral page; any other
     # failure fails the build (also checked at the end), because the sitemap and the shortage list name these five addresses.
     from pilot_pages import check_pilot, publish_pilot, register_identities
@@ -512,6 +518,12 @@ def build():
     week = week_file(week_summary(es, snapshots, history), metadata)
     week and week.update(generated_at=shard_meta['generated_at'])  # the same build time, for the same comparison
     (ROOT / 'site/week.json').write_text(json.dumps(week, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    # The research page (r/summary.json) (research.py): checked against current.json and week.json just written; whatever happens there, the build goes on.
+    try:
+        from research import publish_research
+        publish_research(ROOT / 'site', es, history, snapshots, meta, current, register_packs, members, release)
+    except Exception as error:
+        print(f'::warning::Research page not built: {type(error).__name__}: {ascii(str(error))}')
     for name, text in feeds(es, snapshots, history, critical).items():
         (ROOT / 'site' / name).write_text(text, encoding='utf-8', newline='\n')
     eu = eu_list.load_eu_list()
