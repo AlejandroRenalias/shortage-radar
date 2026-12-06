@@ -81,6 +81,9 @@ def read_snapshot(path):
             raise ValueError(f'{path}: malformed row {row}')
         if any(not row[k].strip() for k in HEADER):
             raise ValueError(f'{path}: empty required field')
+        # Fimea reports ongoing notices as K and notices that have not started as E.
+        if row['Valid'] not in ('K', 'E'):
+            raise ValueError(f"{path}: unsupported shortage status {row['Valid']!r} for VNR {row['NordicArticleNumber']}")
         key = notice_key(row)
         if key in seen:
             raise ValueError(f'{path}: duplicate event identity {key}')

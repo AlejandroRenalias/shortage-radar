@@ -8,7 +8,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import archive
-from build import HEADER
+from build import HEADER, read_snapshot
 
 
 def content(count):
@@ -141,6 +141,39 @@ def test_changed_download_records_snapshot_and_source_time(repository, monkeypat
     archive.main('2026-11-02')
     assert (root / 'data/snapshots/2026-11-02.txt').read_bytes() == content(700)
     assert json.loads(metadata.read_text()) == {'shortages_last_modified': 'source timestamp', 'snapshot_date': '2026-11-02'}
+
+
+@pytest.mark.parametrize(('status', 'day', 'error'), [
+    (b'X', '2026-12-06', 'unsupported shortage status.*039052'),
+    (b'X', '2026-12-07', 'unsupported shortage status.*039052'),
+    (b'', '2026-12-07', 'empty required field'),
+])
+def test_invalid_status_rejects_the_whole_download(repository, monkeypatch, status, day, error):
+    root, metadata = repository
+    captures = root / 'data/snapshots'
+    source = Path(__file__).resolve().parents[1] / 'data/snapshots/2026-12-06.txt'
+    original = source.read_bytes()
+    rejected = root / 'rejected.txt'
+    monkeypatch.setenv('REJECTED_DOWNLOAD', str(rejected))
+    monkeypatch.setattr(archive, 'download', lambda _: (original, 'valid source time'))
+    archive.main('2026-12-06')
+    saved = captures / '2026-12-06.txt'
+    assert saved.read_bytes() == original
+    rows = {r['NordicArticleNumber']: r['Valid'] for r in read_snapshot(saved)}
+    assert rows['039052'] == 'K' and rows['195323'] == 'E'
+    previous_metadata = metadata.read_bytes()
+    freshness = root / 'data/source/last-check.json'
+    freshness.write_bytes(b'{"last_checked":"2026-12-06"}\n')
+    bad = original.replace(b'"039052";"K";', b'"039052";"' + status + b'";', 1)
+    assert bad != original
+    monkeypatch.setattr(archive, 'download', lambda _: (bad, 'rejected source time'))
+    with pytest.raises(ValueError, match=error):
+        archive.main(day)
+    assert rejected.read_bytes() == bad
+    assert sorted(p.name for p in captures.iterdir()) == ['2026-11-01.txt', '2026-12-06.txt']
+    assert saved.read_bytes() == original
+    assert metadata.read_bytes() == previous_metadata
+    assert freshness.read_bytes() == b'{"last_checked":"2026-12-06"}\n'
 
 
 @pytest.mark.parametrize('count', [413, 638])

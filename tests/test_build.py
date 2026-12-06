@@ -34,6 +34,39 @@ def test_bad_file_rejected(tmp_path):
         read_snapshot(p)
 
 
+@pytest.mark.parametrize('folder', ['data/snapshots', 'data/snapshots/imported'])
+def test_build_rejects_stored_capture_with_unsupported_status(tmp_path, monkeypatch, folder):
+    import json
+    import build
+
+    snapshot = tmp_path / folder / '2026-12-06.txt'
+    snapshot.parent.mkdir(parents=True)
+    site = tmp_path / 'site'
+    site.mkdir()
+    ongoing = '039052;K;2026-07-09;2026-12-07;2026-07-09;2026-12-03;Sandoz A/S\n'
+    upcoming = '195323;E;2026-12-07;2027-02-01;2026-11-20;2026-12-04;Orion Corporation\n'
+    original = ';'.join(HEADER) + '\n' + ongoing + upcoming
+    snapshot.write_text(original, encoding='utf-8')
+    monkeypatch.setattr(build, 'ROOT', tmp_path)
+    monkeypatch.setattr(build, 'register', lambda *args: {
+        '039052': {'name': 'Ticagrelor Sandoz'},
+        '195323': {'name': 'Enalapril Comp Orion'},
+    })
+    monkeypatch.setenv('LAST_CHECKED', '2026-12-06')
+    build.build()
+    current = (site / 'current.json').read_bytes()
+    assert {r['NordicArticleNumber']: r['Valid'] for r in json.loads(current)['events']} == {
+        '039052': 'K', '195323': 'E',
+    }
+    source = (site / 'source.json').read_bytes()
+    snapshot.write_text(original.replace('039052;K;', '039052;X;', 1), encoding='utf-8')
+    monkeypatch.setenv('LAST_CHECKED', '2026-12-07')
+    with pytest.raises(ValueError, match='unsupported shortage status.*039052'):
+        build.build()
+    assert (site / 'current.json').read_bytes() == current
+    assert (site / 'source.json').read_bytes() == source
+
+
 def test_register_groups_follow_product_references(tmp_path):
     path = tmp_path / 'register.xml'
     path.write_text('''<Perusrekisteri>
