@@ -215,6 +215,20 @@ test('the earlier estimates are folded with their number, and an ended package h
   assert.match(left, /class="btn stock-btn"/);
 });
 
+test('a matched package with an unresolved group makes no substitution claim', () => {
+  const ambiguous = {...EVENT, impact: 'unknown', substitution_group: null, alternative_pack_size: 'unknown'};
+  for (const [lang, message] of [
+    ['en', 'The register data does not establish a substitution group for this package.'],
+    ['fi', 'Pakkauksen vaihtokelpoisuusryhmää ei voida vahvistaa rekisteriaineistosta.'],
+  ]) {
+    const [ctx] = env(lang);
+    const html = page(lang, ambiguous, {}, {market: {}, source_metadata: {register_date: '2026-11-30'}});
+    assert.ok(text(panel(html)).includes(message));
+    assert.ok(text(html).includes(run(ctx, "copy[language].mktUnknown('')")));
+    assert.doesNotMatch(panel(html), /group\.html|<table/);
+  }
+});
+
 test('no new text promises stock, calls a package available, or says another size cannot be substituted', () => {
   const keys = ['mktYes', 'mktNo', 'mktUnknown', 'altSameCount', 'altOtherCount', 'altCheckedAll', 'altCheckedSome', 'sizeOtherAsk', 'checkStock', 'altSumNone', 'altSumUnknown', 'altSumNogroup', 'altSumNoRegister', 'sizeSame', 'sizeOther', 'sizeUnknown', 'sizeOtherNote', 'altNoReport', 'altRegisterDate', 'noStock', 'sizeSameNote'];
   for (const lang of ['en', 'fi']) {

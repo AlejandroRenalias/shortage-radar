@@ -428,7 +428,7 @@ function impactCount(counts, level) {
 }
 function impactOf(e) {
   const named = impactName(e.impact);
-  // `unknown`: the package is not in the register. It is not a level and is never worked out from the empty fields.
+  // `unknown`: the register does not establish the group. Empty fields alone do not imply this.
   if (IMPACT_LEVELS.includes(named) || named === 'unknown') return named;
   return isVet(e) ? 'vet' : !e.substitution_group ? 'nogroup' : e.other_packages_count > 0 ? 'substitute' : 'no_alternative';
 }

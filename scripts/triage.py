@@ -18,7 +18,7 @@ captures with today's group membership and the market dates the register gives f
 from gaps import is_gap
 
 LEVELS = ('substitute', 'no_alternative', 'nogroup', 'vet')
-# Not a level: the package is not in the register. Never counted as `nogroup` or any level.
+# Not a level: the register does not establish a substitution group for this package.
 UNKNOWN = 'unknown'
 # The old name of a level, still accepted when reading and still written next to the new key in counts. Remove after one release.
 ALIASES = {'critical': 'no_alternative'}
@@ -65,6 +65,8 @@ def level(e):
     """The impact level of one current shortage (a dict with `atc`, `substitution_group` and `other_packages_count`)."""
     if (e.get('atc') or '').startswith('Q'):
         return 'vet'
+    if e.get('substitution_group', '') is None:
+        return UNKNOWN
     if not e.get('substitution_group'):
         return 'nogroup'
     return 'substitute' if e.get('other_packages_count', 0) > 0 else 'no_alternative'
@@ -113,15 +115,20 @@ def register_flag(element, path):
     return None if text is None else text.strip()
 
 
-def on_market(p, day):
-    """Whether a register package was on the market on `day`, from its market entry and exit dates; the market flag decides when no date is given."""
+def market_dates_apply(p, day):
+    """Whether the market dates allow this row on the given day. Without an entry date the dates do not decide."""
     entry, exit_ = p.get('entry') or '', p.get('exit') or ''
     if not entry:
-        return p.get('market') == '1'
+        return True
     if entry > day:
         return False
     # An exit before the latest entry is an earlier period off the market.
     return not (exit_ and entry <= exit_ <= day)
+
+
+def on_market(p, day):
+    """Whether a register package was on the market on `day`; the market flag decides when there is no entry date."""
+    return market_dates_apply(p, day) if p.get('entry') else p.get('market') == '1'
 
 
 def market_state(records, day):

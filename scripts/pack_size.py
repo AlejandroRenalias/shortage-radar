@@ -93,7 +93,9 @@ def verify(release, listed, products, group_key):
     found = {v: entry for v in human if (entry := _entry(release, products[v], v))}
     if not human or len(found) < MIN_MATCHED * len(human):
         return unusable(f'only {len(found)} of {len(human)} listed human packages are in the release', release.version)
-    different = [v for v, (group, _) in found.items() if group != (group_key(products[v]) or '')]
+    # Conflicting applicable register rows leave this package's class unknown.
+    different = [v for v, (group, _) in found.items()
+                 if products[v].get('substitution_group', '') is not None and group != (group_key(products[v]) or '')]
     if different:
         return unusable(f'the substitution group differs from the register for {len(different)} listed packages: {", ".join(different[:10])}', release.version)
     return release
