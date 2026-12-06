@@ -157,3 +157,11 @@ Improve the readability of the Trends chart and the research charts, especially 
 - Legend and gap shading.
 - Clearer annotations for capture gaps.
 - One consistent chart style that matches [DESIGN.md](DESIGN.md).
+
+## 9. Individual medicines
+
+In each medicine, more information about it can be displayed
+- what it is
+- how strong
+- price
+- compare
