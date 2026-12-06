@@ -3,7 +3,7 @@
     python scripts/check_pages.py                    layout of site/
     python scripts/check_pages.py --base ../base     also compare with the pages built in ../base (a checkout of the base branch)
     python scripts/check_pages.py --build ...        build the pages first, from the repository's own data (no download)
-    python scripts/check_pages.py --shard 1/3 ...    one third of the pages (CI runs the thirds side by side)
+    python scripts/check_pages.py --shard 1/4 ...    one part of the pages (CI runs the parts side by side)
 
 Every page is opened in Finnish and English. Pages that show one package, group or search get one example of each kind of case. The
 browser's clock is set to the date of the data, so a build gives the same pages on any day; some pages are opened once more a month later,
@@ -20,6 +20,7 @@ import subprocess
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -247,13 +248,14 @@ def main(argv=None):
     parser.add_argument('--root', type=Path, default=ROOT, help='checkout with a built site/')
     parser.add_argument('--base', type=Path, help='checkout of the base branch with a built site/')
     parser.add_argument('--build', action='store_true', help='build the site (and the base site) first')
-    parser.add_argument('--shard', default=(1, 1), type=lambda s: tuple(int(x) for x in s.split('/')), help='check one part of the pages, e.g. 1/3')
+    parser.add_argument('--shard', default=(1, 1), type=lambda s: tuple(int(x) for x in s.split('/')), help='check one part of the pages, e.g. 1/4')
     args = parser.parse_args(argv)
     if len(args.shard) != 2 or not 1 <= args.shard[0] <= args.shard[1]:
-        parser.error('--shard is NUMBER/COUNT, e.g. 1/3')
+        parser.error('--shard is NUMBER/COUNT, e.g. 1/4')
     if args.build:
-        for root in filter(None, (args.root, args.base)):
-            build(root.resolve())
+        roots = [root.resolve() for root in (args.root, args.base) if root]
+        with ThreadPoolExecutor() as pool:  # separate checkouts, so the two builds can run at the same time
+            list(pool.map(build, roots))
     return asyncio.run(check(args.root.resolve(), args.base and args.base.resolve(), args.shard))
 
 
