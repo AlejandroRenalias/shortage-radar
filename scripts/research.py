@@ -94,7 +94,7 @@ def now_parts(current, counts):
         rows.append({'company': name, 'listed': n, 'register_total': on_market if listed == n and on_market >= n else None})
     sizes = Counter(e['substitution_group'] for e in current if e.get('substitution_group'))
     ordered = sorted(sizes.values(), reverse=True)
-    unknown = sum(e.get('impact') == UNKNOWN for e in current)  # not in the register: nothing is said about its group
+    unknown = sum(e.get('impact') == UNKNOWN for e in current)
     return {'categories': items,
             'companies': {'count': len(by_company), 'top': rows, 'top_packages': sum(r['listed'] for r in rows)},
             'groups': dict({'in_groups': sum(sizes.values()), 'no_group': len(current) - sum(sizes.values()) - unknown, 'count': len(sizes), 'top_packages': sum(ordered[:TOP_GROUPS]),
