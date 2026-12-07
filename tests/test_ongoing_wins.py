@@ -9,7 +9,7 @@ from build import end_date_changes, events, read_snapshot
 from group_pages import group_page
 from history_cards import card, coverage, differences
 from medicine_pages import page_data
-from research import now_parts
+from research import question_a
 from slices import summary
 from triage import one_per_vnr
 
@@ -59,7 +59,8 @@ def test_group_research_recorded_notice_eu_row_and_medicine_page_use_the_ongoing
     assert one_per_vnr(mine) == [ongoing] and one_per_vnr(mine[::-1]) == [ongoing]
     page = group_page(mine, [])
     assert page['counts']['listed'] == 1 and page['packages'][0]['company'] == ongoing['Company']
-    assert now_parts(mine, {})['companies']['top'][0]['company'] == ongoing['Company']
+    kanta = {VNR: {'substances': ('1',), 'substance_fi': ['galantamiini'], 'strength': '8 mg', 'form': '10', 'human': True, 'atc': 'N06DA04'}}
+    assert [r['end'] for r in question_a(mine, {}, {}, kanta)['rows']] == [ongoing['EndingDate']]
     (row,) = critical.current_rows(mine, {VNR: {'vnr': VNR, 'match_type': 'exact', 'atc': 'N06DA04', 'name': 'Galantamin Orion'}})
     assert row['status'] == 'ongoing' and row['end'] == '2027-02-15'
     group = {'id': 'm1', 'inputs': {'substances': [], 'form': ['', ''], 'routes': [], 'atc': '', 'device': ['', ''], 'presentation': {}}}
