@@ -8,11 +8,12 @@
 Each page is opened in Finnish and English at 360, 390 and 1440 px (the phone window is loaded at 390 px and resized to 360 px, the desktop
 window is loaded at 1440 px, as scripts/check_pages.py does). With the folds open the page is measured, then one edit is made to the page in
 the browser, the page is measured again and the edit is undone. The measure before is the base, the measure after is the head, and they are
-compared as scripts/check_pages.py compares a pull request with its base: new or worse layout faults (check_layout.compare) and lost buttons,
-menu links, fields and warnings (check_elements.missing).
+compared as scripts/check_pages.py compares a pull request with its base: layout fault counts that went up (check_layout.compare) and lost
+buttons, menu links, fields and warnings (check_elements.missing).
 
-An edit that only rewrites words or writes a link in another way must give 0 new faults and 0 losses. An edit that is a real regression must
-be found on every page that it can be made on. Exit code 1 when either is not so. The result is a table, in Markdown with --table.
+An edit that only rewrites words, writes a link in another way, reorders rows or adds a clean section or row must give 0 new faults and 0
+losses. An edit that is a real regression must be found on every page that it can be made on. A fault that moves from one row without a key to
+another with the count unchanged is not reported, and no edit here claims it. Exit code 1 when either is not so. The result is a table, in Markdown with --table.
 """
 import argparse
 import asyncio
@@ -116,6 +117,17 @@ EDITS = {
         a.setAttribute('href', h.slice(0, at + 1) + [...parts].reverse().join('&')); later(() => a.setAttribute('href', h)); n++;
       }
       return n; }'''),
+    'g1. a plain section added before the last section (Download)': (QUIET, None, None, '() => { ' + 'PRELUDE' + r'''
+      const target = document.querySelector('main .el-download') || [...document.querySelectorAll('main section')].pop();
+      if (!target) return 0;
+      const s = document.createElement('section'); s.innerHTML = '<h2>Notes</h2><ul><li>A plain row</li></ul>'; target.before(s); later(() => s.remove()); return 1; }'''),
+    'g2. a second clean link of a package (Atarax when listed)': (QUIET, None, None, '() => { ' + 'PRELUDE' + r'''
+      const row = linkedRows().find(r => /vnr=010168\b/.test(hrefOf(r))) || linkedRows()[0];
+      if (!row) return 0;
+      const tag = row.tagName.toLowerCase(), copy = document.createElement(tag), a = document.createElement('a');
+      a.setAttribute('href', hrefOf(row)); a.textContent = 'Clean link';
+      if (tag === 'tr') { const td = document.createElement('td'); td.append(a); copy.append(td); } else copy.append(a);
+      row.after(copy); later(() => copy.remove()); return 1; }'''),
     'f1. a new 15 px detail in a linked row': (FOUND, None, None, '() => { ' + 'PRELUDE' + r'''
       const row = (pair() || [linkedRows()[0]])[0];
       if (!row) return 0;
@@ -129,11 +141,25 @@ EDITS = {
     'f4. a sideways scroll at 360 px': (FOUND, (360, 390), None, '() => { ' + 'PRELUDE' + r'''
       const main = document.querySelector('main'); if (!main) return 0;
       const x = document.createElement('div'); x.style.cssText = 'width:420px;height:2px'; main.append(x); later(() => x.remove()); return 1; }'''),
+    'f6. a new fault on a row without a link': (FOUND, None, None, '() => { ' + 'PRELUDE' + r'''
+      const row = [...document.querySelectorAll(LISTED)].find(r => !r.querySelector('a[href]') && !r.closest('nav') && r.checkVisibility() && r.getBoundingClientRect().height > 1);
+      if (!row) return 0;
+      addDetail(row); return 1; }'''),
     'f5. a removed safety note': (FOUND, None, None, '() => { ' + 'PRELUDE' + r'''
       const note = [...document.body.querySelectorAll(NOTICES)].find(e => e.textContent.trim().length > 20 && e.getClientRects().length && !e.querySelector('p, li, div, ul, ol, table, section'));
       if (!note) return 0;
       const next = note.nextSibling, parent = note.parentNode; note.remove(); later(() => parent.insertBefore(note, next)); return 1; }'''),
 }
+def removed(key):
+    """A safety text of the site, by its key in site/i18n.js, taken out of the page where the reader can see it."""
+    return ('() => { ' + 'PRELUDE' + r'''
+      const text = clean((typeof copy === 'object' ? copy[document.documentElement.lang] || {} : {})[''' + json.dumps(key) + r''']);
+      const note = text && [...document.querySelectorAll('p, li')].find(e => clean(e.textContent) === text && e.getClientRects().length && !e.closest('[hidden]'));
+      if (!note) return 0;
+      const next = note.nextSibling, parent = note.parentNode; note.remove(); later(() => parent.insertBefore(note, next)); return 1; }''')
+
+
+EDITS.update({f'h{n}. removed {key}': (FOUND, None, None, removed(key)) for n, key in enumerate(('rsStock', 'rsBNotProof', 'rsCShort'), 1)})
 UNDO = '() => { while (window.__undo && window.__undo.length) window.__undo.pop()(); }'
 SWEEP_LOADS = ((390, (390, 360)), (1440, (1440,)))
 EDIT_LIMIT = 60  # examples of a failure that are printed
@@ -247,7 +273,7 @@ def examples(results, edits):
         bad = [r for r in got if (not (r['new'] or r['lost']) if kind == FOUND else (r['new'] or r['lost']))]
         by_type = Counter(r['type'] for r in bad)
         for r in bad[:5]:
-            what = [f"{f['rule']} {f['element']} row={f.get('row', '')!r} value={f['value']}" for f in r['new'][:2]] + [f"lost {k} {t!r}" for k, t, _ in r['lost'][:2]]
+            what = [f"{n['rule']} row={n['row']!r} base {n['base']} head {n['head']}" for n in r['new'][:2]] + [f"lost {k} {t!r}" for k, t, _ in r['lost'][:2]]
             out.append(f"{edit}: {r['address']} [{r['lang']} {r['width']} px] {'; '.join(what) or 'nothing found'}")
         if bad:
             out.append(f'    {len(bad)} views, by kind of page: ' + ', '.join(f'{k} {n}' for k, n in sorted(by_type.items())))
@@ -285,7 +311,7 @@ def main(argv=None):
     for line in failures[:20]:
         print('  failed: ' + line)
     if args.json:
-        args.json.write_text(json.dumps([dict(r, new=[{k: v for k, v in f.items() if k != 'text'} for f in r['new']]) for r in results], indent=1), encoding='utf-8')
+        args.json.write_text(json.dumps([dict(r, new=[{k: v for k, v in f.items() if k != 'faults'} for f in r['new']]) for r in results], indent=1), encoding='utf-8')
     return 0 if all(r[6] for r in rows) and not failures else 1
 
 
