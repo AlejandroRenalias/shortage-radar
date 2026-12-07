@@ -748,7 +748,7 @@ INDEPENDENT = ("  if (root.querySelector('.rs-q[data-q=\"come-back\"]')) add(roo
                " {type: 'button'}));\n")
 
 
-def test_an_unrelated_button_with_the_label_of_a_removed_question_is_not_covered_by_its_entry(tmp_path):
+def test_an_unrelated_button_with_the_label_of_a_removed_question_is_not_covered_by_its_entry(browser, tmp_path):
     base = research_checkout(tmp_path / 'base', edit=lambda t: t.replace('  show(open);\n}\nfunction loadResearch', INDEPENDENT + '  show(open);\n}\nfunction loadResearch', 1))
     head = research_checkout(tmp_path / 'head', edit=lambda t: t.replace("{key: 'e', id: 'come-back'", "{key: 'z', id: 'come-back'").replace(
         '  show(open);\n}\nfunction loadResearch', INDEPENDENT + '  show(open);\n}\nfunction loadResearch', 1))
