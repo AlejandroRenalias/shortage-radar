@@ -7,8 +7,9 @@ content starts in the upper half of the first screen. Closed folds are opened be
 docs/DESIGN.md. A box may reach outside its container by as much as its own negative margin says, and inside a box that scrolls sideways.
 
 The base branch's pages are measured in the same way, from the same data. A fault is accepted only when the base has it on the same page,
-at the same width, in the same language, on the same element of the same row (a list row is told by the link of its package), at least as often
-and at least as bad. There is no list of exceptions.
+at the same width, in the same language, on the same element of the same row, at least as often and at least as bad. A list row is told by its
+package number, else its link, else its id or data key, else its place (its list and its number in it); the words of a heading or a label are
+never part of that. There is no list of exceptions.
 """
 WIDTHS = (360, 390, 768, 1024, 1440)
 # The window a page is loaded in, and the widths it is then resized to. Scripts decide some things at load time (open filters, the closed
@@ -60,36 +61,45 @@ const path = e => {
   for (let x = e; x && x !== document.body && parts.length < 4; x = x.parentElement) { parts.unshift(one(x) + (x.id && typeof x.className === 'string' && x.className.trim() ? '#' + x.id : '')); if (x.id) break; }
   return parts.join(' > ') || 'body';
 };
-// Which row of a list or table the element is in, as a key that stays the same when the row is written in another way or moves.
-// The package number (VNR) is the key: from a data attribute, else from the `vnr` of a link. A row with another link has the resolved
-// address of the link, without ./ and fragment, with all its query parameters sorted by name (a link that selects another result is
-// another row). A row without a link has its own id or data key, else its words without case, punctuation and extra spaces. A VNR can
-// stand in several rows: the id or data key of the row then tells them apart, else the place of the row among the rows of its list that
-// have the same key, and the list itself, which is told by its id, data key, section or heading, and then by its place among the lists
-// of that identity.
+// Which row of a list or table the element is in, as a key that stays the same when the row, its link or the headings around it are written
+// in another way, or the row moves. The key is the first of these that the row has:
+//   1. its package number (VNR), from a data attribute or the `vnr` of a link;
+//   2. the resolved address of its first link: no ./ and no fragment, all query parameters sorted (a link that selects another result is
+//      another row);
+//   3. its own id or data key;
+//   4. its place: the list it is in, told by its id or data key, else by the id or data key of its section, else by the number of the section
+//      and the number of the list in it, and the number of the row among the rows of the list that have no key;
+//   5. only for a row that is in no list and no section: its words, without case, punctuation and extra spaces.
+// Heading and label words are never part of a key from 1 to 4. A VNR or link can stand in several rows: the id or data key of the row then
+// tells them apart (a key can have both), else the list and the number of the row among those with the same key.
 const ROW_DATA = /^data-(.*-)?(id|key|vnr|notice|row)$/;
+const LISTS = 'table, ul, ol, section';
+const ROWS = 'tr, article, li';
 const squash = s => s.toLowerCase().replace(/[\p{P}\p{S}]+/gu, ' ').replace(/\s+/g, ' ').trim();
-const listOf = r => (r.parentElement || document.body).closest('table, ul, ol, section') || document.body;
+const listOf = r => (r.parentElement || document.body).closest(LISTS) || document.body;
+const dataOf = e => [...e.attributes].filter(a => ROW_DATA.test(a.name) && a.value.trim()).map(a => a.name + '=' + a.value.trim()).sort().join('&');
 // The words of the row, each text on its own so that a neighbour does not run into it.
 const words = row => { const out = [], w = document.createTreeWalker(row, NodeFilter.SHOW_TEXT); while (w.nextNode()) out.push(w.currentNode.textContent); return out.join(' '); };
-// The identity of a list: its id, else its data key, else its section (the id, else the first heading), else nothing. Lists with the same
-// identity are told apart by their place among them on the page.
+// The identity of a list, from what does not depend on its words: its id, its data key, the id or data key of its section, or the number of
+// its section among the sections that have neither, and always its kind. Lists with the same identity are told apart by their order.
+let anonymous = null;
 const identityOf = list => {
+  if (list === document.body) return 'page';
+  const tag = list.tagName.toLowerCase(), section = list.closest('section');
   if (list.id) return 'id=' + list.id;
-  const own = [...list.attributes].filter(a => ROW_DATA.test(a.name) && a.value.trim()).map(a => a.name + '=' + a.value.trim()).sort().join('&');
-  if (own) return own;
-  const section = list.closest('section');
-  if (!section) return '';
-  if (section.id) return 'section=' + section.id;
-  const heading = section.querySelector('h1, h2, h3, h4, h5, h6');
-  return heading ? 'heading=' + squash(heading.textContent) : '';
+  if (dataOf(list)) return dataOf(list);
+  if (!section) return tag;
+  if (section.id) return 'section=' + section.id + '/' + tag;
+  if (dataOf(section)) return 'section:' + dataOf(section) + '/' + tag;
+  if (!anonymous) anonymous = [...document.querySelectorAll('section')].filter(s => !s.id && !dataOf(s));
+  return 'section' + anonymous.indexOf(section) + '/' + tag;
 };
 let listKeys = null;
 const listKeyOf = list => {
   if (!listKeys) {
     listKeys = new Map();
     const counts = new Map();
-    for (const l of [document.body, ...document.querySelectorAll('table, ul, ol, section')]) {
+    for (const l of [document.body, ...document.querySelectorAll(LISTS)]) {
       const id = identityOf(l), n = counts.get(id) || 0;
       counts.set(id, n + 1);
       listKeys.set(l, id + '#' + n);
@@ -97,29 +107,36 @@ const listKeyOf = list => {
   }
   return listKeys.get(list) ?? '';
 };
-const rowKeys = new Map();
-const baseKey = row => {
+// The key of a row from itself alone (1 to 3), or '' when it has none.
+const ownKey = row => {
   const own = [...row.attributes].filter(a => ROW_DATA.test(a.name) && a.value.trim());
   let vnr = (own.find(a => a.name === 'data-vnr') || {value: ''}).value.trim(), page = '';
   for (const a of row.querySelectorAll('a[href]')) {
-    let u; try { u = new URL(a.getAttribute('href'), /^(https?|file):/.test(document.baseURI) ? document.baseURI : 'http://page.invalid/'); } catch (_) { continue; }
+    const href = a.getAttribute('href').trim();
+    let u; try { u = new URL(href, /^(https?|file):/.test(document.baseURI) ? document.baseURI : 'http://page.invalid/'); } catch (_) { continue; }
+    if (href.startsWith('#') || !['http:', 'https:', 'file:'].includes(u.protocol)) continue;
     if (!vnr && u.searchParams.get('vnr')) vnr = u.searchParams.get('vnr').trim();
-    if (!page) page = u.pathname + [...u.searchParams].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([k, v], i) => (i ? '&' : '?') + k + '=' + v).join('');
+    if (!page) page = u.pathname + [...u.searchParams].sort(([a, x], [b, y]) => a < b ? -1 : a > b ? 1 : x < y ? -1 : x > y ? 1 : 0).map(([k, v], i) => (i ? '&' : '?') + k + '=' + v).join('');
   }
   const data = own.filter(a => a.name !== 'data-vnr').sort((a, b) => a.name < b.name ? -1 : 1).map(a => a.name.slice(5) + '=' + a.value.trim()).join('&') || (row.id ? 'id=' + row.id : '');
-  const main = vnr ? 'vnr:' + vnr : page ? 'link:' + page : data ? '' : 'text:' + squash(words(row));
-  return {main, data, whole: main + (data ? '|' + data : '')};
+  const main = vnr ? 'vnr:' + vnr : page ? 'link:' + page : '';
+  return main + (data ? '|' + data : '');
 };
+let rowKeys = null;
 const rowOf = e => {
-  const row = e.closest('tr, article, li');
+  const row = e.closest(ROWS);
   if (!row) return '';
-  if (!rowKeys.has(row)) {
-    const list = listOf(row), seen = new Map();
-    for (const r of list.querySelectorAll('tr, article, li')) {
-      if (listOf(r) !== list) continue;
-      const k = baseKey(r), n = seen.get(k.whole) || 0;
-      seen.set(k.whole, n + 1);
-      rowKeys.set(r, k.data ? k.whole : k.whole + '#' + n + ' in ' + listKeyOf(list));
+  if (!rowKeys) {
+    rowKeys = new Map();
+    const rows = [...document.body.querySelectorAll(ROWS)].map(r => ({r, list: listOf(r), own: ownKey(r)}));
+    const total = new Map(), order = new Map();
+    for (const x of rows) if (x.own) total.set(x.own, (total.get(x.own) || 0) + 1);
+    const next = name => { const n = order.get(name) || 0; order.set(name, n + 1); return n; };
+    for (const {r, list, own} of rows) {
+      const where = listKeyOf(list);
+      if (own) rowKeys.set(r, total.get(own) > 1 ? own + '#' + next('k ' + where + ' ' + own) + ' in ' + where : own);
+      else if (list === document.body) rowKeys.set(r, 'text:' + squash(words(r)) + '#' + next('t ' + squash(words(r))));
+      else rowKeys.set(r, 'row ' + next('p ' + where) + ' in ' + where);
     }
   }
   return rowKeys.get(row) || '';

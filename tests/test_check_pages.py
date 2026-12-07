@@ -480,3 +480,80 @@ def test_a_fault_that_moves_to_the_twin_of_a_list_is_new(browser):
     base, head = layout_faults(browser, twins(True)), layout_faults(browser, twins(False))
     assert len(base) == 1 and check_layout.compare(base, base) == []
     assert len(check_layout.compare(head, base)) == 1
+
+
+# ---- A row without a package number, link or key is named by its place, never by the words of a heading or a label
+DETAIL = '<span style="font-size:15px">Detail</span>'
+
+
+def plain(label, detail=True):
+    return f'<li><span>{label}</span> {DETAIL if detail else ""}</li>'
+
+
+def sections(*parts):
+    """[(heading, [row, ...]), ...] as sections without id: a heading and a list of rows each."""
+    return ''.join(f'<section><h2>{heading}</h2><ul>{"".join(rows)}</ul></section>' for heading, rows in parts)
+
+
+def test_a_heading_that_is_reworded_does_not_make_new_faults_in_rows_without_a_key(browser):
+    """The replay of the review: only the English Download heading changed, and every row under it was a new fault."""
+    rows = [plain('English'), plain('Finnish'), plain('Swedish', detail=False)]
+    base = layout_faults(browser, sections(('Download', rows), ('Other pages', rows)), 390)
+    head = layout_faults(browser, sections(('Get the data file', rows), ('Further pages', rows)), 390)
+    assert len(base) == 4 and check_layout.compare(head, base) == []
+
+
+def test_a_heading_that_is_reworded_is_no_change_for_a_list_with_and_without_ids(browser):
+    rows = lambda ident: f'<h3>{ident}</h3><ol {"id=" + chr(34) + "files" + chr(34) if ident == "Files" else ""}><li>{DETAIL}</li></ol>'
+    base = layout_faults(browser, f'<section>{rows("Files")}</section><section>{rows("More")}</section>')
+    head = layout_faults(browser, f'<section>{rows("Files")}</section><section>{rows("Even more")}</section>'.replace('<h3>Files</h3>', '<h3>The files</h3>'))
+    assert len(base) == 2 and check_layout.compare(head, base) == []
+
+
+def test_a_label_word_that_changes_in_a_row_without_a_key_is_the_same_row(browser):
+    base = layout_faults(browser, sections(('List', [plain('Aprepitant tablets'), plain('Atarax', detail=False)])), 390)
+    head = layout_faults(browser, sections(('List', [plain('Aprepitant capsules'), plain('Atarax', detail=False)])), 390)
+    assert len(base) == 1 and check_layout.compare(head, base) == []
+
+
+def test_a_fault_that_moves_to_another_row_without_a_key_is_new(browser):
+    base = layout_faults(browser, sections(('List', [plain('First'), plain('Second', detail=False)])), 390)
+    head = layout_faults(browser, sections(('List', [plain('First', detail=False), plain('Second')])), 390)
+    assert len(base) == len(head) == 1 and check_layout.compare(head, base) == head
+
+
+def test_the_same_row_in_another_section_is_another_place(browser):
+    base = layout_faults(browser, sections(('One', [plain('Row')]), ('Two', [plain('Row', detail=False)])), 390)
+    head = layout_faults(browser, sections(('One', [plain('Row', detail=False)]), ('Two', [plain('Row')])), 390)
+    assert check_layout.compare(head, base) == head
+
+
+def test_a_section_with_an_id_or_a_list_with_a_data_key_keeps_its_name_when_others_move(browser):
+    named = lambda detail: f'<section id="files"><h2>Files</h2><ul><li>{detail}</li></ul></section>'
+    keyed = lambda detail: f'<section><ul data-key="a"><li>{detail}</li></ul></section>'
+    other = '<section><h2>New section before</h2><ul><li>Nothing wrong</li></ul></section>'
+    for make in (named, keyed):
+        base = layout_faults(browser, make(DETAIL), 390)
+        head = layout_faults(browser, other + make(DETAIL), 390)
+        assert len(base) == 1 and check_layout.compare(head, base) == []
+
+
+def test_rows_in_no_list_are_compared_by_their_normalised_words(browser):
+    article = lambda text, detail: f'<article>{text} {"<small style=" + chr(34) + "font-size:13px" + chr(34) + ">Tiny</small>" if detail else ""}</article>'
+    base = layout_faults(browser, article('Aprepitant  STADA', True) + article('Atarax', False))
+    assert len(base) == 1
+    assert check_layout.compare(layout_faults(browser, article('aprepitant stada:', True) + article('Atarax', False)), base) == []
+    assert check_layout.compare(layout_faults(browser, article('Aprepitant STADA', False) + article('Atarax', True)), base)
+
+
+def test_a_link_that_only_points_inside_the_page_does_not_name_a_row(browser):
+    row_with = lambda anchor, detail: f'<li><a href="{anchor}">Top</a> {detail}</li>'
+    base = layout_faults(browser, f'<ul>{row_with("#top", DETAIL)}{row_with("#top", "")}</ul>')
+    head = layout_faults(browser, f'<ul>{row_with("#top", "")}{row_with("#top", DETAIL)}</ul>')
+    assert len(base) == 1 and check_layout.compare(head, base) == head
+
+
+def test_the_order_of_the_parameters_of_a_repeated_name_is_fixed(browser):
+    base = faults_of(browser, row('Row', 'list.html?a=2&a=1&b=0', kind=True), row('Other', 'x.html'))
+    head = faults_of(browser, row('Row', 'list.html?b=0&a=1&a=2', kind=True), row('Other', 'x.html'))
+    assert base and check_layout.compare(head, base) == []
