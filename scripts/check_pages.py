@@ -127,35 +127,48 @@ def samples(site):
 MENU = """() => ({
   menu: [...document.querySelectorAll('.rs-menu .rs-q')].map(b => b.getAttribute('data-q') || ''),
   declared: typeof QUESTIONS === 'undefined' || typeof data === 'undefined' ? null
-    : QUESTIONS.map(q => [String(q.id), String(q.key), !data ? 'no summary' : !(q.key in data) ? 'absent' : data[q.key] === null ? 'null' : 'data'])
+    : QUESTIONS.map(q => [String(q.id), String(q.key), !data ? 'no summary' : !(q.key in data) ? 'absent' : data[q.key] ? 'data' : 'null'])
 })"""
-# Whether the panel of question `id` is what its address shows: its button is open and can be seen, its panel is the only one shown and can be
-# seen, and it has an answer that can be read (the mark and the headings are not one).
-PANEL_FAULT = '(id) => {' + check_layout.SEEN + r"""
-  const buttons = [...document.querySelectorAll('.rs-q')].filter(b => b.getAttribute('data-q') === id);
+# What makes a research question panel valid, judged on the page as it loads (folds as the page leaves them), at every width the design gate
+# measures and in both languages, for the address of each question and for the address without one:
+#   1. the address shows one question: at a question's address its button is open, and at the bare address exactly one button is open (the
+#      default question), so a default panel exists;
+#   2. its menu button (the only one of that question id) can be seen;
+#   3. its panel is the only one shown and can be seen;
+#   4. the panel holds an answer that can be read: text drawn in a visible colour and size, outside the headings, the mark, the warnings
+#      (check_elements.NOTICES) and the method fold (details.rs-how), a fold that is open counting like any other part of the panel.
+# One function judges all four, so a question cannot pass at one address, width or language and fail at another unseen. It only reads the page.
+PANEL_FAULT = '([id, notices]) => {' + check_layout.SEEN + r"""
+  const buttons = [...document.querySelectorAll('.rs-q')];
   const panels = [...document.querySelectorAll('.rs-panel')];
+  const bare = !id;
+  if (bare) {
+    const open = buttons.filter(b => b.getAttribute('aria-expanded') === 'true');
+    if (open.length !== 1) return 'the address without a question opens ' + open.length + ' questions, not one default question';
+    id = open[0].getAttribute('data-q') || '';
+  }
+  const mine = buttons.filter(b => b.getAttribute('data-q') === id);
   const panel = panels.find(p => p.getAttribute('data-q') === id);
   const shown = panels.filter(p => !p.hidden && getComputedStyle(p).display !== 'none');
-  if (buttons.length !== 1) return 'the menu has ' + buttons.length + ' buttons for it';
+  if (mine.length !== 1) return 'the menu has ' + mine.length + ' buttons for it';
   if (!panel) return 'the page has no panel for it';
-  if (buttons[0].getAttribute('aria-expanded') !== 'true') return 'its button is not open at its address';
+  if (mine[0].getAttribute('aria-expanded') !== 'true') return 'its button is not open at its address';
   if (shown.length !== 1 || shown[0] !== panel) return 'its panel is not the only one shown at its address';
   if (![...panel.children].some(c => c.tagName !== 'H2' && c.textContent.trim())) return 'its panel is empty';
   const seen = e => !!seenPart(boxOf(e).getBoundingClientRect(), e, false);
-  if (!seen(buttons[0])) return 'its menu button cannot be seen';
+  if (!seen(mine[0])) return 'its menu button cannot be seen';
   if (!seen(panel)) return 'its panel cannot be seen at its address';
   const walker = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {
     const node = walker.currentNode;
-    if (node.textContent.trim() && !node.parentElement.closest('h1, h2, h3, h4, h5, h6, .rs-mark, details, script, style, noscript') && readable(node)) return '';
+    if (node.textContent.trim() && !node.parentElement.closest('h1, h2, h3, h4, h5, h6, summary, .rs-mark, .rs-how, script, style, noscript, ' + notices) && readable(node)) return '';
   }
-  return 'its panel has no readable answer (a mark or a heading is not one)';
+  return 'its panel has no readable answer (a mark, a heading, a warning or the method note is not one)';
 }"""
-# The panels of the questions are compared at the address of each question. At the address without one, the page shows whichever question
-# its menu lists first, so there only what is not in a panel is compared: the load, the layout and the controls and notes around the panels.
 BARE = 'research.html'
-HIDE_PANELS = "() => document.querySelectorAll('.rs-panels').forEach(e => e.style.setProperty('display', 'none', 'important'))"  # not a style element: the pages' policy forbids one
-SHOW_PANELS = "() => document.querySelectorAll('.rs-panels').forEach(e => e.style.removeProperty('display'))"
+# The panels are not compared at the address without a question (it shows whichever question the menu lists first): the collector leaves
+# them out of what it collects and changes nothing on the page.
+BARE_SKIP = '.rs-panels'
 
 
 async def research_questions(browser, site, snapshot, strict=True, offered=()):
@@ -163,7 +176,8 @@ async def research_questions(browser, site, snapshot, strict=True, offered=()):
     starting widths. A question added to the menu is visited without a change here. A page that offers none (or no research page script that
     draws a menu) is an error. With `strict` (the site of the change) the menu must be the same in every language and width, and every question
     that the page script declares must be in it: one whose key the summary file does not have is an error (unless the base offers it: then its
-    removal is the loss of that question, which the allow-list names), one whose data is null is named."""
+    removal is the loss of that question, which the allow-list names), one whose data is null or empty is named, and one that has data and that
+    no view's menu offers is an error (unless the base offers it: the same loss)."""
     if not (site / 'research.html').is_file():
         return []
     server = serve(site)
@@ -196,7 +210,9 @@ async def research_questions(browser, site, snapshot, strict=True, offered=()):
         elif state in ('absent', 'no summary'):
             raise RuntimeError(f'the research question {i!r} is declared, but the summary has no {key!r}: the page drops it from the menu')
         if state == 'null':
-            print(f'note: the research question {i!r} has no data in the summary ({key!r} is null), so it is not in the menu')
+            print(f'note: the research question {i!r} has no data in the summary ({key!r} is null or empty), so it is not in the menu')
+        if state == 'data' and i not in ids and RESEARCH + i not in offered:
+            raise RuntimeError(f'the research question {i!r} is declared and the summary has data for {key!r}, but the menu does not offer it in any language or width')
     return [RESEARCH + i for i in ids]
 
 
@@ -284,22 +300,22 @@ async def run_site(browser, site, todo, follow, snapshot, panels=()):
             if not (site / (urlsplit(address).path or 'index.html')).is_file():
                 continue
             context, page, errors = await open_page(browser, base_url, address, scenario, lang, load_width, follow, snapshot)
-            if address in panels:
-                broken = await page.evaluate(PANEL_FAULT, address[len(RESEARCH):])
-                if broken:
-                    faults.append({'rule': 'research-question', 'element': address, 'value': 0, 'text': broken, 'address': name, 'lang': lang, 'width': load_width})
+            if address in panels or address == BARE:
+                # The panel of the address is judged at each width, on the page as it loads: before any fold is opened or any width is left.
+                for width in widths:
+                    if width != load_width:
+                        await page.set_viewport_size({'width': width, 'height': check_layout.HEIGHT})
+                    broken = await page.evaluate(PANEL_FAULT, [address[len(RESEARCH):] if address in panels else '', check_elements.NOTICES])
+                    if broken:
+                        faults.append({'rule': 'research-question', 'element': address, 'value': 0, 'text': broken, 'address': name, 'lang': lang, 'width': width})
+                await page.set_viewport_size({'width': load_width, 'height': check_layout.HEIGHT})
             faults.extend({'rule': 'page-error', 'element': f'page: {e[:120]}', 'value': 0, 'text': e[:120], 'address': name, 'lang': lang, 'width': load_width} for e in errors)
             if load_width == max(check_layout.WIDTHS):
                 # The first screen is the page as it loads, before the folds are opened.
                 first = check_layout.judge(await page.evaluate(probe), name, lang, load_width)
                 faults.extend(f for f in first if f['rule'] == 'empty-first-screen')
             await page.evaluate(OPEN_FOLDS)
-            bare = address == BARE
-            if bare:
-                await page.evaluate(HIDE_PANELS)
-            elements[address, scenario, lang, load_width] = await page.evaluate(check_elements.COLLECT, check_elements.arguments())
-            if bare:
-                await page.evaluate(SHOW_PANELS)
+            elements[address, scenario, lang, load_width] = await page.evaluate(check_elements.COLLECT, check_elements.arguments(BARE_SKIP if address == BARE else ''))
             for width in widths:
                 if width != load_width:
                     await page.set_viewport_size({'width': width, 'height': check_layout.HEIGHT})
@@ -318,7 +334,8 @@ async def run_site(browser, site, todo, follow, snapshot, panels=()):
 def losses(base, head, base_panels=(), head_panels=()):
     """What the base's views have and the head's lack. A research question is compared only when both menus offer it: one that only the
     head offers has nothing to lose, and one that only the base offers is one loss of the question (kind 'question', text its id). The menu
-    button of that question, lost from every view that has the menu, is a part of that loss (`with`): one entry names both."""
+    button of that question (found by its question id, never by its label), lost from every view that has the menu, is a part of that loss
+    (`with`): one entry names both."""
     out = []
     removed = {a for a in base_panels if a not in head_panels}
     for (address, scenario, lang, width), before in sorted(base.items()):
@@ -329,10 +346,10 @@ def losses(base, head, base_panels=(), head_panels=()):
             continue
         after = head.get((address, scenario, lang, width))
         found = [('page', name, 1)] if after is None else check_elements.missing(before, after)
-        owners = {check_elements.normal(label): question for label, question in before.get('menu', [])}
-        for kind, text, _ in found:
-            lost = {'address': name, 'lang': lang, 'width': width, 'kind': kind, 'text': text}
-            question = owners.get(check_elements.normal(text)) if kind == 'button' else None
+        out += [{'address': name, 'lang': lang, 'width': width, 'kind': kind, 'text': text} for kind, text, _ in found]
+        # The menu buttons are compared by their question: only the button of a removed question goes with that question's loss.
+        for text, question, _ in [] if after is None else check_elements.missing_menu(before, after):
+            lost = {'address': name, 'lang': lang, 'width': width, 'kind': 'button', 'text': text}
             if question and RESEARCH + question in removed:
                 lost['with'] = {'address': RESEARCH + question, 'lang': lang, 'width': width, 'kind': 'question', 'text': question}
             out.append(lost)

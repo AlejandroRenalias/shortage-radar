@@ -619,6 +619,175 @@ def test_a_loss_that_belongs_to_another_loss_is_allowed_with_it():
     assert check_elements.judge([owner, part, other], [entry]) == ([other], [])
     assert check_elements.judge([owner, part, other], []) == ([owner, part, other], [])
 
+# ---- Round 3 of the review of the page checks: one definition of a valid research question panel, judged at every width and language.
+# A panel is valid when: the address shows one question (the bare address opens one default question), its menu button can be seen, its panel
+# is the only one shown and can be seen, and it holds an answer that can be read (not a heading, mark, warning or method note).
+RENDERED = '  show(open);\n}\nfunction loadResearch'
+
+
+def at_render(code):
+    """An edit of the page script that runs `code` once the page is drawn (`panels` is the box of the panels)."""
+    return lambda t: t.replace(RENDERED, f'  show(open);\n  {code}\n}}\nfunction loadResearch', 1)
+
+
+def failed(research_base, tmp_path, where, **kw):
+    code, out = page_check(research_checkout(tmp_path, **kw), research_base)
+    assert code == 1 and 'research question ' + where in out, out
+    return out
+
+
+def passes(research_base, tmp_path, **kw):
+    code, out = page_check(research_checkout(tmp_path, **kw), research_base)
+    assert code == 0 and '; 0 losses' in out and 'Layout: 0 fault counts above the base' in out and 'research question' not in out, out
+
+
+# P1: the address without a question is judged on its own, on the untouched page.
+def test_a_bare_address_that_opens_no_question_fails(research_base, tmp_path):
+    out = failed(research_base, tmp_path, 'research.html (', edit=lambda t: t.replace(RENDERED, '  show(fromAddress());\n}\nfunction loadResearch', 1))
+    assert 'opens 0 questions' in out
+
+
+def test_a_bare_address_whose_default_panel_is_hidden_fails(research_base, tmp_path):
+    out = failed(research_base, tmp_path, 'research.html (', edit=at_render("if (!fromAddress()) panels.style.display = 'none';"))
+    assert 'cannot be seen' in out
+
+
+def test_a_bare_address_with_a_harmless_inline_style_passes(research_base, tmp_path):
+    passes(research_base, tmp_path, edit=at_render("if (!fromAddress()) panels.style.display = 'grid';"))
+
+
+def test_a_layout_fault_that_needs_the_inline_display_of_the_bare_address_is_found(research_base, tmp_path):
+    """The collector left the inline `display` of the panels removed, so a fault that depended on it was never measured."""
+    head = research_checkout(tmp_path, edit=at_render("if (!fromAddress()) { panels.style.display = 'grid'; panels.style.gridTemplateColumns = '1800px'; }"))
+    code, out = page_check(head, research_base)
+    assert code == 1 and 'research.html [' in out and 'Layout: 0 fault counts above the base' not in out, out
+
+
+def test_a_real_overflow_of_the_bare_address_still_fails(research_base, tmp_path):
+    head = research_checkout(tmp_path, edit=at_render("if (!fromAddress()) panels.style.width = '1800px';"))
+    code, out = page_check(head, research_base)
+    assert code == 1 and 'Layout: 0 fault counts above the base' not in out, out
+
+
+def test_collecting_the_bare_address_changes_nothing_on_the_page(browser, tmp_path):
+    research_site(tmp_path)
+    server = check_pages.serve(tmp_path)
+    view = browser.new_page()
+    try:
+        view.goto(f'http://127.0.0.1:{server.server_port}/research.html')
+        view.wait_for_selector('.rs-panel', state='attached')
+        before = view.evaluate('document.documentElement.outerHTML')
+        collected = view.evaluate(check_elements.COLLECT, check_elements.arguments(check_pages.BARE_SKIP))
+        assert view.evaluate('document.documentElement.outerHTML') == before
+        assert 'Show all' not in collected['text'] and not any('rs-' in t for _, t in collected['items'])
+        everything = view.evaluate(check_elements.COLLECT, check_elements.arguments())
+        assert len(everything['text']) > len(collected['text'])
+    finally:
+        view.close()
+        server.shutdown()
+
+
+# P2: the panel is valid at every width of the design gate (360, 390, 768, 1024, 1440) and in both languages.
+SHEET = '.rs-panel[data-q="new-one"]'
+
+
+@pytest.mark.parametrize('css, width', [
+    (f'@media (max-width:370px){{{SHEET} .rs-answer{{display:none}}}}', '360'),
+    (f'@media (min-width:1000px) and (max-width:1100px){{{SHEET} .rs-answer{{display:none}}}}', '1024'),
+    (f'@media (min-width:760px) and (max-width:780px){{{SHEET} .rs-answer{{color:transparent}}}}', '768'),
+    ('@media (max-width:370px){.rs-q[data-q="new-one"]{display:none}}', '360'),
+    (f'@media (min-width:1000px) and (max-width:1100px){{{SHEET}{{display:none}}}}', '1024'),
+    (f'html[lang="fi"] {SHEET} .rs-answer{{display:none}}', 'fi'),
+], ids=['answer at 360', 'answer at 1024', 'answer at 768', 'button at 360', 'panel at 1024', 'answer in Finnish'])
+def test_a_question_that_is_hidden_at_one_measured_width_or_language_fails(research_base, tmp_path, css, width):
+    out = failed(research_base, tmp_path, 'research.html#new-one (', sixth=SIXTH, css=css)
+    assert (f'{width} px' if width != 'fi' else '(fi, ') in out, out
+
+
+@pytest.mark.parametrize('css', [f'@media (max-width:370px){{{SHEET} .rs-answer{{font-weight:600}}}}',
+                                 f'@media (min-width:1000px) and (max-width:1100px){{{SHEET}{{margin-top:1px}}}}'], ids=['phone', 'desktop'])
+def test_a_style_that_changes_the_look_at_one_width_but_hides_nothing_passes(research_base, tmp_path, css):
+    passes(research_base, tmp_path, sixth=SIXTH, css=css)
+
+
+def test_an_answer_in_a_fold_that_starts_closed_fails_at_every_width(research_base, tmp_path):
+    folded = SIXTH.replace("[el('p', 'rs-answer', 'A sixth answer')]", "[add(el('details'), el('summary', null, 'More'), el('p', 'rs-answer', 'A sixth answer'))]")
+    out = failed(research_base, tmp_path, 'research.html#new-one (', sixth=folded)
+    assert all(f'{w} px)' in out for w in check_layout.WIDTHS), out
+
+
+# P3: a readable answer is the answer content, not a warning, mark, heading or method note.
+def only_a_note(code):
+    return lambda t: t.replace("return [el('p', 'rs-answer', t.rsBAnswer(percent(b.within, b.n))), el('p', 'rs-warn', t.rsBNotProof),\n      el('p', 'rs-counts', "
+                               "t.rsBShort(n(b.n), shortDate(b.from, year), dateText(b.to))), rows,\n      method(", code + 'method(')
+
+
+def test_a_question_with_only_its_warning_and_method_note_fails(research_base, tmp_path):
+    head = research_checkout(tmp_path, edit=only_a_note("return [el('p', 'rs-warn', t.rsBNotProof), "))
+    code, out = page_check(head, research_base)
+    assert code == 1 and 'research.html#end-dates' in out and 'no readable answer' in out, out
+
+
+@pytest.mark.parametrize('body', ["el('p', 'rs-warn', 'Careful')", "method(['A method note'])", "el('p', 'note', 'A note')", "el('h3', null, 'A heading')"],
+                         ids=['warning', 'method note', 'note', 'heading'])
+def test_a_panel_with_only_a_warning_a_note_or_a_heading_fails(research_base, tmp_path, body):
+    out = failed(research_base, tmp_path, 'research.html#new-one (', sixth=SIXTH.replace("el('p', 'rs-answer', 'A sixth answer')", body))
+    assert 'no readable answer' in out
+
+
+@pytest.mark.parametrize('body', ["add(el('details', null, null, {open: ''}), el('summary', null, 'More'), el('p', 'rs-answer', 'A sixth answer'))",
+                                  "el('p', null, 'A plain answer')", "add(el('div'), el('span', null, 'An answer in a box'))",
+                                  "el('p', 'rs-answer', 'An answer'), el('p', 'rs-warn', 'Careful'), method(['How'])"],
+                         ids=['open details', 'plain paragraph', 'box', 'with a warning and a method note'])
+def test_an_answer_that_is_not_a_note_passes_wherever_it_is(research_base, tmp_path, body):
+    passes(research_base, tmp_path, sixth=SIXTH.replace("el('p', 'rs-answer', 'A sixth answer')", body))
+
+
+# P4: the allowance of a question covers its own menu button and panel, not another button with the same label.
+INDEPENDENT = ("  if (root.querySelector('.rs-q[data-q=\"come-back\"]')) add(root, el('button', null, root.querySelector('.rs-q[data-q=\"come-back\"]').textContent,"
+               " {type: 'button'}));\n")
+
+
+def test_an_unrelated_button_with_the_label_of_a_removed_question_is_not_covered_by_its_entry(tmp_path):
+    base = research_checkout(tmp_path / 'base', edit=lambda t: t.replace('  show(open);\n}\nfunction loadResearch', INDEPENDENT + '  show(open);\n}\nfunction loadResearch', 1))
+    head = research_checkout(tmp_path / 'head', edit=lambda t: t.replace("{key: 'e', id: 'come-back'", "{key: 'z', id: 'come-back'").replace(
+        '  show(open);\n}\nfunction loadResearch', INDEPENDENT + '  show(open);\n}\nfunction loadResearch', 1))
+    (head / 'design-checks').mkdir()
+    (head / 'design-checks/removed-allowed.json').write_text(json.dumps([
+        {'kind': 'question', 'page': 'research.html#come-back', 'text': 'come-back', 'reason': 'The question moved to the data page.'}]), encoding='utf-8')
+    (base / 'design-checks').mkdir()
+    (base / 'design-checks/removed-allowed.json').write_text('[]', encoding='utf-8')
+    code, out = page_check(head, base)
+    assert code == 1 and 'missing button' in out and 'come back' in out.lower() and "missing question" not in out, out
+
+
+def test_menu_buttons_are_compared_by_their_question_and_general_buttons_by_their_count():
+    menu = lambda *buttons: dict(page(), menu=[list(b) for b in buttons])
+    assert check_elements.missing_menu(menu(('Is it back?', 'a'), ('Is it back?', 'b')), menu(('Is it back?', 'a'))) == [('Is it back?', 'b', 1)]
+    assert check_elements.missing_menu(menu(('Is it back? 12', 'a')), menu(('Is it back? 30', 'a'))) == []
+    assert check_elements.missing_menu(menu(('Is it back?', 'a')), menu(('Is it back?', 'b'))) == [('Is it back?', 'a', 1)]
+    assert check_elements.missing_menu(menu(('One', 'a')), menu(('Two', 'a'), ('One', 'b'))) == [('One', 'a', 1)]
+    assert check_elements.missing_menu(menu(('One', 'a'), ('Two', 'b')), menu(('Two', 'b'), ('One', 'a'))) == []
+    assert check_elements.missing(page(('button', 'Is it back?'), ('button', 'Is it back?')), page(('button', 'Is it back?'))) == [('button', 'Is it back?', 1)]
+
+
+# P5: a declared question that has data and that no menu offers is an error; one that the base offered is a loss of that question.
+def test_a_declared_question_with_data_that_no_menu_offers_fails(research_base, tmp_path):
+    head = research_checkout(tmp_path, sixth=SIXTH, edit=lambda t: t.replace('QUESTIONS.filter(q => data[q.key])', "QUESTIONS.filter(q => data[q.key] && q.id !== 'new-one')"))
+    code, out = page_check(head, research_base)
+    assert code != 0 and "'new-one'" in out and 'does not offer it' in out, out
+
+
+def test_a_question_that_the_base_offered_and_the_menu_no_longer_offers_is_the_loss_of_that_question(research_base, tmp_path):
+    head = research_checkout(tmp_path, edit=lambda t: t.replace('QUESTIONS.filter(q => data[q.key])', "QUESTIONS.filter(q => data[q.key] && q.id !== 'come-back')"))
+    code, out = page_check(head, research_base)
+    assert code == 1 and "missing question: 'come-back'" in out and 'does not offer it' not in out, out
+
+
+def test_a_benign_edit_of_text_that_is_not_protected_passes(research_base, tmp_path):
+    passes(research_base, tmp_path, edit=lambda t: t.replace("el('p', 'rs-answer', t.rsAAnswer(", "el('p', 'rs-answer', 'Changed. ' + t.rsAAnswer(", 1))
+
+
 # Blocker 6: a pull request that changes data: both builds read that data on the same build date, each with its own code.
 def checkout(root, code, rows):
     for path, text in {

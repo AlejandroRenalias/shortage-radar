@@ -48,16 +48,18 @@ NOTICES = ('.note, .hint, .state, .stale, .list-note p, .source-note, .stock-not
            '.md-shared, .md-ours, .md-notice-source, .hist-n, .pt-fresh, .hero-fresh, .data-date, .foot-times, .st, .late, .ab-three li, '
            '.eu-notes p, .el-info-body p, .eu-tile, #limits li, #limits p, .grp-stock, .grp-summary, .rs-warn, [role=alert], [role=note], [role=status]')
 
-COLLECT = '''([notices, words, keys]) => {
+COLLECT = '''([notices, words, keys, skip]) => {
 ''' + SEEN + r'''
 const safety = new RegExp(words, 'i');
 const clean = s => (s || '').replace(/\s+/g, ' ').trim();
 // Taking up space at this width. For form fields, which a style may draw without showing the input itself.
 const shown = e => { for (let p = e; p && p.nodeType === 1; p = p.parentElement) { const s = getComputedStyle(p); if (s.display === 'none' || s.visibility === 'hidden') return false; } return true; };
+// Left out of the comparison, without any change to the page: what lies inside the `skip` selector.
+const skipped = e => !!skip && !!e.closest(skip);
 const textOf = e => {
   let out = '';
   const walker = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
-  while (walker.nextNode()) { const node = walker.currentNode; if (!node.parentElement.closest('script, style, noscript') && (!node.textContent.trim() ? shown(node.parentElement) : readable(node))) out += node.textContent; }
+  while (walker.nextNode()) { const node = walker.currentNode; if (!node.parentElement.closest('script, style, noscript') && !skipped(node.parentElement) && (!node.textContent.trim() ? shown(node.parentElement) : readable(node))) out += node.textContent; }
   return clean(out);
 };
 // A button or link that can be seen: its own box is not cut away or transparent.
@@ -65,11 +67,11 @@ const visible = e => shown(e) && !!seenPart(boxOf(e).getBoundingClientRect(), bo
 const items = [], menu = [];
 for (const e of document.body.querySelectorAll('button, input:not([type=hidden]), select, textarea, summary, [role=button], a.btn')) {
   const field = ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.tagName);
-  if (field ? !shown(e) : !visible(e)) continue;
+  if (skipped(e) || (field ? !shown(e) : !visible(e))) continue;
   const label = e.getAttribute('aria-label') || (field ? [...(e.labels || [])].map(textOf).join(' ') || e.getAttribute('placeholder') || e.name || e.id : textOf(e));
-  items.push([field ? 'field' : 'button', clean(label) + (['radio', 'checkbox'].includes(e.type) ? ` [${e.value}]` : '')]);
-  // The button of a research question: which question it opens, so that its loss goes with the loss of that question.
+  // The button of a research question is its question's: it is compared by the question it opens, not with the buttons that have its text.
   if (!field && e.matches('.rs-q')) menu.push([clean(label), e.getAttribute('data-q') || '']);
+  else items.push([field ? 'field' : 'button', clean(label) + (['radio', 'checkbox'].includes(e.type) ? ` [${e.value}]` : '')]);
 }
 for (const a of document.body.querySelectorAll('header a[href], nav a[href], footer a[href]'))
   if (visible(a)) items.push(['menu link', clean(a.getAttribute('aria-label') || textOf(a))]);
@@ -86,9 +88,9 @@ return {items, text: page, menu};
 }'''
 
 
-def arguments():
-    """What COLLECT is called with."""
-    return [NOTICES, SAFETY_WORDS, list(SAFETY_KEYS)]
+def arguments(skip=''):
+    """What COLLECT is called with; `skip` is a selector of what the comparison leaves out (the page itself is not changed)."""
+    return [NOTICES, SAFETY_WORDS, list(SAFETY_KEYS), skip]
 
 
 def normal(text):
@@ -113,6 +115,17 @@ def missing(base, head):
         if there < number:
             out.append((kind, example[(kind, key)], number - there))
     return out
+
+
+def missing_menu(base, head):
+    """[(text, question id, count missing)] of the menu buttons of research questions that `base` has and `head` lacks. A button is the
+    same when it opens the same question with the same text: a general button with that text is another thing and is counted in `missing`."""
+    count = lambda menu: Counter((question, normal(label)) for label, question in menu)
+    wanted, have = count(base.get('menu', [])), count(head.get('menu', []))
+    example = {}
+    for label, question in base.get('menu', []):
+        example.setdefault((question, normal(label)), ' '.join(label.split()))
+    return [(example[key], key[0], number - have[key]) for key, number in sorted(wanted.items()) if have[key] < number]
 
 
 def new_entries(head, base):
