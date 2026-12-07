@@ -14,8 +14,27 @@ jobs:
       - run: python -m pip install pytest
       - run: python -m pytest -q
       - run: node --test tests/*.cjs
-  pages-build:
+  # Tells the heavy page jobs below whether the pull request changes only documentation (scripts/docs_only.py).
+  changes:
     if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      docs_only: ${{ steps.docs.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - id: docs
+        run: python scripts/docs_only.py ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }}
+  pages-build:
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -35,7 +54,8 @@ jobs:
   # The rendered pages of the pull request, in a real browser: layout at set widths, and no button, menu link or warning lost
   # against the base branch (scripts/check_pages.py). Both are built from the data in the repository, so nothing is downloaded.
   design:
-    if: github.event_name == 'pull_request'
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
