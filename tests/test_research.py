@@ -16,7 +16,7 @@ import research
 from build import events
 from changes import week_summary
 from pages import PAGES, render_pages
-from research import differences, listing_periods, publish_research, question_a, question_b, question_c, strength_signature, strengths_differ
+from research import differences, kaplan_meier, listing_periods, publish_research, question_a, question_b, question_c, question_d, question_e, strength_signature, strengths_differ
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -382,6 +382,134 @@ def test_b_uses_the_captures_after_the_last_long_gap_and_needs_enough_periods():
     assert question_b(old + captures(dict(list(spans.items())[1:]))) is None
 
 
+# ---- d
+def with_events(snapshots, groups=None, **more):
+    """The events of the captures, each with its ATC main group taken from `groups` ({vnr prefix: letter})."""
+    es, _ = events(snapshots)
+    for e in es:
+        letter = next((g for prefix, g in (groups or {}).items() if e['NordicArticleNumber'].startswith(prefix)), 'N')
+        e.update(dict({'atc': letter + '01AA01', 'name': 'Tuote', 'substances': 'Testine', 'strength': '5 mg', 'form': 'tabletti'}, **more))
+    return es
+
+
+def shortages(prefix, ended_after, n, listed=None):
+    """n packages that are listed from day 0: `ended_after` days (they leave), or throughout when None."""
+    return {f'{prefix}{i:04d}': ('2026-12-01', range(0, 80 if ended_after is None else ended_after)) for i in range(n)}
+
+
+def test_kaplan_meier_keeps_the_shortages_that_are_still_going():
+    assert kaplan_meier([(0, 10, True), (0, 20, True), (0, 30, False)])[0] == 20
+    # Taking only the ended ones would give 10; with 70 of 100 still going, half of them have not ended at 10 days and there is no median.
+    assert kaplan_meier([(0, 10, True)] * 30 + [(0, 10, False)] * 70)[0] is None
+    assert kaplan_meier([(0, 10, True)] * 60 + [(0, 10, False)] * 40)[0] == 10
+    # A shortage that began before the archive is at risk only from the age it had at the first capture.
+    assert kaplan_meier([(100, 105, True), (0, 10, True), (0, 20, True)])[0] == 10
+    assert kaplan_meier([(0, 105, True), (0, 10, True), (0, 20, True)])[0] == 20      # counted from its first day it would pull the median up
+    assert kaplan_meier([]) == (None, None, None)
+
+
+def test_the_range_of_the_median_is_known_only_where_the_curve_gets_that_far():
+    median, lower, upper = kaplan_meier([(0, t, True) for t in range(1, 101)])
+    assert median == 50 and lower < median < upper
+    assert kaplan_meier([(0, 10, True)] * 3 + [(0, 50, False)]) == (10, 10, None)
+
+
+def test_d_counts_the_ongoing_shortages_as_running_and_leaves_out_small_and_empty_groups():
+    spans = dict(shortages('1', 10, 100), **shortages('2', None, 40), **shortages('3', 10, 20), **shortages('4', None, 80), **shortages('5', 10, 5), **shortages('6', 10, 40), **shortages('7', None, 40))
+    groups = {'1': 'N', '2': 'N', '3': 'C', '4': 'C', '5': 'A', '6': 'Q', '7': '-'}
+    snapshots = captures(spans)
+    found = question_d(snapshots, with_events(snapshots, groups))
+    assert (found['median'], found['periods'], found['ended']) == (10, 245, 125)
+    assert found['listed_age'] == 79       # the age of the shortages still on the list at the latest capture
+    # N: 100 of 140 ended: median 10. C: 20 of 100 ended: the curve stays above one half, no median, no row. A: 5 ended: too few. Q and no group are not here.
+    assert [(g['code'], g['median'], g['periods'], g['listed']) for g in found['groups']] == [('N', 10, 140, 40)]
+    assert (found['first_capture'], found['last_capture']) == ('2026-09-01', '2026-11-19')
+
+
+def test_d_groups_come_in_the_order_of_their_code_not_by_length():
+    spans = dict(shortages('1', 30, 60), **shortages('2', 5, 60), **shortages('3', 15, 60))
+    snapshots = captures(spans)
+    found = question_d(snapshots, with_events(snapshots, {'1': 'R', '2': 'C', '3': 'J'}))
+    assert [(g['code'], g['median']) for g in found['groups']] == [('C', 5), ('J', 15), ('R', 30)]
+
+
+def test_d_takes_a_short_absence_as_one_shortage_and_a_longer_one_as_two():
+    days = range(0, 80)
+    spans = {f'1{i:04d}': ('2026-12-01', [d for d in days if d < 10 or d >= 15]) for i in range(60)}            # away 5 days: one, still going
+    merged = captures(dict(spans, **shortages('2', 10, 40), **shortages('3', 5, 40)))
+    found = question_d(merged, with_events(merged))
+    assert (found['periods'], found['ended']) == (140, 80)
+    spans = {f'1{i:04d}': ('2026-12-01', [d for d in days if d < 10 or d >= 25]) for i in range(60)}            # away 15 days: two, one ended
+    again = captures(dict(spans, **shortages('2', 10, 40), **shortages('3', 5, 40)))
+    assert question_d(again, with_events(again))['periods'] == 200
+
+
+def test_d_is_left_out_with_too_few_ended_shortages():
+    snapshots = captures(shortages('1', None, 80))
+    assert question_d(snapshots, with_events(snapshots)) is None
+    snapshots = captures(dict(shortages('1', 10, 20), **shortages('2', None, 5)))
+    assert question_d(snapshots, with_events(snapshots)) is None
+
+
+# ---- e
+def test_e_counts_packages_with_two_periods_and_not_a_short_absence():
+    days = list(range(0, 60))
+    spans = {'000001': ('2026-12-01', [d for d in days if d < 10 or d >= 16]),         # away 6 days (10 to 15): one period
+             '000002': ('2026-12-01', [d for d in days if d < 10 or d >= 18]),         # away 8 days (10 to 17): two periods
+             '000003': ('2026-12-01', [d for d in days if d < 10 or 25 <= d < 30 or d >= 40]),   # three periods, listed again now
+             '000004': ('2026-12-01', [d for d in days if d < 10 or 25 <= d < 30]),    # two periods, off the list now
+             '000005': ('2026-12-01', days)}
+    snapshots = captures(spans, n=60)
+    found = question_e(snapshots, with_events(snapshots), {})
+    assert (found['count'], found['now'], found['days']) == (3, 2, 59)
+    assert [(r['times'], r['now'], r['packs']) for r in found['rows']] == [(3, True, 1), (2, True, 1), (2, False, 1)]
+    assert found['median_away'] == 15 and found['unlisted'] == 0       # the longest absence of each package: 8, 15 and 15 days
+    assert (found['first_capture'], found['last_capture']) == ('2026-09-01', '2026-10-30')
+
+
+@pytest.mark.parametrize('absent, periods', [(6, 1), (7, 1), (8, 2), (9, 2)])
+def test_an_observed_absence_of_seven_days_is_not_a_return_and_eight_is(absent, periods):
+    """Missing from `absent` daily captures in a row: the captures that list the package are `absent + 1` days apart."""
+    spans = {'000001': ('2026-12-01', [d for d in range(60) if d < 10 or d >= 10 + absent])}
+    snapshots = captures(spans, n=60)
+    assert len(research.listing_periods(captures(spans, n=60), observed=True)) == periods
+    found = question_e(snapshots + [], with_events(snapshots), {})
+    assert found['count'] == (1 if periods == 2 else 0)
+    # Question b keeps its rule: the interval between the captures, not the days missing.
+    assert len(research.listing_periods(snapshots)) == (1 if absent <= 6 else 2)
+
+
+def test_d_counts_a_package_missing_for_seven_days_as_one_shortage_and_for_eight_as_two():
+    for absent, periods in ((7, 60 + 80), (8, 60 + 80 + 60)):
+        spans = dict({f'1{i:04d}': ('2026-12-01', [d for d in range(80) if d < 10 or d >= 10 + absent]) for i in range(60)}, **shortages('2', 10, 40), **shortages('3', 5, 40))
+        snapshots = captures(spans)
+        assert question_d(snapshots, with_events(snapshots))['periods'] == periods
+
+
+def test_e_takes_one_longest_absence_for_each_package_then_the_median():
+    spans = {'000001': ('2026-12-01', [d for d in range(60) if d < 5 or 20 <= d < 25 or 26 <= d < 28 or d >= 50]),    # absent 14, 1, 22 days: the longest is 22
+             '000002': ('2026-12-01', [d for d in range(60) if d < 5 or d >= 15]),                                 # absent 9 days
+             '000003': ('2026-12-01', [d for d in range(60) if d < 5 or d >= 35])}                                 # absent 29 days
+    snapshots = captures(spans, n=60)
+    found = question_e(snapshots, with_events(snapshots), {})
+    assert found['count'] == 3 and found['median_away'] == 22      # the median of 22, 9 and 29; all gaps together would give 14
+
+
+def test_e_joins_the_packages_of_one_medicine_and_leaves_a_row_out_when_the_strength_is_unknown():
+    spans = {f'00000{i}': ('2026-12-01', [d for d in range(60) if d < 10 or d >= 30]) for i in range(1, 5)}
+    snapshots = captures(spans, n=60)
+    es = with_events(snapshots)
+    for e in es:
+        e['strength'] = '' if e['NordicArticleNumber'] == '000001' else e['strength']
+    found = question_e(snapshots, es, {})
+    assert (found['count'], found['unlisted'], [r['packs'] for r in found['rows']]) == (4, 1, [3])
+
+
+def test_e_needs_an_archive_long_enough_to_show_a_return():
+    snapshots = captures({'000001': ('2026-12-01', range(10))}, n=10)
+    assert question_e(snapshots, with_events(snapshots), {}) is None
+
+
 # ---- c
 def row(vnr, valid='K', end='2026-12-01', start='2026-11-01', notified='2026-10-01'):
     return {'NordicArticleNumber': vnr, 'Valid': valid, 'UnavailableFrom': start, 'EndingDate': end, 'DateOfTheNotification': notified, 'Updated': start, 'Company': 'Firma'}
@@ -441,7 +569,7 @@ def test_without_kanta_question_a_is_left_out_and_the_build_goes_on(tmp_path, ca
     site, args = site_of(tmp_path)
     assert publish_research(site, *args, release=None) == []
     doc = json.loads((site / 'r/summary.json').read_text(encoding='utf-8'))
-    assert doc['v'] == 2 and doc['a'] is None and doc['kanta'] is None and doc['b'] is None and doc['c']['new'] == 4
+    assert doc['v'] == 2 and doc['a'] is None and doc['kanta'] is None and doc['b'] is None and doc['c']['new'] == 4 and doc['d'] is None and doc['e'] is None
     out = capsys.readouterr().out
     assert '::warning::Research question a left out' in out and '::warning::Research question b left out' in out
 
@@ -474,6 +602,19 @@ def test_the_file_is_withheld_when_it_disagrees_with_the_published_files(tmp_pat
         (site / name).write_text(original, encoding='utf-8')
     assert publish_research(tmp_path / 'missing', *args, release=None) == ['error']
     assert 'withheld' in capsys.readouterr().out
+
+
+def test_the_guard_checks_d_and_e(tmp_path):
+    site, args = site_of(tmp_path)
+    assert publish_research(site, *args, release=None) == []
+    doc = json.loads((site / 'r/summary.json').read_text(encoding='utf-8'))
+    good_d = {'first_capture': 'x', 'last_capture': 'x', 'median': 10, 'lower': 8, 'upper': 12, 'periods': 50, 'ended': 30, 'listed_age': 40, 'groups': [{'code': 'C', 'median': 9, 'lower': None, 'upper': None, 'periods': 20, 'listed': 5}]}
+    good_e = {'count': 2, 'now': 1, 'median_away': 9, 'first_capture': 'x', 'last_capture': 'x', 'days': 80, 'unlisted': 1, 'rows': [{'packs': 1}]}
+    assert differences(dict(doc, d=good_d, e=good_e), site) == []
+    assert differences(dict(doc, d=dict(good_d, ended=51)), site) == ['d']
+    assert differences(dict(doc, d=dict(good_d, groups=good_d['groups'] + [dict(good_d['groups'][0], code='B')])), site) == ['d']
+    assert differences(dict(doc, e=dict(good_e, now=3)), site) == ['e']
+    assert differences(dict(doc, e=dict(good_e, unlisted=0)), site) == ['e']
 
 
 # ---- page and words

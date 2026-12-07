@@ -35,7 +35,7 @@ PAGES = {
     'my': {'file': 'my.html', 'nav': None, 'icon': None, 'title': 'My medicines | Shortage Radar',
            'description': 'Medicine packages you follow on this device, and what changed on Fimea’s shortage list since you last looked.', 'form_action': "'none'"},
     'research': {'file': 'research.html', 'nav': None, 'icon': None, 'title': 'Research: questions about Fimea’s list | Shortage Radar',
-                 'description': 'Questions about Fimea’s shortage list, one answer at a time: medicines with no other pack, estimated end dates and this week’s changes.', 'form_action': "'none'"},
+                 'description': 'Questions about Fimea’s shortage list, one answer at a time: medicines with no other pack, estimated end dates, this week’s changes, how long shortages last and which medicines come back.', 'form_action': "'none'"},
     'medicines': {'file': 'medicines.html', 'nav': None, 'icon': None, 'title': 'Medicine and its packages | Shortage Radar',
                   'description': 'One medicine on Fimea’s shortage list, with the notices and history of each package.', 'form_action': "'self'"},
 }

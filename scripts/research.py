@@ -15,12 +15,19 @@ a question whose data cannot be used is null in r/summary.json, a `::warning::` 
     least WINDOW_DAYS days before the latest capture. The outcome compares the estimate with the first capture without the package; a package
     still listed at the latest capture always counts as later, and the days until that capture are a lower limit. Leaving the list often only means that the date passed.
 `c` What changed this week? The packages of changes.week_events, the same rule and numbers as week.json (home and Trends pages).
+`d` How long do shortages last, by medicine group (the first letter of the ATC code)? The median time from the reported start to the first capture
+    without the package, by Kaplan-Meier: a shortage that is still listed is not dropped and not taken as ended, it is known to last at least
+    its age so far. A shortage that began before the first capture counts only from the age it had then. The listing periods are those of b.
+    Only groups with MIN_ENDED ended shortages are shown, in the order of the ATC code, never by length.
+`e` Which medicines have come back? Packages with two or more listing periods; an absence of MERGE_DAYS days or less (the days between the
+    two captures that list the package) is not a return. Question d uses the same periods.
 
 The file is checked against the published current.json and week.json, read back from disk; any difference withholds it. The build never
 fails because of this module.
 """
 import hashlib
 import json
+import math
 import re
 import statistics
 import unicodedata
@@ -34,12 +41,18 @@ from triage import medicine_name, one_per_vnr
 
 V = 2
 META_KEYS = ('archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked')
-QUESTIONS = ('a', 'b', 'c')
+QUESTIONS = ('a', 'b', 'c', 'd', 'e')
 MERGE_DAYS = 7
 MIN_ATC_AGREEMENT = 0.95
 WINDOW_DAYS = 14
 # With fewer periods than this, shares say too little and question b is left out.
 MIN_CASES = 50
+# Fewer ended shortages than this say too little about a group (or all together, MIN_ENDED_ALL), and the group is left out.
+MIN_ENDED = 14
+MIN_ENDED_ALL = 30
+# Fewer days of archive than this cannot show a return.
+MIN_ARCHIVE_DAYS = 2 * MERGE_DAYS
+Z95 = 1.96
 
 # ---- Strength: the free text of Kanta, e.g. "50 mg", "50mg", "0,5 mg/ml", "20/12,5 mg", "100 000 IU".
 _MASS = {'g': 1000, 'mg': 1, 'mikrog': Fraction(1, 1000), 'mcg': Fraction(1, 1000), 'µg': Fraction(1, 1000), 'μg': Fraction(1, 1000)}
@@ -249,9 +262,12 @@ def recent_run(snapshots):
     return [(d, rows) for d, rows in snapshots if d >= spans[-1]['first_seen']]
 
 
-def listing_periods(captures):
+def listing_periods(captures, observed=False):
     """[(vnr, [index of each capture that lists it])]: one period for each stretch on the list; an absence is not a new period when the next
-    capture with the package is at most MERGE_DAYS days after the last one with it."""
+    capture with the package is at most MERGE_DAYS days after the last one with it. With `observed` the absence is the days strictly between
+    the two captures that list the package, so that a package back after an interval of MERGE_DAYS + 1 days (seven days missing) is still
+    one period; question b keeps the interval."""
+    allowed = MERGE_DAYS + (1 if observed else 0)
     days = [d for d, _ in captures]
     seen = {}
     for i, (_, rows) in enumerate(captures):
@@ -261,7 +277,7 @@ def listing_periods(captures):
     for vnr, found in sorted(seen.items()):
         period = [found[0]]
         for i in found[1:]:
-            if i == period[-1] + 1 or days_between(days[period[-1]], days[i]) <= MERGE_DAYS:
+            if i == period[-1] + 1 or days_between(days[period[-1]], days[i]) <= allowed:
                 period.append(i)
             else:
                 out.append((vnr, period))
@@ -344,6 +360,108 @@ def question_c(events, snapshots, history, medicines, no_other=()):
             'new_unlisted': len(new) - sum(r['packs'] for r in new_rows), 'left_unlisted': len(left) - sum(r['packs'] for r in left_rows)}
 
 
+# ---- d
+def kaplan_meier(observations):
+    """(median, lower, upper) in days of [(entry, exit, ended)]: a shortage is at risk from `entry` (the age it had at the first capture) to
+    `exit`; `ended` is False when it was still listed (it lasted at least `exit`). Lower and upper are the 95 % limits of the median (Greenwood),
+    None where the curve does not get far enough; the median is None when it does not reach one half."""
+    median = lower = upper = None
+    survival, greenwood = 1.0, 0.0
+    for t in sorted({exit for _, exit, ended in observations if ended}):
+        risk = sum(entry < t <= exit for entry, exit, _ in observations)
+        ended = sum(ended and exit == t for _, exit, ended in observations)
+        if not risk:
+            continue
+        survival *= 1 - ended / risk
+        greenwood = math.inf if ended == risk else greenwood + ended / (risk * (risk - ended))
+        error = survival * math.sqrt(greenwood) if greenwood != math.inf else 1.0
+        median = t if median is None and survival <= 0.5 else median
+        lower = t if lower is None and survival - Z95 * error <= 0.5 else lower
+        upper = t if upper is None and survival + Z95 * error <= 0.5 else upper
+    return median, lower, upper
+
+
+def duration_observations(snapshots, events):
+    """[(ATC main group, entry, exit, ended)] for each listing period of a package of a human medicine that has a started (`Valid` K) notice."""
+    captures = recent_run(snapshots)
+    days = [d for d, _ in captures]
+    last = days[-1]
+    atc = {}
+    for e in sorted(events, key=lambda e: e['first_seen']):
+        atc[e['NordicArticleNumber']] = e.get('atc') or ''
+    represent = [{} for _ in captures]
+    for i, (_, rows) in enumerate(captures):
+        for r in rows:
+            represent[i].setdefault(r['NordicArticleNumber'], []).append(r)
+    out = []
+    for vnr, period in listing_periods(captures, observed=True):
+        group = atc.get(vnr, '')[:1].upper()
+        if not ('A' <= group <= 'Z') or group == 'Q':
+            continue
+        notices = [(days[i], one_per_vnr(represent[i][vnr])[0]) for i in period]
+        started = [(day, n) for day, n in notices if n['Valid'] == 'K']
+        if not started:
+            continue
+        begin = min(n['UnavailableFrom'] for _, n in started)
+        gone = days[period[-1] + 1] if period[-1] + 1 < len(days) else None
+        entry = max(days_between(begin, started[0][0]), 0)
+        out.append((group, entry, max(days_between(begin, gone or last), entry + 1), gone is not None))
+    return out
+
+
+def question_d(snapshots, events):
+    """{'median', 'lower', 'upper', 'periods', 'ended', 'listed_age', 'groups': [...]} in days (the range of a group or of all together is
+    None where it is not known); None with too few ended shortages."""
+    observed = duration_observations(snapshots, events)
+    everyone = [(entry, exit, ended) for _, entry, exit, ended in observed]
+    median, lower, upper = kaplan_meier(everyone)
+    if sum(o[2] for o in everyone) < MIN_ENDED_ALL or median is None:
+        return None
+    groups = []
+    for code in sorted({o[0] for o in observed}):
+        mine = [(entry, exit, ended) for g, entry, exit, ended in observed if g == code]
+        found = kaplan_meier(mine)
+        if sum(o[2] for o in mine) >= MIN_ENDED and found[0] is not None:
+            groups.append({'code': code, 'median': found[0], 'lower': found[1], 'upper': found[2], 'periods': len(mine), 'listed': sum(not o[2] for o in mine)})
+    ages = [exit for _, exit, ended in everyone if not ended]
+    days = [d for d, _ in recent_run(snapshots)]
+    return {'first_capture': days[0], 'last_capture': days[-1], 'median': median, 'lower': lower, 'upper': upper, 'periods': len(everyone), 'ended': sum(o[2] for o in everyone),
+            'listed_age': int(statistics.median(ages)) if ages else None, 'groups': groups}
+
+
+# ---- e
+def question_e(snapshots, events, medicines):
+    """Packages that have been off the list for more than MERGE_DAYS days and back, one row for each medicine, strength, form and number of
+    periods. A package without a known strength is counted but has no row (`unlisted`). None when the archive is too short to show a return."""
+    captures = recent_run(snapshots)
+    days = [d for d, _ in captures]
+    if days_between(days[0], days[-1]) < MIN_ARCHIVE_DAYS:
+        return None
+    latest = {}
+    for e in sorted(events, key=lambda e: (e['first_seen'], e.get('DateOfTheNotification', ''))):
+        latest[e['NordicArticleNumber']] = e
+    periods = {}
+    for vnr, period in listing_periods(captures, observed=True):
+        periods.setdefault(vnr, []).append(period)
+    back = {vnr: p for vnr, p in periods.items() if len(p) >= 2 and vnr in latest}
+    # The longest absence of each package (the days between the captures that list it), then the median over the packages.
+    away = [max(days_between(days[a[-1]], days[b[0]]) - 1 for a, b in zip(p, p[1:])) for p in back.values()]
+    rows = {}
+    for vnr, p in sorted(back.items()):
+        row = dict(_row(latest[vnr], _medicine_of(medicines, latest[vnr])), times=len(p), now=p[-1][-1] == len(days) - 1, since=days[p[-1][0]])
+        if not row['strength']:
+            continue
+        key = (row['name']['fi'], row['name']['en'], row['strength'], row['form'], row['times'], row['now'])
+        found = rows.setdefault(key, dict(row, packs=0))
+        found['packs'] += 1
+        found['since'] = max(found['since'], row['since'])
+    rows = sorted(rows.values(), key=lambda r: (-r['times'], not r['now'], r['since'], r['name']['fi'].casefold()), reverse=False)
+    rows.sort(key=lambda r: (r['times'], r['now'], r['since']), reverse=True)
+    return {'count': len(back), 'now': sum(p[-1][-1] == len(days) - 1 for p in back.values()), 'median_away': int(statistics.median(away)) if away else None,
+            'first_capture': days[0], 'last_capture': days[-1], 'days': days_between(days[0], days[-1]), 'rows': rows,
+            'unlisted': len(back) - sum(r['packs'] for r in rows)}
+
+
 # ---- publishing
 def kanta_medicines(release, folder=kanta.FOLDER):
     """The medicine fields of the release that pack_size.verify accepted; raises when it accepted none, or the fields are not there."""
@@ -380,7 +498,9 @@ def build_research(events, history, snapshots, meta, current, register_packs, me
     found_a = _attempt('a', a)
     found = {'a': found_a,
              'b': _attempt('b', lambda: question_b(snapshots)),
-             'c': _attempt('c', lambda: question_c(events, snapshots, history, medicines, found_a['rows'] if found_a else ()))}
+             'c': _attempt('c', lambda: question_c(events, snapshots, history, medicines, found_a['rows'] if found_a else ())),
+             'd': _attempt('d', lambda: question_d(snapshots, events)),
+             'e': _attempt('e', lambda: question_e(snapshots, events, medicines))}
     return dict({'v': V}, **{k: meta[k] for k in META_KEYS}, kanta={'version': release.version} if found_a else None, **found)
 
 
@@ -393,7 +513,7 @@ def differences(doc, site):
     if any(doc[k] != current[k] for k in META_KEYS):
         why.append('meta')
     ongoing = {e['NordicArticleNumber'] for e in current['events'] if e.get('Valid') == 'K'}
-    a, b, c = (doc[q] for q in QUESTIONS)
+    a, b, c, d, e = (doc[q] for q in QUESTIONS)
     if a and (a['count'] != len(a['rows']) or a['count'] > a['total'] or any(r['vnr'] not in ongoing or not r['strength'] for r in a['rows'])):
         why.append('a')
     if b and (b['within'] + b['later'] + b['earlier'] != b['n'] or b['within_after'] > b['within'] or b['later_listed'] > b['later']):
@@ -401,6 +521,10 @@ def differences(doc, site):
     if c and (week is None or any(c[k] != week[k] for k in ('from', 'to', 'days', 'new', 'left'))
               or any(sum(r['packs'] for r in c[f'{k}_rows']) + c[f'{k}_unlisted'] != c[k] for k in ('new', 'left'))):
         why.append('week')
+    if d and (d['ended'] > d['periods'] or any(g['listed'] > g['periods'] for g in d['groups']) or [g['code'] for g in d['groups']] != sorted(g['code'] for g in d['groups'])):
+        why.append('d')
+    if e and (e['now'] > e['count'] or sum(r['packs'] for r in e['rows']) + e['unlisted'] != e['count']):
+        why.append('e')
     return why
 
 

@@ -33,6 +33,10 @@ function sample() {
     v: 2, archive_start: '2024-11-18', snapshot_date: '2026-12-05', source_metadata: {}, generated_at: '2026-12-05T05:00:00+00:00', last_checked: null, kanta: {version: '2026.024'},
     a: {count: 7, total: 40, rows: rows(7, {end: '2027-04-19'})},
     b: {n: 100, within: 54, within_after: 40, later: 40, later_listed: 25, earlier: 6, median_late: 35, from: '2026-09-15', to: '2026-11-21', first_capture: '2026-09-15', last_capture: '2026-12-05'},
+    d: {first_capture: '2026-09-15', last_capture: '2026-12-05', median: 47, lower: 41, upper: 53, periods: 1200, ended: 545, listed_age: 94,
+        groups: [{code: 'C', median: 43, lower: 33, upper: 59, periods: 169, listed: 82}, {code: 'J', median: 63, lower: 30, upper: 92, periods: 89, listed: 52}, {code: 'N', median: 56, lower: 41, upper: null, periods: 299, listed: 185}]},
+    e: {count: 8, now: 6, median_away: 28, first_capture: '2026-09-15', last_capture: '2026-12-05', days: 81, unlisted: 1,
+        rows: [item('400000', {times: 3, now: false, since: '2026-10-27'}), item('400001', {packs: 2, times: 2, now: true, since: '2026-12-04'}), ...rows(5, {times: 2, now: true, since: '2026-12-01'}).slice(0, 4)]},
     c: {from: '2026-11-28', to: '2026-12-05', days: 7, new: 3, left: 2, upcoming: 1, reached: 1, new_unlisted: 0, left_unlisted: 0,
         new_rows: [item('200000', {date: '2026-12-08', upcoming: true, no_other: true}), item('200001', {packs: 2, date: '2026-11-30', upcoming: false, no_other: false})],
         left_rows: [item('300000', {date: '2026-12-05', reached: true}), item('300001', {date: '2026-12-05', reached: false})]},
@@ -62,7 +66,7 @@ test('the menu has a real button for each question, and one answer is open at a 
   const f = await flow(sample());
   assert.deepEqual(f.requests, ['r/summary.json']);
   assert.equal(f.before, 'LOADING');
-  assert.equal(buttons().length, 3);
+  assert.equal(buttons().length, 5);
   for (const [i, b] of buttons().entries()) {
     assert.equal(b.tag, 'button');
     assert.equal(b.attrs.type, 'button');
@@ -72,41 +76,51 @@ test('the menu has a real button for each question, and one answer is open at a 
     assert.equal(panel.kids[0].tag, 'h2');
   }
   assert.equal(f.root.find('nav')[0].attrs['aria-label'], 'Questions');
-  assert.deepEqual(state(), ['true,false,false', 'false,true,true']);
+  assert.deepEqual(state(), ['true,false,false,false,false', 'false,true,true,true,true']);
   buttons()[2].on.click();
-  assert.deepEqual(state(), ['false,false,true', 'true,true,false']);
+  assert.deepEqual(state(), ['false,false,true,false,false', 'true,true,false,true,true']);
   buttons()[2].on.click();                                              // the open one stays open
-  assert.deepEqual(state(), ['false,false,true', 'true,true,false']);
+  assert.deepEqual(state(), ['false,false,true,false,false', 'true,true,false,true,true']);
+  buttons()[3].on.click();
+  assert.deepEqual(state(), ['false,false,false,true,false', 'true,true,true,false,true']);
   // The open question stays open when the language changes.
   run("language='fi'; render()");
-  assert.deepEqual(state(), ['false,false,true', 'true,true,false']);
-  assert.deepEqual(doc.root.byClass('rs-qn').map(n => nb(n.textContent)), ['7', '54 %', '3 / 2']);
+  assert.deepEqual(state(), ['false,false,false,true,false', 'true,true,true,false,true']);
+  assert.deepEqual(doc.root.byClass('rs-qn').map(n => nb(n.textContent)), ['7', '54 %', '3 / 2', '7 vk', '8']);
 });
 
 test('the address can name the question to open', async () => {
   ctx.location = {hash: '#end-dates'};
   await flow(sample());
-  assert.deepEqual(state(), ['false,true,false', 'true,false,true']);
+  assert.deepEqual(state(), ['false,true,false,false,false', 'true,false,true,true,true']);
+  ctx.location = {hash: '#come-back'};
+  await flow(sample());
+  assert.deepEqual(state(), ['false,false,false,false,true', 'true,true,true,true,false']);
   ctx.location = {hash: '#nothing'};
   await flow(sample());
-  assert.deepEqual(state(), ['true,false,false', 'false,true,true']);
+  assert.deepEqual(state(), ['true,false,false,false,false', 'false,true,true,true,true']);
   delete ctx.location;
 });
 
 test('a question that the file does not answer is not in the menu, and no placeholder stands for it', async () => {
   const d = sample(); d.a = null; d.kanta = null;
   let f = await flow(d);
-  assert.equal(buttons().length, 2);
-  assert.deepEqual(state(), ['true,false', 'false,true']);
+  assert.equal(buttons().length, 4);
+  assert.deepEqual(state(), ['true,false,false,false', 'false,true,true,true']);
   assert.doesNotMatch(f.text, /no other pack outside|Kela/);
-  d.b = null;
+  assert.equal(buttons().length, 4);
+  d.b = null; d.d = null;
   f = await flow(d);
-  assert.equal(buttons().length, 1);
+  assert.equal(buttons().length, 2);
+  assert.doesNotMatch(f.text, /How long do shortages last/);
+  d.c = null; d.e = null;
+  f = await flow(d);
+  assert.match(f.text, /The answers cannot be shown now/);
 });
 
 test('the answers: first five rows, the rest behind Show all, a note of what is counted, and links to the packages', async () => {
   const f = await flow(sample());
-  const [a, b, c] = panels();
+  const [a, b, c, dd, ee] = panels();
   const lists = a.byClass('rs-rows');
   assert.deepEqual(lists.map(l => l.kids.length), [5, 2]);
   assert.equal(a.byClass('rs-more')[0].kids[0].textContent, 'Show all 7');
@@ -125,15 +139,35 @@ test('the answers: first five rows, the rest behind Show all, a note of what is 
   assert.match(nb(c.textContent), /Leaving the list does not prove that supply returned/);
   assert.doesNotMatch(nb(c.textContent), /does not give their strength/);
   for (const p of panels()) assert.equal(p.byClass('rs-how').length, 1);
+  // D: the median in weeks with its range, the ongoing shortages said to be included, the groups in the order of the file, none of them ranked or linked.
+  assert.match(nb(dd.textContent), /Half of the shortages end within about 7 weeks of their reported start \(95% range: 6–8 weeks\)/);
+  assert.match(nb(dd.textContent), /half of them have lasted at least 13 weeks and are still going/);
+  assert.match(nb(dd.textContent), /Shortages that are still on the list are included as still running/);
+  assert.match(nb(dd.textContent), /Approximate/);
+  assert.match(nb(dd.textContent), /not by length/);
+  assert.deepEqual(dd.byClass('rs-label').map(n => n.textContent), ['Heart and blood pressure medicines', 'Medicines for infections', 'Nervous system medicines']);
+  assert.deepEqual(dd.byClass('rs-val').map(n => n.textContent), ['6 wk', '9 wk', '8 wk']);
+  assert.match(nb(dd.byClass('rs-meta')[2].textContent), /299 shortages, 185 still on the list, range at least 5 wk/);
+  assert.equal(dd.find('a').length, 0);
+  // E: how many days the archive covers, a return is more than 7 days away, rows with their periods.
+  assert.match(nb(ee.textContent), /8 packages have been off the list for more than 7 days and then come back; 6 of them are on the list now/);
+  assert.match(nb(ee.textContent), /Short archive: 81 days, an early figure/);
+  assert.match(nb(ee.textContent), /The archive covers 81 days \(15 Sep 2026 to 5 Dec 2026\)/);
+  assert.match(nb(ee.textContent), /within 7 days is one period, not two/);
+  assert.match(nb(ee.textContent), /3 periods/);
+  assert.match(nb(ee.textContent), /not on the list now/);
+  assert.match(nb(ee.textContent), /their strength: 1\./);
+  assert.equal(ee.byClass('rs-rows')[0].kids.length, 5);
   assert.match(f.text, /Kela, Pharmaceutical Database \(CC BY 4\.0\)\..*Data date 5 Dec 2026\./);
 });
 
 test('a bad file or a failed request shows only the neutral message', async () => {
   const mutations = {
-    version: d => { d.v = 1; }, extra: d => { d.extra = 1; }, missing: d => { delete d.b; }, nothing: d => { d.a = d.b = d.c = d.kanta = null; },
+    version: d => { d.v = 1; }, extra: d => { d.extra = 1; }, missing: d => { delete d.b; }, nothing: d => { d.a = d.b = d.c = d.d = d.e = d.kanta = null; },
     a_count: d => { d.a.count = 8; }, a_total: d => { d.a.total = 3; }, a_kanta: d => { d.kanta = null; }, vnr: d => { d.a.rows[0].vnr = '1"><'; }, a_end: d => { d.a.rows[0].end = 'soon'; },
     a_name: d => { d.a.rows[0].name.en = ''; }, b_sum: d => { d.b.within += 1; }, b_after: d => { d.b.within_after = 55; }, b_median: d => { d.b.median_late = null; },
     b_company: d => { d.b.companies = []; }, c_sum: d => { d.c.new = 4; }, c_left: d => { d.c.left_rows.pop(); }, c_flag: d => { d.c.new_rows[0].upcoming = 'yes'; }, c_order: d => { d.c.to = d.c.from; },
+    d_range: d => { d.d.ended = 2000; }, d_order: d => { d.d.groups.reverse(); }, d_group: d => { d.d.groups[0].code = 'Q'; }, e_sum: d => { d.e.unlisted = 0; }, e_times: d => { d.e.rows[0].times = 1; }, e_now: d => { d.e.now = 9; },
     no_strength: d => { d.a.rows[0].strength = ''; }, c_unlisted: d => { d.c.new_unlisted = 1; },
   };
   for (const [name, mutate] of Object.entries(mutations)) {
@@ -145,7 +179,42 @@ test('a bad file or a failed request shows only the neutral message', async () =
   for (const a of ['reject', 'status']) assert.match((await flow(a)).text, /The answers cannot be shown now/);
   assert.match((await flow('reject', 'fi')).text, /Vastauksia ei voi nyt näyttää/);
   await flow(sample());
-  assert.equal(buttons().length, 3);
+  assert.equal(buttons().length, 5);
+});
+
+test('an at-least claim never says more than the days: weeks rounded down, days below one week', async () => {
+  assert.deepEqual([0, 1, 6, 7, 13, 96, 97, 98, 99, 104].map(days => run(`fullWeeks(${days})`)), [0, 0, 0, 1, 1, 13, 13, 14, 14, 14]);
+  const open = {en: ['at least 0 days', 'at least 1 day', 'at least 6 days', 'at least 1 wk', 'at least 1 wk', 'at least 13 wk', 'at least 13 wk', 'at least 14 wk', 'at least 14 wk'],
+                fi: ['vähintään 0 päivää', 'vähintään 1 päivä', 'vähintään 6 päivää', 'vähintään 1 vk', 'vähintään 1 vk', 'vähintään 13 vk', 'vähintään 13 vk', 'vähintään 14 vk', 'vähintään 14 vk']};
+  for (const lang of ['en', 'fi']) {
+    run(`language='${lang}'`);
+    assert.deepEqual([0, 1, 6, 7, 13, 96, 97, 98, 99].map(days => run(`range(${days}, null)`)), open[lang], lang);
+  }
+  run("language='en'");
+});
+
+test('the age of the shortages on the list now and an open range of a group: days below a week, whole weeks from a week on, in both languages', async () => {
+  const age = {en: {0: '0 days', 1: '1 day', 6: '6 days', 7: '1 week', 13: '1 week', 96: '13 weeks', 97: '13 weeks', 98: '14 weeks', 99: '14 weeks'},
+               fi: {0: '0 päivää', 1: '1 päivä', 6: '6 päivää', 7: '1 viikko', 13: '1 viikko', 96: '13 viikkoa', 97: '13 viikkoa', 98: '14 viikkoa', 99: '14 viikkoa'}};
+  const meta = {en: {0: 'at least 0 days', 1: 'at least 1 day', 6: 'at least 6 days', 7: 'at least 1 wk', 13: 'at least 1 wk'}, fi: {0: 'vähintään 0 päivää', 1: 'vähintään 1 päivä', 6: 'vähintään 6 päivää', 7: 'vähintään 1 vk', 13: 'vähintään 1 vk'}};
+  for (const lang of ['en', 'fi']) {
+    for (const days of Object.keys(age[lang])) {
+      const d = sample(); d.d.listed_age = Number(days); d.d.groups[2].lower = Number(days); d.d.groups[2].upper = null;
+      if (Number(days) > d.d.groups[2].median) d.d.groups[2].median = Number(days);
+      await flow(d, lang);
+      const text = nb(panels()[3].textContent);
+      assert.ok(text.includes(lang === 'en' ? `have lasted at least ${age[lang][days]} and are still going` : `on kestänyt vähintään ${age[lang][days]} ja jatkuu yhä`), `${lang} age ${days}: ${text.slice(0, 400)}`);
+      if (meta[lang][days]) assert.ok(nb(panels()[3].byClass('rs-meta')[2].textContent).endsWith((lang === 'en' ? 'range ' : 'vaihteluväli ') + meta[lang][days]), `${lang} range ${days}`);
+      assert.doesNotMatch(text, /shorter|longer|lyhyempi, koska|\(pidempi\)/);
+    }
+  }
+  // A closed range keeps its units, in the answer and in the rows.
+  await flow(sample());
+  assert.match(nb(panels()[3].textContent), /\(95% range: 6–8 weeks\)/);
+  assert.match(nb(panels()[3].byClass('rs-meta')[0].textContent), /range 5–8 wk$/);
+  await flow(sample(), 'fi');
+  assert.match(nb(panels()[3].textContent), /\(95 %:n vaihteluväli: 6–8 viikkoa\)/);
+  assert.match(nb(panels()[4].textContent), /pisimmän poissaolon mediaani, mitattuna tallennusten välillä: 28 päivää/);
 });
 
 test('packages of unknown strength have no row and are said in a line under the list', async () => {
