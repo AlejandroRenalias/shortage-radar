@@ -379,8 +379,10 @@ def test_a_link_written_with_a_dot_slash_is_the_same_row(browser):
 
 def test_a_link_without_a_package_number_is_compared_by_its_address(browser):
     base = faults_of(browser, row('Aprepitant STADA', 'laake/X.html', True), row('Atarax', 'laake/Y.html'))
-    head = faults_of(browser, row('Aprepitant STADA', './laake/X.html?utm=1#a', True), row('Atarax', './laake/Y.html'))
+    head = faults_of(browser, row('Aprepitant STADA', './laake/X.html#a', True), row('Atarax', './laake/Y.html'))
     assert base and check_layout.compare(head, base) == []
+    other_query = faults_of(browser, row('Aprepitant STADA', './laake/X.html?utm=1', True), row('Atarax', './laake/Y.html'))
+    assert check_layout.compare(other_query, base)   # a query parameter selects another link, so it is another row
     moved = faults_of(browser, row('Aprepitant STADA', 'laake/X.html'), row('Atarax', 'laake/Y.html', True))
     assert check_layout.compare(moved, base)
 
@@ -412,12 +414,69 @@ def test_two_rows_of_one_package_without_a_data_key_are_told_apart_by_their_plac
     href = 'medicine.html?vnr=010168'
     base = faults_of(browser, row('Atarax', href, True), row('Atarax', href))
     head = faults_of(browser, row('Atarax', href, True), row('Atarax', href, True))
-    assert len(check_layout.compare(head, base)) == len([f for f in head if f['row'].endswith('#1')]) > 0
+    assert len(check_layout.compare(head, base)) == len([f for f in head if '#1 in ' in f['row']]) > 0
     assert check_layout.compare(base, base) == []
     in_two_lists = faults_of(browser, row('Atarax', href, True), row('Atarax', href, True), sections=2)
-    assert len({f['row'] for f in in_two_lists}) == 1 and len(in_two_lists) == 2 * len(base)
+    assert len({f['row'] for f in in_two_lists}) == 2 and len(in_two_lists) == 2 * len(base)   # the same row in two lists is two rows
 
 
 def test_a_reorder_of_linked_and_linkless_rows_is_no_fault(browser):
     rows = [row('Atarax', 'medicine.html?vnr=010168', True), row('Plain label'), row('Aprepitant STADA', 'medicines.html?vnr=131443', True)]
     assert check_layout.compare(faults_of(browser, *reversed(rows)), faults_of(browser, *rows)) == []
+
+
+# ---- Which parameters of a link name the row, and which list the row is in
+TRIAGE = {'substitute': 1200, 'no_alternative': 300, 'nogroup': 45, 'vet': 80}
+WIDE = '<span class="probe-wide" style="display:block;width:370px;flex:none;height:2px"></span>'
+
+
+def layout_faults(browser, body, width=1440):
+    css = (ROOT / 'site/style.css').read_text(encoding='utf-8')
+    html = f'<!doctype html><html data-page="shortages"><head><meta name="viewport" content="width=device-width"><style>{css}</style></head><body><main>{body}</main></body></html>'
+    view = opened(browser, html, width)
+    found = check_layout.judge(view.evaluate(check_layout.probe_script()), 'shortages.html', 'en', width)
+    view.close()
+    return found
+
+
+def triage_section(order, wide=''):
+    """The real triage list of For professionals (pages.triage_list), with its rows in the given order. `wide` goes into the substitute row."""
+    import pages
+    items = re.findall(r'<li>.*?</li>', pages.triage_list(TRIAGE))
+    items = [item.replace('</a></li>', wide + '</a></li>') if 'tri-substitute' in item else item for item in items]
+    return ('<section class="triage" id="triage" aria-labelledby="triage-title"><h2 id="triage-title">Interchangeable packages in the data</h2>'
+            f'<ul class="triage-list" id="triage-list">{"".join(items[i] for i in order)}</ul></section>')
+
+
+def test_a_reordered_triage_list_keeps_its_unchanged_overflow_at_390_px(browser):
+    """The replay of the review: a 10 px overflow on the substitute row of the For professionals triage list stays the same when the rows reorder."""
+    base = layout_faults(browser, triage_section([0, 1, 2], WIDE), 390)
+    head = layout_faults(browser, triage_section([2, 1, 0], WIDE), 390)
+    overflow = [f for f in base if f['rule'] == 'overflows-container' and 'probe-wide' in f['element']]
+    assert len(overflow) == 1 and overflow[0]['value'] == 10
+    assert check_layout.compare(head, base) == []
+    assert check_layout.compare(base, base) == []
+
+
+def test_a_link_that_selects_another_result_is_another_row(browser):
+    base = faults_of(browser, row('Triage', 'shortages.html?impact=substitute', kind=True), row('Triage', 'shortages.html?impact=nogroup'))
+    head = faults_of(browser, row('Triage', 'shortages.html?impact=nogroup', kind=True), row('Triage', 'shortages.html?impact=substitute'))
+    assert base and len(check_layout.compare(head, base)) == len(head)
+
+
+def test_the_order_of_the_parameters_of_a_link_does_not_make_another_row(browser):
+    base = faults_of(browser, row('Aprepitant STADA', 'medicines.html?id=m9eb&g=2203', kind=True), row('Atarax'))
+    head = faults_of(browser, row('Aprepitant STADA', 'medicines.html?g=2203&id=m9eb', kind=True), row('Atarax'))
+    assert base and check_layout.compare(head, base) == []
+
+
+def test_a_fault_that_moves_to_the_twin_of_a_list_is_new(browser):
+    """Two identical lists with no id: a row detail that moves from the first list to the second is another place."""
+    def twins(detail_in_first):
+        item = lambda detail: f'<ul><li><a href="medicine.html?vnr=010168">Atarax</a>{detail}</li></ul>'
+        detail = '<span style="font-size:15px">Detail</span>'
+        first, second = (detail, '') if detail_in_first else ('', detail)
+        return item(first) + item(second)
+    base, head = layout_faults(browser, twins(True)), layout_faults(browser, twins(False))
+    assert len(base) == 1 and check_layout.compare(base, base) == []
+    assert len(check_layout.compare(head, base)) == 1
