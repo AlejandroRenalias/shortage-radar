@@ -896,3 +896,5 @@ function markSeen(shown) {
   }), pending: []} : null);
 }
 const followToday = () => new Date(todayUTC()).toISOString().slice(0, 10);
+
+// CI proof: throwaway change under site/
