@@ -19,6 +19,15 @@ Shortage Radar is a medical information service. It reads like a well-set health
 
 `python scripts/check_design.py` lists what `site/style.css` and the page texts break of the first six points; `--strict` exits 1, and a test runs it. The other points are checked by looking at screenshots.
 
+CI also opens every built page of a pull request in a browser (`scripts/check_pages.py`, in Finnish and English):
+
+- **Layout** at 360, 390, 768, 1024 and 1440 px: no sideways scroll; no text or box outside its container or the window (a negative margin declares its own bleed); body text 18 px, no text under 14 px, text in list and table rows at least 16 px; at 1440 px text that can be seen in the main content starts in the upper half of the first screen. The base branch is measured the same way: its faults pass only on the same page, width, language and element, at most as often and as bad. There is no list of exceptions.
+- **Nothing lost:** every button, menu link, form field and warning of the base branch is still on the same page, and can be seen (folds opened). Safety and data-age notes are listed by their `site/i18n.js` key in `SAFETY_KEYS` (`scripts/check_elements.py`): add the key of a new one. To remove or reword an element on purpose, add an entry to `design-checks/removed-allowed.json`: `{"page": "about.html*", "kind": "button" | "menu link" | "field" | "warning" | "page", "text": "...", "reason": "..."}`. `page` and `text` may use `*`; numbers are not compared. Only entries that the pull request adds count.
+
+Both sites are built from the pull request's `data/` folder, as of the date of its newest capture or check.
+
+To run both locally (Playwright with Chromium, version in `.github/workflows/test.yml`): `git worktree add ../base origin/main`, then `python scripts/check_pages.py --build --base ../base`.
+
 ## Tokens (`site/style.css`, `:root`)
 
 | Use | Token | Value | On paper | On panel |

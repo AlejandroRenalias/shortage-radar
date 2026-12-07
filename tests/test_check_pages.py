@@ -1,0 +1,519 @@
+"""The page checks (scripts/check_pages.py): what counts as a lost element and as a layout fault, and that a browser finds them.
+
+The comparison and the rules run everywhere. The browser tests need Playwright with Chromium (the design job installs it;
+REQUIRE_BROWSER=1 there makes a missing browser a failure, not a skip).
+"""
+import json
+import lzma
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+
+import check_elements
+import check_layout
+import check_pages
+
+
+def page(*items, text=None):
+    return {'items': [list(i) for i in items], 'text': text if text is not None else ' '.join(t for _, t in items)}
+
+
+WARNING = ('warning', 'A package that is not on the list is not necessarily available.')
+SEARCH = ('button', 'Search')
+
+
+def test_a_missing_button_and_a_missing_warning_are_found():
+    assert check_elements.missing(page(SEARCH, WARNING), page(text='')) == [(*SEARCH, 1), (*WARNING, 1)]
+
+
+def test_the_same_page_and_new_elements_are_no_loss():
+    assert check_elements.missing(page(SEARCH, WARNING), page(SEARCH, WARNING, ('button', 'Show more'))) == []
+
+
+def test_dates_and_counts_are_not_compared():
+    assert check_elements.missing(page(('button', 'Show 5 other packages'), ('warning', 'Checked 1.12.2026')),
+                                  page(('button', 'Show 12 other packages'), text='Checked 24.1.2027')) == []
+
+
+def test_a_warning_may_change_its_element_but_not_its_words():
+    base = page(WARNING)
+    assert check_elements.missing(base, page(text=f'About. {WARNING[1]} More.')) == []
+    assert check_elements.missing(base, page(text='A package that is not on the list is available.')) == [(*WARNING, 1)]
+
+
+def test_every_copy_counts():
+    assert check_elements.missing(page(SEARCH, SEARCH), page(SEARCH)) == [(*SEARCH, 1)]
+    assert check_elements.missing(page(WARNING, WARNING), page(text=WARNING[1])) == [(*WARNING, 1)]
+
+
+def test_a_button_that_became_plain_text_or_a_menu_link_is_lost():
+    assert check_elements.missing(page(SEARCH), page(('menu link', 'Search'), text='Search')) == [(*SEARCH, 1)]
+
+
+def lost(kind='button', text='Show 3 packages', address='shortages.html?q=a'):
+    return {'address': address, 'lang': 'en', 'width': 390, 'kind': kind, 'text': text}
+
+
+def test_the_allow_list_names_page_kind_and_text():
+    entry = {'page': 'shortages.html*', 'kind': 'button', 'text': 'Show 10 packages', 'reason': 'replaced by a link'}
+    other = [lost(kind='warning'), lost(text='Show all'), lost(address='about.html')]
+    assert check_elements.judge([lost(), *other], [entry]) == (other, [])
+    assert check_elements.judge([], [entry]) == ([], [entry])
+
+
+def test_an_allow_list_entry_needs_a_reason():
+    with pytest.raises(ValueError):
+        check_elements.judge([], [{'page': '*', 'kind': 'button', 'text': '*', 'reason': ' '}])
+
+
+def test_only_the_entries_of_this_change_count():
+    old, new = {'text': 'old'}, {'text': 'new'}
+    assert check_elements.new_entries([old, new], [old]) == [new]
+
+
+def test_the_difference_names_page_element_and_text():
+    out = '\n'.join(check_elements.report([lost(), lost(address='about.html')]))
+    assert "missing button: 'Show 3 packages'" in out and 'about.html, shortages.html?q=a' in out
+
+
+def test_a_page_that_is_gone_is_a_loss():
+    assert check_pages.losses({('a.html', '', 'en', 390): page(SEARCH)}, {}) == [
+        {'address': 'a.html', 'lang': 'en', 'width': 390, 'kind': 'page', 'text': 'a.html'}]
+
+
+def fault(value=15.0, rule='list-row-text', width=390, address='shortages.html', element='td.cell > span', lang='en', row=''):
+    return {'rule': rule, 'value': value, 'width': width, 'address': address, 'lang': lang, 'element': element, 'row': row, 'text': 'x'}
+
+
+# A fault of the base hides only as many faults of its kind as the base has.
+def test_the_faults_of_the_base_are_not_new():
+    base = [fault(), fault(), fault(404, 'sideways-scroll', element='body')]
+    assert check_layout.compare(list(base), base) == []
+    assert check_layout.compare([fault(15.5), fault(404, 'sideways-scroll', element='body')], base) == []
+
+
+@pytest.mark.parametrize('worse', [fault(width=360), fault(lang='fi'), fault(address='new.html'), fault(rule='small-text', value=13), fault(row='vnr:1')])
+def test_another_page_language_width_rule_or_row_is_new(worse):
+    new = check_layout.compare([worse], [fault()])
+    assert [(n['rule'], n['address'], n['lang'], n['width'], n['row'], n['base'], n['head']) for n in new] == [
+        (worse['rule'], worse['address'], worse['lang'], worse['width'], worse.get('row', ''), 0, 1)]
+
+
+def test_one_more_occurrence_is_new_and_names_the_head_elements():
+    base = [fault(404, 'sideways-scroll', element='body'), fault()]
+    new = check_layout.compare([*base, fault(element='li > a')], base)
+    assert [(n['rule'], n['base'], n['head']) for n in new] == [('list-row-text', 1, 2)]
+    assert sorted(f['element'] for f in new[0]['faults']) == ['li > a', 'td.cell > span']
+
+
+def test_the_count_of_a_kind_decides_not_the_element_or_the_size():
+    assert check_layout.compare([fault(14.5, element='b > i')], [fault(15.9)]) == []
+    assert check_layout.compare([fault(2184, 'sideways-scroll', element='body')], [fault(404, 'sideways-scroll', element='body')]) == []
+    assert check_layout.compare([fault()], [fault(), fault()]) == []
+
+
+def test_a_keyed_row_is_counted_for_its_key_and_rule():
+    one, two = fault(row='vnr:010168'), fault(row='vnr:131443')
+    assert check_layout.compare([one, two], [one, two]) == [] and check_layout.compare([two, one], [one, two]) == []
+    new = check_layout.compare([one, one], [one])
+    assert [(n['row'], n['base'], n['head']) for n in new] == [('vnr:010168', 1, 2)]
+    assert [n['row'] for n in check_layout.compare([two], [one])] == ['vnr:131443']          # the fault moved to another package
+    assert [n['row'] for n in check_layout.compare([fault()], [one])] == ['']                # a row that lost its key: its fault is counted without one
+
+
+def test_the_same_key_in_several_rows_counts_together():
+    one = fault(row='vnr:010168')
+    assert check_layout.compare([one, one, fault(rule='small-text', value=13, row='vnr:010168')], [one, one]) != []
+    assert check_layout.compare([one, one], [one, one]) == []                                # a reorder of the two rows gives the same counts
+
+
+def test_the_report_names_page_width_rule_counts_and_head_elements():
+    out = '; '.join(check_layout.report(check_layout.compare([fault(), fault(element='li > a')], [fault()])))
+    assert 'shortages.html [en 390 px] list-row-text: base 1, head 2' in out and 'li > a' in out and 'td.cell > span' in out
+    assert 'vnr:7' in '; '.join(check_layout.report(check_layout.compare([fault(row='vnr:7')], [])))
+
+
+def test_no_list_of_exempt_components_is_left():
+    assert not (ROOT / 'design-checks/layout-known.json').exists()
+
+
+def test_content_that_starts_below_the_middle_of_the_desktop_screen_is_a_fault():
+    rules = lambda top, width=1440: [f['rule'] for f in check_layout.judge({'found': [], 'firstContent': top}, 'a.html', 'en', width)]
+    assert rules(120) == [] and rules(460) == ['empty-first-screen'] and rules(None) == ['empty-first-screen']
+    assert rules(2000, width=390) == []
+
+
+def test_the_shards_are_all_the_visits_once():
+    todo = [(f'{n}.html', '') for n in range(10)]
+    parts = [check_pages.shard_of(todo, (n, 3)) for n in (1, 2, 3)]
+    assert sorted(v for part in parts for v in part) == sorted(todo)
+
+
+# ---- In a browser
+
+GOOD = '''<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{margin:0;font-size:18px}main{padding:16px}li{font-size:16px}.note{font-size:15px}button{font:inherit}</style></head><body>
+<header><nav><a href="a.html">Home</a></nav></header>
+<main><h1>Title</h1><ul><li>Row</li></ul><button>Search</button><p class="note">This is not a stock check.</p>
+<div style="overflow-x:auto"><div style="width:900px">A wide table in its own box</div></div></main></body></html>'''
+
+
+@pytest.fixture(scope='module')
+def browser():
+    if os.environ.get('REQUIRE_BROWSER'):
+        from playwright import sync_api
+    else:
+        sync_api = pytest.importorskip('playwright.sync_api')
+    with sync_api.sync_playwright() as playwright:
+        chromium = playwright.chromium.launch()
+        yield chromium
+        chromium.close()
+
+
+def opened(browser, html, width):
+    view = browser.new_page(viewport={'width': width, 'height': 900})
+    view.set_content(html)
+    return view
+
+
+def rules(browser, html, width=360):
+    view = opened(browser, html, width)
+    found = check_layout.judge(view.evaluate(check_layout.probe_script()), 'a.html', 'en', width)
+    view.close()
+    return {f['rule'] for f in found}
+
+
+def collected(browser, html):
+    view = opened(browser, html, 390)
+    out = view.evaluate(check_elements.COLLECT, check_elements.arguments())
+    view.close()
+    return out
+
+
+def test_a_sound_page_has_no_layout_fault(browser):
+    assert rules(browser, GOOD) == set()
+    assert rules(browser, GOOD, 1440) == set()
+
+
+@pytest.mark.parametrize('added, rule', [
+    ('<div style="width:420px">Too wide</div>', 'sideways-scroll'),
+    ('<div style="width:100px"><span style="white-space:nowrap">A line that is far too long for it</span></div>', 'overflows-container'),
+    ('<div style="width:100px;overflow:hidden"><p style="white-space:nowrap;margin:0">A line that is cut off at the side</p></div>', 'clipped-text'),
+    ('<p style="font-size:13px">Tiny</p>', 'small-text'),
+    ('<ul><li><span style="font-size:15px">Detail</span></li></ul>', 'list-row-text'),
+    ('<style>body{font-size:16px}</style>', 'body-text'),
+])
+def test_the_browser_finds_each_layout_fault(browser, added, rule):
+    assert rule in rules(browser, GOOD.replace('<h1>', added + '<h1>'))
+
+
+def test_the_browser_finds_an_empty_first_screen(browser):
+    assert rules(browser, GOOD.replace('<main>', '<main style="padding-top:600px">'), 1440) == {'empty-first-screen'}
+
+
+def test_text_for_screen_readers_is_not_measured(browser):
+    assert rules(browser, GOOD.replace('<h1>', '<span style="position:absolute;width:1px;height:1px;overflow:hidden;font-size:10px">Read aloud</span><h1>')) == set()
+
+
+def test_the_browser_collects_buttons_menu_links_and_warnings(browser):
+    got = collected(browser, GOOD)
+    assert got['items'] == [['button', 'Search'], ['menu link', 'Home'], ['warning', 'This is not a stock check.']]
+
+
+@pytest.mark.parametrize('before, after, kind', [
+    ('<button>Search</button>', '', 'button'),
+    ('<a href="a.html">Home</a>', '', 'menu link'),
+    ('<p class="note">This is not a stock check.</p>', '', 'warning'),
+    ('<p class="note">', '<p class="note" style="display:none">', 'warning'),
+])
+def test_the_browser_sees_what_was_removed_or_hidden(browser, before, after, kind):
+    changed = GOOD.replace(before, after)
+    assert [k for k, _, _ in check_elements.missing(collected(browser, GOOD), collected(browser, changed))] == [kind]
+
+
+# Blocker 2: a small negative margin or a transform does not excuse a box that is wider than its container.
+@pytest.mark.parametrize('style', ['margin-left:-2px', 'transform:translateX(1px)'])
+def test_a_box_wider_than_its_container_is_found_inside_the_window(browser, style):
+    html = GOOD.replace('<h1>', f'<div style="width:100px;margin-left:20px"><div style="width:150px;height:20px;{style}"></div></div><h1>')
+    assert 'overflows-container' in rules(browser, html)
+
+
+def test_a_bleed_that_the_negative_margin_declares_is_no_fault(browser):
+    assert rules(browser, GOOD.replace('<h1>', '<div style="width:100px;margin-left:20px"><div style="margin-right:-44px;height:20px"></div></div><h1>')) == set()
+
+
+# Blocker 3: only text that can be seen counts for the first screen.
+def test_clipped_text_above_the_content_does_not_fill_the_first_screen(browser):
+    html = GOOD.replace('<main>', '<main><div style="height:20px;overflow:hidden"><h2 style="position:relative;top:-300px;margin:0">Clipped away</h2></div>'
+                        '<div style="height:1000px"></div>')
+    assert 'empty-first-screen' in rules(browser, html, 1440)
+
+
+# Blocker 5: a warning that cannot be seen is gone.
+STALE = '<p class="stale">The list may be out of date.</p>'
+
+
+@pytest.mark.parametrize('hidden', [
+    '<div style="opacity:0">{}</div>', '<div style="height:0;overflow:hidden">{}</div>', '<div style="height:6px;overflow:hidden">{}</div>',
+    '<div style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">{}</div>', '<div style="clip-path:inset(50%)">{}</div>',
+    '<div style="position:absolute;left:-9999px">{}</div>', '<div style="color:transparent">{}</div>',
+])
+def test_an_invisible_data_age_warning_is_lost(browser, hidden):
+    base = GOOD.replace('<h1>', STALE + '<h1>')
+    got = check_elements.missing(collected(browser, base), collected(browser, base.replace(STALE, hidden.format(STALE))))
+    assert [(k, t) for k, t, _ in got] == [('warning', 'The list may be out of date.')]
+
+
+def test_a_warning_in_a_fold_that_the_reader_can_open_is_kept(browser):
+    base = GOOD.replace('<h1>', STALE + '<h1>')
+    view = opened(browser, base.replace(STALE, f'<details><summary>More</summary>{STALE}</details>'), 390)
+    view.evaluate(check_pages.OPEN_FOLDS)
+    after = view.evaluate(check_elements.COLLECT, check_elements.arguments())
+    view.close()
+    assert check_elements.missing(collected(browser, base), after) == []
+
+
+# Blocker 4: the safety and freshness notes are listed by their text key, so one cannot go just because of its markup or wording.
+def about_page(tmp_path, html_change=lambda h: h):
+    import assets
+    import pages
+    assets.publish(tmp_path)
+    meta = dict(pages.PAGES['about'], script='about.js')
+    (tmp_path / 'about.html').write_text(html_change(pages.document('about', pages.about(), meta=meta)), encoding='utf-8')
+
+
+@pytest.mark.parametrize('lang', ['en', 'fi'])
+def test_removing_a_real_limit_from_the_about_page_is_a_loss(browser, tmp_path, lang):
+    views = {}
+    for name, change in (('base', lambda h: h), ('head', lambda h: re.sub(r'<li data-i18n="aboutLim3">.*?</li>', '', h, count=1))):
+        about_page(tmp_path / name, change)
+        server = check_pages.serve(tmp_path / name)
+        view = browser.new_page()
+        view.add_init_script(f"localStorage.setItem('language', '{lang}')")
+        view.goto(f'http://127.0.0.1:{server.server_port}/about.html')
+        view.wait_for_selector('html[data-app-ready="true"]', state='attached')
+        views[name] = view.evaluate(check_elements.COLLECT, check_elements.arguments())
+        view.close()
+        server.shutdown()
+    lost = [text for kind, text, _ in check_elements.missing(views['base'], views['head']) if kind == 'warning']
+    expected = {'en': 'A package that leaves the list is not proof that supply is back.', 'fi': None}[lang]
+    assert len(lost) == 1 and (expected is None or lost[0] == expected)
+
+
+def test_every_listed_safety_key_is_a_text_in_both_languages():
+    script = "const c = new Function(require('fs').readFileSync('site/i18n.js', 'utf8') + ';return copy')(); console.log(JSON.stringify({en: c.en, fi: c.fi}))"
+    texts = json.loads(subprocess.run(['node', '-e', script], cwd=ROOT, capture_output=True, text=True, encoding='utf-8', check=True).stdout)
+    assert {f'aboutLim{n}' for n in range(1, 6)} | {f'aboutNot{n}' for n in (1, 2, 3)} | {'stale', 'ptInfoStock'} <= set(check_elements.SAFETY_KEYS)
+    for key in check_elements.SAFETY_KEYS:
+        assert all(isinstance(texts[lang].get(key), str) for lang in ('en', 'fi')), key
+
+
+# Blocker 6: a pull request that changes data: both builds read that data on the same build date, each with its own code.
+def checkout(root, code, rows):
+    for path, text in {
+        'scripts/build.py': "from datetime import date, datetime, timezone\nfrom pathlib import Path\n"
+                            "rows = Path('data/rows.txt').read_text()\n"
+                            f"Path('site/out.txt').write_text(f'{code} {{rows}} {{date.today()}} {{datetime.now(timezone.utc).date()}}')\n",
+        'site/style.css': code, '.gitignore': 'site/out.txt\nsite/old.html\n',
+        'data/rows.txt': rows, 'data/snapshots/2026-11-07.txt': 'x', 'data/source/last-check.json': '{"last_checked": "2026-11-08"}',
+        'data/register/baseline.json': json.dumps({'register_last_modified': 'x', 'register_date': '2026-11-08', 'register_file': 'r.xml'}),
+    }.items():
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text(text, encoding='utf-8')
+    with lzma.open(root / 'data/register/baseline.xml.xz', 'wb') as packed:
+        packed.write(b'<r/>')
+    (root / 'site/old.html').write_text('left over from an earlier local build', encoding='utf-8')
+    subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+
+
+def test_a_data_only_change_is_built_into_both_sites_on_the_same_day(tmp_path):
+    checkout(tmp_path / 'base', 'base-code', 'old-rows')
+    checkout(tmp_path / 'head', 'head-code', 'new-rows')
+    out = {}
+    for name in ('base', 'head'):
+        built = check_pages.stage(tmp_path / name, tmp_path / 'head', tmp_path / 'staged' / name)
+        check_pages.build(built)
+        out[name] = (built / 'site/out.txt').read_text()
+        assert not (built / 'site/old.html').exists()
+    assert out == {name: f'{name}-code new-rows 2026-11-08 2026-11-08' for name in ('base', 'head')}
+    assert (tmp_path / 'base/data/rows.txt').read_text() == 'old-rows'
+
+
+# ---- Real pages in a browser: the rows of the shortage list, the style sheet is the site's
+APREPITANT = ('<tr class="row row-now"><th scope="row" class="cell-med"><a class="row-name" href="medicines.html?id=m9eb7e1258080&amp;vnr=131443">Aprepitant STADA</a>'
+              '<span class="row-spec"><span>80&nbsp;mg</span> <span>2 capsules</span></span>{kind}<a class="row-group" href="group.html?g=2203">Packages of this group</a></th></tr>')
+ATARAX = ('<tr class="row row-now"><th scope="row" class="cell-med"><a class="row-name" href="medicine.html?vnr=010168">Atarax</a>'
+          '<span class="row-spec"><span>25&nbsp;mg</span> <span>100 tablets</span></span>{kind}<a class="row-group" href="group.html?g=0488">Packages of this group</a></th></tr>')
+KIND = '<span class="row-kind"><span>{}</span> <span>{}</span></span>'
+DETAIL = '<span style="font-size:15px">Detail</span>'
+
+
+def layout_faults(browser, body, width=1440, rule=None):
+    css = (ROOT / 'site/style.css').read_text(encoding='utf-8')
+    html = f'<!doctype html><html data-page="shortages"><head><meta name="viewport" content="width=device-width"><style>{css}</style></head><body><main>{body}</main></body></html>'
+    view = opened(browser, html, width)
+    found = check_layout.judge(view.evaluate(check_layout.probe_script()), 'shortages.html', 'en', width)
+    view.close()
+    return [f for f in found if rule in (None, f['rule'])]
+
+
+def short_list(browser, *rows, width=1440):
+    return layout_faults(browser, f'<table class="short-table"><tbody>{"".join(rows)}</tbody></table>', width, 'list-row-text')
+
+
+def counts(new):
+    return sorted((n['row'], n['rule'], n['base'], n['head']) for n in new)
+
+
+def test_a_new_row_detail_on_atarax_is_found(browser):
+    kind = KIND.format('Tablet', 'Nervous system medicines')
+    base = short_list(browser, APREPITANT.format(kind=''), ATARAX.format(kind=''))
+    head = short_list(browser, APREPITANT.format(kind=''), ATARAX.format(kind=kind))
+    new = check_layout.compare(head, base)
+    assert counts(new) == [('vnr:010168', 'list-row-text', len([f for f in base if f['row'] == 'vnr:010168']), len([f for f in head if f['row'] == 'vnr:010168']))]
+    assert any('row-kind' in f['element'] for f in new[0]['faults']) and check_layout.compare(base, base) == []
+
+
+def test_a_row_detail_that_moves_to_another_package_is_found(browser):
+    kind = KIND.format('Capsule', 'Digestive')
+    base = short_list(browser, APREPITANT.format(kind=kind), ATARAX.format(kind=''))
+    head = short_list(browser, APREPITANT.format(kind=''), ATARAX.format(kind=kind))
+    assert [n['row'] for n in check_layout.compare(head, base)] == ['vnr:010168']
+
+
+def row(name, href='', kind=False, attrs='', group=''):
+    link = f'<a class="row-name" href="{href}">{name}</a>' if href else f'<span class="row-name">{name}</span>'
+    more = f'<a class="row-group" href="{group}">Packages of this group</a>' if group else ''
+    return (f'<tr class="row row-now" {attrs}><th scope="row" class="cell-med">{link}<span class="row-spec"><span>80&nbsp;mg</span></span>'
+            f'{KIND.format("Capsule", "Digestive") if kind else ""}{more}</th></tr>')
+
+
+def test_links_written_in_another_way_are_the_same_row(browser):
+    base = short_list(browser, row('Aprepitant STADA', 'medicines.html?id=m9eb&vnr=131443', True, group='group.html?g=2203&h=1'), row('Atarax', 'laake/Y.html?b=2&a=1'))
+    head = short_list(browser, row('Aprepitant STADA', './medicines.html?id=m9eb&vnr=131443#top', True, group='./group.html?h=1&g=2203'), row('Atarax', './laake/Y.html?a=1&b=2#x'))
+    assert base and check_layout.compare(head, base) == []
+
+
+def test_a_link_without_a_package_number_names_the_row_by_its_address(browser):
+    base = short_list(browser, row('Row', 'laake/X.html?a=1&b=2', True), row('Other', 'laake/Y.html'))
+    assert {f['row'] for f in base} == {'link:/laake/X.html?a=1&b=2'}
+    assert check_layout.compare(short_list(browser, row('Row', './laake/X.html?b=2&a=1#a', True), row('Other', 'laake/Y.html')), base) == []
+    assert check_layout.compare(short_list(browser, row('Row', 'laake/X.html?a=1&b=2&utm=1', True), row('Other', 'laake/Y.html')), base)   # another link: another key
+    assert check_layout.compare(short_list(browser, row('Row', 'laake/X.html?a=1&b=2'), row('Other', 'laake/Y.html', True)), base)       # the fault moved to another key
+
+
+def test_a_link_that_selects_another_result_is_another_row(browser):
+    base = short_list(browser, row('Triage', 'shortages.html?impact=substitute', True), row('Triage', 'shortages.html?impact=nogroup'))
+    head = short_list(browser, row('Triage', 'shortages.html?impact=substitute'), row('Triage', 'shortages.html?impact=nogroup', True))
+    assert [n['row'] for n in check_layout.compare(head, base)] == ['link:/shortages.html?impact=nogroup']
+
+
+def test_rows_of_one_package_count_together_and_a_reorder_is_no_fault(browser):
+    href = 'medicine.html?vnr=010168'
+    both = lambda a, b: (row('Atarax', href, a), row('Atarax', href, b))
+    base = short_list(browser, *both(True, False))
+    assert check_layout.compare(short_list(browser, *reversed(both(True, False))), base) == []
+    assert [(n['base'], n['head']) for n in check_layout.compare(short_list(browser, *both(True, True)), base)] == [(len(base), 2 * len(base))]   # a second fault on a repeated package
+
+
+def test_a_second_clean_link_of_one_package_is_no_fault(browser):
+    """The replay of the review: adding a clean row of Atarax to the list changed the identity of the rows that were there."""
+    href = 'medicine.html?vnr=010168'
+    base = short_list(browser, row('Aprepitant STADA', 'medicines.html?vnr=131443', True), row('Atarax', href, True))
+    for rows in ((row('Atarax', href), row('Aprepitant STADA', 'medicines.html?vnr=131443', True), row('Atarax', href, True)),
+                 (row('Aprepitant STADA', 'medicines.html?vnr=131443', True), row('Atarax', href, True), row('Atarax', href))):
+        head = short_list(browser, *rows)
+        assert base and check_layout.compare(head, base) == []
+
+
+def test_a_reorder_of_linked_and_linkless_rows_is_no_fault(browser):
+    rows = [row('Atarax', 'medicine.html?vnr=010168', True), row('Plain label'), row('Aprepitant STADA', 'medicines.html?vnr=131443', True), row('Other label', kind=True)]
+    assert check_layout.compare(short_list(browser, *reversed(rows)), short_list(browser, *rows)) == []
+
+
+TRIAGE = {'substitute': 1200, 'no_alternative': 300, 'nogroup': 45, 'vet': 80}
+WIDE = '<span class="probe-wide" style="display:block;width:370px;flex:none;height:2px"></span>'
+
+
+def triage_section(order, wide=''):
+    """The real triage list of For professionals (pages.triage_list), with its rows in the given order. `wide` goes into the substitute row."""
+    import pages
+    items = re.findall(r'<li>.*?</li>', pages.triage_list(TRIAGE))
+    items = [item.replace('</a></li>', wide + '</a></li>') if 'tri-substitute' in item else item for item in items]
+    return ('<section class="triage" id="triage" aria-labelledby="triage-title"><h2 id="triage-title">Interchangeable packages in the data</h2>'
+            f'<ul class="triage-list" id="triage-list">{"".join(items[i] for i in order)}</ul></section>')
+
+
+def test_a_reordered_triage_list_keeps_its_unchanged_overflow_at_390_px(browser):
+    base = layout_faults(browser, triage_section([0, 1, 2], WIDE), 390)
+    head = layout_faults(browser, triage_section([2, 1, 0], WIDE), 390)
+    overflow = [f for f in base if f['rule'] == 'overflows-container' and 'probe-wide' in f['element']]
+    assert len(overflow) == 1 and overflow[0]['value'] == 10
+    assert check_layout.compare(head, base) == [] and check_layout.compare(base, base) == []
+
+
+# ---- Rows without a package number, link or key, and elements outside rows: only the count of each kind
+def plain(label, detail=True):
+    return f'<li><span>{label}</span> {DETAIL if detail else ""}</li>'
+
+
+def sections(*parts):
+    """[(heading, [row, ...]), ...] as sections without id: a heading and a list of rows each."""
+    return ''.join(f'<section><h2>{heading}</h2><ul>{"".join(rows)}</ul></section>' for heading, rows in parts)
+
+
+def test_a_heading_or_label_that_is_reworded_makes_no_new_fault(browser):
+    rows = [plain('English'), plain('Finnish'), plain('Swedish', detail=False)]
+    base = layout_faults(browser, sections(('Download', rows), ('Other pages', rows)), 390)
+    head = layout_faults(browser, sections(('Get the data file', rows), ('Further pages', rows)), 390)
+    assert len(base) == 4 and check_layout.compare(head, base) == []
+    label = layout_faults(browser, sections(('Download', [plain('Englisch'), plain('Finnish'), plain('Swedish', detail=False)]), ('Other pages', rows)), 390)
+    assert check_layout.compare(label, base) == []
+
+
+def test_a_plain_section_added_before_a_section_is_no_fault(browser):
+    """The replay of the review: a plain section added before Download made every fault of the sections after it a new one."""
+    rows = [plain('English'), plain('Finnish'), plain('Swedish', detail=False)]
+    page = lambda *parts: layout_faults(browser, sections(*parts), 390)
+    base = page(('Files', rows), ('Download', rows))
+    assert len(base) == 4
+    assert check_layout.compare(page(('Notes', [plain('Plain', detail=False)]), ('Files', rows), ('Download', rows)), base) == []
+    assert check_layout.compare(page(('Files', rows), ('Notes', [plain('Plain', detail=False)]), ('Download', rows)), base) == []
+
+
+def test_a_new_fault_on_a_row_without_a_key_raises_the_count(browser):
+    base = layout_faults(browser, sections(('List', [plain('First'), plain('Second', detail=False), plain('Third', detail=False)])), 390)
+    more = layout_faults(browser, sections(('List', [plain('First'), plain('Second'), plain('Third', detail=False)])), 390)
+    moved = layout_faults(browser, sections(('List', [plain('Third', detail=False), plain('Second', detail=False), plain('First')])), 390)
+    assert len(base) == 1 and check_layout.compare(moved, base) == []
+    new = check_layout.compare(more, base)
+    assert [(n['row'], n['rule'], n['base'], n['head']) for n in new] == [('', 'list-row-text', 1, 2)] and len(new[0]['faults']) == 2
+
+
+def test_a_fault_that_moves_between_rows_without_a_key_is_not_reported(browser):
+    """The accepted limit: the count of the kind is the same."""
+    base = layout_faults(browser, sections(('List', [plain('First'), plain('Second', detail=False)])), 390)
+    head = layout_faults(browser, sections(('List', [plain('First', detail=False), plain('Second')])), 390)
+    assert len(base) == 1 and check_layout.compare(head, base) == []
+
+
+def test_a_fault_outside_a_row_is_counted_by_its_kind(browser):
+    small = lambda n: '<p style="font-size:13px">Tiny</p>' * n
+    base = layout_faults(browser, small(1))
+    assert check_layout.compare(layout_faults(browser, small(1)), base) == []
+    assert [(n['row'], n['rule'], n['base'], n['head']) for n in check_layout.compare(layout_faults(browser, small(2)), base)] == [('', 'small-text', 1, 2)]
+
+
+def test_a_link_that_only_points_inside_the_page_does_not_name_a_row(browser):
+    row_with = lambda detail: f'<li><a href="#top">Top</a> {detail}</li>'
+    base = layout_faults(browser, f'<ul>{row_with(DETAIL)}{row_with("")}</ul>')
+    assert len(base) == 1 and base[0]['row'] == ''
+    assert check_layout.compare(layout_faults(browser, f'<ul>{row_with("")}{row_with(DETAIL)}</ul>'), base) == []
+    assert check_layout.compare(layout_faults(browser, f'<ul>{row_with(DETAIL)}{row_with(DETAIL)}</ul>'), base)
