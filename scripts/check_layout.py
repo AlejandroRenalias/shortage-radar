@@ -60,12 +60,42 @@ const path = e => {
   for (let x = e; x && x !== document.body && parts.length < 4; x = x.parentElement) { parts.unshift(one(x) + (x.id && typeof x.className === 'string' && x.className.trim() ? '#' + x.id : '')); if (x.id) break; }
   return parts.join(' > ') || 'body';
 };
-// Which row of a list or table the element is in: the link of its package (its VNR), else its words. Rows that look alike are told apart by it.
+// Which row of a list or table the element is in, as a key that stays the same when the row is written in another way or moves.
+// The package number (VNR) is the key: from a data attribute, else from the `vnr` of a link. A row with another link has the resolved
+// address of the link, without ./, fragment and query (only `id` and `g` stay). A row without a link has its own id or data key, else its
+// words without case, punctuation and extra spaces. A VNR can stand in several rows: the id or data key of the row then tells them apart,
+// else the place of the row among the rows of its list that have the same key.
+const ROW_DATA = /^data-(.*-)?(id|key|vnr|notice|row)$/;
+const squash = s => s.toLowerCase().replace(/[\p{P}\p{S}]+/gu, ' ').replace(/\s+/g, ' ').trim();
+const listOf = r => (r.parentElement || document.body).closest('table, ul, ol, section') || document.body;
+// The words of the row, each text on its own so that a neighbour does not run into it.
+const words = row => { const out = [], w = document.createTreeWalker(row, NodeFilter.SHOW_TEXT); while (w.nextNode()) out.push(w.currentNode.textContent); return out.join(' '); };
+const rowKeys = new Map();
+const baseKey = row => {
+  const own = [...row.attributes].filter(a => ROW_DATA.test(a.name) && a.value.trim());
+  let vnr = (own.find(a => a.name === 'data-vnr') || {value: ''}).value.trim(), page = '';
+  for (const a of row.querySelectorAll('a[href]')) {
+    let u; try { u = new URL(a.getAttribute('href'), /^(https?|file):/.test(document.baseURI) ? document.baseURI : 'http://page.invalid/'); } catch (_) { continue; }
+    if (!vnr && u.searchParams.get('vnr')) vnr = u.searchParams.get('vnr').trim();
+    if (!page) page = u.pathname + ['id', 'g'].filter(k => u.searchParams.has(k)).map((k, i) => (i ? '&' : '?') + k + '=' + u.searchParams.get(k)).join('');
+  }
+  const data = own.filter(a => a.name !== 'data-vnr').sort((a, b) => a.name < b.name ? -1 : 1).map(a => a.name.slice(5) + '=' + a.value.trim()).join('&') || (row.id ? 'id=' + row.id : '');
+  const main = vnr ? 'vnr:' + vnr : page ? 'link:' + page : data ? '' : 'text:' + squash(words(row));
+  return {main, data, whole: main + (data ? '|' + data : '')};
+};
 const rowOf = e => {
   const row = e.closest('tr, article, li');
   if (!row) return '';
-  const link = [...row.querySelectorAll('a[href]')].find(a => /[?&](vnr|id|g)=/.test(a.getAttribute('href'))) || row.querySelector('a[href]');
-  return link ? link.getAttribute('href') : row.textContent.replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (!rowKeys.has(row)) {
+    const list = listOf(row), seen = new Map();
+    for (const r of list.querySelectorAll('tr, article, li')) {
+      if (listOf(r) !== list) continue;
+      const k = baseKey(r), n = seen.get(k.whole) || 0;
+      seen.set(k.whole, n + 1);
+      rowKeys.set(r, k.data ? k.whole : k.whole + '#' + n);
+    }
+  }
+  return rowKeys.get(row) || '';
 };
 // One fault for each rule and element, with its worst value.
 const add = (rule, e, value, text) => {

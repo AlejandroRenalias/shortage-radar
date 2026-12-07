@@ -351,3 +351,73 @@ def test_a_row_detail_that_moves_to_another_row_is_a_new_fault(browser):
 def test_a_row_detail_that_stays_on_its_row_is_the_base_fault(browser):
     kind = KIND.format('Capsule', 'Digestive and metabolic medicines')
     assert check_layout.compare(shortage_list(browser, kind, ''), shortage_list(browser, kind, '')) == []
+
+
+# ---- How a row is named: by its package, not by how its link or its words are written
+def row(name, href='', kind=False, attrs='', group=''):
+    link = f'<a class="row-name" href="{href}">{name}</a>' if href else f'<span class="row-name">{name}</span>'
+    more = f'<a class="row-group" href="{group}">Packages of this group</a>' if group else ''
+    return (f'<tr class="row row-now" {attrs}><th scope="row" class="cell-med">{link}<span class="row-spec"><span>80&nbsp;mg</span></span>'
+            f'{KIND.format("Capsule", "Digestive") if kind else ""}{more}</th></tr>')
+
+
+def faults_of(browser, *rows, sections=1):
+    css = (ROOT / 'site/style.css').read_text(encoding='utf-8')
+    body = ''.join(f'<table class="short-table"><tbody>{r}</tbody></table>' for r in rows) if sections > 1 else f'<table class="short-table"><tbody>{"".join(rows)}</tbody></table>'
+    html = f'<!doctype html><html data-page="shortages"><head><meta name="viewport" content="width=device-width"><style>{css}</style></head><body><main>{body}</main></body></html>'
+    view = opened(browser, html, 1440)
+    found = [f for f in check_layout.judge(view.evaluate(check_layout.probe_script()), 'shortages.html', 'en', 1440) if f['rule'] == 'list-row-text']
+    view.close()
+    return found
+
+
+def test_a_link_written_with_a_dot_slash_is_the_same_row(browser):
+    base = faults_of(browser, row('Aprepitant STADA', 'medicines.html?id=m9eb&amp;vnr=131443', True, group='group.html?g=2203'), row('Atarax', 'medicine.html?vnr=010168'))
+    head = faults_of(browser, row('Aprepitant STADA', './medicines.html?id=m9eb&amp;vnr=131443#top', True, group='./group.html?g=2203'), row('Atarax', './medicine.html?vnr=010168'))
+    assert base and check_layout.compare(head, base) == []
+
+
+def test_a_link_without_a_package_number_is_compared_by_its_address(browser):
+    base = faults_of(browser, row('Aprepitant STADA', 'laake/X.html', True), row('Atarax', 'laake/Y.html'))
+    head = faults_of(browser, row('Aprepitant STADA', './laake/X.html?utm=1#a', True), row('Atarax', './laake/Y.html'))
+    assert base and check_layout.compare(head, base) == []
+    moved = faults_of(browser, row('Aprepitant STADA', 'laake/X.html'), row('Atarax', 'laake/Y.html', True))
+    assert check_layout.compare(moved, base)
+
+
+def test_a_label_that_gains_a_colon_is_the_same_row(browser):
+    base = faults_of(browser, row('Aprepitant  STADA', kind=True), row('Atarax'))
+    head = faults_of(browser, row('Aprepitant STADA:', kind=True), row('Atarax'))
+    assert base and check_layout.compare(head, base) == []
+
+
+def test_a_fault_that_moves_between_rows_with_the_same_words_is_new(browser):
+    first, second = 'data-notice="n1"', 'data-notice="n2"'
+    base = faults_of(browser, row('Same label', kind=True, attrs=first), row('Same label', attrs=second))
+    head = faults_of(browser, row('Same label', attrs=first), row('Same label', kind=True, attrs=second))
+    assert base and len(check_layout.compare(head, base)) == len(head)
+
+
+def test_two_rows_of_one_package_are_not_merged(browser):
+    href = 'medicine.html?vnr=010168'
+    both = lambda a, b: (row('Atarax', href, a, 'data-notice="n1"'), row('Atarax', href, b, 'data-notice="n2"'))
+    base = faults_of(browser, *both(True, False))
+    head = faults_of(browser, *both(True, True))
+    assert len(check_layout.compare(head, base)) == len([f for f in head if f['row'].endswith('n2')]) > 0   # the second row is new, not hidden by the first
+    swapped = faults_of(browser, *reversed(both(True, False)))
+    assert check_layout.compare(swapped, base) == []                                                          # a reorder is no fault
+
+
+def test_two_rows_of_one_package_without_a_data_key_are_told_apart_by_their_place(browser):
+    href = 'medicine.html?vnr=010168'
+    base = faults_of(browser, row('Atarax', href, True), row('Atarax', href))
+    head = faults_of(browser, row('Atarax', href, True), row('Atarax', href, True))
+    assert len(check_layout.compare(head, base)) == len([f for f in head if f['row'].endswith('#1')]) > 0
+    assert check_layout.compare(base, base) == []
+    in_two_lists = faults_of(browser, row('Atarax', href, True), row('Atarax', href, True), sections=2)
+    assert len({f['row'] for f in in_two_lists}) == 1 and len(in_two_lists) == 2 * len(base)
+
+
+def test_a_reorder_of_linked_and_linkless_rows_is_no_fault(browser):
+    rows = [row('Atarax', 'medicine.html?vnr=010168', True), row('Plain label'), row('Aprepitant STADA', 'medicines.html?vnr=131443', True)]
+    assert check_layout.compare(faults_of(browser, *reversed(rows)), faults_of(browser, *rows)) == []
