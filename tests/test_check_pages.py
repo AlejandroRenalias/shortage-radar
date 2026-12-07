@@ -429,6 +429,16 @@ def research_base(browser, tmp_path_factory):
     return research_checkout(tmp_path_factory.mktemp('base'))
 
 
+def visit_count(out):
+    return int(re.match(r'(\d+) visits in', out).group(1))
+
+
+@pytest.fixture(scope='module')
+def base_visits(research_base):
+    """The visits of the page and its questions in the source as it is, whatever number of questions it has."""
+    return visit_count(page_check(research_base, research_base)[1])
+
+
 def test_the_five_questions_pass_against_themselves(research_base, tmp_path):
     code, out = page_check(research_checkout(tmp_path), research_base)
     assert code == 0, out
@@ -438,19 +448,19 @@ def test_the_five_questions_pass_against_themselves(research_base, tmp_path):
 @pytest.mark.parametrize('entry', [SIXTH, SIXTH.replace("'a'", '"a"').replace("id: 'new-one'", 'id: "new-one"'),
                                    "  {key:'a',id:`new-one`,text:'rsA',value:()=>'1',body:()=>[el('p','rs-answer','A sixth answer')]},\n"],
                          ids=['single quotes', 'double quotes', 'backticks, no spaces'])
-def test_a_new_valid_question_is_visited_and_is_no_fault_or_loss(research_base, tmp_path, entry):
+def test_a_new_valid_question_is_visited_and_is_no_fault_or_loss(research_base, base_visits, tmp_path, entry):
     code, out = page_check(research_checkout(tmp_path, sixth=entry), research_base)
     assert code == 0, out
     assert '0 losses' in out and 'research question' not in out
     assert 'Layout: 0 fault counts above the base' in out
-    assert out.startswith('7 visits in'), out  # the page and six questions: the new one is visited whatever the source style
+    assert visit_count(out) == base_visits + 1, out  # the new question is visited, whatever the source style
 
 
-def test_a_new_question_is_visited_on_the_head_only(research_base, tmp_path):
-    """The page and the five questions are visited on both sites; the sixth only on the head (24 base views: 6 pages, 2 languages, 2 loads)."""
+def test_a_new_question_is_visited_on_the_head_only(research_base, base_visits, tmp_path):
+    """The page and its questions are visited on both sites; the new one only on the head, so the base has one visit fewer (4 views each)."""
     head = research_checkout(tmp_path, sixth=SIXTH)
     _, out = page_check(head, research_base)
-    assert out.startswith('7 visits in') and '24 base page views compared; 0 losses' in out, out
+    assert visit_count(out) == base_visits + 1 and f'{4 * base_visits} base page views compared; 0 losses' in out, out
 
 
 def test_a_new_question_whose_hash_matches_nothing_fails(research_base, tmp_path):
