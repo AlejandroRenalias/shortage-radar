@@ -55,7 +55,7 @@ def packs(**markets):
 
 def record(market='yes', old=(), **product):
     """A register record; with no `product` it says nothing the register search can use (the Kanta search is tested on its own)."""
-    return {'market': market, 'old': set(old), 'products': [dict({'substances': ['Testine'], 'atc': 'A01AA01', 'form': 'x', 'form_id': '', 'strength': '', 'human': True}, **product)] if product else []}
+    return {'market': market, 'old': set(old), 'products': [dict({'substances': ['Testine'], 'atc': 'A01AA01', 'form': 'x', 'form_id': '', 'strength': '', 'human': True, 'group': ''}, **product)] if product else []}
 
 
 def ask(current, medicines, register=None, members=None):
@@ -100,9 +100,47 @@ def test_a_record_without_a_vnr_does_not_decide_for_its_old_number():
     assert question_a([notice('1')], register, {}, {'1': med(), '2': med()})['count'] == 0
 
 
-def test_an_old_number_of_a_listed_package_is_not_another_pack():
+def test_only_a_checked_old_number_makes_a_pack_the_listed_one():
+    """build.register puts `package_vnr` on a notice only when the old number and the current number name one register record."""
     register = {'2': record(old={'1'})}
-    assert question_a([notice('1', current_vnr='2')], register, {}, {'1': med(), '2': med()})['count'] == 1
+    assert question_a([notice('1', package_vnr='2')], register, {}, {'1': med(), '2': med()})['count'] == 1     # checked: the same package
+    assert question_a([notice('2', package_vnr='2', package_aliases=['1'])], register, {}, {'1': med(), '2': med()})['count'] == 1    # the listed one is the current number; its checked old number is the same package
+    assert question_a([notice('2', package_vnr='2')], {'2': record(old={'1'})}, {}, {'1': med(), '2': med()})['count'] == 0       # an old number that is not checked may be a pack of its own
+    assert question_a([notice('1', current_vnr='2')], register, {}, {'1': med(), '2': med()})['count'] == 0      # only named by the register: another pack
+    assert question_a([notice('1')], register, {}, {'1': med(), '2': med()})['count'] == 0
+
+
+def test_a_register_pack_that_claims_the_listed_number_as_an_old_one_is_another_pack_until_checked():
+    claim = record(old=('1',), **SAME)
+    medicines = {'1': med()}
+    assert ask([notice('1')], medicines, {'1': record(), '8': claim})['count'] == 0
+    assert ask([notice('1', package_vnr='8')], medicines, {'1': record(), '8': claim})['count'] == 1
+
+
+def test_a_notice_that_lost_its_fields_to_a_disagreement_still_finds_the_pack():
+    bare = {k: v for k, v in notice('1').items() if k not in ('substances', 'atc', 'strength', 'form', 'name')}
+    own = record(**dict(SAME, substances=['Quetiapine']))
+    other = (notice('9', atc='A01AA01'), med(substances=('9',), atc='A01AA01', form='11'))     # a notice that has its ATC code, as the others do
+    both = lambda register: question_a([bare, other[0]], register, {}, {'1': med(), '9': other[1]})['rows']
+    assert both({'1': own, '9': record(), '8': record(**SAME)}) == []
+    assert [r['vnr'] for r in both({'1': own, '9': record(), '8': record(**dict(SAME, strength='100 mg'))})] == ['1', '9']
+
+
+def test_an_unresolved_substitution_group_withholds_the_claim():
+    members = {'0007': [{'vnr': '3', 'old': set()}]}
+    medicines = {'1': med()}
+    assert ask([notice('1', substitution_group=None)], medicines, {'1': record(), '3': record('no')}, members)['count'] == 0   # unknown, whatever the members say
+    assert ask([notice('1', group='')], medicines, {'1': record(), '3': record('no')}, members)['count'] == 1                    # the register gives no group
+
+
+def test_every_possible_group_of_the_number_is_checked():
+    members = {'0007': [{'vnr': '3', 'old': set()}], '0008': [{'vnr': '4', 'old': set()}]}
+    own = record(**dict(SAME, group='0008'))
+    medicines = {'1': med()}
+    free_in_other = {'1': own, '3': record('no'), '4': record('yes')}
+    assert ask([notice('1', group='0007')], medicines, free_in_other, members)['count'] == 0
+    assert ask([notice('1', group='0007')], medicines, dict(free_in_other, **{'4': record('no')}), members)['count'] == 1
+    assert ask([notice('1', group='0007')], medicines, dict(free_in_other, **{'3': record('yes'), '4': record('no')}), members)['count'] == 0
 
 
 def test_a_free_package_of_the_substitution_group_disqualifies():
@@ -208,7 +246,7 @@ def test_the_register_gives_the_identity_of_every_package(tmp_path):
                     '<Pakkaus Laakevalmiste-ref="P"><Kaupanolo><Kaupan>0</Kaupan></Kaupanolo><Pakkaus_Laakeaine Laakeaine-ref="S"/></Pakkaus></r>', encoding='utf-8')
     found = {}
     build.register(path, set(), packs=found, day='2026-12-05')
-    identity = {'substances': ['Isotretinoin'], 'atc': 'D10BA01', 'form': 'kapseli, pehmeä', 'form_id': '1', 'strength': '20 mg', 'human': True}
+    identity = {'substances': ['Isotretinoin'], 'atc': 'D10BA01', 'form': 'kapseli, pehmeä', 'form_id': '1', 'strength': '20 mg', 'human': True, 'group': ''}
     assert found['838112'] == {'old': set(), 'market': 'yes', 'products': [identity]}
     assert [r['market'] for k, r in found.items() if k.startswith('#')] == ['no']
 

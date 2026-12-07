@@ -147,7 +147,8 @@ def check_atc(current, medicines):
 
 
 def _medicine_of(medicines, event):
-    return medicines.get(event.get('current_vnr') or event['NordicArticleNumber']) or medicines.get(event['NordicArticleNumber'])
+    """The Kanta entry of the listed package: by its own number, or by the number that the register has checked to be the same package."""
+    return medicines.get(event.get('package_vnr') or event['NordicArticleNumber']) or medicines.get(event['NordicArticleNumber'])
 
 
 # ---- a
@@ -155,15 +156,16 @@ def question_a(current, register_packs, members, medicines):
     """{'count', 'total', 'rows'}: of `total` medicines with an ongoing notice, `count` have no other pack. `current` are the notices on the
     list, `register_packs` and `members` come from build.register, `medicines` from kanta.medicines."""
     check_atc(current, medicines)
+    # A package is the listed one by its own number, or by a number that build.register has checked to be the same package (`package_vnr`, `package_aliases`).
+    # A register record that merely names a listed number as an old one is another package until that is checked.
     listed = {e['NordicArticleNumber'] for e in current}
-    listed |= {e['current_vnr'] for e in current if e.get('current_vnr')}
-    old = {x: vnr for vnr, p in register_packs.items() if not vnr.startswith('#') for x in p['old'] if x not in register_packs}
+    listed |= {e['package_vnr'] for e in current if e.get('package_vnr')}
+    listed |= {number for e in current for number in e.get('package_aliases') or []}
 
     def could_be_free(vnr):
         """Not on the shortage file and not surely off the market. A package the register does not know could be."""
-        record = register_packs.get(vnr) or register_packs.get(old.get(vnr))
-        aliases = {vnr, old.get(vnr)} | (record['old'] if record else set())
-        return not aliases & listed and (record is None or record['market'] != 'no')
+        record = register_packs.get(vnr)
+        return vnr not in listed and (record is None or record['market'] != 'no')
 
     free_by_substances, free_by_atc, unplaced = {}, {}, []
     for vnr, m in medicines.items():
@@ -193,13 +195,14 @@ def question_a(current, register_packs, members, medicines):
                 register_partial.append(p)     # the substance or the ATC code is missing: it could be any medicine
 
     def other_in_register(med, event):
-        words = substance_words((event.get('substances') or '').split(', '))
+        own = register_packs.get(event.get('package_vnr') or event['NordicArticleNumber']) or register_packs.get(event['NordicArticleNumber']) or {'products': []}
+        # Where records of one number disagree, the notice has only the fields they share: every record of the number speaks for the package.
+        wordsets = {substance_words((event.get('substances') or '').split(', '))} | {substance_words(p['substances']) for p in own['products']}
         strength = (event.get('strength') or '').strip() or med['strength']
-        own = register_packs.get(event.get('current_vnr') or event['NordicArticleNumber']) or {'products': []}
         codes = {p['form_id'] for p in own['products'] if p.get('form_id')}
         # A homeopathic product could be this medicine only if its potency is written as the very strength.
         homeopathic = [p for p in register_homeopathic if strength_signature(p['strength']) == strength_signature(strength)]
-        same = register_by_words.get(words, []) + register_by_atc.get(event.get('atc'), []) + register_by_atc.get(med['atc'], []) + register_partial + homeopathic
+        same = [p for words in wordsets for p in register_by_words.get(words, [])] + register_by_atc.get(event.get('atc'), []) + register_by_atc.get(med['atc'], []) + register_partial + homeopathic
         return any(not forms_differ(p, codes, event.get('form', '')) and not strengths_differ(p['strength'], strength) for p in same)
 
     def other_pack(med, event):
@@ -208,8 +211,12 @@ def question_a(current, register_packs, members, medicines):
         same = free_by_substances.get(med['substances'], []) + free_by_atc.get(med['atc'], []) + unplaced
         if any((not m['form'] or m['form'] == med['form']) and not strengths_differ(m['strength'], med['strength']) for m in same):
             return True
-        own = {event['NordicArticleNumber'], event.get('current_vnr')}
-        return any(p['vnr'] not in own and could_be_free(p['vnr']) for p in members.get(event.get('substitution_group') or None, []))
+        if event.get('substitution_group') is None:
+            return True     # the records of the number disagree on the group, so it is not known: do not say there is no other pack
+        own = {event['NordicArticleNumber'], event.get('package_vnr')}
+        record = register_packs.get(event.get('package_vnr') or event['NordicArticleNumber']) or {'products': []}
+        groups = {event['substitution_group']} | {p['group'] for p in record['products'] if p.get('group')}
+        return any(p['vnr'] not in own and could_be_free(p['vnr']) for group in groups if group for p in members.get(group, []))
 
     found = {}
     for e in one_per_vnr(current):

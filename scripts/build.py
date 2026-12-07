@@ -169,7 +169,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     When `names` is a dict, it is filled with {'trade': Counter of every trade name, 'substances': Counter of every active substance name,
     'strengths': {trade name: set of the strengths the register writes for it}} for the name index (`name_index`).
     When `packs` is a dict, it is filled for every package record with {vnr: {'market': triage.market_state, 'old': set of old VNRs,
-    'products': [{'substances', 'atc', 'form', 'form_id', 'strength', 'human'}]}} for the research page (research.py). A record without a VNR gets a key
+    'products': [{'substances', 'atc', 'form', 'form_id', 'strength', 'human', 'group'}]}} for the research page (research.py). A record without a VNR gets a key
     of its own that starts with `#`.
     `day` (default: today in Helsinki) is the day the register is read for; see triage.is_available_alternative.
     """
@@ -245,7 +245,8 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
             record['old'].update(x for x in c[2] if x)
             product = products.get(ref, {})
             record['products'].append({'substances': [s for r in refs for s in substances.get(r, []) if s], 'atc': product.get('atc', ''),
-                                       'form': product.get('form', ''), 'form_id': product.get('form_id', ''), 'strength': product.get('strength', ''), 'human': human.get(ref)})
+                                       'form': product.get('form', ''), 'form_id': product.get('form_id', ''), 'strength': product.get('strength', ''), 'human': human.get(ref),
+                                       'group': group_key(product) or ''})
     # Give lookup and actions an alias only when both the old number and its assigned current number identify one register record.
     identities = [{'product': c[0], 'vnr': c[1], 'old': c[2]} for c in candidates]
     relevant = {old for p in identities if p['vnr'] in wanted or p['old'] & wanted for old in p['old']}
