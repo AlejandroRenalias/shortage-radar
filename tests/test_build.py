@@ -375,7 +375,7 @@ def test_build_writes_the_name_index(tmp_path, monkeypatch):
     monkeypatch.setattr(build, 'load_snapshots', lambda: ([('2026-11-01', [row()])], set()))
     monkeypatch.setattr(build, 'read_rss_counts', lambda: [])
 
-    def fake_register(path, wanted, current, members, details, day, names):
+    def fake_register(path, wanted, current, members, details, day, names, packs):
         names['trade'].update(['Panadol', 'Lantus'])
         names['strengths'].update({'Panadol': {'500 mg'}})
         names['substances'].update(['Paracetamol'])

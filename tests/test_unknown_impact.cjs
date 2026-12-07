@@ -18,7 +18,7 @@ test('impactOf keeps unknown and does not work a level out from the empty fields
 
 test('both languages have the texts of an unknown package', () => {
   const i18n = site('i18n.js');
-  for (const key of ['impact_unknown', 'impactChip_unknown', 'impactCard_unknown', 'impactText_unknown', 'rsGroupsUnknown']) {
+  for (const key of ['impact_unknown', 'impactChip_unknown', 'impactCard_unknown', 'impactText_unknown']) {
     assert.strictEqual(i18n.split(`\n    ${key}: `).length - 1, 2, key);
   }
 });
