@@ -68,7 +68,8 @@ const path = e => {
 //      another row);
 //   3. its own id or data key;
 //   4. its place: the list it is in, told by its id or data key, else by the id or data key of its section, else by the number of the section
-//      and the number of the list in it, and the number of the row among the rows of the list that have no key;
+//      and the number of the list in it; and the row's tag and class names. Rows of one list with the same tag and classes and none of 1 to 3
+//      cannot be told apart: they count together, so the faults of the list stay as many and as bad when such rows are reordered;
 //   5. only for a row that is in no list and no section: its words, without case, punctuation and extra spaces.
 // Heading and label words are never part of a key from 1 to 4. A VNR or link can stand in several rows: the id or data key of the row then
 // tells them apart (a key can have both), else the list and the number of the row among those with the same key.
@@ -136,7 +137,7 @@ const rowOf = e => {
       const where = listKeyOf(list);
       if (own) rowKeys.set(r, total.get(own) > 1 ? own + '#' + next('k ' + where + ' ' + own) + ' in ' + where : own);
       else if (list === document.body) rowKeys.set(r, 'text:' + squash(words(r)) + '#' + next('t ' + squash(words(r))));
-      else rowKeys.set(r, 'row ' + next('p ' + where) + ' in ' + where);
+      else rowKeys.set(r, r.tagName.toLowerCase() + [...r.classList].sort().map(c => '.' + c).join('') + ' in ' + where);
     }
   }
   return rowKeys.get(row) || '';

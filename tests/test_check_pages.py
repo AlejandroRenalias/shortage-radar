@@ -516,10 +516,19 @@ def test_a_label_word_that_changes_in_a_row_without_a_key_is_the_same_row(browse
     assert len(base) == 1 and check_layout.compare(head, base) == []
 
 
-def test_a_fault_that_moves_to_another_row_without_a_key_is_new(browser):
-    base = layout_faults(browser, sections(('List', [plain('First'), plain('Second', detail=False)])), 390)
-    head = layout_faults(browser, sections(('List', [plain('First', detail=False), plain('Second')])), 390)
-    assert len(base) == len(head) == 1 and check_layout.compare(head, base) == head
+def test_rows_without_a_key_are_told_by_their_list_and_count_together(browser):
+    """Rows that nothing tells apart are interchangeable: a reorder is no fault, one more fault or a worse one in the list is."""
+    base = layout_faults(browser, sections(('List', [plain('First'), plain('Second', detail=False), plain('Third', detail=False)])), 390)
+    moved = layout_faults(browser, sections(('List', [plain('Third', detail=False), plain('Second', detail=False), plain('First')])), 390)
+    more = layout_faults(browser, sections(('List', [plain('First'), plain('Second'), plain('Third', detail=False)])), 390)
+    assert len(base) == 1 and check_layout.compare(moved, base) == [] and len(check_layout.compare(more, base)) == 1
+
+
+def test_rows_without_a_key_with_other_classes_are_not_interchangeable(browser):
+    row = lambda cls, detail: f'<li class="{cls}">{DETAIL if detail else ""}</li>'
+    base = layout_faults(browser, f'<ul>{row("a", True)}{row("b", False)}</ul>')
+    head = layout_faults(browser, f'<ul>{row("a", False)}{row("b", True)}</ul>')
+    assert check_layout.compare(head, base) == head and check_layout.compare(base, base) == []
 
 
 def test_the_same_row_in_another_section_is_another_place(browser):
@@ -550,7 +559,8 @@ def test_a_link_that_only_points_inside_the_page_does_not_name_a_row(browser):
     row_with = lambda anchor, detail: f'<li><a href="{anchor}">Top</a> {detail}</li>'
     base = layout_faults(browser, f'<ul>{row_with("#top", DETAIL)}{row_with("#top", "")}</ul>')
     head = layout_faults(browser, f'<ul>{row_with("#top", "")}{row_with("#top", DETAIL)}</ul>')
-    assert len(base) == 1 and check_layout.compare(head, base) == head
+    assert len(base) == 1 and base[0]['row'] == 'li in ul#0' and check_layout.compare(head, base) == []   # told by its place, not by the anchor
+    assert check_layout.compare(layout_faults(browser, f'<ul>{row_with("#top", DETAIL)}{row_with("#top", DETAIL)}</ul>'), base)
 
 
 def test_the_order_of_the_parameters_of_a_repeated_name_is_fixed(browser):
