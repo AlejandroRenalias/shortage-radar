@@ -62,12 +62,14 @@ const textOf = e => {
 };
 // A button or link that can be seen: its own box is not cut away or transparent.
 const visible = e => shown(e) && !!seenPart(boxOf(e).getBoundingClientRect(), boxOf(e), false);
-const items = [];
+const items = [], menu = [];
 for (const e of document.body.querySelectorAll('button, input:not([type=hidden]), select, textarea, summary, [role=button], a.btn')) {
   const field = ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.tagName);
   if (field ? !shown(e) : !visible(e)) continue;
   const label = e.getAttribute('aria-label') || (field ? [...(e.labels || [])].map(textOf).join(' ') || e.getAttribute('placeholder') || e.name || e.id : textOf(e));
   items.push([field ? 'field' : 'button', clean(label) + (['radio', 'checkbox'].includes(e.type) ? ` [${e.value}]` : '')]);
+  // The button of a research question: which question it opens, so that its loss goes with the loss of that question.
+  if (!field && e.matches('.rs-q')) menu.push([clean(label), e.getAttribute('data-q') || '']);
 }
 for (const a of document.body.querySelectorAll('header a[href], nav a[href], footer a[href]'))
   if (visible(a)) items.push(['menu link', clean(a.getAttribute('aria-label') || textOf(a))]);
@@ -80,7 +82,7 @@ const warnings = new Set([...noticed].map(textOf));
 const texts = typeof copy === 'object' ? copy[document.documentElement.lang] || {} : {};
 for (const key of keys) if (typeof texts[key] === 'string' && page.includes(clean(texts[key]))) warnings.add(clean(texts[key]));
 for (const text of [...warnings, ...raw]) if (text) items.push(['warning', text]);
-return {items, text: page};
+return {items, text: page, menu};
 }'''
 
 
@@ -123,11 +125,14 @@ def allowed(lost, entry):
 
 
 def judge(losses, entries):
-    """(losses that no entry names, entries that name no loss). A loss is {address, lang, width, kind, text}."""
+    """(losses that no entry names, entries that name no loss). A loss is {address, lang, width, kind, text}, and may carry `with`: the loss
+    that it is a part of."""
     for entry in entries:
         if not (entry.get('reason') or '').strip():
             raise ValueError(f'an allow-list entry needs a reason: {entry}')
-    bad = [lost for lost in losses if not any(allowed(lost, entry) for entry in entries)]
+    # A loss that `with` another loss (the menu button of a removed question goes with the removed question) is allowed when that one is.
+    named = lambda lost: any(allowed(lost, entry) for entry in entries) or ('with' in lost and named(lost['with']))
+    bad = [lost for lost in losses if not named(lost)]
     return bad, [entry for entry in entries if not any(allowed(lost, entry) for lost in losses)]
 
 

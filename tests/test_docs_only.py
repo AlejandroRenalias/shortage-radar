@@ -1,3 +1,4 @@
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -159,3 +160,59 @@ def test_a_mixed_change_and_a_unicode_name_keep_the_full_checks(repo):
     assert not verdict(repo, base, commit(repo, {'docs/new.md': 'x\n', 'site/research.js': BODY + 'x\n'}))
     base = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
     assert not verdict(repo, base, commit(repo, {'docs/lääke.md': 'x\n'}))
+
+
+# ---- The heavy jobs of the workflow: they are skipped only when the classifier succeeded and printed docs_only=true.
+WORKFLOW = Path(__file__).resolve().parents[1] / '.github/workflows/test.yml'
+
+
+def job_condition(name):
+    """The `if:` expression of job `name` in the workflow, as text."""
+    lines = WORKFLOW.read_text(encoding='utf-8').splitlines()
+    start = lines.index(f'  {name}:')
+    for line in lines[start + 1:]:
+        if line.startswith('  ') and not line.startswith('   '):
+            break
+        if line.startswith('    if: '):
+            return line[len('    if: '):].strip()
+    raise AssertionError(f'job {name} has no if:')
+
+
+def runs(name, event='pull_request', result='success', docs_only='', cancelled=False):
+    """Whether job `name` runs, by the workflow's own condition (only the operators and names the workflow uses are known)."""
+    expression = job_condition(name)
+    expression = expression.removeprefix('${{').removesuffix('}}').strip()
+    expression = expression.replace('&&', ' and ').replace('||', ' or ')
+    expression = re.sub(r'!(?!=)', ' not ', expression)
+    names = {'github': {'event_name': event}, 'needs': {'changes': {'result': result, 'outputs': {'docs_only': docs_only}}}}
+
+    class Dotted(dict):
+        __getattr__ = dict.__getitem__
+    wrap = lambda v: Dotted({k: wrap(x) for k, x in v.items()}) if isinstance(v, dict) else v
+    return bool(eval(expression, {'__builtins__': {}}, {**{k: wrap(v) for k, v in names.items()}, 'cancelled': lambda: cancelled}))
+
+
+@pytest.mark.parametrize('job', ['pages-build', 'design'])
+def test_a_heavy_job_is_skipped_only_for_a_classifier_that_succeeded_with_docs_only_true(job):
+    assert not runs(job, result='success', docs_only='true')
+    assert runs(job, result='success', docs_only='false')
+    assert runs(job, result='success', docs_only='')
+
+
+@pytest.mark.parametrize('job', ['pages-build', 'design'])
+@pytest.mark.parametrize('result', ['failure', 'skipped', 'cancelled'])
+def test_a_heavy_job_runs_when_the_classifier_did_not_succeed(job, result):
+    # A failed classifier (an unknown base, a git error) has no output; an old output must not be read as a skip either.
+    assert runs(job, result=result, docs_only='')
+    assert runs(job, result=result, docs_only='true')
+
+
+@pytest.mark.parametrize('job', ['pages-build', 'design'])
+def test_a_heavy_job_does_not_run_outside_pull_requests_or_when_the_run_is_cancelled(job):
+    assert not runs(job, event='push')
+    assert not runs(job, result='failure', cancelled=True)
+
+
+def test_the_classifier_fails_on_an_unknown_base():
+    done = subprocess.run([sys.executable, '-B', str(Path(__file__).resolve().parents[1] / 'scripts/docs_only.py'), 'missing^1', 'HEAD'], capture_output=True, text=True)
+    assert done.returncode != 0 and 'docs_only=' not in done.stdout

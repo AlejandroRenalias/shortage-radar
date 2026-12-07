@@ -399,7 +399,7 @@ def test_removing_a_research_note_is_a_loss(browser, tmp_path, lang, key, questi
 SIXTH = "  {key: 'a', id: 'new-one', text: 'rsA', value: () => '1', body: () => [el('p', 'rs-answer', 'A sixth answer')]},\n"
 
 
-def research_checkout(folder, edit=None, sixth=None):
+def research_checkout(folder, edit=None, sixth=None, css='', summary=None):
     """A checkout with only the research page, as built, for the page check. `edit(text)` changes the script of the page; a `sixth`
     entry is added to the menu; it answers from the data of the first question, as the summary file has exactly the keys of the five."""
     site = folder / 'site'
@@ -414,6 +414,11 @@ def research_checkout(folder, edit=None, sixth=None):
         changed = edit(text) if edit else text
         assert changed != text or not edit, 'the edit found nothing to change'
         script.write_text(changed, encoding='utf-8')
+    if css:
+        sheet = next(site.glob('assets/style.*.css'))
+        sheet.write_text(sheet.read_text(encoding='utf-8') + '\n' + css, encoding='utf-8')
+    if summary:
+        (site / 'r/summary.json').write_text(json.dumps(summary(json.loads((site / 'r/summary.json').read_text(encoding='utf-8')))), encoding='utf-8')
     return folder
 
 
@@ -508,6 +513,111 @@ def test_a_removed_note_of_a_kept_question_is_a_loss(research_base, tmp_path):
     code, out = page_check(head, research_base)
     assert code == 1 and 'missing warning' in out, out
 
+
+# ---- Round 2 of the review of the page checks: the bare address, a readable answer, both languages and widths, one allow-list entry.
+MARKER = '\n];\n\n// Opens one question'
+
+
+def after_questions(code):
+    """An edit of the page script that runs `code` once the questions are declared."""
+    return lambda t: t.replace(MARKER, f'\n];\n{code}\n\n// Opens one question', 1)
+
+
+@pytest.mark.parametrize('code, sixth', [('QUESTIONS.reverse();', None), ('QUESTIONS.unshift(QUESTIONS.pop());', SIXTH)], ids=['reordered menu', 'new question first'])
+def test_the_bare_address_is_compared_for_load_layout_and_controls_only(research_base, tmp_path, code, sixth):
+    """The address without a question shows whichever question the menu lists first: its panel is not compared with the base's."""
+    code_, out = page_check(research_checkout(tmp_path, sixth=sixth, edit=after_questions(code)), research_base)
+    assert code_ == 0, out
+    assert '; 0 losses' in out and 'Layout: 0 fault counts above the base' in out and 'research question' not in out
+
+
+def test_a_note_that_is_lost_from_a_question_is_still_found_when_the_menu_is_reordered(research_base, tmp_path):
+    head = research_checkout(tmp_path, edit=lambda t: after_questions('QUESTIONS.reverse();')(t.replace("el('p', 'rs-warn', t.rsBNotProof),", '')))
+    code, out = page_check(head, research_base)
+    assert code == 1 and 'missing warning' in out and 'research.html#end-dates' in out, out
+
+
+NO_ANSWER = SIXTH.replace("[el('p', 'rs-answer', 'A sixth answer')]", '[]').replace("text: 'rsA',", "text: 'rsA', mark: 'rsDMark',")
+
+
+def test_a_question_with_a_mark_and_a_heading_but_no_answer_fails(research_base, tmp_path):
+    code, out = page_check(research_checkout(tmp_path, sixth=NO_ANSWER), research_base)
+    assert code == 1 and 'research.html#new-one' in out and 'no readable answer' in out, out
+
+
+@pytest.mark.parametrize('css', [
+    '.rs-panel[data-q="new-one"]{visibility:hidden}',
+    '.rs-panel[data-q="new-one"]{opacity:0}',
+    '.rs-panel[data-q="new-one"] .rs-answer{display:none}',
+    '.rs-panel[data-q="new-one"] .rs-answer{color:transparent}',
+    '.rs-panel[data-q="new-one"] .rs-answer{font-size:0}',
+    '.rs-panel[data-q="new-one"] .rs-answer{position:absolute;left:-9999px}',
+    '.rs-q[data-q="new-one"]{display:none}',
+    '.rs-q[data-q="new-one"]{visibility:hidden}',
+    '.rs-panel[data-q="new-one"]{display:none}',
+], ids=['panel invisible', 'panel transparent', 'answer display none', 'answer transparent', 'answer no size', 'answer off screen', 'button display none', 'button invisible', 'panel display none'])
+def test_a_question_that_a_stylesheet_hides_fails(research_base, tmp_path, css):
+    code, out = page_check(research_checkout(tmp_path, sixth=SIXTH, css=css), research_base)
+    assert code == 1 and 'research.html#new-one' in out, out
+
+
+FINNISH_ONLY = "language === 'fi'"
+
+
+@pytest.mark.parametrize('condition, where', [("language === 'fi'", 'only in Finnish'), ("language === 'en'", 'only in English'),
+                                              ('innerWidth < 600', 'only on a phone'), ('innerWidth >= 600', 'only on a desktop')])
+def test_a_question_that_one_language_or_one_width_shows_fails(research_base, tmp_path, condition, where):
+    edit = lambda t: t.replace('QUESTIONS.filter(q => data[q.key])', f"QUESTIONS.filter(q => data[q.key] && (q.id !== 'new-one' || {condition}))")
+    code, out = page_check(research_checkout(tmp_path, sixth=SIXTH, edit=edit), research_base)
+    assert code != 0 and 'new-one' in out and 'not in every language and width' in out, (where, out)
+
+
+def test_a_declared_question_whose_summary_key_is_missing_is_an_error(research_base, tmp_path):
+    code, out = page_check(research_checkout(tmp_path, sixth=SIXTH.replace("key: 'a'", "key: 'z'")), research_base)
+    assert code != 0 and 'new-one' in out and "summary has no 'z'" in out, out
+
+
+def test_a_declared_question_whose_data_is_null_is_named_and_is_no_error(research_base, tmp_path):
+    def empty(summary):
+        summary['d'] = None
+        return summary
+    base = research_checkout(tmp_path / 'base', summary=empty)
+    code, out = page_check(research_checkout(tmp_path / 'head', summary=empty), base)
+    assert code == 0 and "'how-long' has no data" in out, out
+
+
+def test_one_entry_for_a_removed_question_covers_its_button_and_panel_only(research_base, tmp_path):
+    head = research_checkout(tmp_path, edit=lambda t: t.replace("{key: 'e', id: 'come-back'", "{key: 'z', id: 'come-back'"))
+    (head / 'design-checks').mkdir()
+    (head / 'design-checks/removed-allowed.json').write_text(json.dumps([
+        {'kind': 'question', 'page': 'research.html#come-back', 'text': 'come-back', 'reason': 'The question moved to the data page.'}]), encoding='utf-8')
+    (research_base / 'design-checks').mkdir(exist_ok=True)
+    (research_base / 'design-checks/removed-allowed.json').write_text('[]', encoding='utf-8')
+    code, out = page_check(head, research_base)
+    assert code == 0 and '; 0 losses' in out and 'note: this new allow-list entry matches nothing' not in out, out
+
+
+def test_an_unrelated_button_or_note_still_needs_its_own_entry(research_base, tmp_path):
+    def edit(t):
+        t = t.replace("{key: 'e', id: 'come-back'", "{key: 'z', id: 'come-back'")
+        t = t.replace("el('p', 'rs-warn', t.rsBNotProof),", '')
+        return t.replace("el('span', 'rs-ql', t[q.text + 'Title'])", "el('span', 'rs-ql', q.id === 'this-week' ? 'Renamed' : t[q.text + 'Title'])")
+    head = research_checkout(tmp_path, edit=edit)
+    (head / 'design-checks').mkdir()
+    (head / 'design-checks/removed-allowed.json').write_text(json.dumps([
+        {'kind': 'question', 'page': 'research.html#come-back', 'text': 'come-back', 'reason': 'The question moved to the data page.'}]), encoding='utf-8')
+    code, out = page_check(head, research_base)
+    assert code == 1 and 'missing warning' in out and 'missing button' in out and "missing question" not in out, out
+    assert 'come back' not in out.lower() and 'palanneet' not in out.lower(), out
+
+
+def test_a_loss_that_belongs_to_another_loss_is_allowed_with_it():
+    owner = {'address': 'research.html#a', 'lang': 'en', 'width': 390, 'kind': 'question', 'text': 'a'}
+    part = {'address': 'research.html', 'lang': 'en', 'width': 390, 'kind': 'button', 'text': 'A?', 'with': owner}
+    other = {'address': 'research.html', 'lang': 'en', 'width': 390, 'kind': 'button', 'text': 'B?'}
+    entry = {'kind': 'question', 'page': 'research.html#a', 'text': 'a', 'reason': 'moved'}
+    assert check_elements.judge([owner, part, other], [entry]) == ([other], [])
+    assert check_elements.judge([owner, part, other], []) == ([owner, part, other], [])
 
 # Blocker 6: a pull request that changes data: both builds read that data on the same build date, each with its own code.
 def checkout(root, code, rows):
