@@ -315,6 +315,106 @@ def test_every_listed_safety_key_is_a_text_in_both_languages():
         assert all(isinstance(texts[lang].get(key), str) for lang in ('en', 'fi')), key
 
 
+# The research page: its questions are visited from the menu of the built page, and each note of a question is protected.
+def item(vnr, **extra):
+    return {'vnr': vnr, 'name': {'fi': 'Ketiapiini', 'en': 'Quetiapine'}, 'strength': '50 mg', 'form': 'depottabletti', 'packs': 1, **extra}
+
+
+RESEARCH_SUMMARY = {
+    'v': 2, 'archive_start': '2024-11-18', 'snapshot_date': '2026-12-05', 'source_metadata': {}, 'generated_at': '2026-12-05T05:00:00+00:00',
+    'last_checked': None, 'kanta': {'version': '2026.024'},
+    'a': {'count': 7, 'total': 40, 'rows': [item(f'{100000 + i}', end='2027-04-19') for i in range(7)]},
+    'b': {'n': 100, 'within': 54, 'within_after': 40, 'later': 40, 'later_listed': 25, 'earlier': 6, 'median_late': 35, 'from': '2026-09-15',
+          'to': '2026-11-21', 'first_capture': '2026-09-15', 'last_capture': '2026-12-05'},
+    'c': {'from': '2026-11-28', 'to': '2026-12-05', 'days': 7, 'new': 3, 'left': 2, 'upcoming': 1, 'reached': 1, 'new_unlisted': 0, 'left_unlisted': 0,
+          'new_rows': [item('200000', date='2026-12-08', upcoming=True, no_other=True), item('200001', packs=2, date='2026-11-30', upcoming=False, no_other=False)],
+          'left_rows': [item('300000', date='2026-12-05', reached=True), item('300001', date='2026-12-05', reached=False)]},
+    'd': {'first_capture': '2026-09-15', 'last_capture': '2026-12-05', 'median': 47, 'lower': 41, 'upper': 53, 'periods': 1200, 'ended': 545,
+          'listed_age': 94, 'groups': [{'code': 'C', 'median': 43, 'lower': 33, 'upper': 59, 'periods': 169, 'listed': 82},
+                                       {'code': 'J', 'median': 63, 'lower': 30, 'upper': 92, 'periods': 89, 'listed': 52},
+                                       {'code': 'N', 'median': 56, 'lower': 41, 'upper': None, 'periods': 299, 'listed': 185}]},
+    'e': {'count': 8, 'now': 6, 'median_away': 28, 'first_capture': '2026-09-15', 'last_capture': '2026-12-05', 'days': 81, 'unlisted': 1,
+          'rows': [item('400000', times=3, now=False, since='2026-10-27'), item('400001', packs=2, times=2, now=True, since='2026-12-04')]
+          + [item(f'{100000 + i}', times=2, now=True, since='2026-12-01') for i in range(4)]},
+}
+# A note of the research page: its key, the question it is in, the element, and the start of its text in English and Finnish.
+RESEARCH_NOTES = [
+    ('rsDApprox', 'how-long', '.rs-warn', 'This is an estimate.', 'Tämä on arvio.'),
+    ('rsEArchive', 'come-back', '.rs-warn', 'The archive covers', 'Arkisto kattaa'),
+    ('rsDShort', 'how-long', '.rs-counts', 'Time from the reported start', 'Aika ilmoitetusta alusta'),
+]
+RESEARCH_QUESTIONS = ('no-other-pack', 'end-dates', 'this-week', 'how-long', 'come-back')
+
+
+def test_every_question_of_the_research_menu_is_visited(tmp_path):
+    (tmp_path / 'assets').mkdir()
+    (tmp_path / 'assets/research.0123456789.js').write_text((ROOT / 'site/research.js').read_text(encoding='utf-8'), encoding='utf-8')
+    (tmp_path / 'research.html').write_text('<script src="assets/research.0123456789.js" defer></script>', encoding='utf-8')
+    assert [a for a, _ in check_pages.visits(tmp_path) if a.startswith('research.html#')] == [f'research.html#{q}' for q in RESEARCH_QUESTIONS]
+
+
+def test_the_research_menu_of_the_source_has_the_five_questions():
+    assert check_pages.RESEARCH_MENU.findall((ROOT / 'site/research.js').read_text(encoding='utf-8')) == list(RESEARCH_QUESTIONS)
+
+
+def test_a_research_page_without_its_menu_is_an_error(tmp_path):
+    (tmp_path / 'assets').mkdir()
+    (tmp_path / 'assets/research.0123456789.js').write_text('const copy = {};', encoding='utf-8')
+    (tmp_path / 'research.html').write_text('<script src="assets/research.0123456789.js" defer></script>', encoding='utf-8')
+    with pytest.raises(RuntimeError):
+        check_pages.visits(tmp_path)
+
+
+def research_site(folder):
+    """The research page as the build writes it, with a summary file of the same shape as the build's."""
+    import assets
+    import pages
+    assets.publish(folder)
+    (folder / 'research.html').write_text(pages.document('research', pages.research(), meta=dict(pages.PAGES['research'], script='research.js')),
+                                          encoding='utf-8')
+    (folder / 'r').mkdir(exist_ok=True)
+    (folder / 'r/summary.json').write_text(json.dumps(RESEARCH_SUMMARY), encoding='utf-8')
+
+
+REMOVE_NOTE = """([question, selector, start]) => {
+    const note = [...document.getElementById('rs-panel-' + question).querySelectorAll(selector)].find(e => e.textContent.trim().startsWith(start));
+    note.remove();
+}"""
+
+
+def research_view(browser, folder, lang, question, note=None):
+    """What the check collects from the research page at one question, with one note removed when `note` is given."""
+    server = check_pages.serve(folder)
+    view = browser.new_page()
+    try:
+        view.add_init_script(f"localStorage.setItem('language', '{lang}')")
+        view.goto(f'http://127.0.0.1:{server.server_port}/research.html#{question}')
+        view.wait_for_selector(f'#rs-panel-{question}', state='attached', timeout=15000)
+        if note:
+            view.evaluate(REMOVE_NOTE, list(note))
+        return view.evaluate(check_elements.COLLECT, check_elements.arguments())
+    finally:
+        view.close()
+        server.shutdown()
+
+
+@pytest.mark.parametrize('lang', ['en', 'fi'])
+def test_a_research_page_has_no_loss_against_itself(browser, tmp_path, lang):
+    research_site(tmp_path)
+    assert check_elements.missing(research_view(browser, tmp_path, lang, 'how-long'), research_view(browser, tmp_path, lang, 'how-long')) == []
+
+
+@pytest.mark.parametrize('lang', ['en', 'fi'])
+@pytest.mark.parametrize('key, question, selector, en, fi', RESEARCH_NOTES, ids=[n[0] for n in RESEARCH_NOTES])
+def test_removing_a_research_note_is_a_loss(browser, tmp_path, lang, key, question, selector, en, fi):
+    research_site(tmp_path)
+    start = {'en': en, 'fi': fi}[lang]
+    base = research_view(browser, tmp_path, lang, question)
+    head = research_view(browser, tmp_path, lang, question, (question, selector, start))
+    lost = check_elements.missing(base, head)
+    assert [(kind, text.startswith(start), count) for kind, text, count in lost] == [('warning', True, 1)], key
+
+
 # Blocker 6: a pull request that changes data: both builds read that data on the same build date, each with its own code.
 def checkout(root, code, rows):
     for path, text in {
@@ -424,7 +524,7 @@ def test_rows_of_one_package_count_together_and_a_reorder_is_no_fault(browser):
 
 
 def test_a_second_clean_link_of_one_package_is_no_fault(browser):
-    """The replay of the review: adding a clean row of Atarax to the list changed the identity of the rows that were there."""
+    """A clean row of Atarax added to the list does not change the identity of the rows that were there."""
     href = 'medicine.html?vnr=010168'
     base = short_list(browser, row('Aprepitant STADA', 'medicines.html?vnr=131443', True), row('Atarax', href, True))
     for rows in ((row('Atarax', href), row('Aprepitant STADA', 'medicines.html?vnr=131443', True), row('Atarax', href, True)),
@@ -479,7 +579,7 @@ def test_a_heading_or_label_that_is_reworded_makes_no_new_fault(browser):
 
 
 def test_a_plain_section_added_before_a_section_is_no_fault(browser):
-    """The replay of the review: a plain section added before Download made every fault of the sections after it a new one."""
+    """A plain section added before Download does not make the faults of the sections after it new ones."""
     rows = [plain('English'), plain('Finnish'), plain('Swedish', detail=False)]
     page = lambda *parts: layout_faults(browser, sections(*parts), 390)
     base = page(('Files', rows), ('Download', rows))

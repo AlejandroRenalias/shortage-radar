@@ -16,7 +16,8 @@ from check_layout import SEEN
 
 # The safety and data-age notes of the site, by their key in site/i18n.js. The text of each is a warning wherever a page shows it, whatever
 # element holds it. Notes that the page scripts make from numbers and dates, and the notes of the EU and Finnish pages, are found by
-# NOTICES and SAFETY_WORDS. Add the key of a new safety note here.
+# NOTICES and SAFETY_WORDS. Add the key of a new safety note here. A note that is a function of its numbers (rsEArchive) has no text of its own
+# to look for, so it is found by its element instead: the research notes (.rs-warn) are in NOTICES.
 SAFETY_KEYS = (
     # About the data: the three things, the limits, what to do, how the data is made, the labels
     'aboutIntro', 'aboutNot1', 'aboutNot2', 'aboutNot3', 'aboutLim1', 'aboutLim2', 'aboutLim3', 'aboutLim4', 'aboutLim5', 'aboutIndep', 'aboutShows2',
@@ -31,7 +32,7 @@ SAFETY_KEYS = (
     'ptShortageNext', 'ptVnrNext', 'pastNote', 'empty', 'emptyFilteredSearch', 'heroReading', 'heroSub', 'stripSubNote', 'triageVetNote', 'triageHint',
     'triageNote_substitute', 'triageNote_no_alternative', 'triageNote_nogroup', 'listIntro', 'listNote', 'startPassed', 'startPassedShort',
     'factNewNote', 'factLeftNote', 'longestNote', 'byGroupNote', 'newCritIntro', 'citeIntro', 'aboutCite', 'rsLead', 'rsStock',
-    'rsBNotProof', 'rsCShort', 'rsUnavailable',
+    'rsBNotProof', 'rsCShort', 'rsDShort', 'rsDApprox', 'rsUnavailable',
     # Medicine, group and history pages, My medicines
     'medUnknown', 'tlNoEnd', 'tlEarlierNote', 'tlKeyUnconfirmed', 'tlKeyUnknown', 'whatText', 'whatTextRest', 'whatTextVet', 'whatUrgent', 'noStock',
     'estCanChange', 'altNoReport', 'sizeSameNote', 'sizeOtherNote', 'sizeOtherAsk', 'altSumNone', 'altSumNogroup', 'altSumNoRegister', 'altNote',
@@ -45,7 +46,7 @@ SAFETY_WORDS = (r'no reported|not a stock|not medical|pharmac|doctor|veterinar|d
 NOTICES = ('.note, .hint, .state, .stale, .list-note p, .source-note, .stock-note, .path-note, .alt-note, .follow-note, .pt-note, .top-note, '
            '.pro-safety, .el-safety, .el-hint, .fact-note, .eu-advice-short, .crit-callout, .crit-intro, .pt-week-note, .pt-once, .pharm-note, '
            '.md-shared, .md-ours, .md-notice-source, .hist-n, .pt-fresh, .hero-fresh, .data-date, .foot-times, .st, .late, .ab-three li, '
-           '.eu-notes p, .el-info-body p, .eu-tile, #limits li, #limits p, .grp-stock, .grp-summary, [role=alert], [role=note], [role=status]')
+           '.eu-notes p, .el-info-body p, .eu-tile, #limits li, #limits p, .grp-stock, .grp-summary, .rs-warn, [role=alert], [role=note], [role=status]')
 
 COLLECT = '''([notices, words, keys]) => {
 ''' + SEEN + r'''

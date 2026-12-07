@@ -16,6 +16,7 @@ import functools
 import json
 import lzma
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -37,7 +38,8 @@ FOLLOW_KEY = 'sr-follow-v1'
 LANGS = ('en', 'fi')
 PARALLEL = 8
 # The questions of the research page are panels behind a menu: only the one named by the address is shown, so each has its own visit.
-RESEARCH_PANELS = ('research.html#end-dates', 'research.html#this-week')
+RESEARCH_MENU = re.compile(r"\{key: '\w+', id: '([a-z-]+)'")
+RESEARCH_SCRIPT = re.compile(r'<script src="([^"]*research\.[0-9a-f]{10}\.js)"')
 STALE_PAGES = ('index.html', 'professionals.html', 'shortages.html', 'trends.html', 'critical.html', 'about.html')
 
 
@@ -122,11 +124,22 @@ def samples(site):
     return out, json.dumps({'v': 1, 'items': follow, 'pending': []})
 
 
+def research_questions(site):
+    """The addresses of the research questions, as the built research page's menu offers them: the ids in the script that the page loads
+    (research.html names it, with its content hash). A question added to that menu is visited without a change here."""
+    page = site / 'research.html'
+    script = RESEARCH_SCRIPT.search(page.read_text(encoding='utf-8')) if page.exists() else None
+    ids = RESEARCH_MENU.findall((site / script.group(1)).read_text(encoding='utf-8')) if script else []
+    if not ids:
+        raise RuntimeError('the built research page names no questions: its menu is not in the script it loads')
+    return [f'research.html#{i}' for i in dict.fromkeys(ids)]
+
+
 def visits(site):
-    """[(address, scenario)]: every built page, the sample addresses, the old-data day and the dialog."""
+    """[(address, scenario)]: every built page, the sample addresses, the research questions, the old-data day and the dialog."""
     built = sorted(p.relative_to(site).as_posix() for p in [*site.glob('*.html'), *site.glob('laake/*.html')])
     extra, _ = samples(site)
-    panels = [a for a in RESEARCH_PANELS if a.split('#')[0] in built]
+    panels = research_questions(site) if 'research.html' in built else []
     out = [(a, '') for a in (*built, *panels, *extra)]
     out += [(a, 'month-later') for a in (*STALE_PAGES, *[a for a in built if a.startswith('laake/')], *extra[:1]) if a in built or a in extra]
     out += [(a, 'dialog') for a in extra if a.startswith('medicine.html')][:1]
