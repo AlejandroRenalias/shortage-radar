@@ -41,11 +41,23 @@ function validC(c) {
     && validRows(c.left_rows, ['date', 'reached'], r => realDate(r.date) && typeof r.reached === 'boolean')
     && sum(c.new_rows.map(r => r.packs)) + c.new_unlisted === c.new && sum(c.left_rows.map(r => r.packs)) + c.left_unlisted === c.left;
 }
+const maybeDays = x => x === null || isCount(x);
+function validD(d) {
+  return sameKeys(d, ['first_capture', 'last_capture', 'median', 'lower', 'upper', 'periods', 'ended', 'listed_age', 'groups']) && realDate(d.first_capture) && realDate(d.last_capture)
+    && isCount(d.median) && d.median > 0 && maybeDays(d.lower) && maybeDays(d.upper) && isCount(d.periods) && isCount(d.ended) && d.ended <= d.periods && maybeDays(d.listed_age)
+    && Array.isArray(d.groups) && d.groups.every((g, i) => sameKeys(g, ['code', 'median', 'lower', 'upper', 'periods', 'listed']) && isString(g.code) && /^[A-PR-Z]$/.test(g.code)
+      && (i === 0 || d.groups[i - 1].code < g.code) && isCount(g.median) && g.median > 0 && maybeDays(g.lower) && maybeDays(g.upper) && isCount(g.periods) && isCount(g.listed) && g.listed <= g.periods);
+}
+function validE(e) {
+  return sameKeys(e, ['count', 'now', 'median_away', 'first_capture', 'last_capture', 'days', 'rows', 'unlisted']) && isCount(e.count) && isCount(e.now) && e.now <= e.count && maybeDays(e.median_away)
+    && realDate(e.first_capture) && realDate(e.last_capture) && isCount(e.days) && isCount(e.unlisted)
+    && validRows(e.rows, ['times', 'now', 'since'], r => Number.isInteger(r.times) && r.times >= 2 && typeof r.now === 'boolean' && realDate(r.since)) && sum(e.rows.map(r => r.packs)) + e.unlisted === e.count;
+}
 function validData(d) {
-  if (!sameKeys(d, ['v', 'archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked', 'kanta', 'a', 'b', 'c'])) return false;
+  if (!sameKeys(d, ['v', 'archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked', 'kanta', 'a', 'b', 'c', 'd', 'e'])) return false;
   if (d.v !== 2 || !realDate(d.archive_start) || !realDate(d.snapshot_date) || !isObject(d.source_metadata) || !isString(d.generated_at) || !(d.last_checked === null || realDate(d.last_checked))) return false;
   if (d.a === null ? d.kanta !== null : !(sameKeys(d.kanta, ['version']) && isString(d.kanta.version))) return false;
-  const tests = {a: validA, b: validB, c: validC};
+  const tests = {a: validA, b: validB, c: validC, d: validD, e: validE};
   return Object.entries(tests).every(([k, test]) => d[k] === null || test(d[k])) && Object.keys(tests).some(k => d[k] !== null);
 }
 
@@ -86,6 +98,10 @@ const method = parts => add(el('details', 'rs-how'), el('summary', null, copy[la
 // The packages that have no row because their strength is not known.
 const unlisted = k => k ? el('p', 'rs-counts', copy[language].rsCUnlisted(numberText(k))) : null;
 
+const weeks = days => Math.max(1, Math.round(days / 7));
+// The range of a median in weeks, "6–8" ("at least 6" where the upper limit is not known); '' where the lower limit is not known.
+const range = (lower, upper) => lower === null ? '' : upper === null ? copy[language].rsAtLeast(numberText(weeks(lower))) : weeks(lower) === weeks(upper) ? '' : `${numberText(weeks(lower))}–${numberText(weeks(upper))}`;
+
 // ---- The questions, in menu order. A further question is one more entry here and one more key in the file.
 const QUESTIONS = [
   {key: 'a', id: 'no-other-pack', text: 'rsA', value: a => numberText(a.count), body(a) {
@@ -113,6 +129,27 @@ const QUESTIONS = [
       el('h3', null, t.rsCNew), rowList([t.rsMedicine, t.rsCStart], newRows, t.rsShowRows(n(newRows.length))), unlisted(c.new_unlisted),
       el('h3', null, t.rsCLeft), rowList([t.rsMedicine, t.rsCGone], leftRows, t.rsShowRows(n(leftRows.length))), unlisted(c.left_unlisted),
       method([t.rsCHow(dateText(c.from), n(c.days)), t.rsCRows(n(c.upcoming), n(c.new), n(c.reached), n(c.left))])];
+  }},
+  {key: 'd', id: 'how-long', text: 'rsD', mark: 'rsDMark', value: d => copy[language].rsWeeks(numberText(weeks(d.median))), body(d) {
+    const t = copy[language], n = numberText;
+    const items = d.groups.map(g => {
+      const span = range(g.lower, g.upper);
+      return add(el('li'), add(el('div', 'rs-what'), el('span', 'rs-label', groupName(g.code)),
+        el('span', 'rs-meta', [t.rsDFacts(n(g.periods), n(g.listed)), span ? t.rsDRange(span) : ''].filter(Boolean).join(', '))), el('span', 'rs-val', t.rsWeeks(n(weeks(g.median)))));
+    });
+    const span = range(d.lower, d.upper);
+    return [el('p', 'rs-answer', t.rsDAnswer(n(weeks(d.median)), span)), d.listed_age === null ? null : el('p', 'rs-answer', t.rsDAge(n(weeks(d.listed_age)))),
+      el('p', 'rs-counts', t.rsDShort), el('p', 'rs-warn', t.rsDApprox),
+      d.groups.length ? add(el('div'), add(el('p', 'rs-lh'), el('span', null, t.rsDGroup), el('span', null, t.rsDMedian)), add(el('ul', 'rs-rows'), ...items)) : null,
+      method([t.rsDHow(n(d.periods), n(d.ended), n(d.periods - d.ended)), t.rsDWindow(dateText(d.first_capture), dateText(d.last_capture))])];
+  }},
+  {key: 'e', id: 'come-back', text: 'rsE', mark: null, markText: e => copy[language].rsEMark(numberText(e.days)), value: e => numberText(e.count), body(e) {
+    const t = copy[language], n = numberText;
+    const rows = e.rows.map(r => row(r, [r.packs > 1 ? t.rsPacks(n(r.packs)) : '', r.now ? t.rsOnListNow : t.rsNotOnListNow], t.rsETimes(n(r.times))));
+    return [el('p', 'rs-answer', t.rsEAnswer(n(e.count), n(e.now))), el('p', 'rs-counts', t.rsEShort),
+      el('p', 'rs-warn', t.rsEArchive(n(e.days), dateText(e.first_capture), dateText(e.last_capture))),
+      rowList([t.rsMedicine, t.rsEPeriods], rows, t.rsShowRows(n(rows.length))), unlisted(e.unlisted),
+      method([t.rsEHow, e.median_away === null ? '' : t.rsEAway(n(e.median_away))].filter(Boolean))];
   }}
 ];
 
@@ -146,7 +183,8 @@ function render() {
     button.addEventListener('click', () => choose(q.id));
     add(menu, add(el('li'), button));
     const panel = el('section', 'rs-panel', null, {id: 'rs-panel-' + q.id, 'data-q': q.id, 'aria-labelledby': 'rs-title-' + q.id});
-    add(panel, el('h2', null, t[q.text + 'Title'], {id: 'rs-title-' + q.id}), q.mark ? el('p', 'rs-mark', t[q.mark]) : null, ...q.body(found));
+    const mark = q.markText ? q.markText(found) : q.mark ? t[q.mark] : null;
+    add(panel, el('h2', null, t[q.text + 'Title'], {id: 'rs-title-' + q.id}), mark ? el('p', 'rs-mark', mark) : null, ...q.body(found));
     add(panels, panel);
   });
   add(root, add(el('div', 'rs-split'), add(el('nav', null, null, {'aria-label': t.rsMenuLabel}), menu), panels),
