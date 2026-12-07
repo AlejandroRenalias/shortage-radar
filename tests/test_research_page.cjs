@@ -182,20 +182,38 @@ test('a bad file or a failed request shows only the neutral message', async () =
   assert.equal(buttons().length, 5);
 });
 
-test('an at-least claim in weeks never says more than the days: 97 days are 13 weeks, 98 are 14', () => {
-  assert.deepEqual([6, 7, 13, 96, 97, 98, 99, 104].map(days => run(`fullWeeks(${days})`)), [1, 1, 1, 13, 13, 14, 14, 14]);
-  assert.deepEqual([96, 97, 98, 99].map(days => run(`range(${days}, null)`)), ['at least 13', 'at least 13', 'at least 14', 'at least 14']);
+test('an at-least claim never says more than the days: weeks rounded down, days below one week', async () => {
+  assert.deepEqual([0, 1, 6, 7, 13, 96, 97, 98, 99, 104].map(days => run(`fullWeeks(${days})`)), [0, 0, 0, 1, 1, 13, 13, 14, 14, 14]);
+  const open = {en: ['at least 0 days', 'at least 1 day', 'at least 6 days', 'at least 1 wk', 'at least 1 wk', 'at least 13 wk', 'at least 13 wk', 'at least 14 wk', 'at least 14 wk'],
+                fi: ['vähintään 0 päivää', 'vähintään 1 päivä', 'vähintään 6 päivää', 'vähintään 1 vk', 'vähintään 1 vk', 'vähintään 13 vk', 'vähintään 13 vk', 'vähintään 14 vk', 'vähintään 14 vk']};
+  for (const lang of ['en', 'fi']) {
+    run(`language='${lang}'`);
+    assert.deepEqual([0, 1, 6, 7, 13, 96, 97, 98, 99].map(days => run(`range(${days}, null)`)), open[lang], lang);
+  }
+  run("language='en'");
 });
 
-test('the age of the shortages on the list now is given in whole weeks and is not compared with another median', async () => {
-  for (const [age, text] of [[96, 13], [97, 13], [98, 14], [99, 14]]) {
-    const d = sample(); d.d.listed_age = age;
-    const f = await flow(d);
-    assert.match(nb(panels()[3].textContent), new RegExp(`half of them have lasted at least ${text} weeks and are still going`), String(age));
-    assert.doesNotMatch(nb(panels()[3].textContent), /shorter|longer/);
+test('the age of the shortages on the list now and an open range of a group: days below a week, whole weeks from a week on, in both languages', async () => {
+  const age = {en: {0: '0 days', 1: '1 day', 6: '6 days', 7: '1 week', 13: '1 week', 96: '13 weeks', 97: '13 weeks', 98: '14 weeks', 99: '14 weeks'},
+               fi: {0: '0 päivää', 1: '1 päivä', 6: '6 päivää', 7: '1 viikko', 13: '1 viikko', 96: '13 viikkoa', 97: '13 viikkoa', 98: '14 viikkoa', 99: '14 viikkoa'}};
+  const meta = {en: {0: 'at least 0 days', 1: 'at least 1 day', 6: 'at least 6 days', 7: 'at least 1 wk', 13: 'at least 1 wk'}, fi: {0: 'vähintään 0 päivää', 1: 'vähintään 1 päivä', 6: 'vähintään 6 päivää', 7: 'vähintään 1 vk', 13: 'vähintään 1 vk'}};
+  for (const lang of ['en', 'fi']) {
+    for (const days of Object.keys(age[lang])) {
+      const d = sample(); d.d.listed_age = Number(days); d.d.groups[2].lower = Number(days); d.d.groups[2].upper = null;
+      if (Number(days) > d.d.groups[2].median) d.d.groups[2].median = Number(days);
+      await flow(d, lang);
+      const text = nb(panels()[3].textContent);
+      assert.ok(text.includes(lang === 'en' ? `have lasted at least ${age[lang][days]} and are still going` : `on kestänyt vähintään ${age[lang][days]} ja jatkuu yhä`), `${lang} age ${days}: ${text.slice(0, 400)}`);
+      if (meta[lang][days]) assert.ok(nb(panels()[3].byClass('rs-meta')[2].textContent).endsWith((lang === 'en' ? 'range ' : 'vaihteluväli ') + meta[lang][days]), `${lang} range ${days}`);
+      assert.doesNotMatch(text, /shorter|longer|lyhyempi, koska|\(pidempi\)/);
+    }
   }
-  run("language='fi'; render()");
-  assert.doesNotMatch(nb(panels()[3].textContent), /lyhyempi, koska|\(pidempi\)/);
+  // A closed range keeps its units, in the answer and in the rows.
+  await flow(sample());
+  assert.match(nb(panels()[3].textContent), /\(95% range: 6–8 weeks\)/);
+  assert.match(nb(panels()[3].byClass('rs-meta')[0].textContent), /range 5–8 wk$/);
+  await flow(sample(), 'fi');
+  assert.match(nb(panels()[3].textContent), /\(95 %:n vaihteluväli: 6–8 viikkoa\)/);
   assert.match(nb(panels()[4].textContent), /pisimmän poissaolon mediaani, mitattuna tallennusten välillä: 28 päivää/);
 });
 
