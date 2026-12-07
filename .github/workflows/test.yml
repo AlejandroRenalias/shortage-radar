@@ -32,7 +32,7 @@ jobs:
         with:
           python-version: '3.12'
       - id: docs
-        run: python scripts/docs_only.py ${{ github.sha }}^1 ${{ github.sha }}
+        run: python scripts/docs_only.py missing^1 ${{ github.sha }}
   # Skipped only when the classifier succeeded and printed docs_only=true: if it fails (an unknown base, a git error), the heavy jobs run.
   pages-build:
     needs: changes
