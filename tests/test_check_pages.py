@@ -346,25 +346,6 @@ RESEARCH_NOTES = [
 RESEARCH_QUESTIONS = ('no-other-pack', 'end-dates', 'this-week', 'how-long', 'come-back')
 
 
-def test_every_question_of_the_research_menu_is_visited(tmp_path):
-    (tmp_path / 'assets').mkdir()
-    (tmp_path / 'assets/research.0123456789.js').write_text((ROOT / 'site/research.js').read_text(encoding='utf-8'), encoding='utf-8')
-    (tmp_path / 'research.html').write_text('<script src="assets/research.0123456789.js" defer></script>', encoding='utf-8')
-    assert [a for a, _ in check_pages.visits(tmp_path) if a.startswith('research.html#')] == [f'research.html#{q}' for q in RESEARCH_QUESTIONS]
-
-
-def test_the_research_menu_of_the_source_has_the_five_questions():
-    assert check_pages.RESEARCH_MENU.findall((ROOT / 'site/research.js').read_text(encoding='utf-8')) == list(RESEARCH_QUESTIONS)
-
-
-def test_a_research_page_without_its_menu_is_an_error(tmp_path):
-    (tmp_path / 'assets').mkdir()
-    (tmp_path / 'assets/research.0123456789.js').write_text('const copy = {};', encoding='utf-8')
-    (tmp_path / 'research.html').write_text('<script src="assets/research.0123456789.js" defer></script>', encoding='utf-8')
-    with pytest.raises(RuntimeError):
-        check_pages.visits(tmp_path)
-
-
 def research_site(folder):
     """The research page as the build writes it, with a summary file of the same shape as the build's."""
     import assets
@@ -413,6 +394,108 @@ def test_removing_a_research_note_is_a_loss(browser, tmp_path, lang, key, questi
     head = research_view(browser, tmp_path, lang, question, (question, selector, start))
     lost = check_elements.missing(base, head)
     assert [(kind, text.startswith(start), count) for kind, text, count in lost] == [('warning', True, 1)], key
+
+
+SIXTH = "  {key: 'a', id: 'new-one', text: 'rsA', value: () => '1', body: () => [el('p', 'rs-answer', 'A sixth answer')]},\n"
+
+
+def research_checkout(folder, edit=None, sixth=None):
+    """A checkout with only the research page, as built, for the page check. `edit(text)` changes the script of the page; a `sixth`
+    entry is added to the menu; it answers from the data of the first question, as the summary file has exactly the keys of the five."""
+    site = folder / 'site'
+    site.mkdir(parents=True)
+    research_site(site)
+    if edit or sixth:
+        script = next(site.glob('assets/research.*.js'))
+        text = script.read_text(encoding='utf-8')
+        if sixth:
+            assert '\n];\n\n// Opens one question' in text
+            text = text.replace('\n];\n\n// Opens one question', ',\n' + sixth.rstrip(',\n') + '\n];\n\n// Opens one question')
+        changed = edit(text) if edit else text
+        assert changed != text or not edit, 'the edit found nothing to change'
+        script.write_text(changed, encoding='utf-8')
+    return folder
+
+
+def page_check(head, base=None):
+    """(exit code, output) of the page check on a checkout, against a base checkout."""
+    command = [sys.executable, '-B', str(ROOT / 'scripts/check_pages.py'), '--root', str(head)] + (['--base', str(base)] if base else [])
+    done = subprocess.run(command, capture_output=True, text=True, encoding='utf-8', env=dict(os.environ, PYTHONIOENCODING='utf-8'))
+    return done.returncode, done.stdout + done.stderr
+
+
+@pytest.fixture(scope='module')
+def research_base(browser, tmp_path_factory):
+    return research_checkout(tmp_path_factory.mktemp('base'))
+
+
+def test_the_five_questions_pass_against_themselves(research_base, tmp_path):
+    code, out = page_check(research_checkout(tmp_path), research_base)
+    assert code == 0, out
+    assert '0 losses' in out and 'research question' not in out
+
+
+@pytest.mark.parametrize('entry', [SIXTH, SIXTH.replace("'a'", '"a"').replace("id: 'new-one'", 'id: "new-one"'),
+                                   "  {key:'a',id:`new-one`,text:'rsA',value:()=>'1',body:()=>[el('p','rs-answer','A sixth answer')]},\n"],
+                         ids=['single quotes', 'double quotes', 'backticks, no spaces'])
+def test_a_new_valid_question_is_visited_and_is_no_fault_or_loss(research_base, tmp_path, entry):
+    code, out = page_check(research_checkout(tmp_path, sixth=entry), research_base)
+    assert code == 0, out
+    assert '0 losses' in out and 'research question' not in out
+    assert 'Layout: 0 fault counts above the base' in out
+
+
+def test_a_new_question_is_visited_on_the_head_only(research_base, tmp_path):
+    """The page and the five questions are visited on both sites; the sixth only on the head (24 base views: 6 pages, 2 languages, 2 loads)."""
+    head = research_checkout(tmp_path, sixth=SIXTH)
+    _, out = page_check(head, research_base)
+    assert out.startswith('7 visits in') and '24 base page views compared; 0 losses' in out, out
+
+
+def test_a_new_question_whose_hash_matches_nothing_fails(research_base, tmp_path):
+    head = research_checkout(tmp_path, sixth=SIXTH.replace("id: 'new-one'", "id: 'new one'"))
+    code, out = page_check(head, research_base)
+    assert code == 1 and "research question research.html#new one" in out, out
+
+
+def test_a_new_question_with_an_empty_panel_fails(research_base, tmp_path):
+    head = research_checkout(tmp_path, sixth=SIXTH.replace("[el('p', 'rs-answer', 'A sixth answer')]", '[]'))
+    code, out = page_check(head, research_base)
+    assert code == 1 and 'its panel is empty' in out, out
+
+
+def test_a_menu_entry_that_shows_the_default_panel_fails(research_base, tmp_path):
+    # The panel is written with another id than the button names: the address shows the first question.
+    head = research_checkout(tmp_path, sixth=SIXTH, edit=lambda t: t.replace("'data-q': q.id, 'aria-labelledby'", "'data-q': q.id === 'new-one' ? 'other' : q.id, 'aria-labelledby'"))
+    code, out = page_check(head, research_base)
+    assert code == 1 and 'research.html#new-one' in out and 'research question' in out, out
+
+
+def test_a_menu_that_cannot_be_read_is_an_error(research_base, tmp_path):
+    head = research_checkout(tmp_path, edit=lambda t: t.replace("el('ul', 'rs-menu')", "el('ul', 'menu')"))
+    code, out = page_check(head, research_base)
+    assert code != 0 and 'no readable menu' in out, out
+
+
+def test_a_question_that_is_gone_is_a_loss_unless_it_is_allowed(research_base, tmp_path):
+    head = research_checkout(tmp_path, edit=lambda t: t.replace("{key: 'e', id: 'come-back'", "{key: 'z', id: 'come-back'"))
+    code, out = page_check(head, research_base)
+    assert code == 1 and "missing question: 'come-back'" in out, out
+    allowed = [{'kind': 'question', 'page': 'research.html#come-back', 'text': 'come-back', 'reason': 'The question moved to the data page.'},
+               {'kind': 'button', 'page': 'research.html*', 'text': '*come back*', 'reason': 'Its menu button went with the question.'},
+               {'kind': 'button', 'page': 'research.html*', 'text': '*palanneet*', 'reason': 'Its menu button went with the question.'}]
+    (head / 'design-checks').mkdir()
+    (head / 'design-checks/removed-allowed.json').write_text(json.dumps(allowed), encoding='utf-8')
+    (research_base / 'design-checks').mkdir(exist_ok=True)
+    (research_base / 'design-checks/removed-allowed.json').write_text('[]', encoding='utf-8')
+    code, out = page_check(head, research_base)
+    assert code == 0 and '; 0 losses' in out, out
+
+
+def test_a_removed_note_of_a_kept_question_is_a_loss(research_base, tmp_path):
+    head = research_checkout(tmp_path, edit=lambda t: t.replace("el('p', 'rs-warn', t.rsBNotProof),", ''))
+    code, out = page_check(head, research_base)
+    assert code == 1 and 'missing warning' in out, out
 
 
 # Blocker 6: a pull request that changes data: both builds read that data on the same build date, each with its own code.
