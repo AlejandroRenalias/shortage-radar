@@ -155,7 +155,8 @@ const QUESTIONS = [
       el('p', 'rs-warn', t.rsEArchive(n(e.days), dateText(e.first_capture), dateText(e.last_capture))),
       rowList([t.rsMedicine, t.rsEPeriods], rows, t.rsShowRows(n(rows.length))), unlisted(e.unlisted),
       method([t.rsEHow, e.median_away === null ? '' : t.rsEAway(n(e.median_away))].filter(Boolean))];
-  }}
+  }},
+  {key: "a", id: "sixth-one", text: "rsA", value: a => numberText(a.count), body(a) { return [el("p", "rs-answer", "A sixth answer")]; }}
 ];
 
 // Opens one question: its button says so (aria-expanded) and its panel is the only one shown.
