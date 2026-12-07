@@ -99,8 +99,10 @@ const method = parts => add(el('details', 'rs-how'), el('summary', null, copy[la
 const unlisted = k => k ? el('p', 'rs-counts', copy[language].rsCUnlisted(numberText(k))) : null;
 
 const weeks = days => Math.max(1, Math.round(days / 7));
+// Whole weeks that a claim of "at least" can stand on: never more than the days say (96 days are 13 weeks, not 14).
+const fullWeeks = days => Math.max(1, Math.floor(days / 7));
 // The range of a median in weeks, "6–8" ("at least 6" where the upper limit is not known); '' where the lower limit is not known.
-const range = (lower, upper) => lower === null ? '' : upper === null ? copy[language].rsAtLeast(numberText(weeks(lower))) : weeks(lower) === weeks(upper) ? '' : `${numberText(weeks(lower))}–${numberText(weeks(upper))}`;
+const range = (lower, upper) => lower === null ? '' : upper === null ? copy[language].rsAtLeast(numberText(fullWeeks(lower))) : weeks(lower) === weeks(upper) ? '' : `${numberText(weeks(lower))}–${numberText(weeks(upper))}`;
 
 // ---- The questions, in menu order. A further question is one more entry here and one more key in the file.
 const QUESTIONS = [
@@ -138,7 +140,7 @@ const QUESTIONS = [
         el('span', 'rs-meta', [t.rsDFacts(n(g.periods), n(g.listed)), span ? t.rsDRange(span) : ''].filter(Boolean).join(', '))), el('span', 'rs-val', t.rsWeeks(n(weeks(g.median)))));
     });
     const span = range(d.lower, d.upper);
-    return [el('p', 'rs-answer', t.rsDAnswer(n(weeks(d.median)), span)), d.listed_age === null ? null : el('p', 'rs-answer', t.rsDAge(n(weeks(d.listed_age)))),
+    return [el('p', 'rs-answer', t.rsDAnswer(n(weeks(d.median)), span)), d.listed_age === null ? null : el('p', 'rs-answer', t.rsDAge(n(fullWeeks(d.listed_age)))),
       el('p', 'rs-counts', t.rsDShort), el('p', 'rs-warn', t.rsDApprox),
       d.groups.length ? add(el('div'), add(el('p', 'rs-lh'), el('span', null, t.rsDGroup), el('span', null, t.rsDMedian)), add(el('ul', 'rs-rows'), ...items)) : null,
       method([t.rsDHow(n(d.periods), n(d.ended), n(d.periods - d.ended)), t.rsDWindow(dateText(d.first_capture), dateText(d.last_capture))])];

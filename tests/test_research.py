@@ -455,7 +455,7 @@ def test_d_is_left_out_with_too_few_ended_shortages():
 def test_e_counts_packages_with_two_periods_and_not_a_short_absence():
     days = list(range(0, 60))
     spans = {'000001': ('2026-12-01', [d for d in days if d < 10 or d >= 16]),         # away 6 days (10 to 15): one period
-             '000002': ('2026-12-01', [d for d in days if d < 10 or d >= 17]),         # away 7 days (10 to 16): the captures are 8 days apart, two periods
+             '000002': ('2026-12-01', [d for d in days if d < 10 or d >= 18]),         # away 8 days (10 to 17): two periods
              '000003': ('2026-12-01', [d for d in days if d < 10 or 25 <= d < 30 or d >= 40]),   # three periods, listed again now
              '000004': ('2026-12-01', [d for d in days if d < 10 or 25 <= d < 30]),    # two periods, off the list now
              '000005': ('2026-12-01', days)}
@@ -463,8 +463,36 @@ def test_e_counts_packages_with_two_periods_and_not_a_short_absence():
     found = question_e(snapshots, with_events(snapshots), {})
     assert (found['count'], found['now'], found['days']) == (3, 2, 59)
     assert [(r['times'], r['now'], r['packs']) for r in found['rows']] == [(3, True, 1), (2, True, 1), (2, False, 1)]
-    assert found['median_away'] == 13 and found['unlisted'] == 0
+    assert found['median_away'] == 15 and found['unlisted'] == 0       # the longest absence of each package: 8, 15 and 15 days
     assert (found['first_capture'], found['last_capture']) == ('2026-09-01', '2026-10-30')
+
+
+@pytest.mark.parametrize('absent, periods', [(6, 1), (7, 1), (8, 2), (9, 2)])
+def test_an_observed_absence_of_seven_days_is_not_a_return_and_eight_is(absent, periods):
+    """Missing from `absent` daily captures in a row: the captures that list the package are `absent + 1` days apart."""
+    spans = {'000001': ('2026-12-01', [d for d in range(60) if d < 10 or d >= 10 + absent])}
+    snapshots = captures(spans, n=60)
+    assert len(research.listing_periods(captures(spans, n=60), observed=True)) == periods
+    found = question_e(snapshots + [], with_events(snapshots), {})
+    assert found['count'] == (1 if periods == 2 else 0)
+    # Question b keeps its rule: the interval between the captures, not the days missing.
+    assert len(research.listing_periods(snapshots)) == (1 if absent <= 6 else 2)
+
+
+def test_d_counts_a_package_missing_for_seven_days_as_one_shortage_and_for_eight_as_two():
+    for absent, periods in ((7, 60 + 80), (8, 60 + 80 + 60)):
+        spans = dict({f'1{i:04d}': ('2026-12-01', [d for d in range(80) if d < 10 or d >= 10 + absent]) for i in range(60)}, **shortages('2', 10, 40), **shortages('3', 5, 40))
+        snapshots = captures(spans)
+        assert question_d(snapshots, with_events(snapshots))['periods'] == periods
+
+
+def test_e_takes_one_longest_absence_for_each_package_then_the_median():
+    spans = {'000001': ('2026-12-01', [d for d in range(60) if d < 5 or 20 <= d < 25 or 26 <= d < 28 or d >= 50]),    # absent 14, 1, 22 days: the longest is 22
+             '000002': ('2026-12-01', [d for d in range(60) if d < 5 or d >= 15]),                                 # absent 9 days
+             '000003': ('2026-12-01', [d for d in range(60) if d < 5 or d >= 35])}                                 # absent 29 days
+    snapshots = captures(spans, n=60)
+    found = question_e(snapshots, with_events(snapshots), {})
+    assert found['count'] == 3 and found['median_away'] == 22      # the median of 22, 9 and 29; all gaps together would give 14
 
 
 def test_e_joins_the_packages_of_one_medicine_and_leaves_a_row_out_when_the_strength_is_unknown():

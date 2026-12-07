@@ -19,7 +19,8 @@ a question whose data cannot be used is null in r/summary.json, a `::warning::` 
     without the package, by Kaplan-Meier: a shortage that is still listed is not dropped and not taken as ended, it is known to last at least
     its age so far. A shortage that began before the first capture counts only from the age it had then. The listing periods are those of b.
     Only groups with MIN_ENDED ended shortages are shown, in the order of the ATC code, never by length.
-`e` Which medicines have come back? Packages with two or more listing periods; an absence of MERGE_DAYS days or less is not a return.
+`e` Which medicines have come back? Packages with two or more listing periods; an absence of MERGE_DAYS days or less (the days between the
+    two captures that list the package) is not a return. Question d uses the same periods.
 
 The file is checked against the published current.json and week.json, read back from disk; any difference withholds it. The build never
 fails because of this module.
@@ -261,9 +262,12 @@ def recent_run(snapshots):
     return [(d, rows) for d, rows in snapshots if d >= spans[-1]['first_seen']]
 
 
-def listing_periods(captures):
+def listing_periods(captures, observed=False):
     """[(vnr, [index of each capture that lists it])]: one period for each stretch on the list; an absence is not a new period when the next
-    capture with the package is at most MERGE_DAYS days after the last one with it."""
+    capture with the package is at most MERGE_DAYS days after the last one with it. With `observed` the absence is the days strictly between
+    the two captures that list the package, so that a package back after an interval of MERGE_DAYS + 1 days (seven days missing) is still
+    one period; question b keeps the interval."""
+    allowed = MERGE_DAYS + (1 if observed else 0)
     days = [d for d, _ in captures]
     seen = {}
     for i, (_, rows) in enumerate(captures):
@@ -273,7 +277,7 @@ def listing_periods(captures):
     for vnr, found in sorted(seen.items()):
         period = [found[0]]
         for i in found[1:]:
-            if i == period[-1] + 1 or days_between(days[period[-1]], days[i]) <= MERGE_DAYS:
+            if i == period[-1] + 1 or days_between(days[period[-1]], days[i]) <= allowed:
                 period.append(i)
             else:
                 out.append((vnr, period))
@@ -390,7 +394,7 @@ def duration_observations(snapshots, events):
         for r in rows:
             represent[i].setdefault(r['NordicArticleNumber'], []).append(r)
     out = []
-    for vnr, period in listing_periods(captures):
+    for vnr, period in listing_periods(captures, observed=True):
         group = atc.get(vnr, '')[:1].upper()
         if not ('A' <= group <= 'Z') or group == 'Q':
             continue
@@ -437,10 +441,11 @@ def question_e(snapshots, events, medicines):
     for e in sorted(events, key=lambda e: (e['first_seen'], e.get('DateOfTheNotification', ''))):
         latest[e['NordicArticleNumber']] = e
     periods = {}
-    for vnr, period in listing_periods(captures):
+    for vnr, period in listing_periods(captures, observed=True):
         periods.setdefault(vnr, []).append(period)
     back = {vnr: p for vnr, p in periods.items() if len(p) >= 2 and vnr in latest}
-    away = [days_between(days[a[-1]], days[b[0]]) for p in back.values() for a, b in zip(p, p[1:])]
+    # The longest absence of each package (the days between the captures that list it), then the median over the packages.
+    away = [max(days_between(days[a[-1]], days[b[0]]) - 1 for a, b in zip(p, p[1:])) for p in back.values()]
     rows = {}
     for vnr, p in sorted(back.items()):
         row = dict(_row(latest[vnr], _medicine_of(medicines, latest[vnr])), times=len(p), now=p[-1][-1] == len(days) - 1, since=days[p[-1][0]])

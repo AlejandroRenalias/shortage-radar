@@ -147,7 +147,7 @@ test('the answers: first five rows, the rest behind Show all, a note of what is 
   assert.match(nb(dd.textContent), /not by length/);
   assert.deepEqual(dd.byClass('rs-label').map(n => n.textContent), ['Heart and blood pressure medicines', 'Medicines for infections', 'Nervous system medicines']);
   assert.deepEqual(dd.byClass('rs-val').map(n => n.textContent), ['6 wk', '9 wk', '8 wk']);
-  assert.match(nb(dd.byClass('rs-meta')[2].textContent), /299 shortages, 185 still on the list, range at least 6 wk/);
+  assert.match(nb(dd.byClass('rs-meta')[2].textContent), /299 shortages, 185 still on the list, range at least 5 wk/);
   assert.equal(dd.find('a').length, 0);
   // E: how many days the archive covers, a return is more than 7 days away, rows with their periods.
   assert.match(nb(ee.textContent), /8 packages have been off the list for more than 7 days and then come back; 6 of them are on the list now/);
@@ -180,6 +180,23 @@ test('a bad file or a failed request shows only the neutral message', async () =
   assert.match((await flow('reject', 'fi')).text, /Vastauksia ei voi nyt näyttää/);
   await flow(sample());
   assert.equal(buttons().length, 5);
+});
+
+test('an at-least claim in weeks never says more than the days: 97 days are 13 weeks, 98 are 14', () => {
+  assert.deepEqual([6, 7, 13, 96, 97, 98, 99, 104].map(days => run(`fullWeeks(${days})`)), [1, 1, 1, 13, 13, 14, 14, 14]);
+  assert.deepEqual([96, 97, 98, 99].map(days => run(`range(${days}, null)`)), ['at least 13', 'at least 13', 'at least 14', 'at least 14']);
+});
+
+test('the age of the shortages on the list now is given in whole weeks and is not compared with another median', async () => {
+  for (const [age, text] of [[96, 13], [97, 13], [98, 14], [99, 14]]) {
+    const d = sample(); d.d.listed_age = age;
+    const f = await flow(d);
+    assert.match(nb(panels()[3].textContent), new RegExp(`half of them have lasted at least ${text} weeks and are still going`), String(age));
+    assert.doesNotMatch(nb(panels()[3].textContent), /shorter|longer/);
+  }
+  run("language='fi'; render()");
+  assert.doesNotMatch(nb(panels()[3].textContent), /lyhyempi, koska|\(pidempi\)/);
+  assert.match(nb(panels()[4].textContent), /pisimmän poissaolon mediaani, mitattuna tallennusten välillä: 28 päivää/);
 });
 
 test('packages of unknown strength have no row and are said in a line under the list', async () => {
