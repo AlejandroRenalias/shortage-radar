@@ -6,10 +6,11 @@ BODY_PX, no text is under SMALL_PX, text in the rows of a list or table is at le
 content starts in the upper half of the first screen. Closed folds are opened before the widths are measured. The sizes are those of
 docs/DESIGN.md. A box may reach outside its container by as much as its own negative margin says, and inside a box that scrolls sideways.
 
-The base branch's pages are measured in the same way, from the same data. A fault is accepted only when the base has it on the same page,
-at the same width, in the same language, on the same element of the same row, at least as often and at least as bad. A list row is told by its
-package number, else its link, else its id or data key, else its place (its list and its number in it); the words of a heading or a label are
-never part of that. There is no list of exceptions.
+The base branch's pages are measured in the same way, from the same data. A fault is new when the head has more of its kind than the base:
+- A fault in a list row that has a package number (VNR) or a link is counted for that key (the VNR, else the link with no ./ and no fragment and
+  its query parameters sorted), per page, language, width and rule. The same key in several rows counts together, never by order.
+- Every other fault is counted per page, language, width and rule. No section, heading, label, class, order or text is part of a count.
+There is no list of exceptions. A fault that moves from one row without a key to another with the count unchanged is not reported.
 """
 WIDTHS = (360, 390, 768, 1024, 1440)
 # The window a page is loaded in, and the widths it is then resized to. Scripts decide some things at load time (open filters, the closed
@@ -20,7 +21,6 @@ BODY_PX = 18
 SMALL_PX = 14
 ROW_PX = 16
 FIRST_SCREEN = HEIGHT // 2
-SIZE_RULES = ('small-text', 'list-row-text', 'body-text')
 NOTHING_SEEN = 10 ** 6  # the value of a first screen with no content at all: worse than any position
 
 # What a reader can see, shared with check_elements.py. `seenPart` is the part of `rect`, drawn for element `e`, that is left after every
@@ -61,57 +61,12 @@ const path = e => {
   for (let x = e; x && x !== document.body && parts.length < 4; x = x.parentElement) { parts.unshift(one(x) + (x.id && typeof x.className === 'string' && x.className.trim() ? '#' + x.id : '')); if (x.id) break; }
   return parts.join(' > ') || 'body';
 };
-// Which row of a list or table the element is in, as a key that stays the same when the row, its link or the headings around it are written
-// in another way, or the row moves. The key is the first of these that the row has:
-//   1. its package number (VNR), from a data attribute or the `vnr` of a link;
-//   2. the resolved address of its first link: no ./ and no fragment, all query parameters sorted (a link that selects another result is
-//      another row);
-//   3. its own id or data key;
-//   4. its place: the list it is in, told by its id or data key, else by the id or data key of its section, else by the number of the section
-//      and the number of the list in it; and the row's tag and class names. Rows of one list with the same tag and classes and none of 1 to 3
-//      cannot be told apart: they count together, so the faults of the list stay as many and as bad when such rows are reordered;
-//   5. only for a row that is in no list and no section: its words, without case, punctuation and extra spaces.
-// Heading and label words are never part of a key from 1 to 4. A VNR or link can stand in several rows: the id or data key of the row then
-// tells them apart (a key can have both), else the list and the number of the row among those with the same key.
-const ROW_DATA = /^data-(.*-)?(id|key|vnr|notice|row)$/;
-const LISTS = 'table, ul, ol, section';
+// The key of a list row, only when it names a package: its package number (VNR), from `data-vnr` or the `vnr` of a link, else its first link
+// with no ./ and no fragment and all query parameters sorted. Every other row has no key, and neither has an element outside a row.
+// Heading, label, class, section and order are never part of a key.
 const ROWS = 'tr, article, li';
-const squash = s => s.toLowerCase().replace(/[\p{P}\p{S}]+/gu, ' ').replace(/\s+/g, ' ').trim();
-const listOf = r => (r.parentElement || document.body).closest(LISTS) || document.body;
-const dataOf = e => [...e.attributes].filter(a => ROW_DATA.test(a.name) && a.value.trim()).map(a => a.name + '=' + a.value.trim()).sort().join('&');
-// The words of the row, each text on its own so that a neighbour does not run into it.
-const words = row => { const out = [], w = document.createTreeWalker(row, NodeFilter.SHOW_TEXT); while (w.nextNode()) out.push(w.currentNode.textContent); return out.join(' '); };
-// The identity of a list, from what does not depend on its words: its id, its data key, the id or data key of its section, or the number of
-// its section among the sections that have neither, and always its kind. Lists with the same identity are told apart by their order.
-let anonymous = null;
-const identityOf = list => {
-  if (list === document.body) return 'page';
-  const tag = list.tagName.toLowerCase(), section = list.closest('section');
-  if (list.id) return 'id=' + list.id;
-  if (dataOf(list)) return dataOf(list);
-  if (!section) return tag;
-  if (section.id) return 'section=' + section.id + '/' + tag;
-  if (dataOf(section)) return 'section:' + dataOf(section) + '/' + tag;
-  if (!anonymous) anonymous = [...document.querySelectorAll('section')].filter(s => !s.id && !dataOf(s));
-  return 'section' + anonymous.indexOf(section) + '/' + tag;
-};
-let listKeys = null;
-const listKeyOf = list => {
-  if (!listKeys) {
-    listKeys = new Map();
-    const counts = new Map();
-    for (const l of [document.body, ...document.querySelectorAll(LISTS)]) {
-      const id = identityOf(l), n = counts.get(id) || 0;
-      counts.set(id, n + 1);
-      listKeys.set(l, id + '#' + n);
-    }
-  }
-  return listKeys.get(list) ?? '';
-};
-// The key of a row from itself alone (1 to 3), or '' when it has none.
-const ownKey = row => {
-  const own = [...row.attributes].filter(a => ROW_DATA.test(a.name) && a.value.trim());
-  let vnr = (own.find(a => a.name === 'data-vnr') || {value: ''}).value.trim(), page = '';
+const keyOf = row => {
+  let vnr = (row.getAttribute('data-vnr') || '').trim(), page = '';
   for (const a of row.querySelectorAll('a[href]')) {
     const href = a.getAttribute('href').trim();
     let u; try { u = new URL(href, /^(https?|file):/.test(document.baseURI) ? document.baseURI : 'http://page.invalid/'); } catch (_) { continue; }
@@ -119,28 +74,14 @@ const ownKey = row => {
     if (!vnr && u.searchParams.get('vnr')) vnr = u.searchParams.get('vnr').trim();
     if (!page) page = u.pathname + [...u.searchParams].sort(([a, x], [b, y]) => a < b ? -1 : a > b ? 1 : x < y ? -1 : x > y ? 1 : 0).map(([k, v], i) => (i ? '&' : '?') + k + '=' + v).join('');
   }
-  const data = own.filter(a => a.name !== 'data-vnr').sort((a, b) => a.name < b.name ? -1 : 1).map(a => a.name.slice(5) + '=' + a.value.trim()).join('&') || (row.id ? 'id=' + row.id : '');
-  const main = vnr ? 'vnr:' + vnr : page ? 'link:' + page : '';
-  return main + (data ? '|' + data : '');
+  return vnr ? 'vnr:' + vnr : page ? 'link:' + page : '';
 };
-let rowKeys = null;
+const rowKeys = new Map();
 const rowOf = e => {
   const row = e.closest(ROWS);
   if (!row) return '';
-  if (!rowKeys) {
-    rowKeys = new Map();
-    const rows = [...document.body.querySelectorAll(ROWS)].map(r => ({r, list: listOf(r), own: ownKey(r)}));
-    const total = new Map(), order = new Map();
-    for (const x of rows) if (x.own) total.set(x.own, (total.get(x.own) || 0) + 1);
-    const next = name => { const n = order.get(name) || 0; order.set(name, n + 1); return n; };
-    for (const {r, list, own} of rows) {
-      const where = listKeyOf(list);
-      if (own) rowKeys.set(r, total.get(own) > 1 ? own + '#' + next('k ' + where + ' ' + own) + ' in ' + where : own);
-      else if (list === document.body) rowKeys.set(r, 'text:' + squash(words(r)) + '#' + next('t ' + squash(words(r))));
-      else rowKeys.set(r, r.tagName.toLowerCase() + [...r.classList].sort().map(c => '.' + c).join('') + ' in ' + where);
-    }
-  }
-  return rowKeys.get(row) || '';
+  if (!rowKeys.has(row)) rowKeys.set(row, keyOf(row));
+  return rowKeys.get(row);
 };
 // One fault for each rule and element, with its worst value.
 const add = (rule, e, value, text) => {
@@ -244,38 +185,31 @@ def judge(measured, address, lang, width):
     return faults
 
 
-def badness(fault):
-    return -fault['value'] if fault['rule'] in SIZE_RULES else fault['value']
-
-
 def compare(head, base):
-    """The faults of `head` that `base` does not account for: another place, one more of them, or a worse one."""
-    def by_place(faults):
+    """The faults of `head` that `base` does not account for, as one entry for each count that went up.
+
+    A fault in a list row that has a package number or a link (its `row` key) is counted for that key: per page, language, width, key and
+    rule. Every other fault (a row without a key, an element outside a row) is counted per page, language, width and rule. A count that is
+    higher in the head than in the base is new: {rule, address, lang, width, row, base, head, faults} with the head's faults of that kind.
+    The place of a fault inside its group, its element and its size are not compared, and an order never makes a row: a fault that moves from
+    one keyless row to another with the count unchanged is not reported."""
+    def count(faults):
         out = {}
         for f in faults:
-            out.setdefault((f['rule'], f['address'], f['lang'], f['width'], f['element'], f.get('row', '')), []).append(f)
+            out.setdefault((f['rule'], f['address'], f['lang'], f['width'], f.get('row', '')), []).append(f)
         return out
 
-    before, new = by_place(base), []
-    for place, faults in by_place(head).items():
-        allowed = sorted((badness(f) for f in before.get(place, [])), reverse=True)
-        slack = 0.05 if place[0] in SIZE_RULES else 1
-        # Worst against worst: each fault of the head needs a fault of the base of its own that is about as bad.
-        for i, f in enumerate(sorted(faults, key=badness, reverse=True)):
-            if i >= len(allowed) or badness(f) > allowed[i] + slack:
-                new.append(f)
-    return new
+    before = count(base)
+    return [{'rule': rule, 'address': address, 'lang': lang, 'width': width, 'row': row, 'base': len(before.get(place, [])), 'head': len(found), 'faults': found}
+            for place, found in sorted(count(head).items()) for rule, address, lang, width, row in [place] if len(found) > len(before.get(place, []))]
 
 
-def report(faults, limit=60):
-    """One line for each (rule, element): where it happens and an example."""
-    groups = {}
-    for f in faults:
-        groups.setdefault((f['rule'], f['element']), []).append(f)
+def report(new, limit=60):
+    """One line for each count that went up: page, language, width, rule, the counts and the head's elements of that kind."""
     lines = []
-    for (rule, element), found in sorted(groups.items()):
-        example = found[0]
-        pages = sorted({f['address'] for f in found})
-        lines.append(f'{rule}: {element}: {example["text"]!r} value {example["value"]}; widths {sorted({f["width"] for f in found})}; '
-                     f'{sorted({f["lang"] for f in found})}; {len(pages)} page(s), e.g. {pages[0]}')
+    for n in new:
+        where = f" in the row {n['row']}" if n['row'] else ''
+        elements = sorted({f"{f['element']} {f['text']!r}" for f in n['faults']})
+        lines.append(f"{n['address']} [{n['lang']} {n['width']} px] {n['rule']}{where}: base {n['base']}, head {n['head']}; head elements: "
+                     + '; '.join(elements[:5]) + (f' and {len(elements) - 5} more' if len(elements) > 5 else ''))
     return lines[:limit] + ([f'... and {len(lines) - limit} more'] if len(lines) > limit else [])

@@ -36,6 +36,8 @@ ALLOWED = 'design-checks/removed-allowed.json'
 FOLLOW_KEY = 'sr-follow-v1'
 LANGS = ('en', 'fi')
 PARALLEL = 8
+# The questions of the research page are panels behind a menu: only the one named by the address is shown, so each has its own visit.
+RESEARCH_PANELS = ('research.html#end-dates', 'research.html#this-week')
 STALE_PAGES = ('index.html', 'professionals.html', 'shortages.html', 'trends.html', 'critical.html', 'about.html')
 
 
@@ -124,7 +126,8 @@ def visits(site):
     """[(address, scenario)]: every built page, the sample addresses, the old-data day and the dialog."""
     built = sorted(p.relative_to(site).as_posix() for p in [*site.glob('*.html'), *site.glob('laake/*.html')])
     extra, _ = samples(site)
-    out = [(a, '') for a in (*built, *extra)]
+    panels = [a for a in RESEARCH_PANELS if a.split('#')[0] in built]
+    out = [(a, '') for a in (*built, *panels, *extra)]
     out += [(a, 'month-later') for a in (*STALE_PAGES, *[a for a in built if a.startswith('laake/')], *extra[:1]) if a in built or a in extra]
     out += [(a, 'dialog') for a in extra if a.startswith('medicine.html')][:1]
     return out
@@ -266,7 +269,7 @@ async def check(root, base_root, shard=(1, 1)):
             base, base_faults = await run_site(browser, base_site, todo, follow, snapshot)
             print(f'The same on the base: {time.monotonic() - started:.0f} s')
         new = check_layout.compare(faults, base_faults)
-        print(f'\nLayout: {len(new)} new or worse faults; {len(faults) - len(new)} that the base has too')
+        print(f'\nLayout: {len(new)} fault counts above the base; {len(faults)} faults here, {len(base_faults)} on the base')
         for line in check_layout.report(new):
             print('  ' + line)
         failed = bool(new)

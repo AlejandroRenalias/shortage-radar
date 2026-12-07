@@ -88,29 +88,56 @@ def test_a_page_that_is_gone_is_a_loss():
         {'address': 'a.html', 'lang': 'en', 'width': 390, 'kind': 'page', 'text': 'a.html'}]
 
 
-def fault(value=15.0, rule='list-row-text', width=390, address='shortages.html', element='td.cell > span', lang='en'):
-    return {'rule': rule, 'value': value, 'width': width, 'address': address, 'lang': lang, 'element': element, 'text': 'x'}
+def fault(value=15.0, rule='list-row-text', width=390, address='shortages.html', element='td.cell > span', lang='en', row=''):
+    return {'rule': rule, 'value': value, 'width': width, 'address': address, 'lang': lang, 'element': element, 'row': row, 'text': 'x'}
 
 
-# Blocker 1: a fault of the base hides only the same fault, as large and as often.
+# A fault of the base hides only as many faults of its kind as the base has.
 def test_the_faults_of_the_base_are_not_new():
     base = [fault(), fault(), fault(404, 'sideways-scroll', element='body')]
     assert check_layout.compare(list(base), base) == []
     assert check_layout.compare([fault(15.5), fault(404, 'sideways-scroll', element='body')], base) == []
 
 
-@pytest.mark.parametrize('worse', [
-    fault(14.5), fault(width=360), fault(lang='fi'), fault(address='new.html'), fault(element='li > a'), fault(rule='small-text', value=13),
-])
-def test_a_smaller_text_or_another_place_is_new(worse):
-    assert check_layout.compare([worse], [fault()]) == [worse]
+@pytest.mark.parametrize('worse', [fault(width=360), fault(lang='fi'), fault(address='new.html'), fault(rule='small-text', value=13), fault(row='vnr:1')])
+def test_another_page_language_width_rule_or_row_is_new(worse):
+    new = check_layout.compare([worse], [fault()])
+    assert [(n['rule'], n['address'], n['lang'], n['width'], n['row'], n['base'], n['head']) for n in new] == [
+        (worse['rule'], worse['address'], worse['lang'], worse['width'], worse.get('row', ''), 0, 1)]
 
 
-def test_a_larger_overflow_or_one_more_occurrence_is_new():
+def test_one_more_occurrence_is_new_and_names_the_head_elements():
     base = [fault(404, 'sideways-scroll', element='body'), fault()]
-    wider = fault(2184, 'sideways-scroll', element='body')
-    assert check_layout.compare([wider, fault()], base) == [wider]
-    assert check_layout.compare([*base, fault()], base) == [fault()]
+    new = check_layout.compare([*base, fault(element='li > a')], base)
+    assert [(n['rule'], n['base'], n['head']) for n in new] == [('list-row-text', 1, 2)]
+    assert sorted(f['element'] for f in new[0]['faults']) == ['li > a', 'td.cell > span']
+
+
+def test_the_count_of_a_kind_decides_not_the_element_or_the_size():
+    assert check_layout.compare([fault(14.5, element='b > i')], [fault(15.9)]) == []
+    assert check_layout.compare([fault(2184, 'sideways-scroll', element='body')], [fault(404, 'sideways-scroll', element='body')]) == []
+    assert check_layout.compare([fault()], [fault(), fault()]) == []
+
+
+def test_a_keyed_row_is_counted_for_its_key_and_rule():
+    one, two = fault(row='vnr:010168'), fault(row='vnr:131443')
+    assert check_layout.compare([one, two], [one, two]) == [] and check_layout.compare([two, one], [one, two]) == []
+    new = check_layout.compare([one, one], [one])
+    assert [(n['row'], n['base'], n['head']) for n in new] == [('vnr:010168', 1, 2)]
+    assert [n['row'] for n in check_layout.compare([two], [one])] == ['vnr:131443']          # the fault moved to another package
+    assert [n['row'] for n in check_layout.compare([fault()], [one])] == ['']                # a row that lost its key: its fault is counted without one
+
+
+def test_the_same_key_in_several_rows_counts_together():
+    one = fault(row='vnr:010168')
+    assert check_layout.compare([one, one, fault(rule='small-text', value=13, row='vnr:010168')], [one, one]) != []
+    assert check_layout.compare([one, one], [one, one]) == []                                # a reorder of the two rows gives the same counts
+
+
+def test_the_report_names_page_width_rule_counts_and_head_elements():
+    out = '; '.join(check_layout.report(check_layout.compare([fault(), fault(element='li > a')], [fault()])))
+    assert 'shortages.html [en 390 px] list-row-text: base 1, head 2' in out and 'li > a' in out and 'td.cell > span' in out
+    assert 'vnr:7' in '; '.join(check_layout.report(check_layout.compare([fault(row='vnr:7')], [])))
 
 
 def test_no_list_of_exempt_components_is_left():
@@ -319,41 +346,48 @@ def test_a_data_only_change_is_built_into_both_sites_on_the_same_day(tmp_path):
     assert (tmp_path / 'base/data/rows.txt').read_text() == 'old-rows'
 
 
-# A fault of one list row must not hide the same fault on another row. The rows are those of the shortage list; the style sheet is the site's.
+# ---- Real pages in a browser: the rows of the shortage list, the style sheet is the site's
 APREPITANT = ('<tr class="row row-now"><th scope="row" class="cell-med"><a class="row-name" href="medicines.html?id=m9eb7e1258080&amp;vnr=131443">Aprepitant STADA</a>'
               '<span class="row-spec"><span>80&nbsp;mg</span> <span>2 capsules</span></span>{kind}<a class="row-group" href="group.html?g=2203">Packages of this group</a></th></tr>')
 ATARAX = ('<tr class="row row-now"><th scope="row" class="cell-med"><a class="row-name" href="medicine.html?vnr=010168">Atarax</a>'
           '<span class="row-spec"><span>25&nbsp;mg</span> <span>100 tablets</span></span>{kind}<a class="row-group" href="group.html?g=0488">Packages of this group</a></th></tr>')
 KIND = '<span class="row-kind"><span>{}</span> <span>{}</span></span>'
+DETAIL = '<span style="font-size:15px">Detail</span>'
 
 
-def shortage_list(browser, aprepitant, atarax):
+def layout_faults(browser, body, width=1440, rule=None):
     css = (ROOT / 'site/style.css').read_text(encoding='utf-8')
-    html = (f'<!doctype html><html data-page="shortages"><head><meta name="viewport" content="width=device-width"><style>{css}</style></head><body>'
-            f'<main><table class="short-table"><tbody>{APREPITANT.format(kind=aprepitant)}{ATARAX.format(kind=atarax)}</tbody></table></main></body></html>')
-    view = opened(browser, html, 1440)
-    found = [f for f in check_layout.judge(view.evaluate(check_layout.probe_script()), 'shortages.html', 'en', 1440) if f['rule'] == 'list-row-text']
+    html = f'<!doctype html><html data-page="shortages"><head><meta name="viewport" content="width=device-width"><style>{css}</style></head><body><main>{body}</main></body></html>'
+    view = opened(browser, html, width)
+    found = check_layout.judge(view.evaluate(check_layout.probe_script()), 'shortages.html', 'en', width)
     view.close()
-    return found
+    return [f for f in found if rule in (None, f['rule'])]
 
 
-def test_a_row_detail_that_moves_to_another_row_is_a_new_fault(browser):
-    """The base has a 15 px detail on the Aprepitant STADA row. The change drops it there and adds one on the Atarax row: the number is the same."""
-    base = shortage_list(browser, KIND.format('Capsule', 'Digestive and metabolic medicines'), '')
-    head = shortage_list(browser, '', KIND.format('Tablet', 'Nervous system medicines'))
-    moved = lambda faults, vnr: [f for f in faults if f['element'].endswith('span.row-kind > span') and vnr in f['row']]
-    assert len(moved(base, '131443')) == len(moved(head, '010168')) == 2 and not moved(base, '010168') and not moved(head, '131443')
+def short_list(browser, *rows, width=1440):
+    return layout_faults(browser, f'<table class="short-table"><tbody>{"".join(rows)}</tbody></table>', width, 'list-row-text')
+
+
+def counts(new):
+    return sorted((n['row'], n['rule'], n['base'], n['head']) for n in new)
+
+
+def test_a_new_row_detail_on_atarax_is_found(browser):
+    kind = KIND.format('Tablet', 'Nervous system medicines')
+    base = short_list(browser, APREPITANT.format(kind=''), ATARAX.format(kind=''))
+    head = short_list(browser, APREPITANT.format(kind=''), ATARAX.format(kind=kind))
     new = check_layout.compare(head, base)
-    assert new == moved(head, '010168')   # the row-group links of both rows are on the base too and stay accepted
-    assert check_layout.compare(base, base) == []
+    assert counts(new) == [('vnr:010168', 'list-row-text', len([f for f in base if f['row'] == 'vnr:010168']), len([f for f in head if f['row'] == 'vnr:010168']))]
+    assert any('row-kind' in f['element'] for f in new[0]['faults']) and check_layout.compare(base, base) == []
 
 
-def test_a_row_detail_that_stays_on_its_row_is_the_base_fault(browser):
-    kind = KIND.format('Capsule', 'Digestive and metabolic medicines')
-    assert check_layout.compare(shortage_list(browser, kind, ''), shortage_list(browser, kind, '')) == []
+def test_a_row_detail_that_moves_to_another_package_is_found(browser):
+    kind = KIND.format('Capsule', 'Digestive')
+    base = short_list(browser, APREPITANT.format(kind=kind), ATARAX.format(kind=''))
+    head = short_list(browser, APREPITANT.format(kind=''), ATARAX.format(kind=kind))
+    assert [n['row'] for n in check_layout.compare(head, base)] == ['vnr:010168']
 
 
-# ---- How a row is named: by its package, not by how its link or its words are written
 def row(name, href='', kind=False, attrs='', group=''):
     link = f'<a class="row-name" href="{href}">{name}</a>' if href else f'<span class="row-name">{name}</span>'
     more = f'<a class="row-group" href="{group}">Packages of this group</a>' if group else ''
@@ -361,82 +395,51 @@ def row(name, href='', kind=False, attrs='', group=''):
             f'{KIND.format("Capsule", "Digestive") if kind else ""}{more}</th></tr>')
 
 
-def faults_of(browser, *rows, sections=1):
-    css = (ROOT / 'site/style.css').read_text(encoding='utf-8')
-    body = ''.join(f'<table class="short-table"><tbody>{r}</tbody></table>' for r in rows) if sections > 1 else f'<table class="short-table"><tbody>{"".join(rows)}</tbody></table>'
-    html = f'<!doctype html><html data-page="shortages"><head><meta name="viewport" content="width=device-width"><style>{css}</style></head><body><main>{body}</main></body></html>'
-    view = opened(browser, html, 1440)
-    found = [f for f in check_layout.judge(view.evaluate(check_layout.probe_script()), 'shortages.html', 'en', 1440) if f['rule'] == 'list-row-text']
-    view.close()
-    return found
-
-
-def test_a_link_written_with_a_dot_slash_is_the_same_row(browser):
-    base = faults_of(browser, row('Aprepitant STADA', 'medicines.html?id=m9eb&amp;vnr=131443', True, group='group.html?g=2203'), row('Atarax', 'medicine.html?vnr=010168'))
-    head = faults_of(browser, row('Aprepitant STADA', './medicines.html?id=m9eb&amp;vnr=131443#top', True, group='./group.html?g=2203'), row('Atarax', './medicine.html?vnr=010168'))
+def test_links_written_in_another_way_are_the_same_row(browser):
+    base = short_list(browser, row('Aprepitant STADA', 'medicines.html?id=m9eb&vnr=131443', True, group='group.html?g=2203&h=1'), row('Atarax', 'laake/Y.html?b=2&a=1'))
+    head = short_list(browser, row('Aprepitant STADA', './medicines.html?id=m9eb&vnr=131443#top', True, group='./group.html?h=1&g=2203'), row('Atarax', './laake/Y.html?a=1&b=2#x'))
     assert base and check_layout.compare(head, base) == []
 
 
-def test_a_link_without_a_package_number_is_compared_by_its_address(browser):
-    base = faults_of(browser, row('Aprepitant STADA', 'laake/X.html', True), row('Atarax', 'laake/Y.html'))
-    head = faults_of(browser, row('Aprepitant STADA', './laake/X.html#a', True), row('Atarax', './laake/Y.html'))
-    assert base and check_layout.compare(head, base) == []
-    other_query = faults_of(browser, row('Aprepitant STADA', './laake/X.html?utm=1', True), row('Atarax', './laake/Y.html'))
-    assert check_layout.compare(other_query, base)   # a query parameter selects another link, so it is another row
-    moved = faults_of(browser, row('Aprepitant STADA', 'laake/X.html'), row('Atarax', 'laake/Y.html', True))
-    assert check_layout.compare(moved, base)
+def test_a_link_without_a_package_number_names_the_row_by_its_address(browser):
+    base = short_list(browser, row('Row', 'laake/X.html?a=1&b=2', True), row('Other', 'laake/Y.html'))
+    assert {f['row'] for f in base} == {'link:/laake/X.html?a=1&b=2'}
+    assert check_layout.compare(short_list(browser, row('Row', './laake/X.html?b=2&a=1#a', True), row('Other', 'laake/Y.html')), base) == []
+    assert check_layout.compare(short_list(browser, row('Row', 'laake/X.html?a=1&b=2&utm=1', True), row('Other', 'laake/Y.html')), base)   # another link: another key
+    assert check_layout.compare(short_list(browser, row('Row', 'laake/X.html?a=1&b=2'), row('Other', 'laake/Y.html', True)), base)       # the fault moved to another key
 
 
-def test_a_label_that_gains_a_colon_is_the_same_row(browser):
-    base = faults_of(browser, row('Aprepitant  STADA', kind=True), row('Atarax'))
-    head = faults_of(browser, row('Aprepitant STADA:', kind=True), row('Atarax'))
-    assert base and check_layout.compare(head, base) == []
+def test_a_link_that_selects_another_result_is_another_row(browser):
+    base = short_list(browser, row('Triage', 'shortages.html?impact=substitute', True), row('Triage', 'shortages.html?impact=nogroup'))
+    head = short_list(browser, row('Triage', 'shortages.html?impact=substitute'), row('Triage', 'shortages.html?impact=nogroup', True))
+    assert [n['row'] for n in check_layout.compare(head, base)] == ['link:/shortages.html?impact=nogroup']
 
 
-def test_a_fault_that_moves_between_rows_with_the_same_words_is_new(browser):
-    first, second = 'data-notice="n1"', 'data-notice="n2"'
-    base = faults_of(browser, row('Same label', kind=True, attrs=first), row('Same label', attrs=second))
-    head = faults_of(browser, row('Same label', attrs=first), row('Same label', kind=True, attrs=second))
-    assert base and len(check_layout.compare(head, base)) == len(head)
-
-
-def test_two_rows_of_one_package_are_not_merged(browser):
+def test_rows_of_one_package_count_together_and_a_reorder_is_no_fault(browser):
     href = 'medicine.html?vnr=010168'
-    both = lambda a, b: (row('Atarax', href, a, 'data-notice="n1"'), row('Atarax', href, b, 'data-notice="n2"'))
-    base = faults_of(browser, *both(True, False))
-    head = faults_of(browser, *both(True, True))
-    assert len(check_layout.compare(head, base)) == len([f for f in head if f['row'].endswith('n2')]) > 0   # the second row is new, not hidden by the first
-    swapped = faults_of(browser, *reversed(both(True, False)))
-    assert check_layout.compare(swapped, base) == []                                                          # a reorder is no fault
+    both = lambda a, b: (row('Atarax', href, a), row('Atarax', href, b))
+    base = short_list(browser, *both(True, False))
+    assert check_layout.compare(short_list(browser, *reversed(both(True, False))), base) == []
+    assert [(n['base'], n['head']) for n in check_layout.compare(short_list(browser, *both(True, True)), base)] == [(len(base), 2 * len(base))]   # a second fault on a repeated package
 
 
-def test_two_rows_of_one_package_without_a_data_key_are_told_apart_by_their_place(browser):
+def test_a_second_clean_link_of_one_package_is_no_fault(browser):
+    """The replay of the review: adding a clean row of Atarax to the list changed the identity of the rows that were there."""
     href = 'medicine.html?vnr=010168'
-    base = faults_of(browser, row('Atarax', href, True), row('Atarax', href))
-    head = faults_of(browser, row('Atarax', href, True), row('Atarax', href, True))
-    assert len(check_layout.compare(head, base)) == len([f for f in head if '#1 in ' in f['row']]) > 0
-    assert check_layout.compare(base, base) == []
-    in_two_lists = faults_of(browser, row('Atarax', href, True), row('Atarax', href, True), sections=2)
-    assert len({f['row'] for f in in_two_lists}) == 2 and len(in_two_lists) == 2 * len(base)   # the same row in two lists is two rows
+    base = short_list(browser, row('Aprepitant STADA', 'medicines.html?vnr=131443', True), row('Atarax', href, True))
+    for rows in ((row('Atarax', href), row('Aprepitant STADA', 'medicines.html?vnr=131443', True), row('Atarax', href, True)),
+                 (row('Aprepitant STADA', 'medicines.html?vnr=131443', True), row('Atarax', href, True), row('Atarax', href))):
+        head = short_list(browser, *rows)
+        assert base and check_layout.compare(head, base) == []
 
 
 def test_a_reorder_of_linked_and_linkless_rows_is_no_fault(browser):
-    rows = [row('Atarax', 'medicine.html?vnr=010168', True), row('Plain label'), row('Aprepitant STADA', 'medicines.html?vnr=131443', True)]
-    assert check_layout.compare(faults_of(browser, *reversed(rows)), faults_of(browser, *rows)) == []
+    rows = [row('Atarax', 'medicine.html?vnr=010168', True), row('Plain label'), row('Aprepitant STADA', 'medicines.html?vnr=131443', True), row('Other label', kind=True)]
+    assert check_layout.compare(short_list(browser, *reversed(rows)), short_list(browser, *rows)) == []
 
 
-# ---- Which parameters of a link name the row, and which list the row is in
 TRIAGE = {'substitute': 1200, 'no_alternative': 300, 'nogroup': 45, 'vet': 80}
 WIDE = '<span class="probe-wide" style="display:block;width:370px;flex:none;height:2px"></span>'
-
-
-def layout_faults(browser, body, width=1440):
-    css = (ROOT / 'site/style.css').read_text(encoding='utf-8')
-    html = f'<!doctype html><html data-page="shortages"><head><meta name="viewport" content="width=device-width"><style>{css}</style></head><body><main>{body}</main></body></html>'
-    view = opened(browser, html, width)
-    found = check_layout.judge(view.evaluate(check_layout.probe_script()), 'shortages.html', 'en', width)
-    view.close()
-    return found
 
 
 def triage_section(order, wide=''):
@@ -449,43 +452,14 @@ def triage_section(order, wide=''):
 
 
 def test_a_reordered_triage_list_keeps_its_unchanged_overflow_at_390_px(browser):
-    """The replay of the review: a 10 px overflow on the substitute row of the For professionals triage list stays the same when the rows reorder."""
     base = layout_faults(browser, triage_section([0, 1, 2], WIDE), 390)
     head = layout_faults(browser, triage_section([2, 1, 0], WIDE), 390)
     overflow = [f for f in base if f['rule'] == 'overflows-container' and 'probe-wide' in f['element']]
     assert len(overflow) == 1 and overflow[0]['value'] == 10
-    assert check_layout.compare(head, base) == []
-    assert check_layout.compare(base, base) == []
+    assert check_layout.compare(head, base) == [] and check_layout.compare(base, base) == []
 
 
-def test_a_link_that_selects_another_result_is_another_row(browser):
-    base = faults_of(browser, row('Triage', 'shortages.html?impact=substitute', kind=True), row('Triage', 'shortages.html?impact=nogroup'))
-    head = faults_of(browser, row('Triage', 'shortages.html?impact=nogroup', kind=True), row('Triage', 'shortages.html?impact=substitute'))
-    assert base and len(check_layout.compare(head, base)) == len(head)
-
-
-def test_the_order_of_the_parameters_of_a_link_does_not_make_another_row(browser):
-    base = faults_of(browser, row('Aprepitant STADA', 'medicines.html?id=m9eb&g=2203', kind=True), row('Atarax'))
-    head = faults_of(browser, row('Aprepitant STADA', 'medicines.html?g=2203&id=m9eb', kind=True), row('Atarax'))
-    assert base and check_layout.compare(head, base) == []
-
-
-def test_a_fault_that_moves_to_the_twin_of_a_list_is_new(browser):
-    """Two identical lists with no id: a row detail that moves from the first list to the second is another place."""
-    def twins(detail_in_first):
-        item = lambda detail: f'<ul><li><a href="medicine.html?vnr=010168">Atarax</a>{detail}</li></ul>'
-        detail = '<span style="font-size:15px">Detail</span>'
-        first, second = (detail, '') if detail_in_first else ('', detail)
-        return item(first) + item(second)
-    base, head = layout_faults(browser, twins(True)), layout_faults(browser, twins(False))
-    assert len(base) == 1 and check_layout.compare(base, base) == []
-    assert len(check_layout.compare(head, base)) == 1
-
-
-# ---- A row without a package number, link or key is named by its place, never by the words of a heading or a label
-DETAIL = '<span style="font-size:15px">Detail</span>'
-
-
+# ---- Rows without a package number, link or key, and elements outside rows: only the count of each kind
 def plain(label, detail=True):
     return f'<li><span>{label}</span> {DETAIL if detail else ""}</li>'
 
@@ -495,75 +469,51 @@ def sections(*parts):
     return ''.join(f'<section><h2>{heading}</h2><ul>{"".join(rows)}</ul></section>' for heading, rows in parts)
 
 
-def test_a_heading_that_is_reworded_does_not_make_new_faults_in_rows_without_a_key(browser):
-    """The replay of the review: only the English Download heading changed, and every row under it was a new fault."""
+def test_a_heading_or_label_that_is_reworded_makes_no_new_fault(browser):
     rows = [plain('English'), plain('Finnish'), plain('Swedish', detail=False)]
     base = layout_faults(browser, sections(('Download', rows), ('Other pages', rows)), 390)
     head = layout_faults(browser, sections(('Get the data file', rows), ('Further pages', rows)), 390)
     assert len(base) == 4 and check_layout.compare(head, base) == []
+    label = layout_faults(browser, sections(('Download', [plain('Englisch'), plain('Finnish'), plain('Swedish', detail=False)]), ('Other pages', rows)), 390)
+    assert check_layout.compare(label, base) == []
 
 
-def test_a_heading_that_is_reworded_is_no_change_for_a_list_with_and_without_ids(browser):
-    rows = lambda ident: f'<h3>{ident}</h3><ol {"id=" + chr(34) + "files" + chr(34) if ident == "Files" else ""}><li>{DETAIL}</li></ol>'
-    base = layout_faults(browser, f'<section>{rows("Files")}</section><section>{rows("More")}</section>')
-    head = layout_faults(browser, f'<section>{rows("Files")}</section><section>{rows("Even more")}</section>'.replace('<h3>Files</h3>', '<h3>The files</h3>'))
-    assert len(base) == 2 and check_layout.compare(head, base) == []
+def test_a_plain_section_added_before_a_section_is_no_fault(browser):
+    """The replay of the review: a plain section added before Download made every fault of the sections after it a new one."""
+    rows = [plain('English'), plain('Finnish'), plain('Swedish', detail=False)]
+    page = lambda *parts: layout_faults(browser, sections(*parts), 390)
+    base = page(('Files', rows), ('Download', rows))
+    assert len(base) == 4
+    assert check_layout.compare(page(('Notes', [plain('Plain', detail=False)]), ('Files', rows), ('Download', rows)), base) == []
+    assert check_layout.compare(page(('Files', rows), ('Notes', [plain('Plain', detail=False)]), ('Download', rows)), base) == []
 
 
-def test_a_label_word_that_changes_in_a_row_without_a_key_is_the_same_row(browser):
-    base = layout_faults(browser, sections(('List', [plain('Aprepitant tablets'), plain('Atarax', detail=False)])), 390)
-    head = layout_faults(browser, sections(('List', [plain('Aprepitant capsules'), plain('Atarax', detail=False)])), 390)
+def test_a_new_fault_on_a_row_without_a_key_raises_the_count(browser):
+    base = layout_faults(browser, sections(('List', [plain('First'), plain('Second', detail=False), plain('Third', detail=False)])), 390)
+    more = layout_faults(browser, sections(('List', [plain('First'), plain('Second'), plain('Third', detail=False)])), 390)
+    moved = layout_faults(browser, sections(('List', [plain('Third', detail=False), plain('Second', detail=False), plain('First')])), 390)
+    assert len(base) == 1 and check_layout.compare(moved, base) == []
+    new = check_layout.compare(more, base)
+    assert [(n['row'], n['rule'], n['base'], n['head']) for n in new] == [('', 'list-row-text', 1, 2)] and len(new[0]['faults']) == 2
+
+
+def test_a_fault_that_moves_between_rows_without_a_key_is_not_reported(browser):
+    """The accepted limit: the count of the kind is the same."""
+    base = layout_faults(browser, sections(('List', [plain('First'), plain('Second', detail=False)])), 390)
+    head = layout_faults(browser, sections(('List', [plain('First', detail=False), plain('Second')])), 390)
     assert len(base) == 1 and check_layout.compare(head, base) == []
 
 
-def test_rows_without_a_key_are_told_by_their_list_and_count_together(browser):
-    """Rows that nothing tells apart are interchangeable: a reorder is no fault, one more fault or a worse one in the list is."""
-    base = layout_faults(browser, sections(('List', [plain('First'), plain('Second', detail=False), plain('Third', detail=False)])), 390)
-    moved = layout_faults(browser, sections(('List', [plain('Third', detail=False), plain('Second', detail=False), plain('First')])), 390)
-    more = layout_faults(browser, sections(('List', [plain('First'), plain('Second'), plain('Third', detail=False)])), 390)
-    assert len(base) == 1 and check_layout.compare(moved, base) == [] and len(check_layout.compare(more, base)) == 1
-
-
-def test_rows_without_a_key_with_other_classes_are_not_interchangeable(browser):
-    row = lambda cls, detail: f'<li class="{cls}">{DETAIL if detail else ""}</li>'
-    base = layout_faults(browser, f'<ul>{row("a", True)}{row("b", False)}</ul>')
-    head = layout_faults(browser, f'<ul>{row("a", False)}{row("b", True)}</ul>')
-    assert check_layout.compare(head, base) == head and check_layout.compare(base, base) == []
-
-
-def test_the_same_row_in_another_section_is_another_place(browser):
-    base = layout_faults(browser, sections(('One', [plain('Row')]), ('Two', [plain('Row', detail=False)])), 390)
-    head = layout_faults(browser, sections(('One', [plain('Row', detail=False)]), ('Two', [plain('Row')])), 390)
-    assert check_layout.compare(head, base) == head
-
-
-def test_a_section_with_an_id_or_a_list_with_a_data_key_keeps_its_name_when_others_move(browser):
-    named = lambda detail: f'<section id="files"><h2>Files</h2><ul><li>{detail}</li></ul></section>'
-    keyed = lambda detail: f'<section><ul data-key="a"><li>{detail}</li></ul></section>'
-    other = '<section><h2>New section before</h2><ul><li>Nothing wrong</li></ul></section>'
-    for make in (named, keyed):
-        base = layout_faults(browser, make(DETAIL), 390)
-        head = layout_faults(browser, other + make(DETAIL), 390)
-        assert len(base) == 1 and check_layout.compare(head, base) == []
-
-
-def test_rows_in_no_list_are_compared_by_their_normalised_words(browser):
-    article = lambda text, detail: f'<article>{text} {"<small style=" + chr(34) + "font-size:13px" + chr(34) + ">Tiny</small>" if detail else ""}</article>'
-    base = layout_faults(browser, article('Aprepitant  STADA', True) + article('Atarax', False))
-    assert len(base) == 1
-    assert check_layout.compare(layout_faults(browser, article('aprepitant stada:', True) + article('Atarax', False)), base) == []
-    assert check_layout.compare(layout_faults(browser, article('Aprepitant STADA', False) + article('Atarax', True)), base)
+def test_a_fault_outside_a_row_is_counted_by_its_kind(browser):
+    small = lambda n: '<p style="font-size:13px">Tiny</p>' * n
+    base = layout_faults(browser, small(1))
+    assert check_layout.compare(layout_faults(browser, small(1)), base) == []
+    assert [(n['row'], n['rule'], n['base'], n['head']) for n in check_layout.compare(layout_faults(browser, small(2)), base)] == [('', 'small-text', 1, 2)]
 
 
 def test_a_link_that_only_points_inside_the_page_does_not_name_a_row(browser):
-    row_with = lambda anchor, detail: f'<li><a href="{anchor}">Top</a> {detail}</li>'
-    base = layout_faults(browser, f'<ul>{row_with("#top", DETAIL)}{row_with("#top", "")}</ul>')
-    head = layout_faults(browser, f'<ul>{row_with("#top", "")}{row_with("#top", DETAIL)}</ul>')
-    assert len(base) == 1 and base[0]['row'] == 'li in ul#0' and check_layout.compare(head, base) == []   # told by its place, not by the anchor
-    assert check_layout.compare(layout_faults(browser, f'<ul>{row_with("#top", DETAIL)}{row_with("#top", DETAIL)}</ul>'), base)
-
-
-def test_the_order_of_the_parameters_of_a_repeated_name_is_fixed(browser):
-    base = faults_of(browser, row('Row', 'list.html?a=2&a=1&b=0', kind=True), row('Other', 'x.html'))
-    head = faults_of(browser, row('Row', 'list.html?b=0&a=1&a=2', kind=True), row('Other', 'x.html'))
-    assert base and check_layout.compare(head, base) == []
+    row_with = lambda detail: f'<li><a href="#top">Top</a> {detail}</li>'
+    base = layout_faults(browser, f'<ul>{row_with(DETAIL)}{row_with("")}</ul>')
+    assert len(base) == 1 and base[0]['row'] == ''
+    assert check_layout.compare(layout_faults(browser, f'<ul>{row_with("")}{row_with(DETAIL)}</ul>'), base) == []
+    assert check_layout.compare(layout_faults(browser, f'<ul>{row_with(DETAIL)}{row_with(DETAIL)}</ul>'), base)

@@ -31,7 +31,7 @@ SAFETY_KEYS = (
     'ptShortageNext', 'ptVnrNext', 'pastNote', 'empty', 'emptyFilteredSearch', 'heroReading', 'heroSub', 'stripSubNote', 'triageVetNote', 'triageHint',
     'triageNote_substitute', 'triageNote_no_alternative', 'triageNote_nogroup', 'listIntro', 'listNote', 'startPassed', 'startPassedShort',
     'factNewNote', 'factLeftNote', 'longestNote', 'byGroupNote', 'newCritIntro', 'citeIntro', 'aboutCite', 'rsLead', 'rsStock',
-    'rsUnavailable',
+    'rsBNotProof', 'rsCShort', 'rsUnavailable',
     # Medicine, group and history pages, My medicines
     'medUnknown', 'tlNoEnd', 'tlEarlierNote', 'tlKeyUnconfirmed', 'tlKeyUnknown', 'whatText', 'whatTextRest', 'whatTextVet', 'whatUrgent', 'noStock',
     'estCanChange', 'altNoReport', 'sizeSameNote', 'sizeOtherNote', 'sizeOtherAsk', 'altSumNone', 'altSumNogroup', 'altSumNoRegister', 'altNote',
