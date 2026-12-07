@@ -443,6 +443,7 @@ def test_a_new_valid_question_is_visited_and_is_no_fault_or_loss(research_base, 
     assert code == 0, out
     assert '0 losses' in out and 'research question' not in out
     assert 'Layout: 0 fault counts above the base' in out
+    assert out.startswith('7 visits in'), out  # the page and six questions: the new one is visited whatever the source style
 
 
 def test_a_new_question_is_visited_on_the_head_only(research_base, tmp_path):
