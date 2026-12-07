@@ -317,3 +317,37 @@ def test_a_data_only_change_is_built_into_both_sites_on_the_same_day(tmp_path):
         assert not (built / 'site/old.html').exists()
     assert out == {name: f'{name}-code new-rows 2026-11-08 2026-11-08' for name in ('base', 'head')}
     assert (tmp_path / 'base/data/rows.txt').read_text() == 'old-rows'
+
+
+# A fault of one list row must not hide the same fault on another row. The rows are those of the shortage list; the style sheet is the site's.
+APREPITANT = ('<tr class="row row-now"><th scope="row" class="cell-med"><a class="row-name" href="medicines.html?id=m9eb7e1258080&amp;vnr=131443">Aprepitant STADA</a>'
+              '<span class="row-spec"><span>80&nbsp;mg</span> <span>2 capsules</span></span>{kind}<a class="row-group" href="group.html?g=2203">Packages of this group</a></th></tr>')
+ATARAX = ('<tr class="row row-now"><th scope="row" class="cell-med"><a class="row-name" href="medicine.html?vnr=010168">Atarax</a>'
+          '<span class="row-spec"><span>25&nbsp;mg</span> <span>100 tablets</span></span>{kind}<a class="row-group" href="group.html?g=0488">Packages of this group</a></th></tr>')
+KIND = '<span class="row-kind"><span>{}</span> <span>{}</span></span>'
+
+
+def shortage_list(browser, aprepitant, atarax):
+    css = (ROOT / 'site/style.css').read_text(encoding='utf-8')
+    html = (f'<!doctype html><html data-page="shortages"><head><meta name="viewport" content="width=device-width"><style>{css}</style></head><body>'
+            f'<main><table class="short-table"><tbody>{APREPITANT.format(kind=aprepitant)}{ATARAX.format(kind=atarax)}</tbody></table></main></body></html>')
+    view = opened(browser, html, 1440)
+    found = [f for f in check_layout.judge(view.evaluate(check_layout.probe_script()), 'shortages.html', 'en', 1440) if f['rule'] == 'list-row-text']
+    view.close()
+    return found
+
+
+def test_a_row_detail_that_moves_to_another_row_is_a_new_fault(browser):
+    """The base has a 15 px detail on the Aprepitant STADA row. The change drops it there and adds one on the Atarax row: the number is the same."""
+    base = shortage_list(browser, KIND.format('Capsule', 'Digestive and metabolic medicines'), '')
+    head = shortage_list(browser, '', KIND.format('Tablet', 'Nervous system medicines'))
+    moved = lambda faults, vnr: [f for f in faults if f['element'].endswith('span.row-kind > span') and vnr in f['row']]
+    assert len(moved(base, '131443')) == len(moved(head, '010168')) == 2 and not moved(base, '010168') and not moved(head, '131443')
+    new = check_layout.compare(head, base)
+    assert new == moved(head, '010168')   # the row-group links of both rows are on the base too and stay accepted
+    assert check_layout.compare(base, base) == []
+
+
+def test_a_row_detail_that_stays_on_its_row_is_the_base_fault(browser):
+    kind = KIND.format('Capsule', 'Digestive and metabolic medicines')
+    assert check_layout.compare(shortage_list(browser, kind, ''), shortage_list(browser, kind, '')) == []

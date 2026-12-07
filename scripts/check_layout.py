@@ -7,7 +7,8 @@ content starts in the upper half of the first screen. Closed folds are opened be
 docs/DESIGN.md. A box may reach outside its container by as much as its own negative margin says, and inside a box that scrolls sideways.
 
 The base branch's pages are measured in the same way, from the same data. A fault is accepted only when the base has it on the same page,
-at the same width, in the same language, on the same element, at least as often and at least as bad. There is no list of exceptions.
+at the same width, in the same language, on the same element of the same row (a list row is told by the link of its package), at least as often
+and at least as bad. There is no list of exceptions.
 """
 WIDTHS = (360, 390, 768, 1024, 1440)
 # The window a page is loaded in, and the widths it is then resized to. Scripts decide some things at load time (open filters, the closed
@@ -59,11 +60,18 @@ const path = e => {
   for (let x = e; x && x !== document.body && parts.length < 4; x = x.parentElement) { parts.unshift(one(x) + (x.id && typeof x.className === 'string' && x.className.trim() ? '#' + x.id : '')); if (x.id) break; }
   return parts.join(' > ') || 'body';
 };
+// Which row of a list or table the element is in: the link of its package (its VNR), else its words. Rows that look alike are told apart by it.
+const rowOf = e => {
+  const row = e.closest('tr, article, li');
+  if (!row) return '';
+  const link = [...row.querySelectorAll('a[href]')].find(a => /[?&](vnr|id|g)=/.test(a.getAttribute('href'))) || row.querySelector('a[href]');
+  return link ? link.getAttribute('href') : row.textContent.replace(/\s+/g, ' ').trim().slice(0, 60);
+};
 // One fault for each rule and element, with its worst value.
 const add = (rule, e, value, text) => {
   if (!found.has(e)) found.set(e, new Map());
   const old = found.get(e).get(rule), worse = !old || (['small-text', 'list-row-text', 'body-text'].includes(rule) ? value < old.value : value > old.value);
-  if (worse) found.get(e).set(rule, {rule, element: path(e), value: Math.round(value * 10) / 10, text: (text ?? e.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 60)});
+  if (worse) found.get(e).set(rule, {rule, element: path(e), row: rowOf(e), value: Math.round(value * 10) / 10, text: (text ?? e.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 60)});
 };
 // Hidden from the eye on purpose: not drawn, text for screen readers only, or parked far outside the window.
 const hidden = e => {
@@ -170,7 +178,7 @@ def compare(head, base):
     def by_place(faults):
         out = {}
         for f in faults:
-            out.setdefault((f['rule'], f['address'], f['lang'], f['width'], f['element']), []).append(f)
+            out.setdefault((f['rule'], f['address'], f['lang'], f['width'], f['element'], f.get('row', '')), []).append(f)
         return out
 
     before, new = by_place(base), []
