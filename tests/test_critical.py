@@ -481,3 +481,18 @@ def test_timeline_strip_hatches_only_the_gaps_in_the_captures():
 def test_long_urls_wrap_in_the_notes_and_other_credit_text():
     css = (Path(__file__).resolve().parents[1] / 'site/style.css').read_text(encoding='utf-8')
     assert '.eu-notes,.el,.eu-code-page,.eu-facts{overflow-wrap:anywhere}' in css
+
+
+def test_timeline_strip_year_labels_leave_room_for_the_larger_phone_size():
+    import critical_charts as charts
+    n = {'name': 'Esomep', 'strength': '', 'first_seen': '2025-09-15', 'last_seen': '2026-11-20', 'removed_on': None, 'listed_at_first_capture': False, 'start_unknown': False, 'gaps': []}
+    svg = charts.timeline_strip([n], '2025-09-15', '2026-11-23')
+    assert 'y="15" class="eu-ax-text">2026<' in svg   # the baseline is low enough for the 17 px label of a phone
+    css = (Path(__file__).resolve().parents[1] / 'site/style.css').read_text(encoding='utf-8')
+    assert '@media (max-width:420px){.eu-ax-text{font-size:17px}}' in css and '@media (max-width:560px){.eu-ax-text{font-size:15px}}' in css
+
+
+def test_long_words_in_headings_dates_and_group_names_wrap_inside_their_boxes():
+    css = (Path(__file__).resolve().parents[1] / 'site/style.css').read_text(encoding='utf-8')
+    for rule in ('.page-head h1{margin-bottom:10px;overflow-wrap:anywhere}', '.pt-dates dd{margin:0;color:var(--ink);font-weight:500;overflow-wrap:anywhere}', '.tri-text strong{display:block;overflow-wrap:anywhere;'):
+        assert rule in css

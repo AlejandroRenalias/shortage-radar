@@ -119,7 +119,7 @@ def timeline_strip(notices, archive_start, snapshot_date):
     parts = ['<defs><pattern id="eu-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--white)"/><path d="M0 0v6" stroke="var(--muted)" stroke-width="2"/></pattern></defs>']
     for year in range(t0.year + (t0.month > 1 or t0.day > 1), t1.year + 1):
         xs = x(f'{year}-01-01')
-        parts.append(f'<path d="M{xs:.1f} 14V{height}" class="eu-ax"/><text x="{xs + 3:.1f}" y="11" class="eu-ax-text">{year}</text>')
+        parts.append(f'<path d="M{xs:.1f} 14V{height}" class="eu-ax"/><text x="{xs + 3:.1f}" y="15" class="eu-ax-text">{year}</text>')
     for i, n in enumerate(notices):
         y = top + i * row
         end = snapshot_date if n['removed_on'] is None else n['last_seen']
