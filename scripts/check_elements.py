@@ -74,7 +74,7 @@ for (const e of document.body.querySelectorAll('button, input:not([type=hidden])
   else items.push([field ? 'field' : 'button', clean(label) + (['radio', 'checkbox'].includes(e.type) ? ` [${e.value}]` : '')]);
 }
 for (const a of document.body.querySelectorAll('header a[href], nav a[href], footer a[href]'))
-  if (visible(a)) items.push(['menu link', clean(a.getAttribute('aria-label') || textOf(a))]);
+  if (!skipped(a) && visible(a)) items.push(['menu link', clean(a.getAttribute('aria-label') || textOf(a))]);
 const raw = [...document.querySelectorAll('noscript')].map(e => clean(e.textContent.replace(/<[^>]*>/g, ' ')));
 const page = textOf(document.body) + ' ' + raw.join(' ');
 const noticed = new Set(document.body.querySelectorAll(notices));
@@ -118,14 +118,14 @@ def missing(base, head):
 
 
 def missing_menu(base, head):
-    """[(text, question id, count missing)] of the menu buttons of research questions that `base` has and `head` lacks. A button is the
-    same when it opens the same question with the same text: a general button with that text is another thing and is counted in `missing`."""
-    count = lambda menu: Counter((question, normal(label)) for label, question in menu)
-    wanted, have = count(base.get('menu', [])), count(head.get('menu', []))
+    """[(text, question id, count missing)] of the menu buttons of research questions that `base` has and `head` lacks. A button is
+    identified by the question it opens, never by its label (the page check reads that the label can be read)."""
+    count = lambda menu: Counter(question for _, question in menu)
+    have = count(head.get('menu', []))
     example = {}
     for label, question in base.get('menu', []):
-        example.setdefault((question, normal(label)), ' '.join(label.split()))
-    return [(example[key], key[0], number - have[key]) for key, number in sorted(wanted.items()) if have[key] < number]
+        example.setdefault(question, ' '.join(label.split()))
+    return [(example[question], question, number - have[question]) for question, number in sorted(count(base.get('menu', [])).items()) if have[question] < number]
 
 
 def new_entries(head, base):

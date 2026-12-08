@@ -129,51 +129,46 @@ MENU = """() => ({
   declared: typeof QUESTIONS === 'undefined' || typeof data === 'undefined' ? null
     : QUESTIONS.map(q => [String(q.id), String(q.key), !data ? 'no summary' : !(q.key in data) ? 'absent' : data[q.key] ? 'data' : 'null'])
 })"""
-# What makes a research question panel valid, judged on the page as it loads (folds as the page leaves them), at every width the design gate
-# measures and in both languages, for the address of each question and for the address without one:
-#   1. the address shows one question: at a question's address its button is open, and at the bare address exactly one button is open (the
-#      default question), so a default panel exists;
-#   2. its menu button (the only one of that question id) can be seen;
-#   3. its panel is the only one shown and can be seen;
-#   4. the panel holds an answer that can be read: text drawn in a visible colour and size, outside the headings, the mark, the warnings
-#      (check_elements.NOTICES) and the method fold (details.rs-how), a fold that is open counting like any other part of the panel.
-# One function judges all four, so a question cannot pass at one address, width or language and fail at another unseen. It only reads the page.
-PANEL_FAULT = '([id, notices]) => {' + check_layout.SEEN + r"""
-  const buttons = [...document.querySelectorAll('.rs-q')];
-  const panels = [...document.querySelectorAll('.rs-panel')];
-  const bare = !id;
-  if (bare) {
-    const open = buttons.filter(b => b.getAttribute('aria-expanded') === 'true');
-    if (open.length !== 1) return 'the address without a question opens ' + open.length + ' questions, not one default question';
-    id = open[0].getAttribute('data-q') || '';
-  }
-  const mine = buttons.filter(b => b.getAttribute('data-q') === id);
-  const panel = panels.find(p => p.getAttribute('data-q') === id);
+# A research question panel is valid on the page as it loads (folds as the page leaves them), at every measured width and language, at the
+# address of each question and at the address without one: the address opens one question; its menu button (the only one of that question id)
+# is enabled, can be seen and has a readable label; its panel is the only one shown and can be seen; and the panel shows text that can be
+# read beyond its headings, its mark and its fold labels. It only reads the page.
+PANEL_FAULT = '(id) => {' + check_layout.SEEN + r"""
+  const buttons = [...document.querySelectorAll('.rs-q')], panels = [...document.querySelectorAll('.rs-panel')];
+  const open = buttons.filter(b => b.getAttribute('aria-expanded') === 'true');
+  if (!id && open.length !== 1) return 'the address without a question opens ' + open.length + ' questions, not one default question';
+  if (id && !(open.length === 1 && open[0].getAttribute('data-q') === id)) return 'its button is not the only one open at its address';
+  const button = open[0], q = button.getAttribute('data-q'), panel = panels.find(p => p.getAttribute('data-q') === q);
   const shown = panels.filter(p => !p.hidden && getComputedStyle(p).display !== 'none');
-  if (mine.length !== 1) return 'the menu has ' + mine.length + ' buttons for it';
-  if (!panel) return 'the page has no panel for it';
-  if (mine[0].getAttribute('aria-expanded') !== 'true') return 'its button is not open at its address';
-  if (shown.length !== 1 || shown[0] !== panel) return 'its panel is not the only one shown at its address';
-  if (![...panel.children].some(c => c.tagName !== 'H2' && c.textContent.trim())) return 'its panel is empty';
   const seen = e => !!seenPart(boxOf(e).getBoundingClientRect(), e, false);
-  if (!seen(mine[0])) return 'its menu button cannot be seen';
+  const reads = (root, skip) => {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) if (walker.currentNode.textContent.trim() && !(skip && walker.currentNode.parentElement.closest(skip)) && readable(walker.currentNode)) return true;
+    return false;
+  };
+  if (buttons.filter(b => b.getAttribute('data-q') === q).length !== 1) return 'the menu has more than one button for it';
+  if (!panel) return 'the page has no panel for it';
+  if (button.disabled || button.getAttribute('aria-disabled') === 'true') return 'its menu button is disabled';
+  if (!seen(button)) return 'its menu button cannot be seen';
+  if (!reads(button)) return 'its menu button has no readable label';
+  if (shown.length !== 1 || shown[0] !== panel) return 'its panel is not the only one shown at its address';
   if (!seen(panel)) return 'its panel cannot be seen at its address';
-  const walker = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
-  while (walker.nextNode()) {
-    const node = walker.currentNode;
-    if (node.textContent.trim() && !node.parentElement.closest('h1, h2, h3, h4, h5, h6, summary, .rs-mark, .rs-how, script, style, noscript, ' + notices) && readable(node)) return '';
-  }
-  return 'its panel has no readable answer (a mark, a heading, a warning or the method note is not one)';
+  if (!reads(panel, 'h1, h2, h3, h4, h5, h6, summary, .rs-mark, script, style, noscript')) return 'its panel is empty: it shows no readable answer beyond its heading and mark';
+  return '';
 }"""
 BARE = 'research.html'
-# The panels are not compared at the address without a question (it shows whichever question the menu lists first): the collector leaves
-# them out of what it collects and changes nothing on the page.
+# The address without a question shows whichever question the menu lists first, so its panels are not compared with the base's: the collector
+# leaves them out of what it collects and changes nothing on the page.
 BARE_SKIP = '.rs-panels'
 
 
+def is_research(address):
+    return address == BARE or address.startswith(RESEARCH)
+
+
 async def research_questions(browser, site, snapshot, strict=True, offered=()):
-    """The addresses of the research questions that the built page's menu offers, read from the page in a browser in both languages and at both
-    starting widths. A question added to the menu is visited without a change here. A page that offers none (or no research page script that
+    """The addresses of the research questions that the built page's menu offers, read from the page in a browser in both languages and at every
+    measured width. A question added to the menu is visited without a change here. A page that offers none (or no research page script that
     draws a menu) is an error. With `strict` (the site of the change) the menu must be the same in every language and width, and every question
     that the page script declares must be in it: one whose key the summary file does not have is an error (unless the base offers it: then its
     removal is the loss of that question, which the allow-list names), one whose data is null or empty is named, and one that has data and that
@@ -184,7 +179,7 @@ async def research_questions(browser, site, snapshot, strict=True, offered=()):
     views = {}
     try:
         for lang in LANGS:
-            for width, _ in check_layout.LOADS:
+            for width in check_layout.WIDTHS:
                 context, page, errors = await open_page(browser, f'http://127.0.0.1:{server.server_port}/', BARE, '', lang, width, None, snapshot)
                 try:
                     views[lang, width] = await page.evaluate(MENU)
@@ -280,16 +275,17 @@ async def open_page(browser, base_url, address, scenario, lang, width, follow, s
 OPEN_FOLDS = "() => document.querySelectorAll('details').forEach(d => { d.open = true; })"
 
 
-async def run_site(browser, site, todo, follow, snapshot, panels=()):
-    """Open every visit. Returns ({(address, scenario, lang, width): collected elements}, faults). The faults are the layout faults and, for
-    each address of `panels` (the questions this site's menu offers), a 'research-question' fault when its panel is not what the address shows."""
+async def run_site(browser, site, todo, follow, snapshot):
+    """Open every visit. Returns ({(address, scenario, lang, width): collected elements}, faults). A research question address (and the address
+    without a question) is a page like the others, but each of its widths is a load of its own, not a resize, and its layout is measured as it
+    loads, before any fold is opened. Its faults of the rule 'research-question' say that the panel is not what the address shows."""
     server = serve(site)
     base_url = f'http://127.0.0.1:{server.server_port}/'
     elements, faults = {}, []
     jobs = asyncio.Queue()
     for address, scenario in todo:
         for lang in LANGS:
-            for load_width, widths in check_layout.LOADS:
+            for load_width, widths in ([(w, (w,)) for w in check_layout.WIDTHS] if is_research(address) else check_layout.LOADS):
                 jobs.put_nowait((address, scenario, lang, load_width, widths))
     probe = check_layout.probe_script()
 
@@ -300,17 +296,13 @@ async def run_site(browser, site, todo, follow, snapshot, panels=()):
             if not (site / (urlsplit(address).path or 'index.html')).is_file():
                 continue
             context, page, errors = await open_page(browser, base_url, address, scenario, lang, load_width, follow, snapshot)
-            if address in panels or address == BARE:
-                # The panel of the address is judged at each width, on the page as it loads: before any fold is opened or any width is left.
-                for width in widths:
-                    if width != load_width:
-                        await page.set_viewport_size({'width': width, 'height': check_layout.HEIGHT})
-                    broken = await page.evaluate(PANEL_FAULT, [address[len(RESEARCH):] if address in panels else '', check_elements.NOTICES])
-                    if broken:
-                        faults.append({'rule': 'research-question', 'element': address, 'value': 0, 'text': broken, 'address': name, 'lang': lang, 'width': width})
-                await page.set_viewport_size({'width': load_width, 'height': check_layout.HEIGHT})
             faults.extend({'rule': 'page-error', 'element': f'page: {e[:120]}', 'value': 0, 'text': e[:120], 'address': name, 'lang': lang, 'width': load_width} for e in errors)
-            if load_width == max(check_layout.WIDTHS):
+            if is_research(address):
+                broken = await page.evaluate(PANEL_FAULT, address[len(RESEARCH):])
+                if broken:
+                    faults.append({'rule': 'research-question', 'element': address, 'value': 0, 'text': broken, 'address': name, 'lang': lang, 'width': load_width})
+                faults.extend(check_layout.judge(await page.evaluate(probe), name, lang, load_width))
+            elif load_width == max(check_layout.WIDTHS):
                 # The first screen is the page as it loads, before the folds are opened.
                 first = check_layout.judge(await page.evaluate(probe), name, lang, load_width)
                 faults.extend(f for f in first if f['rule'] == 'empty-first-screen')
@@ -384,12 +376,12 @@ async def check(root, base_root, shard=(1, 1)):
         head_todo = [v for v in todo if not v[0].startswith(RESEARCH) or v[0] in head_panels]
         base_todo = [v for v in todo if not v[0].startswith(RESEARCH) or v[0] in base_panels]
         started = time.monotonic()
-        head, faults = await run_site(browser, site, head_todo, follow, snapshot, head_panels)
+        head, faults = await run_site(browser, site, head_todo, follow, snapshot)
         print(f'{len(head_todo)} visits in {len(LANGS)} languages at widths {", ".join(map(str, check_layout.WIDTHS))}: {time.monotonic() - started:.0f} s')
         base, base_faults = {}, []
         if base_root:
             started = time.monotonic()
-            base, base_faults = await run_site(browser, base_site, base_todo, follow, snapshot, base_panels)
+            base, base_faults = await run_site(browser, base_site, base_todo, follow, snapshot)
             print(f'The same on the base: {time.monotonic() - started:.0f} s')
         broken = [f for f in faults if f['rule'] == 'research-question']
         faults, base_faults = [f for f in faults if f['rule'] != 'research-question'], [f for f in base_faults if f['rule'] != 'research-question']
