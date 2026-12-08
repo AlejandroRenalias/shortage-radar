@@ -46,7 +46,7 @@ def test_the_status_labels_pass_aa_on_their_tint_and_say_their_dot_colours():
 
 def test_a_status_label_is_one_body_line_high_with_no_border_and_a_dot():
     block = CSS[CSS.index('/* ---- Status signs'):CSS.index('/* ---- Shortage list page')]
-    assert 'border-radius:var(--r-sign);font-size:15px;font-weight:700;line-height:28px' in block
+    assert 'border-radius:var(--r-sign);font-size:16px;font-weight:700;line-height:28px' in block
     assert not re.search(r'\.st[^{]*\{[^}]*border:(?!0)', block)
     assert re.search(r'\.st\.short::before,\.st\.soon::before[^{]*\{content:"";position:absolute', block)
     assert '.st.ok{color:var(--ok);font-weight:400' in block and '.st.ok::before' not in block

@@ -78,7 +78,7 @@ function drawDates(d) {
   const rss = (h.rss_counts || []).filter(c => c.items);
   $('rss-note').textContent = rss.length ? t.rssSummary(rss.map(c => t.rssItem(dateText(c.date), numberText(c.items))).join('; ')) : '';
   chartWidth = Math.round($('chart').clientWidth) || 400;
-  drawChart(h.history, h.max_gap_days, Math.max(300, Math.min(chartWidth, 1200))); drawTable(h.history); drawEndChanges(h.end_changes); drawCritical(h);
+  drawChart(h.history, h.max_gap_days, Math.max(200, Math.min(chartWidth - 40, 1200))); drawTable(h.history); drawEndChanges(h.end_changes); drawCritical(h);
 }
 function renderData() {
   if (!data) return;
