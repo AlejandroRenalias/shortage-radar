@@ -16,7 +16,6 @@ import functools
 import json
 import lzma
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -38,8 +37,7 @@ FOLLOW_KEY = 'sr-follow-v1'
 LANGS = ('en', 'fi')
 PARALLEL = 8
 # The questions of the research page are panels behind a menu: only the one named by the address is shown, so each has its own visit.
-RESEARCH_MENU = re.compile(r"\{key: '\w+', id: '([a-z-]+)'")
-RESEARCH_SCRIPT = re.compile(r'<script src="([^"]*research\.[0-9a-f]{10}\.js)"')
+RESEARCH = 'research.html#'
 STALE_PAGES = ('index.html', 'professionals.html', 'shortages.html', 'trends.html', 'critical.html', 'about.html')
 
 
@@ -124,22 +122,99 @@ def samples(site):
     return out, json.dumps({'v': 1, 'items': follow, 'pending': []})
 
 
-def research_questions(site):
-    """The addresses of the research questions, as the built research page's menu offers them: the ids in the script that the page loads
-    (research.html names it, with its content hash). A question added to that menu is visited without a change here."""
-    page = site / 'research.html'
-    script = RESEARCH_SCRIPT.search(page.read_text(encoding='utf-8')) if page.exists() else None
-    ids = RESEARCH_MENU.findall((site / script.group(1)).read_text(encoding='utf-8')) if script else []
-    if not ids:
-        raise RuntimeError('the built research page names no questions: its menu is not in the script it loads')
-    return [f'research.html#{i}' for i in dict.fromkeys(ids)]
+# What the research page says about its questions, as the page draws them: the buttons of the menu (no source text is read, so any way of writing
+# a question works) and the questions the page script declares, each with the state of its key in the summary file.
+MENU = """() => ({
+  menu: [...document.querySelectorAll('.rs-menu .rs-q')].map(b => b.getAttribute('data-q') || ''),
+  declared: typeof QUESTIONS === 'undefined' || typeof data === 'undefined' ? null
+    : QUESTIONS.map(q => [String(q.id), String(q.key), !data ? 'no summary' : !(q.key in data) ? 'absent' : data[q.key] ? 'data' : 'null'])
+})"""
+# A research question panel is valid on the page as it loads (folds as the page leaves them), at every measured width and language, at the
+# address of each question and at the address without one: the address opens one question; its menu button (the only one of that question id)
+# is enabled, can be seen and has a readable label; its panel is the only one shown and can be seen; and the panel shows text that can be
+# read beyond its headings, its mark and its fold labels. It only reads the page.
+PANEL_FAULT = '(id) => {' + check_layout.SEEN + r"""
+  const buttons = [...document.querySelectorAll('.rs-q')], panels = [...document.querySelectorAll('.rs-panel')];
+  const open = buttons.filter(b => b.getAttribute('aria-expanded') === 'true');
+  if (!id && open.length !== 1) return 'the address without a question opens ' + open.length + ' questions, not one default question';
+  if (id && !(open.length === 1 && open[0].getAttribute('data-q') === id)) return 'its button is not the only one open at its address';
+  const button = open[0], q = button.getAttribute('data-q'), panel = panels.find(p => p.getAttribute('data-q') === q);
+  const shown = panels.filter(p => !p.hidden && getComputedStyle(p).display !== 'none');
+  const seen = e => !!seenPart(boxOf(e).getBoundingClientRect(), e, false);
+  const reads = (root, skip) => {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) if (walker.currentNode.textContent.trim() && !(skip && walker.currentNode.parentElement.closest(skip)) && readable(walker.currentNode)) return true;
+    return false;
+  };
+  if (buttons.filter(b => b.getAttribute('data-q') === q).length !== 1) return 'the menu has more than one button for it';
+  if (!panel) return 'the page has no panel for it';
+  if (button.disabled || button.getAttribute('aria-disabled') === 'true') return 'its menu button is disabled';
+  if (!seen(button)) return 'its menu button cannot be seen';
+  if (!reads(button)) return 'its menu button has no readable label';
+  if (shown.length !== 1 || shown[0] !== panel) return 'its panel is not the only one shown at its address';
+  if (!seen(panel)) return 'its panel cannot be seen at its address';
+  if (!reads(panel, 'h1, h2, h3, h4, h5, h6, summary, .rs-mark, script, style, noscript')) return 'its panel is empty: it shows no readable answer beyond its heading and mark';
+  return '';
+}"""
+BARE = 'research.html'
+# The address without a question shows whichever question the menu lists first, so its panels are not compared with the base's: the collector
+# leaves them out of what it collects and changes nothing on the page.
+BARE_SKIP = '.rs-panels'
 
 
-def visits(site):
-    """[(address, scenario)]: every built page, the sample addresses, the research questions, the old-data day and the dialog."""
+def is_research(address):
+    return address == BARE or address.startswith(RESEARCH)
+
+
+async def research_questions(browser, site, snapshot, strict=True, offered=()):
+    """The addresses of the research questions that the built page's menu offers, read from the page in a browser in both languages and at every
+    measured width. A question added to the menu is visited without a change here. A page that offers none (or no research page script that
+    draws a menu) is an error. With `strict` (the site of the change) the menu must be the same in every language and width, and every question
+    that the page script declares must be in it: one whose key the summary file does not have is an error (unless the base offers it: then its
+    removal is the loss of that question, which the allow-list names), one whose data is null or empty is named, and one that has data and that
+    no view's menu offers is an error (unless the base offers it: the same loss)."""
+    if not (site / 'research.html').is_file():
+        return []
+    server = serve(site)
+    views = {}
+    try:
+        for lang in LANGS:
+            for width in check_layout.WIDTHS:
+                context, page, errors = await open_page(browser, f'http://127.0.0.1:{server.server_port}/', BARE, '', lang, width, None, snapshot)
+                try:
+                    views[lang, width] = await page.evaluate(MENU)
+                finally:
+                    await context.close()
+                if not views[lang, width]['menu'] or not all(views[lang, width]['menu']):
+                    raise RuntimeError(f'the built research page of {site} shows no readable menu of questions ({lang}, {width} px)' + (f' ({errors[0]})' if errors else ''))
+    finally:
+        server.shutdown()
+    ids = list(dict.fromkeys(i for view in views.values() for i in view['menu']))
+    if not strict:
+        return [RESEARCH + i for i in ids]
+    for i in ids:
+        lacking = [f'{lang} {width} px' for (lang, width), view in views.items() if i not in view['menu']]
+        if lacking:
+            raise RuntimeError(f'research question {i!r} is not in every language and width: the menu lacks it in ' + ', '.join(lacking))
+    declared = {tuple(d) for view in views.values() if view['declared'] for d in view['declared']}
+    if any(view['declared'] is None for view in views.values()):
+        raise RuntimeError('the declared list of research questions (QUESTIONS in the page script) cannot be read from the built page of ' + str(site))
+    for i, key, state in sorted(declared):
+        if state in ('absent', 'no summary') and RESEARCH + i in offered:
+            print(f'note: the research question {i!r} has no data in the summary ({key!r} is missing), so it is not in the menu')
+        elif state in ('absent', 'no summary'):
+            raise RuntimeError(f'the research question {i!r} is declared, but the summary has no {key!r}: the page drops it from the menu')
+        if state == 'null':
+            print(f'note: the research question {i!r} has no data in the summary ({key!r} is null or empty), so it is not in the menu')
+        if state == 'data' and i not in ids and RESEARCH + i not in offered:
+            raise RuntimeError(f'the research question {i!r} is declared and the summary has data for {key!r}, but the menu does not offer it in any language or width')
+    return [RESEARCH + i for i in ids]
+
+
+def visits(site, panels=()):
+    """[(address, scenario)]: every built page, the sample addresses, the research questions `panels`, the old-data day and the dialog."""
     built = sorted(p.relative_to(site).as_posix() for p in [*site.glob('*.html'), *site.glob('laake/*.html')])
     extra, _ = samples(site)
-    panels = research_questions(site) if 'research.html' in built else []
     out = [(a, '') for a in (*built, *panels, *extra)]
     out += [(a, 'month-later') for a in (*STALE_PAGES, *[a for a in built if a.startswith('laake/')], *extra[:1]) if a in built or a in extra]
     out += [(a, 'dialog') for a in extra if a.startswith('medicine.html')][:1]
@@ -201,14 +276,16 @@ OPEN_FOLDS = "() => document.querySelectorAll('details').forEach(d => { d.open =
 
 
 async def run_site(browser, site, todo, follow, snapshot):
-    """Open every visit. Returns ({(address, scenario, lang, width): collected elements}, layout faults)."""
+    """Open every visit. Returns ({(address, scenario, lang, width): collected elements}, faults). A research question address (and the address
+    without a question) is a page like the others, but each of its widths is a load of its own, not a resize, and its layout is measured as it
+    loads, before any fold is opened. Its faults of the rule 'research-question' say that the panel is not what the address shows."""
     server = serve(site)
     base_url = f'http://127.0.0.1:{server.server_port}/'
     elements, faults = {}, []
     jobs = asyncio.Queue()
     for address, scenario in todo:
         for lang in LANGS:
-            for load_width, widths in check_layout.LOADS:
+            for load_width, widths in ([(w, (w,)) for w in check_layout.WIDTHS] if is_research(address) else check_layout.LOADS):
                 jobs.put_nowait((address, scenario, lang, load_width, widths))
     probe = check_layout.probe_script()
 
@@ -220,12 +297,17 @@ async def run_site(browser, site, todo, follow, snapshot):
                 continue
             context, page, errors = await open_page(browser, base_url, address, scenario, lang, load_width, follow, snapshot)
             faults.extend({'rule': 'page-error', 'element': f'page: {e[:120]}', 'value': 0, 'text': e[:120], 'address': name, 'lang': lang, 'width': load_width} for e in errors)
-            if load_width == max(check_layout.WIDTHS):
+            if is_research(address):
+                broken = await page.evaluate(PANEL_FAULT, address[len(RESEARCH):])
+                if broken:
+                    faults.append({'rule': 'research-question', 'element': address, 'value': 0, 'text': broken, 'address': name, 'lang': lang, 'width': load_width})
+                faults.extend(check_layout.judge(await page.evaluate(probe), name, lang, load_width))
+            elif load_width == max(check_layout.WIDTHS):
                 # The first screen is the page as it loads, before the folds are opened.
                 first = check_layout.judge(await page.evaluate(probe), name, lang, load_width)
                 faults.extend(f for f in first if f['rule'] == 'empty-first-screen')
             await page.evaluate(OPEN_FOLDS)
-            elements[address, scenario, lang, load_width] = await page.evaluate(check_elements.COLLECT, check_elements.arguments())
+            elements[address, scenario, lang, load_width] = await page.evaluate(check_elements.COLLECT, check_elements.arguments(BARE_SKIP if address == BARE else ''))
             for width in widths:
                 if width != load_width:
                     await page.set_viewport_size({'width': width, 'height': check_layout.HEIGHT})
@@ -241,13 +323,28 @@ async def run_site(browser, site, todo, follow, snapshot):
     return elements, faults
 
 
-def losses(base, head):
+def losses(base, head, base_panels=(), head_panels=()):
+    """What the base's views have and the head's lack. A research question is compared only when both menus offer it: one that only the
+    head offers has nothing to lose, and one that only the base offers is one loss of the question (kind 'question', text its id). The menu
+    button of that question (found by its question id, never by its label), lost from every view that has the menu, is a part of that loss
+    (`with`): one entry names both."""
     out = []
+    removed = {a for a in base_panels if a not in head_panels}
     for (address, scenario, lang, width), before in sorted(base.items()):
         name = f'{address} [{scenario}]' if scenario else address
+        if address.startswith(RESEARCH) and address not in head_panels:
+            if address in base_panels:
+                out.append({'address': name, 'lang': lang, 'width': width, 'kind': 'question', 'text': address[len(RESEARCH):]})
+            continue
         after = head.get((address, scenario, lang, width))
         found = [('page', name, 1)] if after is None else check_elements.missing(before, after)
         out += [{'address': name, 'lang': lang, 'width': width, 'kind': kind, 'text': text} for kind, text, _ in found]
+        # The menu buttons are compared by their question: only the button of a removed question goes with that question's loss.
+        for text, question, _ in [] if after is None else check_elements.missing_menu(before, after):
+            lost = {'address': name, 'lang': lang, 'width': width, 'kind': 'button', 'text': text}
+            if question and RESEARCH + question in removed:
+                lost['with'] = {'address': RESEARCH + question, 'lang': lang, 'width': width, 'kind': 'question', 'text': question}
+            out.append(lost)
     return out
 
 
@@ -261,34 +358,43 @@ async def check(root, base_root, shard=(1, 1)):
     from playwright.async_api import async_playwright
     site = root / 'site'
     base_site = base_root and base_root / 'site'
-    base_visits = visits(base_site) if base_root else []
-    if base_root and not base_visits:
-        raise SystemExit(f'no pages in {base_site}: build the base branch first')
-    # The base's addresses are also opened here, so a page whose address the data no longer names is still compared.
-    todo = shard_of(list(dict.fromkeys([*visits(site), *base_visits])), shard)
-    if not todo:
-        raise SystemExit(f'no pages in {site}: build it first')
-    _, follow = samples(site)
     source = read_json(site / 'source.json') or {}
     snapshot = max(source.get('snapshot_date') or '', source.get('last_checked') or '') or None  # the browser's "today"
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch()
+        base_panels = await research_questions(browser, base_site, snapshot, strict=False) if base_root else []
+        head_panels = await research_questions(browser, site, snapshot, offered=base_panels)
+        base_visits = visits(base_site, base_panels) if base_root else []
+        if base_root and not base_visits:
+            raise SystemExit(f'no pages in {base_site}: build the base branch first')
+        # The base's addresses are also opened here, so a page whose address the data no longer names is still compared.
+        todo = shard_of(list(dict.fromkeys([*visits(site, head_panels), *base_visits])), shard)
+        if not todo:
+            raise SystemExit(f'no pages in {site}: build it first')
+        _, follow = samples(site)
+        # A question that only one menu offers is opened on that site only: the other site would show its first question at that address.
+        head_todo = [v for v in todo if not v[0].startswith(RESEARCH) or v[0] in head_panels]
+        base_todo = [v for v in todo if not v[0].startswith(RESEARCH) or v[0] in base_panels]
         started = time.monotonic()
-        head, faults = await run_site(browser, site, todo, follow, snapshot)
-        print(f'{len(todo)} visits in {len(LANGS)} languages at widths {", ".join(map(str, check_layout.WIDTHS))}: {time.monotonic() - started:.0f} s')
+        head, faults = await run_site(browser, site, head_todo, follow, snapshot)
+        print(f'{len(head_todo)} visits in {len(LANGS)} languages at widths {", ".join(map(str, check_layout.WIDTHS))}: {time.monotonic() - started:.0f} s')
         base, base_faults = {}, []
         if base_root:
             started = time.monotonic()
-            base, base_faults = await run_site(browser, base_site, todo, follow, snapshot)
+            base, base_faults = await run_site(browser, base_site, base_todo, follow, snapshot)
             print(f'The same on the base: {time.monotonic() - started:.0f} s')
+        broken = [f for f in faults if f['rule'] == 'research-question']
+        faults, base_faults = [f for f in faults if f['rule'] != 'research-question'], [f for f in base_faults if f['rule'] != 'research-question']
+        for f in broken:
+            print(f"research question {f['element']} ({f['lang']}, {f['width']} px): {f['text']}")
         new = check_layout.compare(faults, base_faults)
         print(f'\nLayout: {len(new)} fault counts above the base; {len(faults)} faults here, {len(base_faults)} on the base')
         for line in check_layout.report(new):
             print('  ' + line)
-        failed = bool(new)
+        failed = bool(new) or bool(broken)
         if base_root:
             entries = check_elements.new_entries(read_json(root / ALLOWED, []), read_json(base_root / ALLOWED, []))
-            lost = losses(base, head)
+            lost = losses(base, head, base_panels, head_panels)
             bad, spare = check_elements.judge(lost, entries)
             print(f'\nNothing lost: {len(base)} base page views compared; {len(bad)} losses, {len(lost) - len(bad)} allowed ({ALLOWED})')
             for line in check_elements.report(bad):

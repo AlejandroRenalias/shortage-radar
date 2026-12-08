@@ -48,29 +48,33 @@ NOTICES = ('.note, .hint, .state, .stale, .list-note p, .source-note, .stock-not
            '.md-shared, .md-ours, .md-notice-source, .hist-n, .pt-fresh, .hero-fresh, .data-date, .foot-times, .st, .late, .ab-three li, '
            '.eu-notes p, .el-info-body p, .eu-tile, #limits li, #limits p, .grp-stock, .grp-summary, .rs-warn, [role=alert], [role=note], [role=status]')
 
-COLLECT = '''([notices, words, keys]) => {
+COLLECT = '''([notices, words, keys, skip]) => {
 ''' + SEEN + r'''
 const safety = new RegExp(words, 'i');
 const clean = s => (s || '').replace(/\s+/g, ' ').trim();
 // Taking up space at this width. For form fields, which a style may draw without showing the input itself.
 const shown = e => { for (let p = e; p && p.nodeType === 1; p = p.parentElement) { const s = getComputedStyle(p); if (s.display === 'none' || s.visibility === 'hidden') return false; } return true; };
+// Left out of the comparison, without any change to the page: what lies inside the `skip` selector.
+const skipped = e => !!skip && !!e.closest(skip);
 const textOf = e => {
   let out = '';
   const walker = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
-  while (walker.nextNode()) { const node = walker.currentNode; if (!node.parentElement.closest('script, style, noscript') && (!node.textContent.trim() ? shown(node.parentElement) : readable(node))) out += node.textContent; }
+  while (walker.nextNode()) { const node = walker.currentNode; if (!node.parentElement.closest('script, style, noscript') && !skipped(node.parentElement) && (!node.textContent.trim() ? shown(node.parentElement) : readable(node))) out += node.textContent; }
   return clean(out);
 };
 // A button or link that can be seen: its own box is not cut away or transparent.
 const visible = e => shown(e) && !!seenPart(boxOf(e).getBoundingClientRect(), boxOf(e), false);
-const items = [];
+const items = [], menu = [];
 for (const e of document.body.querySelectorAll('button, input:not([type=hidden]), select, textarea, summary, [role=button], a.btn')) {
   const field = ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.tagName);
-  if (field ? !shown(e) : !visible(e)) continue;
+  if (skipped(e) || (field ? !shown(e) : !visible(e))) continue;
   const label = e.getAttribute('aria-label') || (field ? [...(e.labels || [])].map(textOf).join(' ') || e.getAttribute('placeholder') || e.name || e.id : textOf(e));
-  items.push([field ? 'field' : 'button', clean(label) + (['radio', 'checkbox'].includes(e.type) ? ` [${e.value}]` : '')]);
+  // The button of a research question is its question's: it is compared by the question it opens, not with the buttons that have its text.
+  if (!field && e.matches('.rs-q')) menu.push([clean(label), e.getAttribute('data-q') || '']);
+  else items.push([field ? 'field' : 'button', clean(label) + (['radio', 'checkbox'].includes(e.type) ? ` [${e.value}]` : '')]);
 }
 for (const a of document.body.querySelectorAll('header a[href], nav a[href], footer a[href]'))
-  if (visible(a)) items.push(['menu link', clean(a.getAttribute('aria-label') || textOf(a))]);
+  if (!skipped(a) && visible(a)) items.push(['menu link', clean(a.getAttribute('aria-label') || textOf(a))]);
 const raw = [...document.querySelectorAll('noscript')].map(e => clean(e.textContent.replace(/<[^>]*>/g, ' ')));
 const page = textOf(document.body) + ' ' + raw.join(' ');
 const noticed = new Set(document.body.querySelectorAll(notices));
@@ -80,13 +84,13 @@ const warnings = new Set([...noticed].map(textOf));
 const texts = typeof copy === 'object' ? copy[document.documentElement.lang] || {} : {};
 for (const key of keys) if (typeof texts[key] === 'string' && page.includes(clean(texts[key]))) warnings.add(clean(texts[key]));
 for (const text of [...warnings, ...raw]) if (text) items.push(['warning', text]);
-return {items, text: page};
+return {items, text: page, menu};
 }'''
 
 
-def arguments():
-    """What COLLECT is called with."""
-    return [NOTICES, SAFETY_WORDS, list(SAFETY_KEYS)]
+def arguments(skip=''):
+    """What COLLECT is called with; `skip` is a selector of what the comparison leaves out (the page itself is not changed)."""
+    return [NOTICES, SAFETY_WORDS, list(SAFETY_KEYS), skip]
 
 
 def normal(text):
@@ -113,6 +117,17 @@ def missing(base, head):
     return out
 
 
+def missing_menu(base, head):
+    """[(text, question id, count missing)] of the menu buttons of research questions that `base` has and `head` lacks. A button is
+    identified by the question it opens, never by its label (the page check reads that the label can be read)."""
+    count = lambda menu: Counter(question for _, question in menu)
+    have = count(head.get('menu', []))
+    example = {}
+    for label, question in base.get('menu', []):
+        example.setdefault(question, ' '.join(label.split()))
+    return [(example[question], question, number - have[question]) for question, number in sorted(count(base.get('menu', [])).items()) if have[question] < number]
+
+
 def new_entries(head, base):
     """The entries of the allow-list that this change adds."""
     return [entry for entry in head if entry not in base]
@@ -123,11 +138,14 @@ def allowed(lost, entry):
 
 
 def judge(losses, entries):
-    """(losses that no entry names, entries that name no loss). A loss is {address, lang, width, kind, text}."""
+    """(losses that no entry names, entries that name no loss). A loss is {address, lang, width, kind, text}, and may carry `with`: the loss
+    that it is a part of."""
     for entry in entries:
         if not (entry.get('reason') or '').strip():
             raise ValueError(f'an allow-list entry needs a reason: {entry}')
-    bad = [lost for lost in losses if not any(allowed(lost, entry) for entry in entries)]
+    # A loss that `with` another loss (the menu button of a removed question goes with the removed question) is allowed when that one is.
+    named = lambda lost: any(allowed(lost, entry) for entry in entries) or ('with' in lost and named(lost['with']))
+    bad = [lost for lost in losses if not named(lost)]
     return bad, [entry for entry in entries if not any(allowed(lost, entry) for lost in losses)]
 
 
