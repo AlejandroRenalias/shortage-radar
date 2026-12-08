@@ -171,3 +171,4 @@ Make individual medicine pages more useful to patients by bringing together basi
 - **Useful links:** provide direct links to relevant official medicine information and Apteekki.fi Lääkehaku for pharmacy availability.
 
 Start with information already present in Fimea and Kela/Kanta data; investigate additional authorized sources only if needed.
+
