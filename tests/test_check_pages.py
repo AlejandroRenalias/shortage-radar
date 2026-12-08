@@ -876,7 +876,7 @@ APREPITANT = ('<tr class="row row-now"><th scope="row" class="cell-med"><a class
               '<span class="row-spec"><span>80&nbsp;mg</span> <span>2 capsules</span></span>{kind}<a class="row-group" href="group.html?g=2203">Packages of this group</a></th></tr>')
 ATARAX = ('<tr class="row row-now"><th scope="row" class="cell-med"><a class="row-name" href="medicine.html?vnr=010168">Atarax</a>'
           '<span class="row-spec"><span>25&nbsp;mg</span> <span>100 tablets</span></span>{kind}<a class="row-group" href="group.html?g=0488">Packages of this group</a></th></tr>')
-KIND = '<span class="row-kind"><span>{}</span> <span>{}</span></span>'
+KIND = '<span class="row-kind" style="font-size:15px"><span>{}</span> <span>{}</span></span>'
 DETAIL = '<span style="font-size:15px">Detail</span>'
 
 
