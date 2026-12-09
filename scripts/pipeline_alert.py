@@ -12,6 +12,7 @@ MEANING = {
     'register-new-ready': 'Fimea has a register file of a later year that passed the checks; the old file stays in use until a person approves the new one in data/source/register-file.json (docs/internals.md, "Basic register")',
     'register-new-invalid': 'Fimea has a register file of a later year that failed the checks; do not approve it, the run log names the problems',
     'data-validation': 'a daily check of the ledger failed (scripts/validate_daily.py); the run log names the check and the rows; no data was changed or deleted',
+    'vnr-check': 'a number on the shortage list is in a register case that the package matching can get wrong, or the check failed (scripts/vnr_check.py; the run log names the VNR and the case); publication is not affected',
     'source-stale': 'a Fimea source file is more than 2 days old: the shortage file (Last-Modified) or the basic register (Ajopvm); the site shows a banner',
 }
 

@@ -38,6 +38,7 @@ jobs:
       next_register: ${{ steps.register.outputs.next_register }}
       age: ${{ steps.age.outputs.status }}
       validation: ${{ steps.validate.outputs.status }}
+      vnr_check: ${{ steps.vnr_check.outcome == 'failure' && 'error' || steps.vnr_check.outputs.status }}
       kanta_check: ${{ steps.kanta_check.outputs.status }}
       check_date: ${{ steps.record_date.outcome }}
     steps:
@@ -110,6 +111,15 @@ jobs:
           TZ: Europe/Helsinki
           LEDGER_DAY: ${{ steps.check.outputs.date }}
         run: python scripts/validate_daily.py
+      - name: Check listed VNRs against risky register cases
+        # Warns only. Its result is not part of the validation above: it holds back no file and no date. An error fails this step and the alert job reports it.
+        id: vnr_check
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          TZ: Europe/Helsinki
+          LEDGER_DAY: ${{ steps.check.outputs.date }}
+        run: python scripts/vnr_check.py
       - name: Record the date of the successful check
         # Cloudflare Pages builds from the repository alone and reads this date (data/source/last-check.json). It is written only when the
         # check step succeeded (a failed one stops the job before this) and the daily validation passed. The day is that of the check step.
@@ -304,4 +314,7 @@ jobs:
             # A failed daily check (or a check that could not run) opens the data-validation entry; passing checks close it; a step that did not finish leaves it as it is.
             if [ '${{ needs.archive.outputs.validation }}' = fail ] || [ '${{ needs.archive.outputs.validation }}' = error ]; then PIPELINE=data-validation RESULT=failure python scripts/pipeline_alert.py; fi
             if [ '${{ needs.archive.outputs.validation }}' = pass ]; then PIPELINE=data-validation RESULT=success python scripts/pipeline_alert.py; fi
+            # A listed number in a risky register case, or a check that failed, opens the vnr-check entry; a step that did not run leaves it as it is.
+            if [ '${{ needs.archive.outputs.vnr_check }}' = warn ] || [ '${{ needs.archive.outputs.vnr_check }}' = error ]; then PIPELINE=vnr-check RESULT=failure python scripts/pipeline_alert.py; fi
+            if [ '${{ needs.archive.outputs.vnr_check }}' = ok ]; then PIPELINE=vnr-check RESULT=success python scripts/pipeline_alert.py; fi
           fi
