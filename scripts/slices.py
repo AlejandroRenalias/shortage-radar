@@ -20,7 +20,7 @@ def shard_name(vnr):
     return vnr[-2:]
 
 
-def package_shards(events, meta, groups=None, market=None, pack_sizes=None):
+def package_shards(events, meta, groups=None, market=None, pack_sizes=None, unconfirmed=None):
     """Return {'00': {...meta, 'events': [...], 'groups': {...}}, ..., '99': ...}; every shard exists so the page never meets a missing file."""
     groups = groups or {}
     shards = {f'{n:02d}': dict(meta, events=[], groups={}) for n in range(100)}
@@ -36,6 +36,9 @@ def package_shards(events, meta, groups=None, market=None, pack_sizes=None):
         if not e.get('removed_on') and g in groups:
             for suffix in linked | {own}:
                 shards[suffix]['groups'][g] = groups[g]
+    # Only a file that needs it has the key (site/lib.js lookup).
+    for vnr, numbers in (unconfirmed or {}).items():
+        shards[shard_name(vnr)].setdefault('unconfirmed', {})[vnr] = numbers
     for key, values in (('market', market), ('pack_sizes', pack_sizes)):
         for shard in shards.values():
             shard[key] = {}

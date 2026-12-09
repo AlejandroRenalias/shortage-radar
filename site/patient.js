@@ -84,7 +84,7 @@ function answerFor(text, now, past, names, pastFailed = false) {
   const vnr = /^\d{6}$/.test(q), exact = vnr ? e => packageMatches(e, q) : e => labelMatches(e, parsed);
   const a = onePerVnr(now, packageNumber).filter(exact).sort(byName), b = ended.filter(exact).sort(byName);
   // A conflicting register label can withhold an absence claim, but cannot identify a notice by name.
-  if (!vnr && now.some(e => e.unresolved_search?.some(label => labelMatches(label, parsed)) && !exact(e))) {
+  if (now.some(e => e.unresolved_search?.some(label => vnr ? label.vnr === q && !a.length : labelMatches(label, parsed)) && !exact(e))) {
     return [{state: 'nameuncertain'}, ...a.map(e => ({state: 'shortage', e}))];
   }
   const taken = new Set([...a, ...b].map(e => fold(e.name)));

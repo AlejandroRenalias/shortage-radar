@@ -288,13 +288,13 @@ def test_flags_with_white_space_are_read_like_plain_flags(folder, tmp_path):
     for name, data in (('plain.xml', plain), ('padded.xml', padded)):
         path = tmp_path / name
         path.write_bytes(data)
-        members, audit_members = {}, audit_groups.read_register(path)
-        products = build.register(path, wanted, wanted, members=members, day='2026-12-04')
-        seen.append((products, members, counts.holder_pass(path, wanted), ledger.rows_for('2026-12-04', build.read_snapshot(folder / 'data/snapshots/2026-12-04.txt'), path, folder / 'data/snapshots/2026-12-04.txt'),
+        members, details, audit_members = {}, {}, audit_groups.read_register(path)
+        products = build.register(path, wanted, wanted, members=members, details=details, day='2026-12-04')
+        seen.append(((products, details), members, counts.holder_pass(path), ledger.rows_for('2026-12-04', build.read_snapshot(folder / 'data/snapshots/2026-12-04.txt'), path, folder / 'data/snapshots/2026-12-04.txt'),
                      [(p['market'], p['shortage_flag']) for p in audit_members]))
     (products, members, holders, rows, audit), padded_seen = seen
     assert padded_seen[:3] == (products, members, holders) and padded_seen[4] == audit
-    assert holders[0]['Yritys']['on_market'] == PACKAGES and audit[0] == ('1', '0')
+    assert holders['Yritys']['on_market'] == PACKAGES and audit[0] == ('1', '0')
     strip_hash = lambda out: [{k: v for k, v in r.items() if k != 'register_sha256'} for r in out]
     assert strip_hash(padded_seen[3]) == strip_hash(rows)
 

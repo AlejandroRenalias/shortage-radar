@@ -72,10 +72,13 @@ def page_data(group, events, meta):
     }, packages=packages)
 
 
-def build_pages(register_path, day, listed, events, meta, folder):
-    """Read the register, attach the pages to the notices and write one data file for each page. Returns a count summary."""
-    packages = read_register(register_path, day)
+def build_pages(register_path, day, listed, events, meta, folder, records_day=None, unconfirmed=()):
+    """Read the register, attach the pages to the notices and write one data file for each page. Returns a count summary.
+    `records_day` (default: `day`) chooses the records of a package; the build passes the day of its notices, so a page and a notice
+    never show different records. A group with a package of `unconfirmed` gets no page: its notices on the list are not known."""
+    packages = read_register(register_path, records_day or day)
     verified, every_group = verified_groups(packages, day, listed)
+    verified = [g for g in verified if not set(g['vnrs']) & set(unconfirmed)]
     pages = attach(events, verified, every_group)
     folder.mkdir(exist_ok=True)
     for old in folder.glob('m*.json'):

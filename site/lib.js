@@ -506,6 +506,9 @@ let namesPromise;
 const loadNames = () => namesPromise || (namesPromise = fetchJson('names.json').catch(error => { namesPromise = undefined; throw error; }));
 const loadRemoved = () => removedPromise || (removedPromise = fetchJson('removed.json').catch(error => { removedPromise = undefined; throw error; }));
 function pastMatches(rows, query) { return rows.filter(e => searchMatches(e, query)); }
+// Whether the query names a package that a listed old number may mean (`unresolved_search` entries with a VNR, scripts/build.py).
+// Then nothing may say that it is not on the list.
+const unconfirmedName = (rows, query) => rows.some(e => e.unresolved_search?.some(label => label.vnr && (label.vnr === query.trim() || searchMatches(label, query))));
 // What the captures show: the last capture that listed the package, then each stretch that was not observed (scripts/gaps.py).
 function pastNotes(e) {
   const t = copy[language], d = dateText, notes = [t.pastLast(d(e.last_seen))];
@@ -761,6 +764,8 @@ function lookup(vnr, shard) {
   const mine = packageEvents(shard).filter(e => packageMatches(e, vnr));
   const current = mine.filter(e => !e.removed_on).sort(defaultCompare(todayUTC()));
   if (current.length) { const [first] = onePerVnr(current, packageNumber); return {state: statusOf(first), events: [first, ...current.filter(e => e !== first)]}; }
+  // An old number on the list that several packages claim: this one is neither listed nor not listed.
+  if (shard.unconfirmed?.[vnr]) return {state: 'unconfirmed', events: []};
   const last = mine.map(e => e.last_seen || '').sort().pop();
   const gone = onePerVnr(mine.filter(e => (e.last_seen || '') === last));
   return gone.length ? {state: 'left', events: gone} : {state: 'missing', events: []};
@@ -841,6 +846,7 @@ function usableShard(d, vnr, build) {
 function followView(vnr, shard, build) {
   if (!usableShard(shard, vnr, build)) return null;
   const found = lookup(vnr, shard);
+  if (found.state === 'unconfirmed') return null;
   if (found.state === 'missing') return {found: false, listed: false, end: null, date: shard.snapshot_date, event: null};
   const listed = found.state !== 'left', event = found.events[0];
   return {found: true, listed, end: listed && event.EndingDate ? event.EndingDate : null, date: shard.snapshot_date, event};

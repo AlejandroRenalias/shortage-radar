@@ -37,10 +37,10 @@ from source_age import register_date
 from triage import UNKNOWN, holder_count, holder_name, is_available_alternative, on_market, register_flag
 
 
-def holder_pass(path, wanted):
-    """One pass over the register: ({holder: Counter(on_market, on_market_vet)} over every package with `Kaupan` 1,
-    {wanted VNR: (holder, is_vet)}). A VNR is found by its own number first, then by an old VNR, as in build.register."""
-    market, owners, exact, listed, seen = Counter(), {}, set(), {}, set()
+def holder_pass(path):
+    """One pass over the register: {holder: Counter(on_market, on_market_vet)} over every package with `Kaupan` 1. The holder of a listed
+    VNR is not read here: it comes from build.register, so the counts name the same package as the notice."""
+    market, owners, seen = Counter(), {}, set()
     for _, el in ET.iterparse(path, events=('end',)):
         if el.tag == 'Pakkaus':
             ref, vnr = el.get('Laakevalmiste-ref'), el.findtext('VNR-numero')
@@ -48,12 +48,6 @@ def holder_pass(path, wanted):
             if register_flag(el, 'Kaupanolo/Kaupan') == '1' and not (vnr and vnr in seen):
                 market[ref] += 1
                 seen.add(vnr)
-            if vnr in wanted:
-                listed[vnr] = ref
-                exact.add(vnr)
-            for old in (x.text for x in el.findall('VanhaVNR')):
-                if old in wanted and old not in exact and (old not in listed or vnr):
-                    listed[old] = ref
             el.clear()
         elif el.tag == 'Laakevalmiste':
             atc = el.find('ATC-koodi')
@@ -65,21 +59,21 @@ def holder_pass(path, wanted):
         c = on_market_by_holder.setdefault(holder, Counter())
         c['on_market'] += n
         c['on_market_vet'] += n if vet else 0
-    return on_market_by_holder, {v: owners.get(ref, ('', False)) for v, ref in listed.items()}
+    return on_market_by_holder
 
 
 def rows_for(day, rows, register_path, ledger_rows):
     """The count rows of `day` for the shortage rows `rows`, from the register file `register_path`. `alternatives` of a group is not calculated here:
     it is the value in the recorded ledger rows `ledger_rows` of the day."""
     vnrs = {r['NordicArticleNumber'] for r in rows}
-    members = {}
-    register(register_path, vnrs, vnrs, members=members, day=day)
+    members, details = {}, {}
+    products = register(register_path, vnrs, vnrs, members=members, details=details, day=day)
     ran = register_date(register_path)
-    on_market_by_holder, owner = holder_pass(register_path, vnrs)
+    on_market_by_holder = holder_pass(register_path)
     # Listed packages: one for each VNR of the file; the company is the register holder of the package.
     listed = {}
     for v in sorted(vnrs):
-        holder, vet = owner.get(v, ('', False))
+        holder, vet = holder_name(details.get(v, {}).get('holder')), (products.get(v, {}).get('atc') or '').startswith('Q')
         if not holder:
             continue  # a VNR the register does not know (ledger check 1 reports it) has no holder to count
         c = listed.setdefault(holder, Counter())
@@ -100,7 +94,7 @@ def rows_for(day, rows, register_path, ledger_rows):
             group_alternatives.setdefault(key, r['alternatives'])
     for group in sorted(group_alternatives):
         packs = members.get(group, [])
-        listed_vnrs = {p['vnr'] for p in packs if ({p['vnr']} | p['old']) & shortage_vnrs}
+        listed_vnrs = {p['vnr'] for p in packs if ({p['vnr']} | (p['old'] - p['unsure'])) & shortage_vnrs}
         marketed = [p for p in packs if on_market(p, day)]
         # The same packages as `alternatives`: the rule of triage.is_available_alternative, with the register's flags as the ledger reads them.
         not_in_shortage = [p for p in packs if is_available_alternative(p, shortage_vnrs, day, True)]

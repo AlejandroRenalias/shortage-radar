@@ -169,19 +169,30 @@ def group_states(day, rows, members, alias, register_day=False):
 def newly_critical(snapshots, members, register_date=None):
     """Events when a substitution group lost its last available alternative.
 
-    `members` maps a group code to its register packages ({'vnr', 'old', 'market', 'entry', 'exit', ...}).
+    `members` maps a group code to its register packages ({'vnr', 'old', 'market', 'entry', 'exit', ...}). It holds every record, also
+    those off the market today: each capture reads the records that applied on its own day (vnr_rule.live_records). Records without a
+    group are under ''. `unsure` names the old VNRs of a record that more than one package claims: they place no package in a group.
     A group is critical in a capture when a package in it is listed and no other package is an available alternative (is_available_alternative).
     The first capture, and the first after a gap of more than MAX_GAP_DAYS, only sets the starting state. After that a
     group changes state only when the new state holds in CONFIRM_CAPTURES consecutive captures, each at most
     MAX_GAP_DAYS apart. A change to critical is an event, dated by the first capture of the new state and the capture before it.
     """
-    alias = {}
+    from vnr_rule import live_records  # here: vnr_rule imports on_market from this module
+    by_vnr = {}
     for g, packs in members.items():
         for p in packs:
-            for v in {p['vnr']} | p['old']:
-                alias.setdefault(v, g)
+            by_vnr.setdefault(p['vnr'], []).append((g, p))
     days = [d for d, _ in snapshots]
-    raw = [group_states(d, rows, members, alias, d == register_date) for d, rows in snapshots]
+    aliases, raw = [], []
+    for d, rows in snapshots:
+        alias = {}
+        for records in by_vnr.values():
+            for g, p in live_records(records, d, lambda r: r[1]):
+                if g:
+                    for v in {p['vnr']} | (p['old'] - p.get('unsure', set())):
+                        alias.setdefault(v, g)
+        aliases.append(alias)
+        raw.append(group_states(d, rows, members, alias, d == register_date))
     listed = [{r['NordicArticleNumber'] for r in rows} for _, rows in snapshots]
     stable, out = None, []
     for i, day in enumerate(days):
@@ -197,5 +208,5 @@ def newly_critical(snapshots, members, register_date=None):
                 continue
             stable[g] = now
             if now:
-                out.append({'group': g, 'date': day, 'after': days[i - 1], 'vnrs': sorted(v for v in listed[i] if alias.get(v) == g)})
+                out.append({'group': g, 'date': day, 'after': days[i - 1], 'vnrs': sorted(v for v in listed[i] if aliases[i].get(v) == g)})
     return out

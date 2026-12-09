@@ -422,6 +422,13 @@ function notFound(root) {
     + `<form class="bigsearch" action="shortages.html" method="get" role="search"><label for="q">${esc(t.homeSearchLabel)}</label><div class="searchrow">${uiIcon('search', 22)}<input id="q" name="q" type="search" autocomplete="off" maxlength="100" placeholder="${esc(t.placeholder)}"><button type="submit" class="btn">${esc(t.searchButton)}</button></div><p class="hint">${esc(t.hint)}</p></form>`
     + `<p><a href="shortages.html">${esc(t.nfSearch)}</a></p></section>`;
 }
+// A listed old number may or may not mean this package: neither a status nor a name is shown.
+function unconfirmedMarkup(root) {
+  const t = copy[language];
+  document.title = `${t.ptNameUncertain} | ${t.brand}`;
+  root.innerHTML = `<section class="not-found"><a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(t.medBack)}</span></a><h1>${esc(t.ptNameUncertain)}</h1><p class="lead">${esc(t.ptVnrNext)}</p>`
+    + `<p><a href="shortages.html">${esc(t.nfSearch)}</a></p></section>`;
+}
 // Neither file is known to be the newer one, so no status, name or date is shown from the package's file.
 function mixedMarkup() {
   const t = copy[language];
@@ -439,6 +446,7 @@ function render() {
   if (!shard) return;
   const found = lookup(vnr, shard);
   if (found.state === 'missing') return notFound(root);
+  if (found.state === 'unconfirmed') return unconfirmedMarkup(root);
   const events = found.events, e = events[0], left = found.state === 'left', status = found.state, now = todayUTC();
   document.title = `${e.name || t.unavailable} | ${t.brand}`;
   const pharmacyOk = !staleData(shard), meta = shard.source_metadata || {}, registerDate = sourceDays(meta).register, vnrOf = e.NordicArticleNumber;

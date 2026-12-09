@@ -6,7 +6,9 @@ the result as plain packages: the build (`build.register`), the group audit and 
 Nothing downstream filters again.
 
 1. Exact VNR first. A VNR text names the package whose current VNR is that text. An old VNR counts only when no register record has that
-   text as its current VNR.
+   text as its current VNR. Old VNRs belong to the package, not to one record: every record of a VNR carries the old VNRs of all of them.
+   An old VNR claimed by more than one package identifies none of them (`old_claims`): it is not joined, no claimant is an available
+   alternative while it is listed, and no claimant is called listed or not listed.
 2. Date-aware duplicates. When several records carry one VNR, the records on the market on the day (`triage.on_market`: the market dates decide
    when there is an entry date, the flag otherwise) are the package and the others are ignored. When none is on the market, all are kept.
    When several are on the market they all stay, and the readers publish only what the records share.
@@ -21,21 +23,29 @@ def live_records(records, day, dates=lambda r: r):
     return live or list(records)
 
 
+def identify(rows):
+    """Every register record with the old VNRs of its package (rule 1), in order. A record that needs no change is returned as it is."""
+    current = {r['vnr'] for r in rows if r['vnr']}
+    shared = {}
+    for r in rows:
+        if r['vnr']:
+            shared.setdefault(r['vnr'], set()).update(r['old'])
+    out = []
+    for r in rows:
+        old = (shared[r['vnr']] if r['vnr'] else set(r['old'])) - current
+        out.append(r if old == set(r['old']) else dict(r, old=type(r['old'])(sorted(old))))
+    return out
+
+
 def keep(rows, day):
-    """The register records after rules 1 and 2, in their order. A record without a VNR is kept. A kept record that lists an old VNR
-    which is the current VNR of any record gets a copy without that old VNR; a record that needs no change is returned as it is."""
+    """The register records after rules 1 and 2, in their order. A record without a VNR is kept."""
+    rows = identify(rows)
     by_vnr = {}
     for r in rows:
         if r['vnr']:
             by_vnr.setdefault(r['vnr'], []).append(r)
     live = {id(r) for records in by_vnr.values() for r in live_records(records, day)}
-    out = []
-    for r in rows:
-        if r['vnr'] and id(r) not in live:
-            continue
-        old = type(r['old'])(o for o in r['old'] if o not in by_vnr)
-        out.append(r if len(old) == len(r['old']) else dict(r, old=old))
-    return out
+    return [r for r in rows if not r['vnr'] or id(r) in live]
 
 
 def old_claims(rows):

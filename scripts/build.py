@@ -12,7 +12,6 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import assets
-from audit_groups import shortage_join
 import critical as eu_list
 from changes import _shift, feeds, week_summary
 from gaps import MAX_GAP_DAYS, add_capture, days_between, gaps_of, is_gap
@@ -27,7 +26,7 @@ from removed import removed_index
 from slices import package_shards, summary
 from source_age import register_date
 from triage import UNKNOWN, is_available_alternative, level, market_state, medicine_name, newly_critical, register_flag
-from vnr_rule import keep, old_claims, one_row_per_vnr
+from vnr_rule import identify, keep, old_claims, one_row_per_vnr
 
 ROOT = Path(__file__).resolve().parents[1]
 # MAX_GAP_DAYS (scripts/gaps.py): captures further apart than this are not joined into one continuous series,
@@ -161,13 +160,15 @@ def agreed_fields(rows):
     return {k: value for k, value in rows[0].items() if all(row[k] == value for row in rows[1:])}
 
 
-def register(path, wanted, current_shortages=(), members=None, details=None, day=None, names=None, packs=None):
+def register(path, wanted, current_shortages=(), members=None, details=None, day=None, names=None, packs=None, history=None):
     """Register details for the wanted VNRs, with the count of other packages in the same substitution group that are
     on the market, not flagged short in the register and not in the current shortage file.
 
-    When `members` is a dict, it is filled with {group: [package]} for every package with a substitution group, for the
-    history of the groups and for the list of alternatives on the medicine page.
-    When `details` is a dict, it is filled with {vnr: {'routes', 'eu_flag', 'form_id', 'substances', 'market'}} for the wanted VNRs:
+    When `members` is a dict, it is filled with {group: [package]} for every package with a substitution group, from the records that
+    stand for it on `day`, for the alternatives of today. When `history` is a dict, it is filled the same way from every record with a VNR
+    ('' for no group), for the past captures of triage.newly_critical.
+    When `details` is a dict, it is filled with {vnr: {'routes', 'eu_flag', 'form_id', 'substances', 'holder', 'market'}} for the wanted VNRs
+    (a listed old VNR that several packages claim gets only 'unresolved_search', the labels and VNRs of the claimants):
     what the critical medicines join and the medicine page need and the other files do not. The records that stand for a package are chosen
     once by vnr_rule.keep: an exact VNR comes before an old VNR, and a VNR on several records uses the records on the market on `day`
     (or all of them if none is). When the remaining records disagree, only their shared fields are published.
@@ -222,8 +223,10 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     if names is not None:
         names['substances'].update(set(dictionary.values()))
     # The records that stand for a package (vnr_rule.keep). Every use of the register below reads these and never the raw candidates.
-    kept = keep([{'i': i, 'vnr': c[1] or '', 'old': c[2], 'market': c[3], 'entry': c[5], 'exit': c[6]} for i, c in enumerate(candidates)], day)
-    for old, vnrs in old_claims(kept).items():
+    records = [{'i': i, 'vnr': c[1] or '', 'old': c[2], 'market': c[3], 'entry': c[5], 'exit': c[6]} for i, c in enumerate(candidates)]
+    kept = keep(records, day)
+    claims = old_claims(kept)
+    for old, vnrs in claims.items():
         if old in wanted:
             print(f'Warning: old VNR {old} is claimed by packages {", ".join(vnrs)}; it is not joined to any of them.')
     own_records = {}  # the records that have a VNR as their own, for the market flag of that package
@@ -235,22 +238,30 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     claimed = {}
     for r in kept:
         for old in r['old']:
-            if old in wanted:
+            if old in wanted and old not in claims:
                 claimed.setdefault(old, []).append(r)
     for old, rows in claimed.items():
-        with_vnr = {r['vnr'] for r in rows if r['vnr']}
-        if len(with_vnr) <= 1:  # a package that has a VNR comes before a record without one
-            packages[old] = package_of[next(r for r in rows if r['vnr'] or not with_vnr)['i']]
+        vnr = next((r['vnr'] for r in rows if r['vnr']), '')  # a package that has a VNR comes before a record without one
+        if vnr:  # the joined package is all its records, as for its own VNR
+            exact[old] = [(package_of[r['i']], r) for r in kept if r['vnr'] == vnr]
+        else:
+            packages[old] = package_of[rows[0]['i']]
+    def member(r):
+        ref, _, _, _, shortage, entry, exit_, pack, unit = candidates[r['i']]
+        product = products.get(ref, {})
+        return group_key(product), {'vnr': r['vnr'], 'old': r['old'], 'unsure': r['old'] & claims.keys(), 'market': r['market'], 'short': shortage == '1',
+                                    'shortage_flag': shortage, 'entry': entry, 'exit': exit_, 'name': product.get('name', ''), 'strength': product.get('strength', ''),
+                                    'pack': pack, 'pack_label': pack_label(pack, unit, product.get('form', '')), 'company': product.get('holder', '')}
+    if history is not None:
+        for r in identify(records):
+            if r['vnr']:
+                key, row = member(r)
+                history.setdefault(key or '', []).append(row)
     available, grouped = {}, {}
     for r in kept:
-        ref, vnr, old_vnrs, market, shortage, entry, exit_, pack, unit = (*candidates[r['i']][:2], r['old'], *candidates[r['i']][3:])
-        product = products.get(ref, {})
-        key = group_key(product)
-        if not (key and vnr):
-            continue
-        member = {'vnr': vnr, 'old': old_vnrs, 'market': market, 'short': shortage == '1', 'shortage_flag': shortage, 'entry': entry, 'exit': exit_,
-                  'name': product['name'], 'strength': product['strength'], 'pack': pack, 'pack_label': pack_label(pack, unit, product['form']), 'company': product['holder']}
-        grouped.setdefault(key, []).append(member)
+        key, row = member(r)
+        if key and r['vnr']:
+            grouped.setdefault(key, []).append(row)
     for key, rows in grouped.items():
         # A VNR is an alternative when any of its records on the market passes the check, and counts once. `members` keeps every one of those
         # records, for the holders of a group. The same rule as the history of newly critical groups (triage.is_available_alternative); today's register reads the flags.
@@ -267,16 +278,13 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
             record['products'].append({'substances': [s for r in refs for s in substances.get(r, []) if s], 'atc': product.get('atc', ''),
                                        'form': product.get('form', ''), 'form_id': product.get('form_id', ''), 'strength': product.get('strength', ''), 'human': human.get(ref),
                                        'group': group_key(product) or ''})
-    # Give lookup and actions an alias only when both the old number and its assigned current number identify one register record.
-    identities = [{'product': candidates[r['i']][0], 'vnr': r['vnr'], 'old': r['old']} for r in kept]
-    relevant = {old for p in identities if p['vnr'] in wanted or p['old'] & wanted for old in p['old']}
-    matches = shortage_join(identities, relevant)['matched']
+    # Give lookup and actions an alias only when one package claims the old number: its current number then names that package.
     aliases = {}
-    for old, p in matches.items():
-        current = p['vnr']
-        if (old not in own_records and re.fullmatch(r'[0-9]{6}', old) and
-                re.fullmatch(r'[0-9]{6}', current or '') and len(own_records[current]) == 1):
-            aliases.setdefault(current, []).append(old)
+    for r in kept:
+        for old in sorted(r['old'] - claims.keys()):
+            current = r['vnr']
+            if re.fullmatch(r'[0-9]{6}', old) and re.fullmatch(r'[0-9]{6}', current) and old not in aliases.get(current, []):
+                aliases.setdefault(current, []).append(old)
     by_old = {old: current for current, numbers in aliases.items() for old in numbers}
     def enrich(package):
         ref, refs, pack, current_vnr, unit = package
@@ -285,14 +293,13 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
         public = {k: v for k, v in product.items() if k not in PRIVATE}
         public.update(current_vnr=current_vnr, pack=pack, pack_label=pack_label(pack, unit, product['form']),
                       substances=', '.join(ingredients), substance_fi=search_names(ingredients, dictionary))
-        detail = dict({k: product[k] for k in ('routes', 'eu_flag', 'form_id')}, substances=ingredients)
+        detail = dict({k: product[k] for k in ('routes', 'eu_flag', 'form_id', 'holder')}, substances=ingredients)
         return public, detail
 
     result = {}
     for vnr in sorted(packages.keys() | exact.keys()):
         if vnr in exact:
-            rows = exact[vnr]
-            applicable = rows
+            applicable = exact[vnr]
             if any(package[0] not in products for package, _ in applicable):
                 continue
             public_rows, detail_rows = zip(*(enrich(package) for package, _ in applicable))
@@ -304,14 +311,13 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
                 detail['unresolved_search'] = [dict(zip(label_fields, label)) for label in labels]
             # Null means the records disagree. An empty string means the register gives no group.
             product.setdefault('substitution_group', None)
-            records = [dates for _, dates in applicable]
+            market_rows = [dates for _, dates in applicable]
         else:
             package = packages[vnr]
             if package[0] not in products:
                 continue
             product, detail = enrich(package)
-            market_vnr = by_old[vnr] if by_old.get(vnr) == product['current_vnr'] else vnr
-            records = own_records.get(market_vnr, [])
+            market_rows = []
         current_vnr = product['current_vnr']
         key = group_key(product)
         if product['substitution_group'] is None:
@@ -322,7 +328,16 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
             product.update(package_vnr=current_vnr, package_aliases=aliases[current_vnr])
         result[vnr] = product
         if details is not None:
-            details[vnr] = dict(detail, market=market_state(records, day))
+            details[vnr] = dict(detail, market=market_state(market_rows, day))
+    if details is not None:
+        # A listed old VNR that several packages claim: the search must not say of a claimant that it is not on the list.
+        for old in sorted(current_shortages & claims.keys()):
+            labels = set()
+            for r in kept:
+                if r['vnr'] in claims[old] and package_of[r['i']][0] in products:
+                    public = enrich(package_of[r['i']])[0]
+                    labels.add((r['vnr'], public['name'], public['strength'], public['substances'], public['substance_fi']))
+            details[old] = {'unresolved_search': [dict(zip(('vnr', 'name', 'strength', 'substances', 'substance_fi'), x)) for x in sorted(labels)]}
     return result
 
 
@@ -439,11 +454,13 @@ def group_lists(current, members, current_vnrs, day=None):
     day = day or helsinki_today()
     def item(p):
         return {k: p[k] for k in ('vnr', 'name', 'strength', 'pack_label', 'company')}
+    def numbers(p):
+        return {p['vnr']} | (p['old'] - p.get('unsure', set()))
     def listed(p):
-        return bool(({p['vnr']} | p['old']) & current_vnrs)
+        return bool(numbers(p) & current_vnrs)
     def reason(p):
         # `upcoming_start`: every notice of the package is one that had not started (Valid E); the page names its reported start.
-        mine = [e for e in current if e.get('NordicArticleNumber') in {p['vnr']} | p['old']]
+        mine = [e for e in current if e.get('NordicArticleNumber') in numbers(p)]
         upcoming = mine and all(e.get('Valid') == 'E' and e.get('UnavailableFrom') for e in mine)
         return dict(item(p), listed=listed(p), **({'upcoming_start': min(e['UnavailableFrom'] for e in mine)} if upcoming else {}))
     out = {}
@@ -486,12 +503,12 @@ def build():
     for h in history:
         h['imported'] = h['date'] in imported
     current_vnrs = {e['NordicArticleNumber'] for e in es if e['removed_on'] is None}
-    members = {}
+    members, records = {}, {}
     details = {}
     names = {'trade': Counter(), 'substances': Counter(), 'strengths': {}}
     day = helsinki_today()  # one day for the register's alternatives and for the choice of the Kanta release
     register_packs = {}
-    products = register(ROOT / 'data/source/register.xml', {e['NordicArticleNumber'] for e in es}, current_vnrs, members, details, day, names, register_packs)
+    products = register(ROOT / 'data/source/register.xml', {e['NordicArticleNumber'] for e in es}, current_vnrs, members, details, day, names, register_packs, records)
     search_words = {}
     for e in es:
         e.update(products.get(e['NordicArticleNumber'], {}))
@@ -505,6 +522,13 @@ def build():
         else:
             e.pop('other_packages_count', None)
     current = [e for e in es if e['removed_on'] is None]
+    # Packages that may or may not be the one a listed old number means (vnr_rule rule 1): nothing says that they are, or are not, on the list.
+    unconfirmed = {}
+    for old in sorted(current_vnrs):
+        for label in details.get(old, {}).get('unresolved_search', []):
+            if label.get('vnr') and label['vnr'] not in current_vnrs:
+                unconfirmed.setdefault(label['vnr'], set()).add(old)
+    unconfirmed = {v: sorted(numbers) for v, numbers in sorted(unconfirmed.items())}
     unmatched = sorted(current_vnrs - products.keys())
     matched = sum(e['NordicArticleNumber'] in products for e in current)
     if matched * 100 < len(current) * 95:
@@ -526,12 +550,12 @@ def build():
         print(f'::warning::Kanta not used, alternative_pack_size is unknown: {ascii(release.reason)}')
     # The register's own run date: the history reads the register's flags only for the capture of that day.
     register_path = ROOT / 'data/source/register.xml'
-    critical = critical_events(snapshots, members, products, metadata.get('register_date') or (register_date(register_path) if register_path.exists() else None))
+    critical = critical_events(snapshots, records, products, metadata.get('register_date') or (register_date(register_path) if register_path.exists() else None))
     # One page for each verified group of register packages (scripts/medicine_pages.py); it puts `medicine_page` on the notices of its packages.
     shard_meta = {'archive_start': history[0]['date'], 'snapshot_date': history[-1]['date'], 'source_metadata': metadata, 'generated_at': datetime.now(timezone.utc).isoformat(), 'last_checked': last_checked()}
     medicine_dir = ROOT / 'site/m'
     # Without a register file (tests that replace `register`) there are no groups and no pages.
-    medicine_counts = build_pages(register_path, register_date(register_path), current_vnrs, es, shard_meta, medicine_dir) if register_path.exists() else {}
+    medicine_counts = build_pages(register_path, register_date(register_path), current_vnrs, es, shard_meta, medicine_dir, day, unconfirmed) if register_path.exists() else {}
     output = {'archive_start': history[0]['date'], 'snapshot_date': history[-1]['date'], 'history': history, 'events': es, 'unmatched_vnrs': unmatched, 'end_changes': end_date_changes(es, history), 'rss_counts': read_rss_counts(), 'max_gap_days': MAX_GAP_DAYS, 'source_metadata': metadata,
               'newly_critical': critical, 'triage_counts': read_triage_counts()}
     output['generated_at'] = shard_meta['generated_at']
@@ -568,7 +592,7 @@ def build():
     shard_dir.mkdir(exist_ok=True)
     market = {v: d['market'] for v, d in details.items() if d.get('market')}
     classes = size_classes(release, current_vnrs, products, members, group_key)
-    for name, shard in package_shards(es, meta, group_lists(current, members, current_vnrs), market, classes).items():
+    for name, shard in package_shards(es, meta, group_lists(current, members, current_vnrs), market, classes, unconfirmed).items():
         (shard_dir / f'{name}.json').write_text(json.dumps(shard, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     # The group pages (group.html?g=<code>) (group_pages.py): built from main's notices and the p/NN.json just written; whatever happens there, the build goes on.
     try:

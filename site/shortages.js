@@ -69,18 +69,19 @@ function draw() {
   $('tile-note').textContent = filters.asof ? [savedAsof ? t.tileNoteChanged(dateText(savedAsof), dateText(filters.asof)) : '', t.tileNote(dateText(filters.asof), Number(filters.within) || 0)].filter(Boolean).join(' ') : '';
   const found = sortPackages(filterPackages(rows, filters, now), filters.sort, now);
   const fallback = !found.length && Boolean(filters.q) && !activeFilters();
-  if (fallback) loadPast();
-  const earlier = fallback && past.state === 'ready' ? pastMatches(past.rows, filters.q) : [];
+  const uncertain = fallback && typeof unconfirmedName === 'function' && unconfirmedName(rows, filters.q);
+  if (fallback && !uncertain) loadPast();
+  const earlier = fallback && !uncertain && past.state === 'ready' ? pastMatches(past.rows, filters.q) : [];
   const items = earlier.length ? earlier : grouped ? groupByMedicine(found, language, filters.sort, now) : found;
   const root = document.documentElement.dataset;
   if (filters.q) root.searching = 'true'; else delete root.searching;
-  $('result-count').textContent = earlier.length ? t.pastCount(earlier.length) : grouped ? t.critCount(found.length, items.length) : t.count(found.length);
+  $('result-count').textContent = uncertain ? '' : earlier.length ? t.pastCount(earlier.length) : grouped ? t.critCount(found.length, items.length) : t.count(found.length);
   $('list').className = grouped && !earlier.length ? 'crit-list' : 'pkg-list';
   const status = fallback && past.state === 'loading' ? `<p class="state" role="status">${esc(t.pastLoading)}</p>` : fallback && (past.state === 'error' || past.state === 'mixed') ? `<p class="state">${esc(past.state === 'mixed' ? t.mixedBuild : t.pastError)}</p>` : '';
   // With a filter on, the search may match packages the filter hides: say so and offer to clear the filters, keeping the query.
   const limited = Boolean(filters.q) && activeFilters() > 0;
   const none = limited ? `<p class="state">${esc(t.emptyFilteredSearch)} <button type="button" class="btn-quiet" id="clear-inline">${esc(t.clearFilters)}</button></p>`
-    : `<p class="state">${esc(filters.q ? t.empty : t.emptyFiltered)}</p>` + status;
+    : `<p class="state">${esc(uncertain ? t.ptNameUncertain : filters.q ? t.empty : t.emptyFiltered)}</p>` + status;
   $('list').innerHTML = earlier.length ? `<p class="state past-note">${esc(t.pastNote)}</p>` + earlier.slice(0, visible).map(e => pastRow(e, 2)).join('')
     : !items.length ? none : grouped ? items.slice(0, visible).map(x => critRow(x, now)).join('') : listTable(items.slice(0, visible), now, filters.sort ? null : statusTotals(items, now));
   $('more').hidden = visible >= items.length;
