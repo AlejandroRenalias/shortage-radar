@@ -178,13 +178,13 @@ def job_condition(name):
     raise AssertionError(f'job {name} has no if:')
 
 
-def runs(name, event='pull_request', result='success', docs_only='', cancelled=False):
+def runs(name, event='pull_request', result='success', docs_only='', cancelled=False, test='success'):
     """Whether job `name` runs, by the workflow's own condition (only the operators and names the workflow uses are known)."""
     expression = job_condition(name)
     expression = expression.removeprefix('${{').removesuffix('}}').strip()
     expression = expression.replace('&&', ' and ').replace('||', ' or ')
     expression = re.sub(r'!(?!=)', ' not ', expression)
-    names = {'github': {'event_name': event}, 'needs': {'changes': {'result': result, 'outputs': {'docs_only': docs_only}}}}
+    names = {'github': {'event_name': event}, 'needs': {'test': {'result': test}, 'changes': {'result': result, 'outputs': {'docs_only': docs_only}}}}
 
     class Dotted(dict):
         __getattr__ = dict.__getitem__
@@ -208,6 +208,21 @@ def test_a_heavy_job_runs_when_the_classifier_did_not_succeed(job, result):
 
 
 @pytest.mark.parametrize('job', ['pages-build', 'design'])
+@pytest.mark.parametrize('test', ['failure', 'skipped', 'cancelled'])
+@pytest.mark.parametrize('docs_only', ['', 'false', 'true'])
+def test_a_heavy_job_does_not_run_when_the_quick_test_job_did_not_succeed(job, test, docs_only):
+    assert not runs(job, test=test, docs_only=docs_only)
+    assert not runs(job, test=test, result='failure', docs_only=docs_only)
+
+
+@pytest.mark.parametrize('job', ['pages-build', 'design'])
+def test_a_heavy_job_waits_for_the_quick_test_job_and_the_classifier(job):
+    lines = WORKFLOW.read_text(encoding='utf-8').splitlines()
+    start = lines.index(f'  {job}:')
+    assert '    needs: [test, changes]' in lines[start + 1:start + 3]
+
+
+@pytest.mark.parametrize('job', ['pages-build', 'design'])
 def test_a_heavy_job_does_not_run_outside_pull_requests_or_when_the_run_is_cancelled(job):
     assert not runs(job, event='push')
     assert not runs(job, result='failure', cancelled=True)
@@ -216,3 +231,39 @@ def test_a_heavy_job_does_not_run_outside_pull_requests_or_when_the_run_is_cance
 def test_the_classifier_fails_on_an_unknown_base():
     done = subprocess.run([sys.executable, '-B', str(Path(__file__).resolve().parents[1] / 'scripts/docs_only.py'), 'missing^1', 'HEAD'], capture_output=True, text=True)
     assert done.returncode != 0 and 'docs_only=' not in done.stdout
+
+
+def group(event, number=None, run_id=1, head='x', ref='refs/heads/main'):
+    """The concurrency group of a run, by the workflow's own expression (only the operators and names the workflow uses are known)."""
+    text = WORKFLOW.read_text(encoding='utf-8')
+    expression = re.search(r'^  group: tests-\$\{\{ (.*) \}\}$', text, re.M).group(1)
+    expression = expression.replace('&&', ' and ').replace('||', ' or ')
+
+    class Dotted(dict):
+        __getattr__ = dict.__getitem__
+    names = {'github': Dotted(event_name=event, run_id=run_id, head_ref=head, ref=ref, event=Dotted(pull_request=Dotted(number=number)))}
+    return 'tests-' + str(eval(expression, {'__builtins__': {}}, {**names, 'format': lambda f, *a: f.format(*a)}))
+
+
+def test_a_pull_request_branch_runs_once_per_commit_and_a_newer_commit_cancels_the_older_run():
+    text = WORKFLOW.read_text(encoding='utf-8')
+    assert "cancel-in-progress: ${{ github.event_name == 'pull_request' }}" in text
+    # Two pushes to one pull request share a group, so the newer cancels the older.
+    assert group('pull_request', number=7, run_id=1) == group('pull_request', number=7, run_id=2)
+
+
+def test_the_workflow_runs_for_main_pushes_every_tag_push_and_pull_requests():
+    text = WORKFLOW.read_text(encoding='utf-8')
+    assert re.search(r"^on:\r?\n  push:\r?\n    branches: \[main\]\r?\n    tags: \['\*\*'\]\r?\n  pull_request:\r?\n", text, re.M)
+
+
+def test_a_run_is_cancelled_only_by_a_newer_run_of_the_same_pull_request():
+    # Two pull requests from one head branch (different bases) differ.
+    assert group('pull_request', number=7, head='feature') != group('pull_request', number=8, head='feature')
+    # A main push never shares a group with a pull request whose head branch is named like the run id.
+    assert group('push', run_id=48233113820) != group('pull_request', number=9, head='48233113820')
+    # A tag push shares a group with no pull request and no main run.
+    tag = group('push', run_id=5, ref='refs/tags/v1.0.0')
+    assert tag != group('push', run_id=6)
+    assert tag not in {group('pull_request', number=n, head='v1.0.0') for n in range(1, 50)}
+    assert tag != group('pull_request', number=5, head='5')
