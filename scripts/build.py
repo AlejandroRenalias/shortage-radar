@@ -252,9 +252,8 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
                   'name': product['name'], 'strength': product['strength'], 'pack': pack, 'pack_label': pack_label(pack, unit, product['form']), 'company': product['holder']}
         grouped.setdefault(key, []).append(member)
     for key, rows in grouped.items():
-        # One member for each VNR; of two records that are both on the market, a record that passes the check stands for the package.
-        # The same rule as the history of newly critical groups (triage.is_available_alternative); today's register reads the flags.
-        rows = one_row_per_vnr(rows, lambda m: is_available_alternative(m, current_shortages, day, True))
+        # A VNR is an alternative when any of its records on the market passes the check, and counts once. `members` keeps every one of those
+        # records, for the holders of a group. The same rule as the history of newly critical groups (triage.is_available_alternative); today's register reads the flags.
         available[key] = {m['vnr'] for m in rows if is_available_alternative(m, current_shortages, day, True)}
         if members is not None:
             members.setdefault(key, []).extend(rows)

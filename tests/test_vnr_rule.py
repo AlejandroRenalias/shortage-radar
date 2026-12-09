@@ -76,7 +76,7 @@ def test_c4_two_live_records_of_one_vnr_are_one_row_and_one_count(tmp_path):
     path = write(tmp_path, [record('100001'), record('222222', entry='2020-01-01'), record('222222', entry='2021-01-01'), record('333333')])
     found, members, lists = build(path, ['100001'])
     assert rows(lists, '1484') == ['222222', '333333'] and found['100001']['other_packages_count'] == 2
-    assert sorted(m['vnr'] for m in members['1484']) == ['100001', '222222', '333333']
+    assert sorted(m['vnr'] for m in members['1484']) == ['100001', '222222', '222222', '333333']   # members keep every record on the market, for the holders
     # The audit keeps both records and says the VNR is on two records.
     assert 'vnr_listed_twice' in group_packages(read_register(path, DAY), DAY)[0]['unsure_reasons']
 
@@ -162,8 +162,6 @@ LISTED = ['018486', '333333', '666666', '100001', '196862', '551292']
 def test_no_output_lists_one_vnr_twice_in_one_alternative_list(tmp_path):
     path = write(tmp_path, SHAPES)
     _, members, lists = build(path, LISTED)
-    for group, rows_of in members.items():
-        assert len({m['vnr'] for m in rows_of}) == len(rows_of), group
     for group, both in lists.items():
         for kind, listed_rows in both.items():
             assert len({r['vnr'] for r in listed_rows}) == len(listed_rows), (group, kind)
@@ -199,3 +197,10 @@ def test_keep_on_plain_records():
     assert old_claims([{'vnr': '1', 'old': ['9']}, {'vnr': '2', 'old': ['9', '8']}, {'vnr': '', 'old': ['8']}]) == {'9': ['1', '2']}
     assert [r['n'] for r in one_row_per_vnr([{'vnr': '1', 'n': 1}, {'vnr': '1', 'n': 2}, {'vnr': '2', 'n': 3}])] == [1, 3]
     assert [r['n'] for r in one_row_per_vnr([{'vnr': '1', 'n': 1}, {'vnr': '1', 'n': 2}], lambda r: r['n'] == 2)] == [2]
+
+
+def test_the_daily_check_counts_a_vnr_on_two_records_once(tmp_path):
+    from validate_daily import register_facts
+    path = write(tmp_path, [record('100001'), record('222222', entry='2020-01-01'), record('222222', entry='2021-01-01'), record('333333')])
+    _, others = register_facts([{'vnr': '100001'}], path, DAY)
+    assert others == {'100001': 2}

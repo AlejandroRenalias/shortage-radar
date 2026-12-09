@@ -104,15 +104,15 @@ def test_duplicate_records_with_different_market_dates_in_either_order(tmp_path)
 
 
 def test_reversed_exact_vnr_fixture(tmp_path):
-    """Both rows can apply. The group is shared, but the name is unresolved and the group page is withheld in either order."""
+    """Of two records of one VNR with no entry date, the one whose market flag is 1 is the package (triage.on_market): the notice is that record in either order."""
     prods = [product('a', '0001', 'Listed'), product('f', '0001', 'A Flagged', company='Flagged Co'), product('z', '0001', 'Z Eligible', company='Eligible Co')]
     z0, a1 = package('100001', 'z', market='0'), package('100001', 'f', market='1', short='1')
     for order in ([z0, a1], [a1, z0]):
-        events, _, shards, withheld = outputs(tmp_path, order + [package('100005', 'a')], prods, ['100001'])
+        events, lists, shards, withheld = outputs(tmp_path, order + [package('100005', 'a')], prods, ['100001'])
         event, = events
         assert event['current_vnr'] == '100001' and event['substitution_group'] == '0001'
-        assert 'name' not in event
-        assert withheld == {'0001': 'listed_package'} and shards['01']['groups']['0001'] == {'withheld': withheld['0001']}
+        assert event['name'] == 'A Flagged'
+        same_everywhere(events, lists, shards, withheld)
 
 
 def test_duplicate_records_with_different_names_and_holders_in_either_order(tmp_path):

@@ -173,9 +173,9 @@ def test_lookup_links_only_unique_register_aliases(tmp_path):
     assert products['421130']['package_aliases'] == ['005650', '522103']
     assert products['541749']['package_vnr'] == '518479'
     assert details['541749']['market'] == 'yes'
-    assert all('package_vnr' not in products[v] for v in ('196862', '551292', '000003'))
+    assert all('package_vnr' not in products[v] for v in ('196862', '551292')) and '000003' not in products
 
-    notices = [dict(products[v], NordicArticleNumber=v) for v in sorted(wanted)]
+    notices = [dict(products[v], NordicArticleNumber=v) for v in sorted(wanted - {'000003'})]
     shards = package_shards(notices, {})
     assert [e['NordicArticleNumber'] for e in shards['30']['events']] == ['421130']
     assert [e['NordicArticleNumber'] for e in shards['30']['linked_events']] == ['522103']

@@ -246,7 +246,7 @@ def register_facts(rows, register_path, day):
     others = {}
     for v, product in products.items():
         key = group_key(product)
-        others[v] = len([p for p in members.get(key, []) if p['vnr'] != product['current_vnr']]) if key else 0
+        others[v] = len({p['vnr'] for p in members.get(key, [])} - {product['current_vnr']}) if key else 0
     return set(products), others
 
 

@@ -114,7 +114,7 @@ A single package is a group of one. It cannot be unsure for reasons that compare
 
 ## VNR attribution and counts
 
-- A VNR can be on two register records (a package entered again under a new product). On 23 Nov 2026 there are 54. A group that holds one is unsure, and in the summary the VNR is **ambiguous**: it is not given to either group, and the shortage VNRs 018486 (Topimax), 370212 (Mirena) and 424765 (Haemate) are left out of the confident count (753 of 756).
+- A VNR can be on two register records (a package entered again under a new product). On 9 Dec 2026 there are 54 (7 identical copies, 21 with one record on the market, 26 with none). The audit applies `scripts/vnr_rule.py` first: a VNR with exactly one record on the market is one package, and only a VNR with two or more records on the market stays unsure (`vnr_listed_twice`) and **ambiguous** in the summary, where it is not given to either group. A VNR with no record on the market keeps all its records. The shortage VNRs 018486 (Topimax), 370212 (Mirena) and 424765 (Haemate) each have one record on the market and are joined.
 - The shortage VNR is joined by its current VNR, else by an old VNR, as the build does. The summary says how many were joined by an old VNR (4).
 - "On the market" in the audit means: the register flag `Kaupan` is 1 and the market entry and exit dates agree. Eight packages are on the market by their dates while the flag is not 1 (006334, 056292, 161756, 196986, 414779, 425281, 464436, 540878). They are listed in the summary and not counted.
 
@@ -135,4 +135,4 @@ For every group the audit checks the raw fields of its members again, apart from
 1. Salts: `fumarate` and `hemifumarate` are apart. Joining them needs a reviewed list of salt pairs.
 2. Strength spelling in other units gives two groups. This can only lower the number of packages found together.
 3. The composition tolerance (2 %) and the list of device words are judgements. The audit reports the groups that depend on them.
-4. 70 old VNRs are also the current VNR of another package; the current one wins in the shortage join.
+4. 161 old VNRs are also the current VNR of a package. 91 are written by a record with no VNR and 62 by the package itself; 8 are written by another package that has a VNR. The exact VNR always wins (`scripts/vnr_rule.py`), in the shortage join and in the lists of alternatives.
