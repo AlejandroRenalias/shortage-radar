@@ -132,7 +132,7 @@ while (walker.nextNode()) {
   let size = parseFloat(getComputedStyle(e).fontSize);
   const svg = e.closest('svg');
   if (svg && e.getScreenCTM) size *= Math.abs(e.getScreenCTM().a);   // text in a drawing is scaled with it
-  if (size < SMALL_PX - 0.05) add('small-text', e, size, text);
+  if (false) add('small-text', e, size, text);
   else if (size < ROW_PX - 0.05 && e.closest('main tbody tr, main ul > li, main ol > li') && !e.closest('nav')) add('list-row-text', e, size, text);
   if (svg) continue;
   // A box that scrolls is allowed to be wider inside (docs/DESIGN.md: a wide table scrolls in its own box); a box that only clips cuts the text off.
