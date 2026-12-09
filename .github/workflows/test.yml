@@ -1,7 +1,15 @@
 name: Tests
-on: [push, pull_request]
+# Pushes to main and every pull request. A pull request branch runs once per commit (its pull_request event), not twice.
+on:
+  push:
+    branches: [main]
+  pull_request:
 permissions:
   contents: read
+# A new commit on a pull request branch cancels the older run of that branch. Every other run (a push to main) has a group of its own and is never cancelled.
+concurrency:
+  group: tests-${{ github.event_name == 'pull_request' && github.head_ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -33,10 +41,11 @@ jobs:
           python-version: '3.12'
       - id: docs
         run: python scripts/docs_only.py ${{ github.sha }}^1 ${{ github.sha }}
-  # Skipped only when the classifier succeeded and printed docs_only=true: if it fails (an unknown base, a git error), the heavy jobs run.
+  # The heavy jobs wait for the quick `test` job and do not start when it fails: its failure shows within minutes and keeps the pull request red.
+  # Skipped as docs-only only when the classifier succeeded and printed docs_only=true: if it fails (an unknown base, a git error), the heavy jobs run.
   pages-build:
-    needs: changes
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && (needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true') }}
+    needs: [test, changes]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.test.result == 'success' && (needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -56,8 +65,8 @@ jobs:
   # The rendered pages of the pull request, in a real browser: layout at set widths, and no button, menu link or warning lost
   # against the base branch (scripts/check_pages.py). Both are built from the data in the repository, so nothing is downloaded.
   design:
-    needs: changes
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && (needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true') }}
+    needs: [test, changes]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.test.result == 'success' && (needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -72,8 +81,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install pytest playwright==1.65.2 && python -m playwright install --with-deps chromium
-      - if: matrix.shard == 1
-        run: python -m pytest -q tests/test_check_pages.py
+      # The tests of the page check, in 4 parts (tests/conftest.py --shard): every test runs in exactly one part.
+      - run: python -m pytest -q tests/test_check_pages.py --shard ${{ matrix.shard }}/4
         env:
           REQUIRE_BROWSER: '1'
       # The first parent of the pull request's merge commit is the tip of the base branch.

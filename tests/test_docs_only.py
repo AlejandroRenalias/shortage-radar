@@ -178,13 +178,13 @@ def job_condition(name):
     raise AssertionError(f'job {name} has no if:')
 
 
-def runs(name, event='pull_request', result='success', docs_only='', cancelled=False):
+def runs(name, event='pull_request', result='success', docs_only='', cancelled=False, test='success'):
     """Whether job `name` runs, by the workflow's own condition (only the operators and names the workflow uses are known)."""
     expression = job_condition(name)
     expression = expression.removeprefix('${{').removesuffix('}}').strip()
     expression = expression.replace('&&', ' and ').replace('||', ' or ')
     expression = re.sub(r'!(?!=)', ' not ', expression)
-    names = {'github': {'event_name': event}, 'needs': {'changes': {'result': result, 'outputs': {'docs_only': docs_only}}}}
+    names = {'github': {'event_name': event}, 'needs': {'test': {'result': test}, 'changes': {'result': result, 'outputs': {'docs_only': docs_only}}}}
 
     class Dotted(dict):
         __getattr__ = dict.__getitem__
@@ -208,6 +208,21 @@ def test_a_heavy_job_runs_when_the_classifier_did_not_succeed(job, result):
 
 
 @pytest.mark.parametrize('job', ['pages-build', 'design'])
+@pytest.mark.parametrize('test', ['failure', 'skipped', 'cancelled'])
+@pytest.mark.parametrize('docs_only', ['', 'false', 'true'])
+def test_a_heavy_job_does_not_run_when_the_quick_test_job_did_not_succeed(job, test, docs_only):
+    assert not runs(job, test=test, docs_only=docs_only)
+    assert not runs(job, test=test, result='failure', docs_only=docs_only)
+
+
+@pytest.mark.parametrize('job', ['pages-build', 'design'])
+def test_a_heavy_job_waits_for_the_quick_test_job_and_the_classifier(job):
+    lines = WORKFLOW.read_text(encoding='utf-8').splitlines()
+    start = lines.index(f'  {job}:')
+    assert '    needs: [test, changes]' in lines[start + 1:start + 3]
+
+
+@pytest.mark.parametrize('job', ['pages-build', 'design'])
 def test_a_heavy_job_does_not_run_outside_pull_requests_or_when_the_run_is_cancelled(job):
     assert not runs(job, event='push')
     assert not runs(job, result='failure', cancelled=True)
@@ -216,3 +231,11 @@ def test_a_heavy_job_does_not_run_outside_pull_requests_or_when_the_run_is_cance
 def test_the_classifier_fails_on_an_unknown_base():
     done = subprocess.run([sys.executable, '-B', str(Path(__file__).resolve().parents[1] / 'scripts/docs_only.py'), 'missing^1', 'HEAD'], capture_output=True, text=True)
     assert done.returncode != 0 and 'docs_only=' not in done.stdout
+
+
+def test_a_pull_request_branch_runs_once_per_commit_and_a_newer_commit_cancels_the_older_run():
+    text = WORKFLOW.read_text(encoding='utf-8')
+    assert re.search(r'^on:\n  push:\n    branches: \[main\]\n  pull_request:\n', text, re.M)
+    assert "cancel-in-progress: ${{ github.event_name == 'pull_request' }}" in text
+    # A push to main has a group of its own (the run id), so no run on main is cancelled or dropped from a queue.
+    assert "group: tests-${{ github.event_name == 'pull_request' && github.head_ref || github.run_id }}" in text
