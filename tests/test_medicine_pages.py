@@ -21,7 +21,7 @@ def event(vnr, removed=None, **kw):
 def test_verified_group_gets_a_page_with_each_package_apart(tmp_path, monkeypatch):
     packages = [pkg('1', product='P', container=BOX), pkg('2', product='P', container=BOX), pkg('3', product='OTHER', strength='40 mg')]
     events = [event('1'), event('1', removed='2026-11-23', first_seen='2026-11-01', last_seen='2026-11-10'), event('2'), event('3')]
-    monkeypatch.setattr(medicine_pages, 'read_register', lambda path: packages)
+    monkeypatch.setattr(medicine_pages, 'read_register', lambda path, day=None: packages)
     counts = build_pages('register.xml', DAY, {'1', '2', '3'}, events, META, tmp_path)
     # 3 has another strength: a group of one: it is verified too, and gets its own page.
     assert counts['pages'] == 2 and counts['packages_on_pages'] == 3
@@ -38,7 +38,7 @@ def test_verified_group_gets_a_page_with_each_package_apart(tmp_path, monkeypatc
 def test_page_data_carries_no_substitution_stock_or_group_history(tmp_path, monkeypatch):
     packages = [pkg('1', product='P', container=BOX), pkg('2', product='P', container=BOX)]
     events = [event('1'), event('2')]
-    monkeypatch.setattr(medicine_pages, 'read_register', lambda path: packages)
+    monkeypatch.setattr(medicine_pages, 'read_register', lambda path, day=None: packages)
     build_pages('register.xml', DAY, {'1', '2'}, events, META, tmp_path)
     [file] = list(tmp_path.glob('m*.json'))
     text = file.read_text(encoding='utf-8')
@@ -59,7 +59,7 @@ def test_unsure_groups_get_no_page_and_their_notices_are_left_alone(tmp_path, mo
     ]
     events = [event(v) for v in ('10', '20', '21', '30', '40', '55')]
     before = [dict(e) for e in events]
-    monkeypatch.setattr(medicine_pages, 'read_register', lambda path: packages)
+    monkeypatch.setattr(medicine_pages, 'read_register', lambda path, day=None: packages)
     counts = build_pages('register.xml', DAY, {e['NordicArticleNumber'] for e in events}, events, META, tmp_path)
     assert counts['pages'] == 0 and not list(tmp_path.glob('m*.json'))
     assert events == before and not any('medicine_page' in e for e in events)
@@ -68,7 +68,7 @@ def test_unsure_groups_get_no_page_and_their_notices_are_left_alone(tmp_path, mo
 def test_container_guard_keeps_a_mixed_container_group_on_package_pages(tmp_path, monkeypatch):
     packages = [pkg('1', product='P', container=['14', 'Tube']), pkg('2', product='P', container=['11', 'Pump bottle'])]
     events = [event('1'), event('2')]
-    monkeypatch.setattr(medicine_pages, 'read_register', lambda path: packages)
+    monkeypatch.setattr(medicine_pages, 'read_register', lambda path, day=None: packages)
     counts = build_pages('register.xml', DAY, {'1', '2'}, events, META, tmp_path)
     assert counts['pages'] == 0 and not any('medicine_page' in e for e in events)
 
@@ -76,14 +76,14 @@ def test_container_guard_keeps_a_mixed_container_group_on_package_pages(tmp_path
 def test_a_vnr_on_two_register_records_is_not_placed(tmp_path, monkeypatch):
     packages = [pkg('1', product='A'), pkg('1', product='B'), pkg('2', product='A')]
     events = [event('1'), event('2')]
-    monkeypatch.setattr(medicine_pages, 'read_register', lambda path: packages)
+    monkeypatch.setattr(medicine_pages, 'read_register', lambda path, day=None: packages)
     build_pages('register.xml', DAY, {'1', '2'}, events, META, tmp_path)
     assert not any(e.get('medicine_page') for e in events if e['NordicArticleNumber'] == '1')
 
 
 def test_stale_pages_are_removed_when_a_build_makes_fewer(tmp_path, monkeypatch):
     (tmp_path / 'mdeadbeef0000.json').write_text('{}', encoding='utf-8')
-    monkeypatch.setattr(medicine_pages, 'read_register', lambda path: [pkg('1', product='P', container=BOX)])
+    monkeypatch.setattr(medicine_pages, 'read_register', lambda path, day=None: [pkg('1', product='P', container=BOX)])
     build_pages('register.xml', DAY, {'1'}, [event('1')], META, tmp_path)
     assert not (tmp_path / 'mdeadbeef0000.json').exists() and len(list(tmp_path.glob('m*.json'))) == 1
 
@@ -96,7 +96,7 @@ def test_removed_index_keeps_the_page_id_for_search():
 
 def test_estradot_group_keeps_both_source_notices_in_one_package(tmp_path, monkeypatch):
     packages = [pkg('421130', product='REL15772', old=('005650', '522103'), container=BOX)]
-    monkeypatch.setattr(medicine_pages, 'read_register', lambda path: packages)
+    monkeypatch.setattr(medicine_pages, 'read_register', lambda path, day=None: packages)
     identity = {'package_vnr': '421130', 'package_aliases': ['005650', '522103']}
     past = event('421130', '2026-12-03', last_seen='2026-12-02', DateOfTheNotification='2026-11-05', **identity)
     active = event('522103', last_seen='2026-12-06', DateOfTheNotification='2026-05-04', EndingDate='2026-12-23', **identity)

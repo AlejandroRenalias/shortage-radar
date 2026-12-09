@@ -22,6 +22,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from triage import is_available_alternative, on_market, register_flag
+from vnr_rule import keep
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'data/audit'
@@ -308,8 +309,11 @@ def group_packages(packages, day=None, listed=()):
     return out
 
 
-def read_register(path):
-    """Every register package (with a VNR) as a dict, in file order. The register is read once, element by element."""
+def read_register(path, day=None):
+    """Every register package (with a VNR) as a dict, in file order. The register is read once, element by element.
+
+    With a `day`, the records that stand for a package are chosen first (vnr_rule.keep): an exact VNR comes before an old VNR, and a VNR on
+    several records uses the records on the market on `day`. Without a `day` every record is returned as it is."""
     products, substances, packs = {}, {}, []
     for _, el in ET.iterparse(path, events=('end',)):
         if el.tag == 'Pakkaus':
@@ -359,7 +363,7 @@ def read_register(path):
             } for x in el.findall('VaikuttavaAine') if x.find('Aine') is not None]
             el.clear()
     out = []
-    for pk in packs:
+    for pk in keep(packs, day) if day else packs:
         product = products.get(pk['product'])
         if product is None or not pk['vnr']:
             continue
@@ -621,9 +625,9 @@ def summary_text(s):
 def main(register=None, shortages=None):
     register = Path(register or ROOT / 'data/source/register.xml')
     shortages = Path(shortages or sorted((ROOT / 'data/snapshots').glob('*.txt'))[-1])
-    packages = read_register(register)
     from source_age import register_date
     day = register_date(register)
+    packages = read_register(register, day)
     listed = current_shortage_vnrs(shortages)
     groups = group_packages(packages, day, listed)
     summary = summarise(groups, packages, listed, day)

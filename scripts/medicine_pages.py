@@ -74,7 +74,7 @@ def page_data(group, events, meta):
 
 def build_pages(register_path, day, listed, events, meta, folder):
     """Read the register, attach the pages to the notices and write one data file for each page. Returns a count summary."""
-    packages = read_register(register_path)
+    packages = read_register(register_path, day)
     verified, every_group = verified_groups(packages, day, listed)
     pages = attach(events, verified, every_group)
     folder.mkdir(exist_ok=True)

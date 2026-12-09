@@ -78,12 +78,14 @@ def test_listed_by_old_vnr_and_a_group_without_a_notice_has_no_page(tmp_path):
     assert shards['00']['snapshot_date'] == '2026-11-25'
 
 
-def test_old_vnr_that_is_also_an_exact_vnr_is_withheld_not_fatal(tmp_path):
-    """100002 lists 100001 as an old VNR while 100001 is a package of its own: main's medicine list marks both as on the list, current.json one. The page is not
-    published for that group (it is in the withheld list) and the other group is."""
+def test_old_vnr_that_is_also_an_exact_vnr_names_only_the_exact_package(tmp_path):
+    """100002 lists 100001 as an old VNR while 100001 is a package of its own (vnr_rule: exact VNR first). The notice is the package 100001,
+    100002 stays an alternative, the group page is published and every list agrees."""
     packs = [package('100001', 'a'), package('100002', 'a', old='100001'), package('100003', 'a'), package('200001', 'b'), package('200002', 'b')]
     events, lists, shards, withheld = outputs(tmp_path, packs, [product('a', '0001'), product('b', '0002')], ['100001', '200001'])
-    assert withheld == {'0001': 'listed_package'} and shards['01']['groups']['0001'] == {'withheld': withheld['0001']}
+    assert withheld == {}
+    page = same_everywhere([e for e in events if e['substitution_group'] == '0001'], lists, shards, withheld, '0001')
+    assert [p['vnr'] for p in page['packages']] == ['100001', '100002', '100003']
     same_everywhere([e for e in events if e['substitution_group'] == '0002'], lists, shards, {}, '0002')
 
 
