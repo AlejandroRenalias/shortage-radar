@@ -233,9 +233,37 @@ def test_the_classifier_fails_on_an_unknown_base():
     assert done.returncode != 0 and 'docs_only=' not in done.stdout
 
 
+def group(event, number=None, run_id=1, head='x', ref='refs/heads/main'):
+    """The concurrency group of a run, by the workflow's own expression (only the operators and names the workflow uses are known)."""
+    text = WORKFLOW.read_text(encoding='utf-8')
+    expression = re.search(r'^  group: tests-\$\{\{ (.*) \}\}$', text, re.M).group(1)
+    expression = expression.replace('&&', ' and ').replace('||', ' or ')
+
+    class Dotted(dict):
+        __getattr__ = dict.__getitem__
+    names = {'github': Dotted(event_name=event, run_id=run_id, head_ref=head, ref=ref, event=Dotted(pull_request=Dotted(number=number)))}
+    return 'tests-' + str(eval(expression, {'__builtins__': {}}, {**names, 'format': lambda f, *a: f.format(*a)}))
+
+
 def test_a_pull_request_branch_runs_once_per_commit_and_a_newer_commit_cancels_the_older_run():
     text = WORKFLOW.read_text(encoding='utf-8')
-    assert re.search(r'^on:\n  push:\n    branches: \[main\]\n  pull_request:\n', text, re.M)
     assert "cancel-in-progress: ${{ github.event_name == 'pull_request' }}" in text
-    # A push to main has a group of its own (the run id), so no run on main is cancelled or dropped from a queue.
-    assert "group: tests-${{ github.event_name == 'pull_request' && github.head_ref || github.run_id }}" in text
+    # Two pushes to one pull request share a group, so the newer cancels the older.
+    assert group('pull_request', number=7, run_id=1) == group('pull_request', number=7, run_id=2)
+
+
+def test_the_workflow_runs_for_main_pushes_every_tag_push_and_pull_requests():
+    text = WORKFLOW.read_text(encoding='utf-8')
+    assert re.search(r"^on:\r?\n  push:\r?\n    branches: \[main\]\r?\n    tags: \['\*\*'\]\r?\n  pull_request:\r?\n", text, re.M)
+
+
+def test_a_run_is_cancelled_only_by_a_newer_run_of_the_same_pull_request():
+    # Two pull requests from one head branch (different bases) differ.
+    assert group('pull_request', number=7, head='feature') != group('pull_request', number=8, head='feature')
+    # A main push never shares a group with a pull request whose head branch is named like the run id.
+    assert group('push', run_id=48233113820) != group('pull_request', number=9, head='48233113820')
+    # A tag push shares a group with no pull request and no main run.
+    tag = group('push', run_id=5, ref='refs/tags/v1.0.0')
+    assert tag != group('push', run_id=6)
+    assert tag not in {group('pull_request', number=n, head='v1.0.0') for n in range(1, 50)}
+    assert tag != group('pull_request', number=5, head='5')
