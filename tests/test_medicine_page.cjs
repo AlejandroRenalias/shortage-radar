@@ -278,6 +278,33 @@ test('a package without a known pack size counts only the alternatives that are 
   }
 });
 
+// The same confirmed count in the one-line summary, the folded "Read more" text and the table, when no pack size is known.
+test('with no pack-size code, the Read more count agrees with the summary and the table', () => {
+  const unknown = {...EVENT, alternative_pack_size: 'unknown', same_size_alternatives: null, other_size_alternatives: null, same_size_holders: null, other_packages_count: 3};
+  const groups = {'0042': {available: [item('022222', 'Otherol'), item('033333', 'Bigol'), item('055555', 'Thirdol')], short: [item('044444', 'Shortol', {listed: true})]}};
+  const folded = (lang, html) => {
+    const part = panel(html).match(/<details class="read-more">[\s\S]*?<\/details>/)[0];
+    const n = part.match(lang === 'fi' ? /tarkistuksen \((\d+)\)/ : /meet the check \((\d+)\)/);
+    return n && Number(n[1]);
+  };
+  // The packages with a stock link: the listed short package (Shortol) has a row too, but it is not one of the counted alternatives.
+  const rowCount = html => (panel(html).match(/class="stock-link"/g) || []).length;
+  for (const lang of ['en', 'fi']) {
+    // Pack-size code of 077493 missing: 011111's group has 3 available packages, one of them (Otherol) unconfirmed.
+    const html = page(lang, unknown, groups, {pack_sizes: {'011111': {'022222': 'unconfirmed'}}});
+    const count = Number(summary(html).match(/^\d+/)[0]);
+    assert.equal(count, 2, lang);
+    assert.equal(rowCount(html), count, `${lang}: table rows`);
+    assert.equal(folded(lang, html), count, `${lang}: Read more`);
+    assert.doesNotMatch(panel(html), /Otherol/, lang);
+    // Control: nothing unconfirmed, all three count everywhere.
+    const all = page(lang, unknown, groups, {pack_sizes: {'011111': {}}});
+    assert.equal(Number(summary(all).match(/^\d+/)[0]), 3, lang);
+    assert.equal(rowCount(all), 3, lang);
+    assert.equal(folded(lang, all), 3, lang);
+  }
+});
+
 const built = fs.existsSync('site/p') && fs.existsSync('site/current.json');
 test('built data: for every listed package the table rows under each pack size agree with the published counts', {skip: !built && 'site/p is not built'}, () => {
   const [ctx, get] = env('fi');

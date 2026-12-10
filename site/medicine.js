@@ -370,6 +370,9 @@ function altSections(rows, classes) {
     return list.length ? `<h3>${esc(title)}</h3>${note ? `<p class="alt-note">${esc(note)}</p>` : ''}${altTable(list, title, more)}` : '';
   }).join('');
 }
+// The alternatives the page counts: the package count of its group, less the available packages that are not confirmed (`unconfirmed`).
+// The summary, the folded text and the table use this one number, so they agree.
+const confirmedCount = (e, excluded) => (e.other_packages_count || 0) - excluded;
 // The one short line above the tables, from `alternative_pack_size` (scripts/pack_size.py): counts by pack-size class, else a sentence. It never says that a pharmacy has a package.
 // `excluded`: the available packages that are not confirmed (`unconfirmed`); they are not counted when no pack size is known.
 function altSummary(e, level, excluded = 0) {
@@ -388,14 +391,14 @@ function altSummary(e, level, excluded = 0) {
   // Alternatives without a code are in neither count, so the same-size count is then "at least" (docs/internals.md).
   if (size === 'same_size' && same > 0) return counts(same, e.same_size_holders, other, same + other < total);
   if (size === 'other_size_only' && other > 0) return counts(0, 0, other, false);
-  return t.altSumUnknown(total - excluded);
+  return t.altSumUnknown(confirmedCount(e, excluded));
 }
 // Why the line says what it says: the check, the sources and their dates. Folded under "Read more".
-function altMethods(e, level, extra, otherSizes, explainSize) {
+function altMethods(e, level, extra, otherSizes, explainSize, excluded = 0) {
   const t = copy[language], code = e.substitution_group, kanta = extra.kanta;
   // With a possible match not confirmed, what was and was not confirmed replaces the text of the level, which counts or denies it.
   const open = level !== 'vet' && sizeClass(e)?.open;
-  const texts = [explainSize ? t.sizeSameNote : '', open ? t.altOpenMethod : t['impactCard_' + level] && (level === 'substitute' ? t.impactCard_substitute(e.other_packages_count || 0) : t['impactCard_' + level]), t['impactText_' + level], otherSizes ? t.sizeOtherNote : '',
+  const texts = [explainSize ? t.sizeSameNote : '', open ? t.altOpenMethod : t['impactCard_' + level] && (level === 'substitute' ? t.impactCard_substitute(confirmedCount(e, excluded)) : t['impactCard_' + level]), t['impactText_' + level], otherSizes ? t.sizeOtherNote : '',
     level === 'substitute' && kanta && kanta.used ? t.kelaNote(kanta.version, dateText(kanta.valid_from), dateText(kanta.valid_to)) : ''].filter(Boolean);
   return `<details class="read-more"><summary>${esc(t.readMore)}</summary><div>${texts.map(x => `<p>${esc(x)}</p>`).join('')}`
     + `<p>${code ? `${esc(t.groupCode(code))}. ` : ''}${esc(t.altNote)} <a href="about.html#impact">${esc(t.impactLink)}</a></p></div></details>`;
@@ -416,7 +419,7 @@ function impactMarkup(e, groups, extra = {}) {
   const tables = sections ? sections + (dated ? `<p class="alt-stock">${esc(dated)}</p>` : '') : '';
   const groupLink = code && level !== 'vet' ? `<p class="group-link"><a href="group.html?g=${encodeURIComponent(code)}">${esc(t.mdAllGroup)}</a></p>` : '';
   const summary = `<p class="impact impact-${level}">${esc(altSummary(e, level, excluded))}</p>`;
-  const methods = level === 'vet' ? '' : altMethods(e, level, extra, rows.some(({p}) => classes[p.vnr] === 'other'), sizesKnown({kanta: extra.kanta}) && (['none', 'one', 'many'].includes(sizeClass(e)?.key) || Boolean(sizeClass(e)?.atLeast || sizeClass(e)?.open)) && !rows.some(({p}) => classes[p.vnr] === 'same'));
+  const methods = level === 'vet' ? '' : altMethods(e, level, extra, rows.some(({p}) => classes[p.vnr] === 'other'), sizesKnown({kanta: extra.kanta}) && (['none', 'one', 'many'].includes(sizeClass(e)?.key) || Boolean(sizeClass(e)?.atLeast || sizeClass(e)?.open)) && !rows.some(({p}) => classes[p.vnr] === 'same'), excluded);
   return `<section class="panel impact-panel" aria-labelledby="impact-title"><h2 id="impact-title">${esc(t.impactQuestion)}</h2>${summary}${meaning}${tables}${groupLink}${methods}</section>`;
 }
 // What to do, under the timeline: ask the pharmacy first, then the main action. The longer advice, the company contact and the link are folded.
