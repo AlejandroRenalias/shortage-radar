@@ -1422,3 +1422,12 @@ html.js .el-table .el-detail:not(.open){display:none}
   .ab .toc a{min-height:32px;padding:var(--s1) 0}
   .ab-text section{padding-top:var(--s8)}
 }
+/* Alternatives of the same pack size: the labels of the rows and of the medicine page's card, and the list's filter links */
+.size-zero{color:var(--short-ink);font-weight:700}
+.size-sub{display:block;color:var(--muted)}
+html[data-page="shortages"] .size-filter{display:flex;flex-wrap:wrap;column-gap:var(--gap-3);margin:var(--gap-3) 0 0;font-size:1rem}
+html[data-page="shortages"] .size-filter[hidden]{display:none}
+html[data-page="shortages"] .size-filter strong{flex:0 0 100%}
+html[data-page="shortages"] .size-filter a{display:inline-flex;align-items:center;min-height:44px}
+html[data-page="shortages"] .size-filter a[aria-current]{font-weight:700;text-decoration-thickness:3px}
+html[data-page="shortages"] .size-note{max-width:72ch;margin:0 0 var(--gap-2);font-size:1rem}

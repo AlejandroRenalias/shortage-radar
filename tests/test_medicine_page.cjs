@@ -86,7 +86,7 @@ test('a narrow screen does not show the dates twice: with a start and an estimat
 test('the status box states the estimate, and the page says once that it can change', () => {
   const box = (lang, change = {}) => text(page(lang, {...EVENT, ...change}).match(/<div class="status-box">[\s\S]*?<\/div>/)[0].replace(/<\/?span>/g, '')).trim();
   const date = iso => iso.split('-').reverse().map(Number).join('.');
-  assert.ok(box('fi').startsWith(`Ilmoitettu häiriö Yrityksen arvioima päättyminen: ${date(day(30))} Fimean listalla on ilmoitus tämän pakkauksen saatavuushäiriöstä. Arvio voi muuttua.`), box('fi'));
+  assert.ok(box('fi').startsWith(`Ilmoitettu häiriö Yrityksen arvioima päättyminen: ${date(day(30))} Samassa koossa: 1 vaihtopakkaus · Yhdeltä yritykseltä Fimean listalla on ilmoitus tämän pakkauksen saatavuushäiriöstä. Arvio voi muuttua.`), box('fi'));
   assert.match(box('en'), /^Reported shortage Company’s estimated end: .+ Fimea reports a shortage of this package\. The estimate can change\./);
   const none = box('en', {EndingDate: '', end_changes: []});
   assert.match(none, /The company has not given an end date\./);

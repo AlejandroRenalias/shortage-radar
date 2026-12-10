@@ -171,14 +171,21 @@ function headMarkup(e, snapshotDate) {
 }
 // The one box of the page: the status word, the company's estimate, what Fimea's list says, and the register's mark.
 // A notice that left the list shows no estimate here: its last listing is the answer.
-function labelMarkup(e, status, market = '') {
+// The same-size line of the top card (lib.js sizeClass), '' when `known` is not set or nothing can be said.
+function sizeLine(e, known) {
+  const c = known ? sizeClass(e) : null;
+  if (!c) return '';
+  const {main, note} = sizeTexts(c);
+  return `<p class="status-line size-line">${c.key === 'none' ? `<strong class="size-zero">${esc(main)}</strong>` : esc(main)}${note ? ` · ${esc(note)}` : ''}</p>`;
+}
+function labelMarkup(e, status, market = '', sizes = false) {
   const t = copy[language], left = status === 'left';
   const tab = left ? esc(t.medLeft) : `<span>${esc(statusLabel(status))}</span>`;
   const end = parsedDate(e.EndingDate), model = left ? null : timelineModel(e);
   const passed = !model ? '' : model.late ? lateText(e, t) : model.estimatePast ? t.estimatePassed : '';
   const estimate = left ? '' : `<p class="status-end">${end ? `${esc(t.tlEnd)}: <span>${esc(dateText(e.EndingDate))}</span>` : esc(t.tlNoEnd)}</p>${passed ? `<p class="status-passed">${esc(passed)}</p>` : ''}`;
   const line = [statusText(e, status), !left && end ? t.estCanChange : ''].filter(Boolean).join(' ');
-  return `<article class="label pkg-${left ? 'ended' : status}"><div class="status-box"><p class="pkg-tab">${tab}</p>${estimate}<p class="status-line">${esc(line)}</p>`
+  return `<article class="label pkg-${left ? 'ended' : status}"><div class="status-box"><p class="pkg-tab">${tab}</p>${estimate}${left ? '' : sizeLine(e, sizes)}<p class="status-line">${esc(line)}</p>`
     + `<p class="status-register">${market ? `<span class="market-line">${esc(market)}</span> ` : ''}<span class="no-stock">${esc(t.noStock)}</span></p></div></article>`;
 }
 // The main action (stock at pharmacies, on Apteekki.fi) and the view to show at the counter, under the advice.
@@ -380,9 +387,9 @@ function altSummary(e, level) {
   return t.altSumUnknown(total);
 }
 // Why the line says what it says: the check, the sources and their dates. Folded under "Read more".
-function altMethods(e, level, extra, otherSizes) {
+function altMethods(e, level, extra, otherSizes, explainSize) {
   const t = copy[language], code = e.substitution_group, kanta = extra.kanta;
-  const texts = [t['impactCard_' + level] && (level === 'substitute' ? t.impactCard_substitute(e.other_packages_count || 0) : t['impactCard_' + level]), t['impactText_' + level], otherSizes ? t.sizeOtherNote : '',
+  const texts = [explainSize ? t.sizeSameNote : '', t['impactCard_' + level] && (level === 'substitute' ? t.impactCard_substitute(e.other_packages_count || 0) : t['impactCard_' + level]), t['impactText_' + level], otherSizes ? t.sizeOtherNote : '',
     level === 'substitute' && kanta && kanta.used ? t.kelaNote(kanta.version, dateText(kanta.valid_from), dateText(kanta.valid_to)) : ''].filter(Boolean);
   return `<details class="read-more"><summary>${esc(t.readMore)}</summary><div>${texts.map(x => `<p>${esc(x)}</p>`).join('')}`
     + `<p>${code ? `${esc(t.groupCode(code))}. ` : ''}${esc(t.altNote)} <a href="about.html#impact">${esc(t.impactLink)}</a></p></div></details>`;
@@ -401,7 +408,7 @@ function impactMarkup(e, groups, extra = {}) {
   const tables = sections ? sections + (dated ? `<p class="alt-stock">${esc(dated)}</p>` : '') : '';
   const groupLink = code && level !== 'vet' ? `<p class="group-link"><a href="group.html?g=${encodeURIComponent(code)}">${esc(t.mdAllGroup)}</a></p>` : '';
   const summary = `<p class="impact impact-${level}">${esc(altSummary(e, level))}</p>`;
-  const methods = level === 'vet' ? '' : altMethods(e, level, extra, rows.some(({p}) => classes[p.vnr] === 'other'));
+  const methods = level === 'vet' ? '' : altMethods(e, level, extra, rows.some(({p}) => classes[p.vnr] === 'other'), sizesKnown({kanta: extra.kanta}) && ['none', 'one', 'many'].includes(sizeClass(e)?.key) && !rows.some(({p}) => classes[p.vnr] === 'same'));
   return `<section class="panel impact-panel" aria-labelledby="impact-title"><h2 id="impact-title">${esc(t.impactQuestion)}</h2>${summary}${meaning}${tables}${groupLink}${methods}</section>`;
 }
 // What to do, under the timeline: ask the pharmacy first, then the main action. The longer advice, the company contact and the link are folded.
@@ -446,7 +453,7 @@ function render() {
   const extra = {classes: (shard.pack_sizes || {})[vnrOf], registerDate, snapshotDate: shard.snapshot_date, kanta: meta.kanta};
   // Top to bottom: the package, the status, the timeline, what to do with the main action, the alternatives; then the key facts and the
   // secondary actions (a side column on wide screens, style.css), and what is read less often.
-  root.innerHTML = `<div class="med-flow"><a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(t.medBack)}</span></a>${headMarkup(e, shard.snapshot_date)}${labelMarkup(e, status, market)}`
+  root.innerHTML = `<div class="med-flow"><a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(t.medBack)}</span></a>${headMarkup(e, shard.snapshot_date)}${labelMarkup(e, status, market, sizesKnown(meta))}`
     + timelineMarkup(e, left, {foldEarlier: true, key: true, noRange: true, ago: true})
     + `${whatMarkup(e, primaryAction(packageNumber(e), pharmacyOk))}${left ? '' : impactMarkup(e, shard.groups, extra)}`
     + (events.length > 1 ? otherNotices(events, now) : '')
