@@ -19,7 +19,8 @@ A missing code is never read as a different pack-size class. Another class does 
 
 Kanta is used for a day only when all of these hold; otherwise every human package is `unknown`, and nothing else changes:
 
-1. A saved release with status `ok` has a validity period that covers the day. Of several, the highest version (a correction gets a new number).
+1. A saved release with status `ok` has a validity period that covers the day. Of several, the highest version (a correction gets a new number)
+   that passes checks 2 to 4.
 2. The saved original has the SHA-256 and SHA-512 of the manifest, and the validity dates in it are those of the manifest.
 3. At least MIN_MATCHED of the listed human packages are found in it by VNR.
 4. For every listed human package found in it, its substitution group is the register's group (or both have none).
@@ -58,14 +59,22 @@ def unusable(reason, version=None):
     return Release(False, reason, version, None, None, None, {})
 
 
-def load(day, folder=kanta.FOLDER):
-    """The release that covers `day`, read from its saved original after the hash check (checks 1 and 2). Never raises."""
+def covering(day, folder=kanta.FOLDER):
+    """The manifest entries with status ok whose validity period covers `day`, highest version first."""
+    found = [e for e in kanta.manifest(folder).values() if e['status'] == 'ok' and e['valid_from'] <= day <= e['valid_to']]
+    return sorted(found, key=lambda e: tuple(int(x) for x in e['version'].split('.')), reverse=True)
+
+
+def load(day, folder=kanta.FOLDER, entry=None):
+    """The release of `entry` (without one: the highest that covers `day`), read from its saved original after the hash check (checks 1 and 2).
+    Never raises."""
     version = None
     try:
-        covering = [e for e in kanta.manifest(folder).values() if e['status'] == 'ok' and e['valid_from'] <= day <= e['valid_to']]
-        if not covering:
-            return unusable(f'no saved release with status ok covers {day}')
-        entry = max(covering, key=lambda e: tuple(int(x) for x in e['version'].split('.')))
+        if entry is None:
+            found = covering(day, folder)
+            if not found:
+                return unusable(f'no saved release with status ok covers {day}')
+            entry = found[0]
         version = entry['version']
         data = (folder / entry['file']).read_bytes()
         if hashlib.sha256(data).hexdigest() != entry['sha256'] or hashlib.sha512(data).hexdigest() != entry['sha512']:
@@ -104,6 +113,24 @@ def verify(release, listed, products, group_key):
     if different:
         return unusable(f'the substitution group differs from the register for {len(different)} listed packages: {", ".join(different[:10])}', release.version)
     return release
+
+
+def accepted(day, listed, products, group_key, folder=kanta.FOLDER):
+    """The highest release that covers `day` and passes checks 1 to 4. One that fails is warned about, and the next one that covers the day
+    is tried: a release that is not valid on the day is never one of them. When none passes, the unusable result of the highest."""
+    try:
+        entries = covering(day, folder)
+    except Exception:  # load gives the reason
+        entries = []
+    first = None
+    for entry in entries:
+        release = verify(load(day, folder, entry), listed, products, group_key)
+        if release.ok:
+            if first:
+                print(f'::warning::Kanta {first.version} is not used, {release.version} is used instead: {ascii(first.reason)}')
+            return release
+        first = first or release
+    return first or load(day, folder)
 
 
 def _code(release, vnr, group):
@@ -210,7 +237,7 @@ def assess(day, listed, products, members, group_key, register_packs, folder=kan
     """({vnr: FIELDS} for every VNR of `listed`, the verified release). `group_key` is build.group_key, `register_packs` the
     `packs` that build.register filled."""
     listed = set(listed)
-    release = verify(load(day, folder), listed, products, group_key)
+    release = accepted(day, listed, products, group_key, folder)
     try:
         possible, unsettled = possible_packages(release, listed, products, members, register_packs), unsettled_numbers(register_packs)
         found = {v: fields_for(release, v, products.get(v), listed, members, day, group_key, possible, unsettled) for v in listed}
