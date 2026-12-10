@@ -251,6 +251,33 @@ test('every line style that the timeline draws is named under it, and no other',
   assert.doesNotMatch(left, /tilannekuv|Ei havaintoja/);
 });
 
+test('a second notice of the same package has no impact line: the alternatives panel states the impact once, in both languages', () => {
+  const later = {...EVENT, Valid: 'E', UnavailableFrom: day(20), EndingDate: day(60), first_seen: '2026-11-20', start_changes: [], end_changes: []};
+  for (const lang of ['en', 'fi']) {
+    const alone = page(lang), both = page(lang, EVENT, GROUPS, {events: [EVENT, later]});
+    const others = both.split('<div class="pkg-list">')[1].split('</section>')[0];
+    assert.match(others, /<article class="pkg /, lang);
+    assert.doesNotMatch(others, /class="impact /, lang);
+    assert.equal(panel(both), panel(alone), lang);
+  }
+});
+
+test('a package without a known pack size counts only the alternatives that are not marked unconfirmed, in the summary and the table', () => {
+  const unknown = {...EVENT, alternative_pack_size: 'unknown', same_size_alternatives: null, other_size_alternatives: null, same_size_holders: null, other_packages_count: 2};
+  const groups = {'0042': {available: [item('022222', 'Otherol'), item('033333', 'Bigol')], short: [item('044444', 'Shortol', {listed: true})]}};
+  for (const lang of ['en', 'fi']) {
+    // Control: nothing unconfirmed, both packages are counted and listed.
+    const control = page(lang, unknown, groups, {pack_sizes: {'011111': {}}});
+    assert.match(summary(control), lang === 'fi' ? /^2 vaihtokelpoisella/ : /^2 interchangeable packages have no reported shortage/, lang);
+    assert.match(panel(control), /Otherol/, lang);
+    // Otherol is not confirmed, so it is neither counted nor listed; Bigol is still listed.
+    const near = page(lang, unknown, groups, {pack_sizes: {'011111': {'022222': 'unconfirmed'}}});
+    assert.match(summary(near), lang === 'fi' ? /^1 vaihtokelpoisella/ : /^1 interchangeable package has no reported shortage/, lang);
+    assert.doesNotMatch(panel(near), /Otherol/, lang);
+    assert.match(panel(near), /Bigol/, lang);
+  }
+});
+
 const built = fs.existsSync('site/p') && fs.existsSync('site/current.json');
 test('built data: for every listed package the table rows under each pack size agree with the published counts', {skip: !built && 'site/p is not built'}, () => {
   const [ctx, get] = env('fi');

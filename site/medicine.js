@@ -371,7 +371,8 @@ function altSections(rows, classes) {
   }).join('');
 }
 // The one short line above the tables, from `alternative_pack_size` (scripts/pack_size.py): counts by pack-size class, else a sentence. It never says that a pharmacy has a package.
-function altSummary(e, level) {
+// `excluded`: the available packages that are not confirmed (`unconfirmed`); they are not counted when no pack size is known.
+function altSummary(e, level, excluded = 0) {
   const t = copy[language], size = e.alternative_pack_size;
   // "Ask your veterinarian" is said once, under "What to do".
   if (level === 'vet') return t.impactText_vet;
@@ -387,7 +388,7 @@ function altSummary(e, level) {
   // Alternatives without a code are in neither count, so the same-size count is then "at least" (docs/internals.md).
   if (size === 'same_size' && same > 0) return counts(same, e.same_size_holders, other, same + other < total);
   if (size === 'other_size_only' && other > 0) return counts(0, 0, other, false);
-  return t.altSumUnknown(total);
+  return t.altSumUnknown(total - excluded);
 }
 // Why the line says what it says: the check, the sources and their dates. Folded under "Read more".
 function altMethods(e, level, extra, otherSizes, explainSize) {
@@ -404,7 +405,8 @@ function altMethods(e, level, extra, otherSizes, explainSize) {
 function impactMarkup(e, groups, extra = {}) {
   const t = copy[language], level = impactOf(e), code = e.substitution_group, group = (code && groups && groups[code]) || {available: [], short: []};
   // A package whose register records disagree (`unconfirmed`) is not listed or counted as one without a shortage.
-  const classes = extra.classes || {}, rows = level === 'vet' ? [] : altRows(e, group).filter(row => row.short || classes[row.p.vnr] !== 'unconfirmed');
+  const classes = extra.classes || {}, all = level === 'vet' ? [] : altRows(e, group), rows = all.filter(row => row.short || classes[row.p.vnr] !== 'unconfirmed');
+  const excluded = all.filter(row => !row.short && classes[row.p.vnr] === 'unconfirmed').length;
   const checked = rows.filter(row => !row.short).length;
   const dated = extra.registerDate && extra.registerDate !== extra.snapshotDate ? t.altRegisterDate(dateText(extra.registerDate)) : '';
   const sections = rows.length ? altSections(rows, classes) : '';
@@ -413,7 +415,7 @@ function impactMarkup(e, groups, extra = {}) {
   const meaning = checked ? `<p class="alt-checked">${esc((flagged ? t.altCheckedSome : t.altCheckedAll)(checked))}</p>` : '';
   const tables = sections ? sections + (dated ? `<p class="alt-stock">${esc(dated)}</p>` : '') : '';
   const groupLink = code && level !== 'vet' ? `<p class="group-link"><a href="group.html?g=${encodeURIComponent(code)}">${esc(t.mdAllGroup)}</a></p>` : '';
-  const summary = `<p class="impact impact-${level}">${esc(altSummary(e, level))}</p>`;
+  const summary = `<p class="impact impact-${level}">${esc(altSummary(e, level, excluded))}</p>`;
   const methods = level === 'vet' ? '' : altMethods(e, level, extra, rows.some(({p}) => classes[p.vnr] === 'other'), sizesKnown({kanta: extra.kanta}) && (['none', 'one', 'many'].includes(sizeClass(e)?.key) || Boolean(sizeClass(e)?.atLeast || sizeClass(e)?.open)) && !rows.some(({p}) => classes[p.vnr] === 'same'));
   return `<section class="panel impact-panel" aria-labelledby="impact-title"><h2 id="impact-title">${esc(t.impactQuestion)}</h2>${summary}${meaning}${tables}${groupLink}${methods}</section>`;
 }
@@ -442,9 +444,10 @@ function mixedMarkup() {
     + `<p><a href="shortages.html">${esc(t.nfSearch)}</a></p><p><a href="https://fimea.fi/en/about_us/open-data">Fimea</a></p></section>`;
 }
 // Other notices of the same package. The sentence about a passed start is added once, unless the status line already says it.
+// No impact line on them: the alternatives panel says the impact of the package once, for all its notices.
 function otherNotices(events, now) {
   const t = copy[language], rest = events.slice(1), passed = !startPassed(events[0]) && rest.some(x => startPassed(x, now));
-  return `<section class="panel"><h2>${esc(t.otherNotice)}</h2>${passed ? `<p class="note">${esc(t.startPassed)}</p>` : ''}<div class="pkg-list">${rest.map(x => pkgCard(x, now)).join('')}</div></section>`;
+  return `<section class="panel"><h2>${esc(t.otherNotice)}</h2>${passed ? `<p class="note">${esc(t.startPassed)}</p>` : ''}<div class="pkg-list">${rest.map(x => pkgCard(x, now, 3, false, false, false)).join('')}</div></section>`;
 }
 function render() {
   const t = copy[language], root = $('medicine');

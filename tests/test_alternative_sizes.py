@@ -8,7 +8,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_pack_size as fixture
-from test_pack_size import GROUP, LARGE, SMALL, CODES, assess, data  # noqa: F401 (`data` is a fixture)
+from test_pack_size import GROUP, LARGE, SMALL, CODES, assess, data, fields  # noqa: F401 (`data` is a fixture)
 
 import build
 from pack_size import size_classes, unsettled_numbers
@@ -178,3 +178,12 @@ def test_a_disagreeing_number_is_named_unconfirmed_for_the_medicine_page(tmp_pat
 
 def test_a_real_none_stays_none(tmp_path):
     assert label(with_records(tmp_path, '100003', ('0', '', '')), '200001', codes=CODES) == {'key': 'none', 'other': 0}
+
+
+def test_a_listed_pack_without_a_size_code_keeps_an_unconfirmed_package_out(tmp_path):
+    # The listed pack 100001 has no Kanta size code: no class is known, so nothing is same or other, but 100003 is still excluded.
+    records = with_records(tmp_path, '100003', ('0', '', ''))
+    found, release = assess(records, codes=dict(CODES, **{'100001': (GROUP, '')}))
+    assert release.ok and found['100001'] == fields('unknown')
+    classes = size_classes(release, fixture.LISTED, records[1], records[2], build.group_key, unsettled_numbers(records[3]))
+    assert classes['100001'] == {'100003': 'unconfirmed'}

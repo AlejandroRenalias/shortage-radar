@@ -119,9 +119,9 @@ def unsettled_numbers(register_packs):
 
 
 def size_classes(release, listed, products, members, group_key, unsettled=()):
-    """For the medicine page: {listed vnr: {vnr of another package of its group: 'same' | 'other'}}, by the codes that `fields_for` counts.
-    A package that is not named has no known class: a missing code is never read as another pack size. Which packages are alternatives
-    is not decided here, except that a number of `unsettled` is named `unconfirmed`: the page does not list it as one."""
+    """For the medicine page: {listed vnr: {vnr of another package of its group: 'same' | 'other' | 'unconfirmed'}}, by the codes that `fields_for` counts.
+    A package that is not named has no known class: a missing code is never read as another pack size. Without the listed package's own code
+    no 'same' or 'other' is named, but a number of `unsettled` is still named `unconfirmed`, so the page does not list it."""
     out = {}
     if not release.ok:
         return out
@@ -129,12 +129,20 @@ def size_classes(release, listed, products, members, group_key, unsettled=()):
         for vnr in listed:
             product = products.get(vnr)
             group = group_key(product) if product is not None and level(product) != 'vet' else None
-            mine = _entry(release, product, vnr) if group else None
-            if not mine or not mine[1] or mine[0] != group:
+            if not group:
                 continue
+            mine = _entry(release, product, vnr)
+            own_code = mine[1] if mine and mine[0] == group else ''
             own = {vnr, product.get('current_vnr')}
             codes = {p['vnr']: _code(release, p['vnr'], group) for p in members.get(group, []) if p['vnr'] not in own}
-            out[vnr] = {v: 'unconfirmed' if v in unsettled else 'same' if code == mine[1] else 'other' for v, code in sorted(codes.items()) if code or v in unsettled}
+
+            def size_class(v, code):
+                if v in unsettled:
+                    return 'unconfirmed'
+                return ('same' if code == own_code else 'other') if own_code and code else None
+            named = {v: c for v, code in sorted(codes.items()) if (c := size_class(v, code))}
+            if named:
+                out[vnr] = named
     except Exception:  # never stop the shortage data: the page then says that the pack size is not known
         return {}
     return out
