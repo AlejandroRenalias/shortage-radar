@@ -4,11 +4,16 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_pack_size as fixture
-from test_pack_size import GROUP, LARGE, CODES, assess, data  # noqa: F401 (`data` is a fixture)
+from test_pack_size import GROUP, LARGE, SMALL, CODES, assess, data  # noqa: F401 (`data` is a fixture)
 
 from triage import level
+
+ONE = dict(CODES, **{'100002': (GROUP, LARGE)})      # 100003 is the only alternative of the package's size
+NONE_OF_SIZE = dict(ONE, **{'100003': (GROUP, LARGE)})
 
 ROOT = Path(__file__).resolve().parents[1]
 NODE = r'''
@@ -57,7 +62,7 @@ def test_an_alternative_of_unsure_size_is_never_none(data):
     assert label(data, codes=codes) == {'key': 'unsure'}
     # One of the size and one without a code: "at least one", and no claim about the company.
     codes = dict(CODES, **{'100002': (GROUP, ''), '100004': (GROUP, LARGE)})
-    assert label(data, codes=codes) == {'key': 'one', 'atLeast': True, 'company': ''}
+    assert label(data, codes=codes) == {'key': 'unsure', 'atLeast': True, 'company': ''}
 
 
 def test_records_that_disagree_on_the_group_say_nothing(tmp_path):
@@ -67,7 +72,68 @@ def test_records_that_disagree_on_the_group_say_nothing(tmp_path):
                                          '<Pakkaus Laakevalmiste-ref="a"><VNR-numero>100001</VNR-numero>', 1)
     path = tmp_path / 'register.xml'
     path.write_text(xml, encoding='utf-8')
-    members = {}
-    products = build.register(path, set(fixture.REGISTER), fixture.LISTED, members=members, day=fixture.DAY)
+    members, packs = {}, {}
+    products = build.register(path, set(fixture.REGISTER), fixture.LISTED, members=members, day=fixture.DAY, packs=packs)
     assert products['100001']['substitution_group'] is None
-    assert label((tmp_path, products, members)) is None
+    assert label((tmp_path, products, members, packs)) is None
+
+
+# A Kanta number that the register does not have as a package of the group could be the package it looks like (research.could_be_free).
+@pytest.mark.parametrize('base', [NONE_OF_SIZE, ONE, CODES], ids=['none', 'one', 'many'])
+@pytest.mark.parametrize('code', [SMALL, ''], ids=['same size', 'no size code'])
+def test_an_unconfirmed_package_of_the_size_makes_the_count_unsure(data, base, code):
+    assert label(data, codes=dict(base, **{'100009': (GROUP, code)})) == {'key': 'unsure'}
+
+
+@pytest.mark.parametrize('extra', [{'100009': (GROUP, LARGE)}, {'100009': ('0050', SMALL)}],
+                         ids=['another size', 'another group'])
+def test_a_package_that_cannot_be_of_the_size_leaves_the_count_certain(data, extra):
+    assert label(data, codes=dict(ONE, **extra)) == {'key': 'one', 'atLeast': False, 'company': 'one'}
+    assert label(data, codes=dict(NONE_OF_SIZE, **extra)) == {'key': 'none', 'other': 3}
+
+
+def test_a_listed_number_is_not_a_possible_alternative(data):
+    codes = dict(ONE, **{'100009': (GROUP, SMALL)})
+    assert label(data, codes=codes) == {'key': 'unsure'}
+    assert label(data, codes=codes, listed=fixture.LISTED | {'100009'})['key'] == 'one'
+
+
+def test_a_package_the_register_has_off_the_market_is_ruled_out(data):
+    off = dict(data[3], **{'100009': {'old': set(), 'market': 'no', 'products': []}})
+    assert label((*data[:3], off), codes=dict(ONE, **{'100009': (GROUP, SMALL)}))['key'] == 'one'
+
+
+def test_a_register_package_without_a_number_could_be_of_the_size(data):
+    unnumbered = lambda group: dict(data[3], **{'#9': {'old': set(), 'market': 'yes', 'products': [{'group': group}]}})
+    assert label((*data[:3], unnumbered(GROUP)), codes=ONE) == {'key': 'unsure'}
+    assert label((*data[:3], unnumbered('0050')), codes=ONE)['key'] == 'one'
+
+
+def holders(data, **companies):
+    """The register data with the holder text of some packages of the group replaced."""
+    members = {g: [dict(p, company=companies.get('v' + p['vnr'], p['company'])) for p in packs] for g, packs in data[2].items()}
+    return (data[0], data[1], members, data[3])
+
+
+BETA_ONLY = dict(CODES, **{'100002': (GROUP, LARGE), '100004': CODES['100001']})    # 100003 and 100004, both Beta
+
+
+@pytest.mark.parametrize('companies', [{'v100003': ''}, {'v100004': ' '}], ids=['first', 'second'])
+def test_a_missing_holder_means_no_claim_about_companies(data, companies):
+    assert label(holders(data, **companies), codes=BETA_ONLY) == {'key': 'many', 'atLeast': False, 'company': ''}
+
+
+def test_a_missing_holder_of_another_size_or_of_none_does_not_hide_a_complete_claim(data):
+    assert label(holders(data, v100002=''), codes=BETA_ONLY) == {'key': 'many', 'atLeast': False, 'company': 'one'}
+    assert label(holders(data), codes=ONE) == {'key': 'one', 'atLeast': False, 'company': 'one'}
+    assert label(holders(data, v100003=''), codes=ONE) == {'key': 'one', 'atLeast': False, 'company': ''}
+
+
+def test_the_daily_check_accepts_a_same_size_row_without_a_holder_count():
+    from validate_daily import pack_size_problem
+    row = {'alternative_pack_size': 'same_size', 'same_size_alternatives': 2, 'other_size_alternatives': 0, 'same_size_holders': None,
+           'impact': 'substitute', 'alternatives': 2, 'kanta_sha256': 'x'}
+    assert pack_size_problem(row) is None
+    assert pack_size_problem(dict(row, same_size_holders=3))
+    assert pack_size_problem(dict(row, same_size_alternatives=None))
+    assert pack_size_problem(dict(row, alternative_pack_size='other_size_only', same_size_alternatives=0, other_size_alternatives=2))

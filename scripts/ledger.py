@@ -118,9 +118,9 @@ def snapshot_candidates(day, folder):
 
 def rows_for(day, rows, register_path, shortage_path):
     vnrs = {r['NordicArticleNumber'] for r in rows}
-    members = {}
-    products = register(register_path, vnrs, vnrs, members=members, day=day)
-    pack_sizes, release = assess_pack_sizes(day, vnrs, products, members, group_key, ROOT / 'data/kanta')
+    members, packs = {}, {}
+    products = register(register_path, vnrs, vnrs, members=members, day=day, packs=packs)
+    pack_sizes, release = assess_pack_sizes(day, vnrs, products, members, group_key, packs, ROOT / 'data/kanta')
     if not release.ok:
         print(f'::warning::Kanta not used, alternative_pack_size is unknown: {ascii(release.reason)}', file=sys.stderr)
     kanta_source = {'kanta_version': release.version if release.ok else None, 'kanta_sha256': release.sha256}

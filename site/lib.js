@@ -456,12 +456,15 @@ function sizeClass(e) {
   if (size !== 'same_size' || !(n > 0)) return {key: 'unsure'};
   // An alternative without a size code is in neither count and could be of this size, and of another company.
   const atLeast = n + other < (e.other_packages_count || 0), holders = e.same_size_holders;
-  return {key: n === 1 ? 'one' : 'many', atLeast: atLeast && n === 1, company: holders > 1 ? 'several' : holders === 1 && !atLeast ? 'one' : ''};
+  // "At least 1" is not "exactly one": it is in no filter group.
+  if (n === 1 && atLeast) return {key: 'unsure', atLeast: true, company: ''};
+  // No holder count (null): not every alternative names its holder, so nothing is said about companies.
+  return {key: n === 1 ? 'one' : 'many', atLeast: false, company: holders > 1 ? 'several' : holders === 1 && !atLeast ? 'one' : ''};
 }
 // The two lines of a label: the count, and under it the company or the other sizes ('' when there is nothing to add).
 function sizeTexts(c) {
   const t = copy[language];
-  const main = {noswitch: t.sizeNoSwitch, none: t.sizeNone, unsure: t.sizeUnsure, one: c.atLeast ? t.sizeAtLeastOne : t.sizeOne, many: t.sizeMany}[c.key];
+  const main = {noswitch: t.sizeNoSwitch, none: t.sizeNone, unsure: c.atLeast ? t.sizeAtLeastOne : t.sizeUnsure, one: t.sizeOne, many: t.sizeMany}[c.key];
   const note = c.key === 'none' ? (c.other ? t.sizeElsewhere(c.other) : '') : c.company === 'one' ? t.sizeOneCompany : c.company === 'several' ? t.sizeSeveral : '';
   return {main, note};
 }

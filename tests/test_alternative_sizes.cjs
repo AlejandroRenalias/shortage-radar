@@ -21,6 +21,7 @@ const EVENTS = [
   notice('100006', {...size(null), impact: 'nogroup', substitution_group: ''}),
   notice('100007', size('unknown', null, null, null, 2)),
   notice('100008', size('same_size', 1, 0, 1, 2)),    // one alternative has no size code
+  notice('100012', size('same_size', 1, 0, null)),  // confirmed single one, its holder not named
   notice('100009', {...size(null), impact: 'unknown', substitution_group: null}),   // records disagree on the group
   notice('100010', {...size(null), impact: 'vet', atc: 'QN02', substitution_group: ''}),
   notice('100011', {...size('none', 0, 0, 0), Valid: 'E', UnavailableFrom: day(5)}),
@@ -60,6 +61,7 @@ test('each row states the same-size count, and the company only when it is certa
   assert.deepEqual(page.cell('100006'), ['The pharmacy cannot switch']);
   assert.deepEqual(page.cell('100007'), ['Pack size cannot be compared']);
   assert.deepEqual(page.cell('100008'), ['Same size: at least 1 interchangeable pack']);
+  assert.deepEqual(page.cell('100012'), ['Same size: 1 interchangeable pack']);   // a confirmed single one, no company count
   assert.deepEqual(page.cell('100009'), ['Substitution group unknown']);
   assert.deepEqual(page.cell('100010'), ['Veterinary']);
   assert.match(page.html(), /<span class="size-zero">Same size: no interchangeable pack/);
@@ -83,7 +85,7 @@ test('the filter counts ongoing human medicines, keeps the other filters in its 
   assert.equal(page.links[0].attrs['aria-current'], undefined);
   await new Promise(resolve => setTimeout(resolve, 400));
   assert.equal(page.urls.at(-1), '?status=now&size=none');
-  assert.deepEqual((await listPage(EVENTS, {search: '?size=one'})).listed(), ['100003', '100008']);
+  assert.deepEqual((await listPage(EVENTS, {search: '?size=one'})).listed(), ['100003', '100012'], '"at least 1" is not "exactly one"');
   assert.deepEqual((await listPage(EVENTS, {search: '?size=noswitch'})).listed(), ['100006']);
 });
 
@@ -117,5 +119,5 @@ test('the card of the medicine page says the same, and nothing when the data is 
   assert.match(text(EVENTS[1]), /Samassa koossa: ei vaihtopakkausta · Muussa koossa: 3/);
   assert.match(text(EVENTS[2]), /Samassa koossa: 1 vaihtopakkaus · Yhdeltä yritykseltä/);
   assert.match(text(EVENTS[5]), /Apteekki ei voi vaihtaa/);
-  for (const html of [text(EVENTS[1], 'now', false), text(EVENTS[1], 'left'), text(EVENTS[8]), text(EVENTS[9])]) assert.doesNotMatch(html, /Samassa koossa|Apteekki ei voi/);
+  for (const html of [text(EVENTS[1], 'now', false), text(EVENTS[1], 'left'), text(EVENTS[9]), text(EVENTS[10])]) assert.doesNotMatch(html, /Samassa koossa|Apteekki ei voi/);
 });

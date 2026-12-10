@@ -88,15 +88,15 @@ def current(codes=CODES, status='ok'):
 def data(tmp_path):
     path = tmp_path / 'register.xml'
     path.write_text(register_xml(), encoding='utf-8')
-    members = {}
-    products = build.register(path, set(REGISTER), LISTED, members=members, day=DAY)
-    return tmp_path, products, members
+    members, packs = {}, {}
+    products = build.register(path, set(REGISTER), LISTED, members=members, day=DAY, packs=packs)
+    return tmp_path, products, members, packs
 
 
 def assess(data, codes=CODES, releases=None, day=DAY, listed=LISTED):
-    tmp_path, products, members = data
+    tmp_path, products, members, packs = data
     folder = save_releases(tmp_path / 'kanta', *(releases or [current(codes)]))
-    return ps.assess(day, listed, products, members, build.group_key, folder)
+    return ps.assess(day, listed, products, members, build.group_key, packs, folder)
 
 
 def fields(value, same=None, other=None, holders=None):
@@ -172,11 +172,11 @@ def test_a_failed_check_gives_unknown(data, releases, reason):
 
 
 def test_a_changed_file_a_damaged_manifest_or_no_data_gives_unknown(data):
-    tmp_path, products, members = data
+    tmp_path, products, members, packs = data
     folder = save_releases(tmp_path / 'kanta', current())
     (folder / 'releases/2026.024.zip').write_bytes(release_zip('2026.024', '2026-12-01', '2026-12-14', dict(CODES, **{'100004': (GROUP, SMALL)})))
     for target in (folder, tmp_path / 'nothing'):
-        found, release = ps.assess(DAY, LISTED, products, members, build.group_key, target)
+        found, release = ps.assess(DAY, LISTED, products, members, build.group_key, packs, target)
         assert not release.ok
         unknown_for_every_human_package(found)
     assert 'hash' in ps.load(DAY, folder).reason

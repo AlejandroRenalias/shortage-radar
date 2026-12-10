@@ -498,7 +498,7 @@ def build():
         metadata.update(json.loads(register_metadata.read_text(encoding='utf-8')))
     metadata['source_credit'] = fimea_credit(metadata)
     # Pack-size classes of the alternatives (scripts/pack_size.py). Without a usable Kanta release every value is `unknown` and the build goes on.
-    pack_sizes, release = assess_pack_sizes(day, current_vnrs, products, members, group_key, ROOT / 'data/kanta')
+    pack_sizes, release = assess_pack_sizes(day, current_vnrs, products, members, group_key, register_packs, ROOT / 'data/kanta')
     for e in current:
         e.update(pack_sizes[e['NordicArticleNumber']])
     metadata['kanta'] = {'used': release.ok, 'version': release.version if release.ok else None, 'valid_from': release.valid_from, 'valid_to': release.valid_to}

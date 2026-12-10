@@ -408,7 +408,7 @@ function impactMarkup(e, groups, extra = {}) {
   const tables = sections ? sections + (dated ? `<p class="alt-stock">${esc(dated)}</p>` : '') : '';
   const groupLink = code && level !== 'vet' ? `<p class="group-link"><a href="group.html?g=${encodeURIComponent(code)}">${esc(t.mdAllGroup)}</a></p>` : '';
   const summary = `<p class="impact impact-${level}">${esc(altSummary(e, level))}</p>`;
-  const methods = level === 'vet' ? '' : altMethods(e, level, extra, rows.some(({p}) => classes[p.vnr] === 'other'), sizesKnown({kanta: extra.kanta}) && ['none', 'one', 'many'].includes(sizeClass(e)?.key) && !rows.some(({p}) => classes[p.vnr] === 'same'));
+  const methods = level === 'vet' ? '' : altMethods(e, level, extra, rows.some(({p}) => classes[p.vnr] === 'other'), sizesKnown({kanta: extra.kanta}) && (['none', 'one', 'many'].includes(sizeClass(e)?.key) || Boolean(sizeClass(e)?.atLeast)) && !rows.some(({p}) => classes[p.vnr] === 'same'));
   return `<section class="panel impact-panel" aria-labelledby="impact-title"><h2 id="impact-title">${esc(t.impactQuestion)}</h2>${summary}${meaning}${tables}${groupLink}${methods}</section>`;
 }
 // What to do, under the timeline: ask the pharmacy first, then the main action. The longer advice, the company contact and the link are folded.
