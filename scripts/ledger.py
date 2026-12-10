@@ -27,7 +27,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from build import ROOT, group_key, load_snapshots, register
-from pack_size import assess as assess_pack_sizes
+from pack_size import FIELDS as PACK_SIZE_FIELDS, assess as assess_pack_sizes
 from record_triage import register_date
 from triage import UNKNOWN, canonical_impact, level
 
@@ -118,9 +118,9 @@ def snapshot_candidates(day, folder):
 
 def rows_for(day, rows, register_path, shortage_path):
     vnrs = {r['NordicArticleNumber'] for r in rows}
-    members = {}
-    products = register(register_path, vnrs, vnrs, members=members, day=day)
-    pack_sizes, release = assess_pack_sizes(day, vnrs, products, members, group_key, ROOT / 'data/kanta')
+    members, packs = {}, {}
+    products = register(register_path, vnrs, vnrs, members=members, day=day, packs=packs)
+    pack_sizes, release = assess_pack_sizes(day, vnrs, products, members, group_key, packs, ROOT / 'data/kanta')
     if not release.ok:
         print(f'::warning::Kanta not used, alternative_pack_size is unknown: {ascii(release.reason)}', file=sys.stderr)
     kanta_source = {'kanta_version': release.version if release.ok else None, 'kanta_sha256': release.sha256}
@@ -139,7 +139,7 @@ def rows_for(day, rows, register_path, shortage_path):
         # Null is an unknown group. An empty string means the register gives no group.
         group = product.get('substitution_group', '') if known else None
         out.append(dict({'date': day, 'vnr': r['NordicArticleNumber'], 'group': group, 'impact': level(product) if known else UNKNOWN,
-                         'alternatives': product['other_packages_count'] if group else None, 'register_date': register_date(register_path)}, **hashes, **pack_sizes[r['NordicArticleNumber']], **kanta_source))
+                         'alternatives': product['other_packages_count'] if group else None, 'register_date': register_date(register_path)}, **hashes, **{k: pack_sizes[r['NordicArticleNumber']][k] for k in PACK_SIZE_FIELDS}, **kanta_source))
     return sorted(out, key=lambda x: x['vnr'])
 
 

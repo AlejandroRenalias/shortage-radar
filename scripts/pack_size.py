@@ -11,7 +11,8 @@ taken from Kanta.
 - `other_size_only`: there are available alternatives, every one of them has a code, and none has the package's code.
 - `none`: the package has a substitution group, and there is no available alternative in it (triage level `no_alternative`).
 - `unknown`: it cannot be told. Kanta cannot be used for the day; or the package is not in the register or has no substitution group; or the
-  package has no code; or no alternative has its code and at least one alternative has no code.
+  package has no code; or no alternative has its code and at least one alternative has no code; or a package that could be of the same
+  size is not confirmed by the register (possible_packages).
 - None: a veterinary medicine, for which substitution groups do not apply.
 
 A missing code is never read as a different pack-size class. Another class does not mean that the package cannot be substituted.
@@ -33,6 +34,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import kanta
+from research import could_be_free, listed_numbers
 from triage import UNKNOWN, holder_count, is_available_alternative, level
 
 SAME_SIZE = 'same_size'
@@ -42,6 +44,9 @@ VALUES = (SAME_SIZE, OTHER_SIZE_ONLY, NONE, UNKNOWN)
 # The new fields of a listed package, in the order of the CSV columns. The three counts are None unless the value is same_size,
 # other_size_only or none.
 FIELDS = ('alternative_pack_size', 'same_size_alternatives', 'other_size_alternatives', 'same_size_holders')
+# Not a column of the CSV or the ledger: on a listed package only when a possible same-size package is not confirmed, so that the value is
+# `unknown`; the number of confirmed same-size alternatives, which the pages give as a lower bound.
+CONFIRMED = 'same_size_confirmed'
 # All 705 listed human packages were found in release 2026.024; the same limit as for the register join.
 MIN_MATCHED = 0.95
 
@@ -108,10 +113,15 @@ def _code(release, vnr, group):
     return code if theirs == group else ''
 
 
-def size_classes(release, listed, products, members, group_key):
+def unsettled_numbers(register_packs):
+    """The numbers whose applicable register records disagree (build.register, `agreed`): never counted as a confirmed alternative."""
+    return {vnr for vnr, record in register_packs.items() if not record.get('agreed', True)}
+
+
+def size_classes(release, listed, products, members, group_key, unsettled=()):
     """For the medicine page: {listed vnr: {vnr of another package of its group: 'same' | 'other'}}, by the codes that `fields_for` counts.
     A package that is not named has no known class: a missing code is never read as another pack size. Which packages are alternatives
-    is not decided here."""
+    is not decided here, except that a number of `unsettled` is named `unconfirmed`: the page does not list it as one."""
     out = {}
     if not release.ok:
         return out
@@ -124,15 +134,38 @@ def size_classes(release, listed, products, members, group_key):
                 continue
             own = {vnr, product.get('current_vnr')}
             codes = {p['vnr']: _code(release, p['vnr'], group) for p in members.get(group, []) if p['vnr'] not in own}
-            out[vnr] = {v: 'same' if code == mine[1] else 'other' for v, code in sorted(codes.items()) if code}
+            out[vnr] = {v: 'unconfirmed' if v in unsettled else 'same' if code == mine[1] else 'other' for v, code in sorted(codes.items()) if code or v in unsettled}
     except Exception:  # never stop the shortage data: the page then says that the pack size is not known
         return {}
     return out
 
 
-def fields_for(release, vnr, product, listed, members, day, group_key):
+def possible_packages(release, listed, products, members, register_packs):
+    """{group: [code]}: packages that could be of a group although the register does not confirm it, by the identity rule of the research page
+    (research.could_be_free): a Kanta number of the group that is not a package of the group in the register, not a listed number and not
+    surely off the market, a number of the group whose register records disagree, and a register package of the group without a number
+    (the code '' is not known)."""
+    numbers = listed_numbers([dict(products.get(v, {}), NordicArticleNumber=v) for v in listed])
+    unsettled = unsettled_numbers(register_packs)
+    confirmed = {group: {p['vnr'] for p in packs} - unsettled for group, packs in members.items()}
+    out = {}
+    for group, packs in members.items():
+        for vnr in {p['vnr'] for p in packs} & unsettled:
+            if release.packages.get(vnr, ('', ''))[0] != group and could_be_free(vnr, numbers, register_packs):
+                out.setdefault(group, []).append('')
+    for vnr, (group, code) in release.packages.items():
+        if group and vnr not in confirmed.get(group, ()) and could_be_free(vnr, numbers, register_packs):
+            out.setdefault(group, []).append(code)
+    for key, record in register_packs.items():
+        if key.startswith('#') and could_be_free(key, numbers, register_packs):
+            for group in {p['group'] for p in record['products'] if p['group']}:
+                out.setdefault(group, []).append('')
+    return out
+
+
+def fields_for(release, vnr, product, listed, members, day, group_key, possible, unsettled=()):
     """The FIELDS of one listed package. `product` is its entry of build.register (None when the register does not have it), `members` the
-    {group: [package]} that build.register filled, `listed` the VNRs of the shortage file, `day` the day the register was read for."""
+    {group: [package]} that build.register filled, `possible` the answer of possible_packages, `listed` the VNRs of the shortage file, `day` the day the register was read for."""
     out = dict.fromkeys(FIELDS)
     if product is not None and level(product) == 'vet':
         return out
@@ -144,28 +177,38 @@ def fields_for(release, vnr, product, listed, members, day, group_key):
     own = {vnr, product.get('current_vnr')}
     available = [p for p in members.get(group, []) if p['vnr'] not in own and is_available_alternative(p, listed, day, True)]
     vnrs = {p['vnr'] for p in available}
+    mine = _entry(release, product, vnr)
+    code = mine[1] if mine and mine[0] == group else ''
+    codes = {v: '' if v in unsettled else _code(release, v, group) for v in vnrs}
+    same = {v for v in vnrs if code and codes[v] == code}
+    # A package that could be one of the same size, but whose identity is not confirmed: no count is certain, not even none.
+    if any(not code or other in ('', code) for other in possible.get(group, ())):
+        # With an unknown code of its own and some alternatives it is the size that is not known, not only the identity.
+        return dict(out, **{CONFIRMED: len(same)}) if code or not vnrs else out
     if not vnrs:
         return dict(zip(FIELDS, (NONE, 0, 0, 0)))
-    mine = _entry(release, product, vnr)
-    if not mine or not mine[1] or mine[0] != group:
+    if not code:
         return out
-    codes = {v: _code(release, v, group) for v in vnrs}
-    same = {v for v in vnrs if codes[v] == mine[1]}
-    other = {v for v in vnrs if codes[v] and codes[v] != mine[1]}
+    other = {v for v in vnrs if codes[v] and codes[v] != code}
     if not same and len(other) < len(vnrs):
         return out
-    return dict(zip(FIELDS, (SAME_SIZE if same else OTHER_SIZE_ONLY, len(same), len(other), holder_count([p for p in available if p['vnr'] in same]))))
+    # The number of licence holders is given only when every same-size alternative names one: a missing holder could be another company.
+    packs = [p for p in available if p['vnr'] in same]
+    holders = holder_count(packs) if all(holder_count([p]) for p in packs) else None
+    return dict(zip(FIELDS, (SAME_SIZE if same else OTHER_SIZE_ONLY, len(same), len(other), holders)))
 
 
-def assess(day, listed, products, members, group_key, folder=kanta.FOLDER):
-    """({vnr: FIELDS} for every VNR of `listed`, the verified release). `group_key` is build.group_key."""
+def assess(day, listed, products, members, group_key, register_packs, folder=kanta.FOLDER):
+    """({vnr: FIELDS} for every VNR of `listed`, the verified release). `group_key` is build.group_key, `register_packs` the
+    `packs` that build.register filled."""
     listed = set(listed)
     release = verify(load(day, folder), listed, products, group_key)
     try:
-        found = {v: fields_for(release, v, products.get(v), listed, members, day, group_key) for v in listed}
+        possible, unsettled = possible_packages(release, listed, products, members, register_packs), unsettled_numbers(register_packs)
+        found = {v: fields_for(release, v, products.get(v), listed, members, day, group_key, possible, unsettled) for v in listed}
     except Exception as error:  # never stop the shortage data
         release = unusable(f'{type(error).__name__}: {error}', release.version)
-        found = {v: fields_for(release, v, products.get(v), listed, members, day, group_key) for v in listed}
+        found = {v: fields_for(release, v, products.get(v), listed, members, day, group_key, {}) for v in listed}
     return found, release
 
 
@@ -176,9 +219,9 @@ def main():
     try:
         rows = load_snapshots()[0][-1][1]
         listed = {r['NordicArticleNumber'] for r in rows}
-        members = {}
-        products = register(ROOT / 'data/source/register.xml', listed, listed, members=members, day=day)
-        found, release = assess(day, listed, products, members, group_key, ROOT / 'data/kanta')
+        members, packs = {}, {}
+        products = register(ROOT / 'data/source/register.xml', listed, listed, members=members, day=day, packs=packs)
+        found, release = assess(day, listed, products, members, group_key, packs, ROOT / 'data/kanta')
     except Exception as error:  # a check that cannot run says nothing about Kanta
         release = unusable(f'the check could not run: {type(error).__name__}: {error}')
         found = {}

@@ -190,7 +190,9 @@ def pack_size_problem(r):
         return None if counts == [None] * 3 else 'unknown with counts'
     if not r.get('kanta_sha256'):
         return f'{value} without a Kanta release'
-    if not all(type(n) is int and n >= 0 for n in counts):
+    # The holder count of same_size is null when not every same-size alternative names its holder.
+    named = counts[:2] if value == SAME_SIZE and counts[2] is None else counts
+    if not all(type(n) is int and n >= 0 for n in named):
         return f'{value} with counts {counts}'
     same, other, holders = counts
     if value == NONE:
@@ -198,7 +200,7 @@ def pack_size_problem(r):
     else:
         ok = r['impact'] == 'substitute' and isinstance(r['alternatives'], int)
         if value == SAME_SIZE:
-            ok = ok and same >= 1 and same + other <= r['alternatives'] and 1 <= holders <= same
+            ok = ok and same >= 1 and same + other <= r['alternatives'] and (holders is None or 1 <= holders <= same)
         elif value == OTHER_SIZE_ONLY:
             # Every alternative has a code and none is the package's own: a missing code never gives this value.
             ok = ok and same == 0 and holders == 0 and 1 <= other == r['alternatives']

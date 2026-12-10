@@ -441,6 +441,36 @@ function impactLine(e) {
 function impactBadge(e) {
   return `<p class="impact impact-${impactOf(e)}">${esc(impactLine(e))}</p>`;
 }
+// ---- Alternatives of the same pack size: the labels of the shortage list and the medicine page. No rule of its own: which packages are
+// alternatives is build.register's (triage.is_available_alternative), their pack-size classes are scripts/pack_size.py's. This only names
+// the fields the build wrote. Null: nothing is said (veterinary, or the group is not known). A count that cannot be told is `unsure`,
+// never `none`. Only usable when the build used Kanta (sizesKnown).
+const SIZE_FILTERS = ['none', 'one', 'many', 'noswitch'];
+const sizesKnown = meta => meta?.kanta?.used === true;
+function sizeClass(e) {
+  const level = impactOf(e);
+  if (level === 'vet' || level === 'unknown') return null;
+  if (level === 'nogroup') return {key: 'noswitch'};
+  const size = e.alternative_pack_size, n = e.same_size_alternatives, other = e.other_size_alternatives || 0;
+  // A possible match is not confirmed (pack_size.py CONFIRMED): the confirmed count is only a lower bound, and in no filter group.
+  if (Number.isInteger(e.same_size_confirmed)) return {key: 'unsure', open: true, confirmed: e.same_size_confirmed, atLeast: e.same_size_confirmed > 0, company: ''};
+  if (size === 'none' || size === 'other_size_only') return {key: 'none', other};
+  if (size !== 'same_size' || !(n > 0)) return {key: 'unsure'};
+  // An alternative without a size code is in neither count and could be of this size, and of another company.
+  const atLeast = n + other < (e.other_packages_count || 0), holders = e.same_size_holders;
+  // "At least 1" is not "exactly one": it is in no filter group.
+  if (n === 1 && atLeast) return {key: 'unsure', atLeast: true, company: ''};
+  // No holder count (null): not every alternative names its holder, so nothing is said about companies.
+  return {key: n === 1 ? 'one' : 'many', atLeast: false, company: holders > 1 ? 'several' : holders === 1 && !atLeast ? 'one' : ''};
+}
+// The two lines of a label: the count, and under it the company or the other sizes ('' when there is nothing to add).
+function sizeTexts(c) {
+  const t = copy[language];
+  const unsure = c.atLeast ? t.sizeAtLeast(c.confirmed || 1) : c.open ? t.sizeNoneConfirmed : t.sizeUnsure;
+  const main = {noswitch: t.sizeNoSwitch, none: t.sizeNone, unsure, one: t.sizeOne, many: t.sizeMany}[c.key];
+  const note = c.open ? t.sizePossible : c.key === 'none' ? (c.other ? t.sizeElsewhere(c.other) : '') : c.company === 'one' ? t.sizeOneCompany : c.company === 'several' ? t.sizeSeveral : '';
+  return {main, note};
+}
 // Strengths of one medicine side by side: "10/20/30 mg" when they share a unit, else listed in order.
 function mergedStrengths(list) {
   const uniq = [...new Set(list.filter(Boolean))], value = s => parseFloat(s.replace(',', '.'));
@@ -469,11 +499,12 @@ function groupByMedicine(rows, lang = language, sort = '', now = todayUTC()) {
   const best = g => g.packages.map(e => e[field] || '9999').sort()[0];
   return sorted.sort((a, b) => best(a).localeCompare(best(b)));
 }
-const FILTER_KEYS = ['impact', 'status', 'group', 'form', 'company'];
+const FILTER_KEYS = ['impact', 'status', 'group', 'form', 'company', 'size'];
 function parseFilters(search) {
   const params = new URLSearchParams(search), pick = (key, max = 100) => (params.get(key) || '').trim().slice(0, max);
   const status = pick('status'), sort = pick('sort'), form = pick('form'), impact = impactName(pick('impact'));
   const out = {q: pick('q'), impact: IMPACT_LEVELS.includes(impact) ? impact : '', status: ['now', 'soon'].includes(status) ? status : '', group: pick('group', 10), form: KINDS.includes(form) ? form : '', company: pick('company', 120), sort: ['name', 'longest', 'end'].includes(sort) ? sort : ''};
+  if (SIZE_FILTERS.includes(pick('size'))) out.size = pick('size');
   // From the home page tiles: count as of the data date (asof) and, for the 2-week tile, only starts up to `within` days after it.
   const asof = pick('asof'), within = Number(pick('within', 3));
   if (parsedDate(asof)) out.asof = asof;
@@ -494,7 +525,7 @@ function filtersToQuery(f) {
   return params.toString();
 }
 function filterPackages(rows, f, now = todayUTC()) {
-  return rows.filter(e => (!f.q || searchMatches(e, f.q)) && (!f.impact || impactOf(e) === f.impact) && (!f.status || statusOf(e, now) === f.status || (f.status === 'now' && statusOf(e, now) === 'unknown')) && (!f.within || f.status !== 'soon' || !parsedDate(e.UnavailableFrom) || parsedDate(e.UnavailableFrom).valueOf() <= now + Number(f.within) * DAY) && (!f.group || groupKey(e.atc) === f.group) && (!f.form || formKind(e.form) === f.form) && (!f.company || e.Company === f.company));
+  return rows.filter(e => (!f.q || searchMatches(e, f.q)) && (!f.impact || impactOf(e) === f.impact) && (!f.status || statusOf(e, now) === f.status || (f.status === 'now' && statusOf(e, now) === 'unknown')) && (!f.within || f.status !== 'soon' || !parsedDate(e.UnavailableFrom) || parsedDate(e.UnavailableFrom).valueOf() <= now + Number(f.within) * DAY) && (!f.group || groupKey(e.atc) === f.group) && (!f.form || formKind(e.form) === f.form) && (!f.company || e.Company === f.company) && (!f.size || (e.Valid === 'K' && sizeClass(e)?.key === f.size)));
 }
 const relevant = rows => rows.filter(e => !e.removed_on);
 
@@ -549,7 +580,14 @@ function pkgCard(e, now = todayUTC(), level = 3, medicine = false, groupLink = f
 
 // The packages of the list as one table (docs/DESIGN.md); on a narrow screen each row stacks. A cell label shows only when the rows are stacked,
 // except "Expected start": the column head says "Reported start", so an upcoming notice keeps its own label on every width.
-function listRow(e, now, groupLink = true) {
+// The last cell of a row: the same-size label when `sizes` is on and the package has one, else the impact line.
+function altCell(e, sizes) {
+  const c = sizes ? sizeClass(e) : null;
+  if (!c) return esc(impactLine(e));
+  const {main, note} = sizeTexts(c);
+  return `<span${c.key === 'none' ? ' class="size-zero"' : ''}>${esc(main)}</span>${note ? ` <span class="size-sub">${esc(note)}</span>` : ''}`;
+}
+function listRow(e, now, groupLink = true, sizes = false) {
   const t = copy[language], start = parsedDate(e.UnavailableFrom), end = parsedDate(e.EndingDate), status = statusOf(e, now);
   const late = status === 'now' && end && end.valueOf() < now;
   const spec = [strengthShown(e), packText(e)].filter(Boolean), kind = [formText(e.form), groupName(e.atc)].filter(Boolean);
@@ -562,17 +600,17 @@ function listRow(e, now, groupLink = true) {
     + `<td class="cell-status"><span class="st ${{now: 'short', soon: 'soon'}[status] || 'ok'}">${esc(statusLabel(status))}</span></td>`
     + cell('start', status === 'soon' ? t.startsLabel : t.fromLabel, dateText(e.UnavailableFrom), startNote ? `<small>${esc(startNote)}</small>` : '', status === 'soon')
     + cell('end', t.backLabel, end ? dateText(e.EndingDate) : t.notKnown, late ? `<small class="late">${esc(lateText(e, t))}</small>` : '')
-    + `<td class="cell-impact">${esc(impactLine(e))}</td></tr>`;
+    + `<td class="cell-impact">${altCell(e, sizes)}</td></tr>`;
 }
 // In the default order the rows of one status follow each other, so each run gets a heading with the number of all its packages
 // (`totals`, from the whole result, not only the rows shown). In any other order, and inside a medicine row, there are no headings.
-function listBody(events, now, totals, groupLink = true) {
+function listBody(events, now, totals, groupLink = true, sizes = false) {
   let last = '';
   return events.map(e => {
     const status = statusOf(e, now), head = totals && status !== last
       ? `<tr class="group-head group-${status}"><th scope="colgroup" colspan="5">${esc(statusLabel(status))} <span>${esc(copy[language].count(totals[status]))}</span></th></tr>` : '';
     last = status;
-    return head + listRow(e, now, groupLink);
+    return head + listRow(e, now, groupLink, sizes);
   }).join('');
 }
 function statusTotals(events, now) {
@@ -581,10 +619,10 @@ function statusTotals(events, now) {
   return totals;
 }
 // `groupLink` is false for the short list of the professional page: no group link, and the name opens the package.
-function listTable(events, now, totals, groupLink = true) {
-  const t = copy[language], heads = [t.colMedicine, t.filterStatus, t.fromLabel, t.backLabel, t.impactFilter];
+function listTable(events, now, totals, groupLink = true, sizes = false) {
+  const t = copy[language], heads = [t.colMedicine, t.filterStatus, t.fromLabel, t.backLabel, sizes ? t.sizeColumn : t.impactFilter];
   return `<table class="short-table"><thead><tr>${heads.map(h => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead>`
-    + `<tbody>${listBody(events, now, totals, groupLink)}</tbody></table>`;
+    + `<tbody>${listBody(events, now, totals, groupLink, sizes)}</tbody></table>`;
 }
 // The one note above a page's package cards (scripts/pages.py list_note). A browser can keep an older page and still get this script,
 // because the new file is served at the old address: a page without the note gets it here, above the element `listId`.

@@ -12,9 +12,9 @@ from triage import market_state
 
 
 def classes(data, codes=CODES, releases=None):
-    tmp_path, products, members = data
+    tmp_path, products, members, packs = data
     folder = save_releases(tmp_path / 'kanta', *(releases or [current(codes)]))
-    found, release = ps.assess(DAY, LISTED, products, members, build.group_key, folder)
+    found, release = ps.assess(DAY, LISTED, products, members, build.group_key, packs, folder)
     return found, ps.size_classes(release, LISTED, products, members, build.group_key)
 
 

@@ -164,25 +164,31 @@ def _medicine_of(medicines, event):
     return medicines.get(event.get('package_vnr') or event['NordicArticleNumber']) or medicines.get(event['NordicArticleNumber'])
 
 
+# ---- Identity: which numbers are the listed packages, and which others could be on the market. pack_size.py uses the same two.
+def listed_numbers(current):
+    """A package is the listed one by its own number, or by a number that build.register has checked to be the same package (`package_vnr`,
+    `package_aliases`). A register record that merely names a listed number as an old one is another package until that is checked."""
+    listed = {e['NordicArticleNumber'] for e in current}
+    listed |= {e['package_vnr'] for e in current if e.get('package_vnr')}
+    return listed | {number for e in current for number in e.get('package_aliases') or []}
+
+
+def could_be_free(vnr, listed, register_packs):
+    """Not on the shortage file and not surely off the market. A package the register does not know could be."""
+    record = register_packs.get(vnr)
+    return vnr not in listed and (record is None or record['market'] != 'no')
+
+
 # ---- a
 def question_a(current, register_packs, members, medicines):
     """{'count', 'total', 'rows'}: of `total` medicines with an ongoing notice, `count` have no other pack. `current` are the notices on the
     list, `register_packs` and `members` come from build.register, `medicines` from kanta.medicines."""
     check_atc(current, medicines)
-    # A package is the listed one by its own number, or by a number that build.register has checked to be the same package (`package_vnr`, `package_aliases`).
-    # A register record that merely names a listed number as an old one is another package until that is checked.
-    listed = {e['NordicArticleNumber'] for e in current}
-    listed |= {e['package_vnr'] for e in current if e.get('package_vnr')}
-    listed |= {number for e in current for number in e.get('package_aliases') or []}
-
-    def could_be_free(vnr):
-        """Not on the shortage file and not surely off the market. A package the register does not know could be."""
-        record = register_packs.get(vnr)
-        return vnr not in listed and (record is None or record['market'] != 'no')
+    listed = listed_numbers(current)
 
     free_by_substances, free_by_atc, unplaced = {}, {}, []
     for vnr, m in medicines.items():
-        if m['human'] is False or not could_be_free(vnr):
+        if m['human'] is False or not could_be_free(vnr, listed, register_packs):
             continue
         if m['substances']:
             free_by_substances.setdefault(m['substances'], []).append(m)
@@ -193,7 +199,7 @@ def question_a(current, register_packs, members, medicines):
 
     register_by_words, register_by_atc, register_partial, register_homeopathic = {}, {}, [], []
     for key, record in register_packs.items():
-        if not could_be_free(key):
+        if not could_be_free(key, listed, register_packs):
             continue
         for p in record['products']:
             if p['human'] is False:
@@ -229,7 +235,7 @@ def question_a(current, register_packs, members, medicines):
         own = {event['NordicArticleNumber'], event.get('package_vnr')}
         record = register_packs.get(event.get('package_vnr') or event['NordicArticleNumber']) or {'products': []}
         groups = {event['substitution_group']} | {p['group'] for p in record['products'] if p.get('group')}
-        return any(p['vnr'] not in own and could_be_free(p['vnr']) for group in groups if group for p in members.get(group, []))
+        return any(p['vnr'] not in own and could_be_free(p['vnr'], listed, register_packs) for group in groups if group for p in members.get(group, []))
 
     found = {}
     for e in one_per_vnr(current):

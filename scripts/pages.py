@@ -293,7 +293,7 @@ LIST_NOTE = ('This list is not stock information: ask your pharmacy. The number 
 
 
 def list_note():
-    return (f'<div class="list-note" id="list-note" hidden><p><span data-i18n="listNote">{escape(LIST_NOTE)}</span> <a href="about.html#impact" data-i18n="impactLink">What the impact label means</a></p>'
+    return (f'<div class="list-note" id="list-note" hidden><p><span id="list-note-text" data-i18n="listNote">{escape(LIST_NOTE)}</span> <a href="about.html#impact" data-i18n="impactLink">What the impact label means</a></p>'
             '<p id="list-note-start" data-i18n="startPassed" hidden>The reported start date has passed. The data does not confirm that the shortage has started.</p></div>')
 
 
@@ -339,6 +339,13 @@ def shortages():
 <p class="note tile-note" id="tile-note" hidden></p>
 {list_note()}
 </div>
+<div class="size-filter" id="size-filter" role="group" aria-labelledby="size-filter-title" hidden><strong id="size-filter-title" data-i18n="sizeFilterTitle">Interchangeable packs in the same size</strong>
+<a href="shortages.html" data-size="">All</a>
+<a href="shortages.html?size=none" data-size="none">None</a>
+<a href="shortages.html?size=one" data-size="one">One</a>
+<a href="shortages.html?size=many" data-size="many">Two or more</a>
+<a href="shortages.html?size=noswitch" data-size="noswitch">Cannot switch</a></div>
+<p class="note size-note" id="size-note" data-i18n="sizeFilterNote" hidden>Counts: ongoing shortages of human medicines. Same size means the same pack-size class, for example 98 and 100 tablets. This site does not show pharmacy stock. Ask your pharmacy.</p>
 <div class="list-meta"><p id="result-count" aria-live="polite" aria-atomic="true"></p><button type="button" class="btn-quiet" id="copy-link" data-i18n="copyLink">Copy search link</button><span id="copy-status" role="status"></span></div>
 <div id="list" class="pkg-list"><p class="state" id="loading">Loading…</p></div>
 <div class="more"><p id="more-count"></p><button type="button" class="btn" id="more" data-i18n="more" hidden>Show more</button></div>

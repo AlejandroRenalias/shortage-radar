@@ -5,6 +5,8 @@ let listBuild = null;   // current.json, for its build time
 let rows = [], filters = parseFilters(location.search), visible = PAGE_SIZE, loaded = false, urlTimer;
 // Earlier packages for a search the current list cannot answer: 'idle' until needed, then 'loading', 'ready', 'mixed' (another build) or 'error'.
 let past = {state: 'idle', rows: []};
+// Whether the rows carry the same-size label and the filter shows: the build used Kanta, and this page has the filter (an older kept page does not).
+let sizes = false;
 // The date a saved tile link was counted at, when the loaded capture has another date.
 let savedAsof = '';
 function readControls() {
@@ -34,7 +36,7 @@ function critRow(g, now) {
   const t = copy[language];
   return `<details class="crit-row"><summary><span class="crit-id"><h2 class="crit-name">${esc([g.medicine, g.strength].filter(Boolean).join(' '))}</h2>`
     + `<span class="crit-form">${esc(g.form)}</span><span class="crit-names">${esc(g.names.join(', '))}</span></span><span class="crit-count">${esc(t.critPackages(g.packages.length))}</span></summary>`
-    + `<div class="crit-packages">${listTable(g.packages, now)}</div></details>`;
+    + `<div class="crit-packages">${listTable(g.packages, now, null, true, sizes)}</div></details>`;
 }
 // Loads removed.json the first time a search finds nothing on the current list.
 function loadPast() {
@@ -60,9 +62,31 @@ function noteAboveCards(listId, shown, passed) {
   else if ($('list-note-start')) $('list-note-start').hidden = !passed;
   note.hidden = !shown;
 }
+// The same-size filter: links that keep the other filters, with the counts of ongoing notices of human medicines. The links stay in the page,
+// so the focus stays on the one that was chosen.
+function drawSizeFilter() {
+  const box = $('size-filter');
+  if (!box) return;
+  box.hidden = !sizes;
+  $('size-note').hidden = !sizes;
+  const note = $('list-note-text'), key = sizes ? 'listNoteSizes' : 'listNote';
+  if (note && note.dataset) { note.dataset.i18n = key; note.textContent = copy[language][key]; }
+  if (!sizes) return;
+  const found = new Map();
+  rows.forEach(e => { const c = e.Valid === 'K' ? sizeClass(e) : null; if (c) found.set(c.key, (found.get(c.key) || 0) + 1); });
+  document.querySelectorAll('#size-filter a').forEach(a => {
+    const value = a.dataset.size, t = copy[language], label = t['sizeFilter_' + (value || 'all')];
+    a.textContent = value ? `${label} (${numberText(found.get(value) || 0)})` : label;
+    const query = filtersToQuery({...filters, size: value});
+    a.setAttribute('href', 'shortages.html' + (query ? '?' + query : ''));
+    if (value === (filters.size || '')) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+  });
+}
 function draw() {
   // Nothing is answered before current.json is here: a miss now could be a package that is still loading.
   if (!loaded) return;
+  // Without the data a shared size filter is dropped: an empty or unfiltered-looking answer would be wrong.
+  if (!sizes) delete filters.size;
   const t = copy[language], now = listNow(filters), grouped = filters.impact === 'no_alternative';
   // A tile link states the date and scope it was counted at, and says when the loaded data has a different date than the link (newer or older).
   $('tile-note').hidden = !filters.asof;
@@ -82,7 +106,7 @@ function draw() {
   const none = limited ? `<p class="state">${esc(t.emptyFilteredSearch)} <button type="button" class="btn-quiet" id="clear-inline">${esc(t.clearFilters)}</button></p>`
     : `<p class="state">${esc(filters.q ? t.empty : t.emptyFiltered)}</p>` + status;
   $('list').innerHTML = earlier.length ? `<p class="state past-note">${esc(t.pastNote)}</p>` + earlier.slice(0, visible).map(e => pastRow(e, 2)).join('')
-    : !items.length ? none : grouped ? items.slice(0, visible).map(x => critRow(x, now)).join('') : listTable(items.slice(0, visible), now, filters.sort ? null : statusTotals(items, now));
+    : !items.length ? none : grouped ? items.slice(0, visible).map(x => critRow(x, now)).join('') : listTable(items.slice(0, visible), now, filters.sort ? null : statusTotals(items, now), true, sizes);
   $('more').hidden = visible >= items.length;
   $('more').parentElement.hidden = items.length <= PAGE_SIZE;
   $('more-count').textContent = items.length > PAGE_SIZE ? t.moreCount(Math.min(visible, items.length), items.length) : '';
@@ -93,6 +117,7 @@ function draw() {
   // What the rows' labels mean, once above the list; rows of earlier packages carry no such label and have their own note.
   const cards = !earlier.length && items.length > 0;
   noteAboveCards('list', cards, cards && found.some(e => startPassed(e, now)));
+  drawSizeFilter();
   const n = activeFilters();
   $('filters-count').textContent = n ? ` (${n})` : '';
   $('clear').hidden = !n && !filters.sort;
@@ -113,6 +138,13 @@ function clearFilters() { filters = {q: filters.q, impact: '', status: '', group
 $('clear').addEventListener('click', clearFilters);
 $('list').addEventListener('click', e => { if (e.target.id === 'clear-inline') clearFilters(); });
 $('crit-show').addEventListener('click', e => { e.preventDefault(); filters.impact = 'no_alternative'; visible = PAGE_SIZE; render(); syncUrl(); });
+$('size-filter')?.addEventListener('click', e => {
+  const a = e.target.closest('a');
+  // A modified click opens the link in a new tab or window, as any link does.
+  if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  filters.size = a.dataset.size; visible = PAGE_SIZE; draw(); syncUrl();
+});
 $('more').addEventListener('click', () => { visible += PAGE_SIZE; draw(); });
 $('copy-link').addEventListener('click', () => {
   syncUrl();
@@ -121,7 +153,7 @@ $('copy-link').addEventListener('click', () => {
 });
 // The filter panel starts open on wide screens and when a filter is set without a search. With a search on a phone it starts closed so the results
 // stay in view; the summary shows how many filters are on, and the panel opens on tap.
-$('filters').open = matchMedia('(min-width: 760px)').matches || (!filters.q && (FILTER_KEYS.some(k => filters[k]) || Boolean(filters.sort)));
+$('filters').open = matchMedia('(min-width: 760px)').matches || (!filters.q && (FILTER_KEYS.some(k => k !== 'size' && filters[k]) || Boolean(filters.sort)));
 start(render);
-loadCurrent().then(d => { listBuild = d; rows = onePerVnr(relevant(d.events)); loaded = true; savedAsof = reconcileAsof(filters, d.snapshot_date); if (savedAsof) syncUrl(); renderChrome(d); render(); }).catch(showLoadError);
+loadCurrent().then(d => { listBuild = d; rows = onePerVnr(relevant(d.events)); sizes = Boolean($('size-filter')) && sizesKnown(d.source_metadata); loaded = true; savedAsof = reconcileAsof(filters, d.snapshot_date); if (savedAsof) syncUrl(); renderChrome(d); render(); }).catch(showLoadError);
 markReady();

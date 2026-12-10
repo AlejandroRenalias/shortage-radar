@@ -13,11 +13,11 @@ An old VNR is placed only when the register validates its current package number
 import json
 
 from audit_groups import group_lookup, group_packages, read_register
-from pack_size import FIELDS as PACK_SIZE_FIELDS
+from pack_size import CONFIRMED as PACK_SIZE_CONFIRMED, FIELDS as PACK_SIZE_FIELDS
 from triage import one_per_vnr
 
 # Event fields that belong to the package page, not to a medicine page: Fimea's substitution group and what we build on it.
-NOT_FOR_MEDICINE_PAGE = ('substitution_group', 'other_packages_count', 'impact', *PACK_SIZE_FIELDS)
+NOT_FOR_MEDICINE_PAGE = ('substitution_group', 'other_packages_count', 'impact', *PACK_SIZE_FIELDS, PACK_SIZE_CONFIRMED)
 META_KEYS = ('archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked')
 
 
