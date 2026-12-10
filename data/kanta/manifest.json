@@ -68,5 +68,19 @@
   "file": "releases/laaketietokanta2022-export-2026.024.zip",
   "extract": "extract/2026.024.csv",
   "packages": 9609
+ },
+ {
+  "version": "2026.025",
+  "status": "ok",
+  "valid_from": "2026-12-15",
+  "valid_to": "2026-12-31",
+  "downloaded_at": "2026-12-10T09:17:43Z",
+  "source_url": "https://www.kanta.fi/kantafi-rest/kantafi-laaketietokanta/download/version?year=2026&ver=25",
+  "size_bytes": 1771950,
+  "sha256": "a73126fb414df391cb05171fe5cd381c5c1608e59d335cf037216da41e32fd6a",
+  "sha512": "d6969f7fb1757e89e71328b1cc645e1489b240255b2d799037e9b497c6232ffbdf4412e2bd2e591a93766002c53c41daa34125eea6f10d6f7d2891bc6c1f5e76",
+  "file": "releases/laaketietokanta2022-export-2026.025.zip",
+  "extract": "extract/2026.025.csv",
+  "packages": 9595
  }
 ]
