@@ -24,7 +24,7 @@ SAFETY_KEYS = (
     'aboutSrcChanged', 'aboutSrcTimes', 'aboutSrcArchive', 'doIntro', 'doCheck', 'doAsk', 'doSubst', 'doDoctor', 'doUrgent', 'aboutGroup', 'aboutSource',
     'aboutRecord', 'howUpdate', 'limitsUnlisted', 'limitsSuspected', 'limitsEndDate', 'aboutLimits', 'aboutAdvice', 'noticeTitle', 'impactAbout',
     'aboutImpact_substitute', 'aboutImpact_critical', 'aboutImpact_nogroup', 'aboutImpact_vet', 'impactCaveat1', 'impactCaveatRule', 'impactCaveat2',
-    'impactCaveat3', 'impactCaveat4', 'privacyText', 'feedbackPublic',
+    'impactCaveat3', 'impactCaveat4', 'privacyText', 'feedbackPublic', 'listNoteSizes', 'sizeFilterNote',
     # Footer, freshness and sources
     'footerTag', 'footerTransform', 'footerNote', 'footerEma', 'stale', 'staleBuild', 'mixedBuild', 'historyError',
     # Home, list, professionals, trends, research

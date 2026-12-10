@@ -1,1 +1,14 @@
-[]
+[
+  {
+    "page": "shortages.html*",
+    "kind": "warning",
+    "text": "This list is not stock information: ask your pharmacy. The number in brackets*",
+    "reason": "The row labels changed from a count in brackets to the same-size alternatives, so the sentence that explained the brackets is no longer true. Its other statements stay on the page: not stock information (the note under the filter), no alternative does not mean no treatment, and the advice for veterinary medicines."
+  },
+  {
+    "page": "shortages.html*",
+    "kind": "warning",
+    "text": "Lista ei ole varastotieto: kysy apteekista. Suluissa on*",
+    "reason": "The row labels changed from a count in brackets to the same-size alternatives, so the sentence that explained the brackets is no longer true. Its other statements stay on the page: not stock information (the note under the filter), no alternative does not mean no treatment, and the advice for veterinary medicines."
+  }
+]
