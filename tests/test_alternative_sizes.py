@@ -10,6 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_pack_size as fixture
 from test_pack_size import GROUP, LARGE, SMALL, CODES, assess, data  # noqa: F401 (`data` is a fixture)
 
+import build
+from pack_size import size_classes, unsettled_numbers
 from triage import level
 
 ONE = dict(CODES, **{'100002': (GROUP, LARGE)})      # 100003 is the only alternative of the package's size
@@ -66,7 +68,6 @@ def test_an_alternative_of_unsure_size_is_never_none(data):
 
 
 def test_records_that_disagree_on_the_group_say_nothing(tmp_path):
-    import build
     xml = fixture.register_xml().replace('<Pakkaus Laakevalmiste-ref="a"><VNR-numero>100001</VNR-numero>',
                                          '<Pakkaus Laakevalmiste-ref="d"><VNR-numero>100001</VNR-numero></Pakkaus>'
                                          '<Pakkaus Laakevalmiste-ref="a"><VNR-numero>100001</VNR-numero>', 1)
@@ -78,11 +79,16 @@ def test_records_that_disagree_on_the_group_say_nothing(tmp_path):
     assert label((tmp_path, products, members, packs)) is None
 
 
+def open_label(confirmed):
+    return {'key': 'unsure', 'open': True, 'confirmed': confirmed, 'atLeast': confirmed > 0, 'company': ''}
+
+
 # A Kanta number that the register does not have as a package of the group could be the package it looks like (research.could_be_free).
 @pytest.mark.parametrize('base', [NONE_OF_SIZE, ONE, CODES], ids=['none', 'one', 'many'])
 @pytest.mark.parametrize('code', [SMALL, ''], ids=['same size', 'no size code'])
 def test_an_unconfirmed_package_of_the_size_makes_the_count_unsure(data, base, code):
-    assert label(data, codes=dict(base, **{'100009': (GROUP, code)})) == {'key': 'unsure'}
+    confirmed = {'NONE_OF_SIZE': 0, 'ONE': 1, 'CODES': 2}[next(k for k, v in (('NONE_OF_SIZE', NONE_OF_SIZE), ('ONE', ONE), ('CODES', CODES)) if v is base)]
+    assert label(data, codes=dict(base, **{'100009': (GROUP, code)})) == open_label(confirmed)
 
 
 @pytest.mark.parametrize('extra', [{'100009': (GROUP, LARGE)}, {'100009': ('0050', SMALL)}],
@@ -94,7 +100,7 @@ def test_a_package_that_cannot_be_of_the_size_leaves_the_count_certain(data, ext
 
 def test_a_listed_number_is_not_a_possible_alternative(data):
     codes = dict(ONE, **{'100009': (GROUP, SMALL)})
-    assert label(data, codes=codes) == {'key': 'unsure'}
+    assert label(data, codes=codes) == open_label(1)
     assert label(data, codes=codes, listed=fixture.LISTED | {'100009'})['key'] == 'one'
 
 
@@ -105,7 +111,7 @@ def test_a_package_the_register_has_off_the_market_is_ruled_out(data):
 
 def test_a_register_package_without_a_number_could_be_of_the_size(data):
     unnumbered = lambda group: dict(data[3], **{'#9': {'old': set(), 'market': 'yes', 'products': [{'group': group}]}})
-    assert label((*data[:3], unnumbered(GROUP)), codes=ONE) == {'key': 'unsure'}
+    assert label((*data[:3], unnumbered(GROUP)), codes=ONE) == open_label(1)
     assert label((*data[:3], unnumbered('0050')), codes=ONE)['key'] == 'one'
 
 
@@ -137,3 +143,38 @@ def test_the_daily_check_accepts_a_same_size_row_without_a_holder_count():
     assert pack_size_problem(dict(row, same_size_holders=3))
     assert pack_size_problem(dict(row, same_size_alternatives=None))
     assert pack_size_problem(dict(row, alternative_pack_size='other_size_only', same_size_alternatives=0, other_size_alternatives=2))
+
+
+def with_records(tmp_path, vnr, *records):
+    """The fixture register with further records of one number: (market, entry date, exit date) each, of a product without a group."""
+    extra = ''.join(f'<Pakkaus Laakevalmiste-ref="e"><VNR-numero>{vnr}</VNR-numero><Kaupanolo><Kaupan>{market}</Kaupan>'
+                    f'<Kauppaantulopaiva>{entry}</Kauppaantulopaiva><Kaupastapoistumispaiva>{exit_}</Kaupastapoistumispaiva></Kaupanolo></Pakkaus>'
+                    for market, entry, exit_ in records)
+    path = tmp_path / 'register.xml'
+    path.write_text(fixture.register_xml().replace('<Pakkaus ', extra + '<Pakkaus ', 1), encoding='utf-8')
+    members, packs = {}, {}
+    products = build.register(path, set(fixture.REGISTER), fixture.LISTED, members=members, day=fixture.DAY, packs=packs)
+    return tmp_path, products, members, packs
+
+
+@pytest.mark.parametrize(('vnr', 'codes', 'confirmed'), [('100003', ONE, 0), ('100002', CODES, 1), ('100003', CODES, 1)],
+                         ids=['the only one', 'first of two', 'second of two'])
+def test_a_number_whose_applicable_records_disagree_is_not_confirmed(tmp_path, vnr, codes, confirmed):
+    assert label(with_records(tmp_path, vnr, ('0', '', '')), codes=codes) == open_label(confirmed)
+
+
+def test_an_expired_old_record_leaves_the_alternative_confirmed(tmp_path):
+    replaced = with_records(tmp_path, '100003', ('0', '2020-01-01', '2021-01-01'))
+    assert label(replaced, codes=ONE) == {'key': 'one', 'atLeast': False, 'company': 'one'}
+    assert label(replaced, codes=CODES) == {'key': 'many', 'atLeast': False, 'company': 'several'}
+
+
+def test_a_disagreeing_number_is_named_unconfirmed_for_the_medicine_page(tmp_path):
+    tmp_path, products, members, packs = with_records(tmp_path, '100003', ('0', '', ''))
+    _, release = assess((tmp_path, products, members, packs))
+    classes = size_classes(release, fixture.LISTED, products, members, build.group_key, unsettled_numbers(packs))['100001']
+    assert classes['100003'] == 'unconfirmed' and classes['100002'] == 'same' and classes['100004'] == 'other'
+
+
+def test_a_real_none_stays_none(tmp_path):
+    assert label(with_records(tmp_path, '100003', ('0', '', '')), '200001', codes=CODES) == {'key': 'none', 'other': 0}

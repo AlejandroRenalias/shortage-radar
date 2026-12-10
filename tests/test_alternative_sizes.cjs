@@ -121,3 +121,48 @@ test('the card of the medicine page says the same, and nothing when the data is 
   assert.match(text(EVENTS[5]), /Apteekki ei voi vaihtaa/);
   for (const html of [text(EVENTS[1], 'now', false), text(EVENTS[1], 'left'), text(EVENTS[9]), text(EVENTS[10])]) assert.doesNotMatch(html, /Samassa koossa|Apteekki ei voi/);
 });
+
+// The whole medicine page: the card, the panel and its folded text make one claim.
+function page(lang, event, classes = {}, others = []) {
+  const elements = {};
+  const get = id => elements[id] ||= {textContent: '', innerHTML: '', hidden: true, dataset: {}, addEventListener() {}, setAttribute() {}};
+  const ctx = vm.createContext({Intl, Date, URLSearchParams, matchMedia: () => ({matches: false}), navigator: {language: lang}, localStorage: {getItem: () => lang, setItem() {}},
+    document: {getElementById: get, documentElement: {dataset: {}, classList: {remove() {}}}, querySelector: () => null, querySelectorAll: () => []},
+    fetch: () => new Promise(() => {}), location: {search: ''}});
+  vm.runInContext(['i18n.js', 'lib.js', 'medicine.js'].map(read).join('\n') + `\nlanguage='${lang}';`, ctx);
+  const available = others.map(vnr => ({vnr, name: 'Other ' + vnr, strength: '5 mg', pack_label: {en: '30 tablets', fi: '30 tablettia'}, company: 'Oy ' + vnr}));
+  ctx.data = {events: [event], groups: {'0042': {available, short: []}}, snapshot_date: day(0), generated_at: 'x', market: {}, pack_sizes: {[event.NordicArticleNumber]: classes},
+    source_metadata: KANTA};
+  vm.runInContext(`vnr='${event.NordicArticleNumber}'; shard=data; render()`, ctx);
+  return get('medicine').innerHTML.replace(/<[^>]+>/g, ' ').replace(/ /g, ' ').replace(/\s+/g, ' ');
+}
+const open = (confirmed, total) => notice('100020', {...size('unknown', null, null, null, total), same_size_confirmed: confirmed});
+const NONE_TEXT = {en: /no other interchangeable package|No interchangeable package found|does not tell which/i, fi: /ei ole muuta kaupan olevaa|Aineistosta ei löydy vaihtokelpoista|ei kerro, mitkä/i};
+
+test('with a possible match the page never says none, and a confirmed count stays as a lower bound', () => {
+  for (const [lang, zero, some] of [
+    ['en', [/could be confirmed · A possible match is not verified/, /No interchangeable pack of the same size could be confirmed\. A possible match remains unverified\. This does not mean there is no treatment\. Ask your pharmacy\./],
+      [/at least 2 interchangeable packs/, /At least 2 confirmed in the same pack-size class\. A possible match remains unverified/]],
+    ['fi', [/ei voitu vahvistaa · Mahdollista vastaavaa pakkausta ei ole vahvistettu/, /Yhtään samankokoista vaihtopakkausta ei voitu vahvistaa\./],
+      [/ainakin 2 vaihtopakkausta/, /vahvistettu ainakin 2\./]]]) {
+    for (const [html, expected] of [[page(lang, open(0, 0)), zero], [page(lang, open(2, 3), {'200001': 'same', '200002': 'same', '200003': 'unconfirmed'}, ['200001', '200002', '200003']), some]]) {
+      for (const text of expected) assert.match(html, text);
+      assert.doesNotMatch(html, NONE_TEXT[lang]);
+    }
+  }
+  const html = page('en', open(2, 3), {'200001': 'same', '200002': 'same', '200003': 'unconfirmed'}, ['200001', '200002', '200003']);
+  assert.match(html, /All 2 /);
+  assert.doesNotMatch(html, /Other 200003/, 'the unconfirmed package is not listed or counted');
+});
+
+test('a real none and a real confirmed count read as before', () => {
+  const none = page('en', notice('100001', size('none', 0, 0, 0)));
+  assert.match(none, /The official data has no other interchangeable package on the market/);
+  assert.match(none, /No interchangeable package found in the data: no other package/);
+  assert.doesNotMatch(none, /possible match/i);
+  const one = page('en', notice('100003', size('same_size', 1, 0, 1)), {'200001': 'same'}, ['200001']);
+  assert.match(one, /Same size: 1 interchangeable pack · From one company/);
+  assert.match(one, /1 in the same pack-size class \(1 licence holder\)/);
+  assert.match(one, /Other 200001/);
+  assert.doesNotMatch(one, /possible match/i);
+});

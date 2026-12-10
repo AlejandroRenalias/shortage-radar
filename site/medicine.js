@@ -377,6 +377,9 @@ function altSummary(e, level) {
   if (level === 'vet') return t.impactText_vet;
   if (level === 'nogroup') return t.altSumNogroup;
   if (level === 'unknown') return t.altSumNoRegister;
+  // A possible match is not confirmed: this comes before "none", and the confirmed count is a lower bound.
+  const open = sizeClass(e);
+  if (open?.open) return t.altSumOpen(open.confirmed);
   // The data does not tell that there is no other package on the market, only that none passes the two shortage checks.
   if (level === 'no_alternative') return t.altSumNone;
   const counts = (n, holders, m, atLeast) => `${t.altSameCount(n, holders, atLeast)} · ${t.altOtherCount(m, atLeast)}`;
@@ -389,7 +392,9 @@ function altSummary(e, level) {
 // Why the line says what it says: the check, the sources and their dates. Folded under "Read more".
 function altMethods(e, level, extra, otherSizes, explainSize) {
   const t = copy[language], code = e.substitution_group, kanta = extra.kanta;
-  const texts = [explainSize ? t.sizeSameNote : '', t['impactCard_' + level] && (level === 'substitute' ? t.impactCard_substitute(e.other_packages_count || 0) : t['impactCard_' + level]), t['impactText_' + level], otherSizes ? t.sizeOtherNote : '',
+  // With a possible match not confirmed, what was and was not confirmed replaces the text of the level, which counts or denies it.
+  const open = level !== 'vet' && sizeClass(e)?.open;
+  const texts = [explainSize ? t.sizeSameNote : '', open ? t.altOpenMethod : t['impactCard_' + level] && (level === 'substitute' ? t.impactCard_substitute(e.other_packages_count || 0) : t['impactCard_' + level]), t['impactText_' + level], otherSizes ? t.sizeOtherNote : '',
     level === 'substitute' && kanta && kanta.used ? t.kelaNote(kanta.version, dateText(kanta.valid_from), dateText(kanta.valid_to)) : ''].filter(Boolean);
   return `<details class="read-more"><summary>${esc(t.readMore)}</summary><div>${texts.map(x => `<p>${esc(x)}</p>`).join('')}`
     + `<p>${code ? `${esc(t.groupCode(code))}. ` : ''}${esc(t.altNote)} <a href="about.html#impact">${esc(t.impactLink)}</a></p></div></details>`;
@@ -398,7 +403,8 @@ function altMethods(e, level, extra, otherSizes, explainSize) {
 // `extra`: {classes: {vnr: 'same'|'other'}, registerDate, snapshotDate, kanta} from the package's data file.
 function impactMarkup(e, groups, extra = {}) {
   const t = copy[language], level = impactOf(e), code = e.substitution_group, group = (code && groups && groups[code]) || {available: [], short: []};
-  const rows = level === 'vet' ? [] : altRows(e, group), classes = extra.classes || {};
+  // A package whose register records disagree (`unconfirmed`) is not listed or counted as one without a shortage.
+  const classes = extra.classes || {}, rows = level === 'vet' ? [] : altRows(e, group).filter(row => row.short || classes[row.p.vnr] !== 'unconfirmed');
   const checked = rows.filter(row => !row.short).length;
   const dated = extra.registerDate && extra.registerDate !== extra.snapshotDate ? t.altRegisterDate(dateText(extra.registerDate)) : '';
   const sections = rows.length ? altSections(rows, classes) : '';
@@ -408,7 +414,7 @@ function impactMarkup(e, groups, extra = {}) {
   const tables = sections ? sections + (dated ? `<p class="alt-stock">${esc(dated)}</p>` : '') : '';
   const groupLink = code && level !== 'vet' ? `<p class="group-link"><a href="group.html?g=${encodeURIComponent(code)}">${esc(t.mdAllGroup)}</a></p>` : '';
   const summary = `<p class="impact impact-${level}">${esc(altSummary(e, level))}</p>`;
-  const methods = level === 'vet' ? '' : altMethods(e, level, extra, rows.some(({p}) => classes[p.vnr] === 'other'), sizesKnown({kanta: extra.kanta}) && (['none', 'one', 'many'].includes(sizeClass(e)?.key) || Boolean(sizeClass(e)?.atLeast)) && !rows.some(({p}) => classes[p.vnr] === 'same'));
+  const methods = level === 'vet' ? '' : altMethods(e, level, extra, rows.some(({p}) => classes[p.vnr] === 'other'), sizesKnown({kanta: extra.kanta}) && (['none', 'one', 'many'].includes(sizeClass(e)?.key) || Boolean(sizeClass(e)?.atLeast || sizeClass(e)?.open)) && !rows.some(({p}) => classes[p.vnr] === 'same'));
   return `<section class="panel impact-panel" aria-labelledby="impact-title"><h2 id="impact-title">${esc(t.impactQuestion)}</h2>${summary}${meaning}${tables}${groupLink}${methods}</section>`;
 }
 // What to do, under the timeline: ask the pharmacy first, then the main action. The longer advice, the company contact and the link are folded.

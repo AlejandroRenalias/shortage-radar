@@ -10,5 +10,41 @@
     "kind": "warning",
     "text": "Lista ei ole varastotieto: kysy apteekista. Suluissa on*",
     "reason": "The row labels changed from a count in brackets to the same-size alternatives, so the sentence that explained the brackets is no longer true. Its other statements stay on the page: not stock information (the note under the filter), no alternative does not mean no treatment, and the advice for veterinary medicines."
+  },
+  {
+    "page": "shortages.html*",
+    "kind": "warning",
+    "text": "# packages have no interchangeable package found in the data. Show them by medicine",
+    "reason": "The sentence counts packages with no confirmed alternative. Some of them have a possible match that is not verified, so it no longer says that none is found."
+  },
+  {
+    "page": "shortages.html*",
+    "kind": "warning",
+    "text": "# pakkaukselle ei löydy aineistosta vaihtokelpoista pakkausta. Näytä ne lääkkeittäin",
+    "reason": "The sentence counts packages with no confirmed alternative. Some of them have a possible match that is not verified, so it no longer says that none is found."
+  },
+  {
+    "page": "medicine.html?vnr=077881*",
+    "kind": "warning",
+    "text": "The official data has no other interchangeable package on the market*",
+    "reason": "This package has a possible match that is not verified. The sentence that said there is none is replaced by one that says none could be confirmed, with the same treatment and pharmacy advice."
+  },
+  {
+    "page": "medicine.html?vnr=077881*",
+    "kind": "warning",
+    "text": "Virallisessa aineistossa ei ole muuta kaupan olevaa vaihtokelpoista pakkausta*",
+    "reason": "This package has a possible match that is not verified. The sentence that said there is none is replaced by one that says none could be confirmed, with the same treatment and pharmacy advice."
+  },
+  {
+    "page": "medicine.html?vnr=077881*",
+    "kind": "warning",
+    "text": "No interchangeable package found in the data: no other package*",
+    "reason": "This package has a possible match that is not verified. The sentence that said there is none is replaced by one that says none could be confirmed, with the same treatment and pharmacy advice."
+  },
+  {
+    "page": "medicine.html?vnr=077881*",
+    "kind": "warning",
+    "text": "Aineistosta ei löydy vaihtokelpoista pakkausta: mikään*",
+    "reason": "This package has a possible match that is not verified. The sentence that said there is none is replaced by one that says none could be confirmed, with the same treatment and pharmacy advice."
   }
 ]

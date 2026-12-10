@@ -452,6 +452,8 @@ function sizeClass(e) {
   if (level === 'vet' || level === 'unknown') return null;
   if (level === 'nogroup') return {key: 'noswitch'};
   const size = e.alternative_pack_size, n = e.same_size_alternatives, other = e.other_size_alternatives || 0;
+  // A possible match is not confirmed (pack_size.py CONFIRMED): the confirmed count is only a lower bound, and in no filter group.
+  if (Number.isInteger(e.same_size_confirmed)) return {key: 'unsure', open: true, confirmed: e.same_size_confirmed, atLeast: e.same_size_confirmed > 0, company: ''};
   if (size === 'none' || size === 'other_size_only') return {key: 'none', other};
   if (size !== 'same_size' || !(n > 0)) return {key: 'unsure'};
   // An alternative without a size code is in neither count and could be of this size, and of another company.
@@ -464,8 +466,9 @@ function sizeClass(e) {
 // The two lines of a label: the count, and under it the company or the other sizes ('' when there is nothing to add).
 function sizeTexts(c) {
   const t = copy[language];
-  const main = {noswitch: t.sizeNoSwitch, none: t.sizeNone, unsure: c.atLeast ? t.sizeAtLeastOne : t.sizeUnsure, one: t.sizeOne, many: t.sizeMany}[c.key];
-  const note = c.key === 'none' ? (c.other ? t.sizeElsewhere(c.other) : '') : c.company === 'one' ? t.sizeOneCompany : c.company === 'several' ? t.sizeSeveral : '';
+  const unsure = c.atLeast ? t.sizeAtLeast(c.confirmed || 1) : c.open ? t.sizeNoneConfirmed : t.sizeUnsure;
+  const main = {noswitch: t.sizeNoSwitch, none: t.sizeNone, unsure, one: t.sizeOne, many: t.sizeMany}[c.key];
+  const note = c.open ? t.sizePossible : c.key === 'none' ? (c.other ? t.sizeElsewhere(c.other) : '') : c.company === 'one' ? t.sizeOneCompany : c.company === 'several' ? t.sizeSeveral : '';
   return {main, note};
 }
 // Strengths of one medicine side by side: "10/20/30 mg" when they share a unit, else listed in order.

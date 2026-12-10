@@ -18,7 +18,7 @@ from changes import _shift, feeds, week_summary
 from gaps import MAX_GAP_DAYS, add_capture, days_between, gaps_of, is_gap
 from group_pages import discard_groups, publish_groups
 from medicine_pages import build_pages
-from pack_size import FIELDS as PACK_SIZE_FIELDS, assess as assess_pack_sizes, size_classes
+from pack_size import FIELDS as PACK_SIZE_FIELDS, assess as assess_pack_sizes, size_classes, unsettled_numbers
 from packs import pack_label
 from periods import continued, notice_key
 from pages import render_pages
@@ -172,7 +172,8 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     When `names` is a dict, it is filled with {'trade': Counter of every trade name, 'substances': Counter of every active substance name,
     'strengths': {trade name: set of the strengths the register writes for it}} for the name index (`name_index`).
     When `packs` is a dict, it is filled for every package record with {vnr: {'market': triage.market_state, 'old': set of old VNRs,
-    'products': [{'substances', 'atc', 'form', 'form_id', 'strength', 'human', 'group'}]}} for the research page (research.py). A record without a VNR gets a key
+    'agreed': False, only when the records that apply on `day` disagree on group,
+    market flag, shortage flag or holder, 'products': [{'substances', 'atc', 'form', 'form_id', 'strength', 'human', 'group'}]}} for the research page (research.py). A record without a VNR gets a key
     of its own that starts with `#`.
     `day` (default: today in Helsinki) is the day the register is read for; see triage.is_available_alternative.
     """
@@ -241,11 +242,19 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     for c in candidates:
         own_records.setdefault(c[1], []).append({'market': c[3], 'entry': c[5], 'exit': c[6]})
     if packs is not None:
+        # What the records of each number say about it, to tell whether those that apply on `day` agree (pack_size.py counts only such a number).
+        said = {}
+        for ref, vnr, _, market, shortage, entry, exit_, _, _ in candidates:
+            product = products.get(ref, {})
+            said.setdefault(vnr, []).append(({'entry': entry, 'exit': exit_}, (group_key(product), market, shortage, ' '.join(product.get('holder', '').split()))))
         for i, (c, refs) in enumerate(zip(candidates, candidate_substances)):
             ref, vnr = c[0], c[1]
             record = packs.setdefault(vnr or f'#{i}', {'old': set(), 'products': [],
                                                        'market': market_state(own_records[vnr] if vnr else [{'market': c[3], 'entry': c[5], 'exit': c[6]}], day)})
             record['old'].update(x for x in c[2] if x)
+            # The same date rule as for a listed number: records whose market dates apply, or all if none do.
+            if vnr and len({facts for _, facts in [x for x in said[vnr] if market_dates_apply(x[0], day)] or said[vnr]}) > 1:
+                record['agreed'] = False
             product = products.get(ref, {})
             record['products'].append({'substances': [s for r in refs for s in substances.get(r, []) if s], 'atc': product.get('atc', ''),
                                        'form': product.get('form', ''), 'form_id': product.get('form_id', ''), 'strength': product.get('strength', ''), 'human': human.get(ref),
@@ -549,7 +558,7 @@ def build():
     shard_dir = ROOT / 'site/p'
     shard_dir.mkdir(exist_ok=True)
     market = {v: d['market'] for v, d in details.items() if d.get('market')}
-    classes = size_classes(release, current_vnrs, products, members, group_key)
+    classes = size_classes(release, current_vnrs, products, members, group_key, unsettled_numbers(register_packs))
     for name, shard in package_shards(es, meta, group_lists(current, members, current_vnrs), market, classes).items():
         (shard_dir / f'{name}.json').write_text(json.dumps(shard, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     # The group pages (group.html?g=<code>) (group_pages.py): built from main's notices and the p/NN.json just written; whatever happens there, the build goes on.

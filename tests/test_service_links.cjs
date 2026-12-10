@@ -149,7 +149,9 @@ test('every package of the built data gets both links, and every listed alternat
       const small = (html.match(/<a class="stock-link"[^>]*>/g) || []).map(a => a.match(/ehto=(\d{6})"/)[1]);
       const group = found.state !== 'left' && run(ctx, 'impactOf')(e) === 'substitute' && (shard.groups || {})[e.substitution_group];
       // The table is split by pack size, so the rows are compared as a set; a VNR that the register writes twice is one row.
-      const want = group ? [...new Set(group.available.filter(p => p.vnr !== e.NordicArticleNumber && p.vnr !== e.current_vnr).map(p => p.vnr))] : [];
+      // A package whose register records disagree (`unconfirmed`) is not listed as an alternative.
+      const classes = (shard.pack_sizes || {})[v] || {};
+      const want = group ? [...new Set(group.available.filter(p => p.vnr !== e.NordicArticleNumber && p.vnr !== e.current_vnr && classes[p.vnr] !== 'unconfirmed').map(p => p.vnr))] : [];
       assert.deepEqual(small.slice().sort(), want.sort(), v);
       pages++; alternatives += small.length;
     }
