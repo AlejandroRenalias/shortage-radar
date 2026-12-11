@@ -22,7 +22,7 @@ Kela does not endorse this project. The medicine page shows the pack-size classe
 
 ## Files
 
-`scripts/kanta.py` writes them, in the `kanta` job of the archive workflow.
+`scripts/kanta.py` writes them, in the `kanta` job of the archive workflow. When a download or a check fails (for example, Kanta is down), the job still passes, the saved releases stay in use and the `kanta` entry of the pipeline alert opens.
 
 `manifest.json`, one entry for each saved version: `version`, `status`, `valid_from` and `valid_to` (both from the file), `downloaded_at` (UTC), `source_url`, `size_bytes`, `sha256`, `sha512` (equal to the value Kanta publishes), `file`, `extract` and `packages` (rows in the extract).
 
