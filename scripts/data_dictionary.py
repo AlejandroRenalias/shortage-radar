@@ -181,8 +181,8 @@ DATA_JSON = [
     F('events[].package_vnr', 'vnr', ('Current VNR of a package that has had other numbers.', 'Nykyinen VNR pakkaukselle, jolla on ollut muita numeroita.'), ALIAS_BLANK, optional=True),
     F('events[].package_aliases', 'list', ('The earlier numbers of that package that passed the checks of the register join. An old number that is in the source can be missing here.', 'Saman pakkauksen aiemmat numerot, jotka läpäisivät rekisteriliitoksen tarkistukset. Lähteessä oleva vanha numero voi puuttua tästä.'), ALIAS_BLANK, optional=True),
     F('events[].package_aliases[]', 'vnr', ('An earlier VNR of the package.', 'Pakkauksen aiempi VNR.'), FILLED, optional=True),
-    F('events[].other_packages_count', 'int', OTHERS, ('null when the group is not known: the VNR is not in the register, or its records disagree on the group. 0 when the package has no group. Missing on notices that have left the list.',
-                                                       'null, kun ryhmää ei tiedetä: VNR ei ole rekisterissä tai sen tietueet ovat ryhmästä eri mieltä. 0, kun pakkauksella ei ole ryhmää. Puuttuu listalta poistuneista ilmoituksista.')),
+    F('events[].other_packages_count', 'int', OTHERS, ('null: the VNR is in the register, but its records for it disagree on the group. 0: the package has no group, or the VNR is not in the register (the impact is then unknown). Missing on notices that have left the list.',
+                                                       'null: VNR on rekisterissä, mutta sen tietueet ovat ryhmästä eri mieltä. 0: pakkauksella ei ole ryhmää tai VNR ei ole rekisterissä (vaikutus on silloin unknown). Puuttuu listalta poistuneista ilmoituksista.')),
     F('events[].impact', 'code', IMPACT_MEANING, CURRENT, IMPACT),
     F('events[].medicine', 'text', ('Medicine name for people, from the active substances.', 'Lääkkeen yleiskielinen nimi vaikuttavien aineiden mukaan.'),
       ('Empty when no name can be made: the register has no active substance names for the package, or more than two. Missing on notices that have left the list.', 'Tyhjä, kun nimeä ei voi muodostaa: rekisterissä ei ole pakkauksen vaikuttavien aineiden nimiä tai niitä on yli kaksi. Puuttuu listalta poistuneista ilmoituksista.')),
@@ -250,7 +250,7 @@ DATA_JSON = [
 ]
 
 _ATOM = [
-    F('feed', 'element', ('The feed: changes of the 14 days up to the latest capture, at most 200 entries. A change across a gap of more than max_gap_days between captures is left out, so do not use the feed to count changes.', 'Syöte: viimeisimmän tilannekuvan edeltävien 14 päivän muutokset, enintään 200 merkintää. Yli max_gap_days päivän aukon yli tapahtunut muutos jää pois, joten syötteellä ei pidä laskea muutoksia.')),
+    F('feed', 'element', ('The feed: changes of the 14 days up to and including the latest capture, at most 200 entries. A change across a gap of more than max_gap_days between captures is left out, so do not use the feed to count changes.', 'Syöte: 14 päivän muutokset viimeisimpään tilannekuvaan asti, viimeinen tilannekuva mukaan lukien, enintään 200 merkintää. Yli max_gap_days päivän aukon yli tapahtunut muutos jää pois, joten syötteellä ei pidä laskea muutoksia.')),
     F('feed/id', 'text', ('Address of the feed.', 'Syötteen tunniste.')),
     F('feed/title', 'text', ('Name of the feed.', 'Syötteen nimi.')),
     F('feed/subtitle', 'text', ('What the feed holds.', 'Mitä syöte sisältää.')),
@@ -289,10 +289,10 @@ def _critical_counts():
 
 MATCH_TYPES = 'exact · route-mismatch · ingredient-mismatch · unmatched · flag-only'
 ROUTE_STATUS = 'fits · does not fit · unclear'
-MATCH_NOTE = ('How the package matches the EU list. exact: ATC code, ingredient and route fit. route-mismatch and ingredient-mismatch: the ATC code is on the list but the route or the ingredient does not fit; '
-              'these are candidates, not a confirmation that the package is on the EU list. unmatched: a listed VNR that the register does not have. flag-only: Fimea flags the package, but its ATC code is not on the list.',
-              'Miten pakkaus täsmää EU:n luetteloon. exact: ATC-koodi, vaikuttava aine ja antoreitti sopivat. route-mismatch ja ingredient-mismatch: ATC-koodi on luettelossa, mutta antoreitti tai vaikuttava aine ei sovi; '
-              'ne ovat ehdokkaita, eivät vahvistus siitä, että pakkaus on EU-luettelossa. unmatched: listalla oleva VNR, jota rekisterissä ei ole. flag-only: Fimea merkitsee pakkauksen, mutta sen ATC-koodi ei ole luettelossa.')
+MATCH_NOTE = ('How the package matches the EU list. exact: ATC code, ingredient and route fit. route-mismatch: the ATC code is on the list and the ingredient check passed, but the route check did not (the route does not fit or is unclear). '
+              'ingredient-mismatch: the ATC code is on the list, but the ingredient check did not pass (it comes before the route check). These are candidates, not a confirmation that the package is on the EU list. unmatched: a listed VNR that the register does not have. flag-only: Fimea flags the package, but its ATC code is not on the list.',
+              'Miten pakkaus täsmää EU:n luetteloon. exact: ATC-koodi, vaikuttava aine ja antoreitti sopivat. route-mismatch: ATC-koodi on luettelossa ja vaikuttavan aineen tarkistus meni läpi, mutta antoreitin tarkistus ei (antoreitti ei sovi tai on epäselvä). '
+              'ingredient-mismatch: ATC-koodi on luettelossa, mutta vaikuttavan aineen tarkistus ei mennyt läpi (se tehdään ennen antoreitin tarkistusta). Ne ovat ehdokkaita, eivät vahvistus siitä, että pakkaus on EU-luettelossa. unmatched: listalla oleva VNR, jota rekisterissä ei ole. flag-only: Fimea merkitsee pakkauksen, mutta sen ATC-koodi ei ole luettelossa.')
 EU_REG = ('Empty or missing when the VNR is not in the register, when the register has no value for it, or when its records for the VNR disagree on it and none is given.',
           'Tyhjä tai puuttuu, kun VNR ei ole rekisterissä, rekisterissä ei ole arvoa tai sen tietueet ovat siitä eri mieltä, eikä arvoa anneta.')
 EU_ROW = ('Empty, null or missing when the package has no matching list row.', 'Tyhjä, null tai puuttuu, jos pakkaukselle ei ole vastaavaa luettelon riviä.')
@@ -351,7 +351,7 @@ CRITICAL_JSON = [
     F('sources.fimea.files[].also_published_as', 'text', ('Other name of the same file.', 'Saman tiedoston toinen nimi.'), ('Missing when there is no other name.', 'Puuttuu, jos toista nimeä ei ole.')),
     F('sources.fimea.files[].file_modified', 'text', ('Modification time of the file.', 'Tiedoston muokkausaika.'), NOT_RECORDED_NULL),
     F('sources.fimea.files[].file_modified_is', 'text', ('Where that time comes from.', 'Mistä aika on peräisin.')),
-    F('matches', 'list', ('One entry for each listed package on the EU list or flagged by Fimea.', 'Yksi merkintä jokaisesta listalla olevasta pakkauksesta, joka on EU-luettelossa tai Fimean merkitsemä.')),
+    F('matches', 'list', ('One entry for each row of critical.csv: a listed package with a candidate match to the EU list (exact, route-mismatch or ingredient-mismatch), a package that only Fimea flags (flag-only), or a listed VNR that the register does not have (unmatched).', 'Yksi merkintä jokaista critical.csv-tiedoston riviä kohden: listalla oleva pakkaus, jolla on ehdokastäsmäys EU-luetteloon (exact, route-mismatch tai ingredient-mismatch), pakkaus, jonka vain Fimea on merkinnyt (flag-only), tai listalla oleva VNR, jota rekisterissä ei ole (unmatched).')),
     F('matches[].vnr', 'vnr', VNR),
     F('matches[].atc', 'code', ATC, EU_REG),
     F('matches[].name', 'text', NAME, EU_REG),
@@ -382,12 +382,14 @@ CRITICAL_JSON = [
 _NO_ITEMS = ('No items when there was no new shortage.', 'Ei kohteita, jos uusia häiriöitä ei ollut.')
 NEW_SHORTAGE = ('A shortage of an exact match that was first seen in a capture of the last 30 days, with a capture before it that does not list its VNR. It can be an upcoming notice (not started yet). Notices listed in the first capture or first seen after a long gap are not new. The feed has 100 items at most, the newest first, so older qualifying shortages can be left out.',
                 'Täsmällisen osuman häiriö, joka näkyi ensimmäisen kerran viimeisen 30 päivän tilannekuvassa ja jota edeltävässä tilannekuvassa sen VNR ei ollut listalla. Se voi olla tuleva ilmoitus (ei vielä alkanut). Ensimmäisessä tilannekuvassa olleet tai pitkän aukon jälkeen ensi kertaa nähdyt ilmoitukset eivät ole uusia. Syötteessä on enintään 100 kohdetta, uusin ensin, joten vanhempia kelpaavia häiriöitä voi jäädä pois.')
+ALERT_SUMMARY = ('What the feed holds: new shortages of exact matches only, first seen in the last 30 days of captures, at most 100 items.',
+                 'Mitä syöte sisältää: vain täsmällisten osumien uudet häiriöt, ensimmäinen havainto viimeisen 30 päivän tilannekuvissa, enintään 100 kohdetta.')
 _RSS = [
     F('rss', 'element', ('RSS 2.0 feed of new shortages of exact matches, last 30 days, at most 100 items.', 'RSS 2.0 -syöte täsmällisten osumien uusista häiriöistä, 30 päivää, enintään 100 kohdetta.')),
     F('rss/channel', 'element', ('The feed.', 'Syöte.')),
     F('rss/channel/title', 'text', ('Name of the feed.', 'Syötteen nimi.')),
     F('rss/channel/link', 'text', ('Page of the EU list.', 'EU-luettelon sivu.')),
-    F('rss/channel/description', 'text', ('What the feed holds.', 'Mitä syöte sisältää.')),
+    F('rss/channel/description', 'text', ALERT_SUMMARY),
     F('rss/channel/language', 'code', ('Language of the feed.', 'Syötteen kieli.'), FILLED, 'en'),
     F('rss/channel/lastBuildDate', 'httptime', ('Date of the latest capture.', 'Viimeisimmän tilannekuvan päivä.')),
     F('rss/@version', 'code', ('RSS version.', 'RSS-versio.'), FILLED, '2.0'),
@@ -409,7 +411,7 @@ _RSS = [
 CRITICAL_FEED_JSON = [
     F('version', 'text', ('JSON Feed version.', 'JSON Feed -versio.')),
     F('title', 'text', ('Name of the feed.', 'Syötteen nimi.')),
-    F('description', 'text', ('What the feed holds.', 'Mitä syöte sisältää.')),
+    F('description', 'text', ALERT_SUMMARY),
     F('language', 'code', ('Language of the feed.', 'Syötteen kieli.'), FILLED, 'en'),
     F('home_page_url', 'text', ('Page of the EU list.', 'EU-luettelon sivu.')),
     F('feed_url', 'text', ('Address of the feed.', 'Syötteen osoite.')),
@@ -462,8 +464,8 @@ COUNTS = [
     F('type', 'code', ('What the row counts. unknown: a listed VNR whose impact is unknown: the register does not have it, or its records for it disagree on the group.', 'Mitä rivi laskee. unknown: listalla oleva VNR, jonka vaikutus on unknown: rekisterissä ei ole sitä tai sen tietueet ovat ryhmästä eri mieltä.'), FILLED, 'company · group · unknown'),
     F('register_date', 'date', ('Date of the register used.', 'Käytetyn rekisterin päivä.')),
     F('listed', 'int', ('Packages on the shortage list. A VNR that the register does not have is in no company row.', 'Saatavuushäiriölistalla olevat pakkaukset. VNR, jota rekisterissä ei ole, ei ole missään company-rivissä.'), IN_COMPANY_GROUP),
-    F('on_market', 'int', ('Packages on the market. Not a stock count. In company rows: packages of the holder that the register flags as on the market, each VNR once. In group rows: packages of the group whose market dates allow them on that day.',
-                           'Kaupan olevat pakkaukset. Ei varastosaldo. company-riveillä: haltijan pakkaukset, jotka rekisteri merkitsee kaupan oleviksi, kukin VNR kerran. group-riveillä: ryhmän pakkaukset, joiden markkinapäivät sallivat ne sinä päivänä.'),
+    F('on_market', 'int', ('Packages on the market. Not a stock count. In company rows: packages of the holder that the register flags as on the market, each VNR once. In group rows: packages of the group whose market dates allow them on that day; when a package has no entry date, its marked-as-marketed flag decides.',
+                           'Kaupan olevat pakkaukset. Ei varastosaldo. company-riveillä: haltijan pakkaukset, jotka rekisteri merkitsee kaupan oleviksi, kukin VNR kerran. group-riveillä: ryhmän pakkaukset, joiden markkinapäivät sallivat ne sinä päivänä; jos pakkauksella ei ole tulopäivää, ratkaisee sen kaupan oleva -merkintä.'),
       IN_COMPANY_GROUP),
     F('company', 'text', ('Marketing authorisation holder.', 'Myyntiluvan haltija.'), _ONLY_COMPANY),
     F('listed_human', 'int', ('Listed packages for people.', 'Listalla olevat ihmislääkepakkaukset.'), _ONLY_COMPANY),

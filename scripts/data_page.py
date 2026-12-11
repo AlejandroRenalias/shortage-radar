@@ -84,8 +84,8 @@ def _fields(fields):
             f'<dl class="dd-fields">{"".join(map(_field, fields))}</dl></details>')
 
 
-FIMEA_RAW = ('Finnish Medicines Agency Fimea, CC BY 4.0. Name Fimea and link the licence. The files of the daily archive are saved as Fimea published them.',
-             'Lääkealan turvallisuus- ja kehittämiskeskus Fimea, CC BY 4.0. Mainitse Fimea ja linkitä lisenssi. Päivittäisen arkiston tiedostot on tallennettu sellaisina kuin Fimea ne julkaisi.')
+FIMEA_RAW = ('Finnish Medicines Agency Fimea, CC BY 4.0. Name Fimea and link the licence. The files of the daily archive are saved as Fimea published them; imported older captures have a normalised header.',
+             'Lääkealan turvallisuus- ja kehittämiskeskus Fimea, CC BY 4.0. Mainitse Fimea ja linkitä lisenssi. Päivittäisen arkiston tiedostot on tallennettu sellaisina kuin Fimea ne julkaisi; tuoduilla vanhemmilla tilannekuvilla on yhtenäistetty otsikkorivi.')
 FIMEA = ('Finnish Medicines Agency Fimea, CC BY 4.0. Name Fimea, link the licence and say what you changed. Shortage Radar selected, joined and changed the data; Fimea does not endorse the result.',
          'Lääkealan turvallisuus- ja kehittämiskeskus Fimea, CC BY 4.0. Mainitse Fimea, linkitä lisenssi ja kerro, mitä muutit. Shortage Radar on valinnut, yhdistänyt ja muuttanut aineistoa; Fimea ei ole hyväksynyt tulosta.')
 FIMEA_KELA = ('Fimea, CC BY 4.0. Pack-size fields also: Kela (Kanta Services), CC BY 4.0. Shortage Radar selected, converted, joined and changed the data; neither Fimea nor Kela endorses the result.',
@@ -95,8 +95,8 @@ EMA_FIMEA = ('EU list: European Medicines Agency (EMA). EMA is the source of the
 KELA = ('Source: Pharmaceutical Database, Kela (Kanta Services), CC BY 4.0; selected and converted by Shortage Radar. Kela does not endorse the result.',
         'Lähde: Lääketietokanta, Kela (Kanta-palvelut), CC BY 4.0; Shortage Radarin valitsema ja muuntama. Kela ei ole hyväksynyt tulosta.')
 EMA_NOTICE = ('Terms of use of the EU list:', 'EU-luettelon käyttöehdot:', 'https://www.ema.europa.eu/en/about-us/about-website/legal-notice', ('EMA legal notice', 'EMA:n oikeudellinen huomautus'))
-ROW_EU = ('One listed package that has a candidate match to the EU list (exact, or only the ATC code fits), is flagged by Fimea, or is not in the register (unmatched). Only exact is a full match, and a match is not a confirmation that the package is on the list.',
-          'Yksi listalla oleva pakkaus, jolla on ehdokastäsmäys EU-luetteloon (exact tai vain ATC-koodi sopii), jonka Fimea on merkinnyt tai jota ei ole rekisterissä (unmatched). Vain exact on täysi täsmäys, eikä täsmäys vahvista, että pakkaus on luettelossa.')
+ROW_EU = ('One listed package that has a candidate match to the EU list (exact; route-mismatch, where the ATC code is on the list and the ingredient check passed but the route check did not; or ingredient-mismatch), is flagged by Fimea (flag-only), or is not in the register (unmatched). Only exact is a full match, and a match is not a confirmation that the package is on the list.',
+          'Yksi listalla oleva pakkaus, jolla on ehdokastäsmäys EU-luetteloon (exact; route-mismatch, jossa ATC-koodi on luettelossa ja vaikuttavan aineen tarkistus meni läpi mutta antoreitin ei; tai ingredient-mismatch), jonka Fimea on merkinnyt (flag-only) tai jota ei ole rekisterissä (unmatched). Vain exact on täysi täsmäys, eikä täsmäys vahvista, että pakkaus on luettelossa.')
 ROW_ALERT = ('One item for one new shortage of an exact match: first seen in the last 30 days of captures, with a known capture before it. A notice that has not started yet can qualify. At most 100 items.',
              'Yksi kohde täsmällisen osuman uudesta häiriöstä: ensimmäinen havainto viimeisen 30 päivän tilannekuvissa, ja sitä edeltävä tilannekuva tunnetaan. Ilmoitus, joka ei ole vielä alkanut, voi kelvata. Enintään 100 kohdetta.')
 REBUILT = ('Rebuilt every day, and after each new copy of Fimea’s file.', 'Kootaan uudelleen joka päivä ja aina uuden Fimean tiedoston jälkeen.')
@@ -111,11 +111,11 @@ def sections(info):
         ('shortages-csv', ('Current shortages (CSV)', 'Nykyiset häiriöt (CSV)'), [('shortages.csv', 'shortages.csv')],
          ('One notice on the current list: a package (VNR) and its shortage notice.', 'Yksi nykyisen listan ilmoitus: pakkaus (VNR) ja sen häiriöilmoitus.'), REBUILT, capture(), FIMEA_KELA, d.SHORTAGES_CSV, None),
         ('data-json', ('Full data with history (JSON)', 'Koko aineisto historioineen (JSON)'), [('data.json', 'data.json')],
-         ('One object. Its events list has one entry for each notice of a package, still on the list or removed from it (removed_on).', 'Yksi objekti. Sen events-luettelossa on yksi merkintä jokaisesta pakkauksen ilmoituksesta, joka on yhä listalla tai poistettu listalta (removed_on).'),
+         ('One object. Its events list has one entry for each tracked shortage period of a package, still on the list or removed from it (removed_on). A notice that leaves the list and comes back has one entry for each period.', 'Yksi objekti. Sen events-luettelossa on yksi merkintä pakkauksen jokaisesta seuratusta häiriöjaksosta, joka on yhä listalla tai poistettu listalta (removed_on). Ilmoituksella, joka poistuu listalta ja palaa, on yksi merkintä jokaista jaksoa kohden.'),
          REBUILT, capture(), FIMEA_KELA, d.DATA_JSON, None),
         ('feeds', ('Change feeds (Atom)', 'Muutossyötteet (Atom)'), [('feed.xml', 'feed.xml (English)'), ('feed-fi.xml', 'feed-fi.xml (suomi)')],
-         ('One entry for one change in the 14 days up to the latest capture: a package new on the list or removed from it, or a group that newly has no interchangeable package in the data.',
-          'Yksi merkintä yhdestä muutoksesta viimeisimmän tilannekuvan edeltävien 14 päivän ajalta: listalle tullut tai listalta poistunut pakkaus tai ryhmä, jolle ei enää löydy vaihtokelpoista pakkausta.'),
+         ('One entry for one change in the 14 days up to and including the latest capture: a package new on the list or removed from it, or a group that newly has no interchangeable package in the data.',
+          'Yksi merkintä yhdestä muutoksesta 14 päivän ajalta viimeisimpään tilannekuvaan asti, viimeinen tilannekuva mukaan lukien: listalle tullut tai listalta poistunut pakkaus tai ryhmä, jolle ei enää löydy vaihtokelpoista pakkausta.'),
          REBUILT, capture(), FIMEA, d._ATOM, None),
         ('critical-csv', ('EU critical medicines (CSV)', 'EU:n kriittiset lääkkeet (CSV)'), [('critical.csv', 'critical.csv')],
          ROW_EU, REBUILT, capture(), EMA_FIMEA, d.CRITICAL_CSV, EMA_NOTICE),
@@ -129,9 +129,9 @@ def sections(info):
          [(RAW + 'snapshots/' + latest, latest), (REPO + '/tree/main/data/snapshots', ('All dates on GitHub', 'Kaikki päivät GitHubissa'))],
          ('One notice, as Fimea published it. The file uses semicolons.', 'Yksi ilmoitus Fimean julkaisemassa muodossa. Erottimena on puolipiste.'),
          ('The archive checks Fimea’s file four times a day and writes a file only when the content has changed, so a day without a change can have no file. A later check of the same day can replace the day’s file. '
-          'Older captures from the Internet Archive are in the imported folder.',
+          'Older captures from the Internet Archive are in the imported folder: the import replaces their header line with the current one and removes a byte-order mark, so they are not byte copies of the Archive’s files.',
           'Arkisto tarkistaa Fimean tiedoston neljä kertaa päivässä ja kirjoittaa tiedoston vain, kun sisältö on muuttunut, joten päivältä, jolloin muutosta ei ollut, voi puuttua tiedosto. Saman päivän myöhempi tarkistus voi korvata päivän tiedoston. '
-          'Internet Archiven vanhemmat kuvat ovat imported-kansiossa.'),
+          'Internet Archiven vanhemmat kuvat ovat imported-kansiossa: tuonti korvaa niiden otsikkorivin nykyisellä ja poistaa tavujärjestysmerkin, joten ne eivät ole täsmälleen Archiven tiedostoja.'),
          capture(), FIMEA_RAW, d.CAPTURE, None),
     ]
     if info['ledger']:
@@ -203,7 +203,7 @@ def body(info):
             f'<li>{tx("“No reported shortage” never means available.", "”Ei ilmoitettua häiriötä” ei koskaan tarkoita, että lääkettä on saatavilla.")}</li>'
             f'<li>{tx("The same active substance never means that two medicines are interchangeable.", "Sama vaikuttava aine ei koskaan tarkoita, että kaksi lääkettä ovat vaihtokelpoisia.")}</li></ul></section>'
             f'<nav class="dd-toc" aria-labelledby="dd-toc"><h2 id="dd-toc">{tx("Files", "Tiedostot")}</h2><ul class="links">{toc}</ul></nav>'
-            f'<p class="note">{tx("A grey note says when a field has no value. A field without one is always filled. The date of a current file is the day of the capture it shows, not the time it was built: data.json has the build time in generated_at. Other files that the site loads for its own pages are not downloads and can change at any time.", "Harmaa huomautus kertoo, milloin kentällä ei ole arvoa. Muut kentät on aina täytetty. Nykyisen tiedoston päivä on sen näyttämän tilannekuvan päivä, ei koontiaika: data.json:n generated_at kertoo koontiajan. Muut sivuston omia sivujaan varten lataamat tiedostot eivät ole latauksia, ja ne voivat muuttua milloin tahansa.")}</p>'
+            f'<p class="note">{tx("A grey note says when a field has no value. A field without one is always filled. The date of a current file that is built from a capture is the day of that capture, not the time it was built: data.json has the build time in generated_at. The Kela file shows the validity period of its release instead. Other files that the site loads for its own pages are not downloads and can change at any time.", "Harmaa huomautus kertoo, milloin kentällä ei ole arvoa. Muut kentät on aina täytetty. Tilannekuvasta koostetun nykyisen tiedoston päivä on sen tilannekuvan päivä, ei koontiaika: data.json:n generated_at kertoo koontiajan. Kelan tiedosto näyttää sen sijaan julkaisunsa voimassaoloajan. Muut sivuston omia sivujaan varten lataamat tiedostot eivät ole latauksia, ja ne voivat muuttua milloin tahansa.")}</p>'
             + ''.join(_section(*f) for f in files) + '</div>')
 
 
