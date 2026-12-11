@@ -105,7 +105,7 @@ def test_the_details_are_in_the_html(tmp_path):
         for v in m['vnrs']:
             assert v in text
             assert f'href="../medicine.html?vnr={v}"' in pages[m['slug']]
-        assert 'href="https://fimea.fi/avoin_data"' in pages[m['slug']] and 'href="../shortages.html"' in pages[m['slug']]
+        assert 'href="https://fimea.fi/tietoa_fimeasta/avoin-data"' in pages[m['slug']] and 'href="../shortages.html"' in pages[m['slug']]
 
 
 def test_all_data_text_is_escaped(tmp_path):
