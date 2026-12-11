@@ -1432,3 +1432,25 @@ html[data-page="shortages"] .size-filter strong{flex:0 0 100%}
 html[data-page="shortages"] .size-filter a{display:inline-flex;align-items:center;min-height:44px}
 html[data-page="shortages"] .size-filter a[aria-current]{font-weight:700;text-decoration-thickness:3px}
 html[data-page="shortages"] .size-note{max-width:72ch;margin:0 0 var(--gap-2);font-size:1rem}
+
+/* ---- Data for researchers (data.html): facts and the field list of each download. ---- */
+.dd{padding-block:var(--s5) var(--s6);font-size:17px;line-height:1.5;overflow-wrap:anywhere}
+.dd .dd-box{max-width:760px;margin:var(--s3) 0 var(--s5)}
+.dd .dd-toc .links{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));column-gap:var(--s5)}
+.dd-file{padding-top:var(--s5)}
+.dd-links{display:flex;flex-wrap:wrap;column-gap:var(--s5)}
+.dd-facts{margin:var(--s2) 0 var(--s4);max-width:860px}
+.dd-facts div{margin-bottom:var(--s3)}
+.dd-facts dt{font-weight:700}
+.dd-facts dd{margin:0}
+.dd-fields{margin:var(--s3) 0 0}
+.dd-field{padding:var(--s3) 0}
+.dd-field dt code{font-size:17px;font-weight:700}
+.dd-field dd{margin:4px 0 0;max-width:70ch}
+.dd-kind,.dd-blank{display:block;color:var(--muted);font-size:16px}
+.dd-values::before{content:"· "}
+@media (min-width:900px){
+  .dd-facts div{display:grid;grid-template-columns:220px minmax(0,1fr);gap:var(--s4)}
+  .dd-field{display:grid;grid-template-columns:300px minmax(0,1fr);gap:var(--s4);padding:var(--s2) 0}
+  .dd-field dd{margin:0}
+}

@@ -610,6 +610,8 @@ def build():
     assets.publish(ROOT / 'site')  # the scripts, style sheet and fonts that the pages name
     for name, html in render_pages(home['short_now'], home['impact'], critical_data, home['expected_soon'], home['snapshot_date']).items():
         (ROOT / 'site' / name).write_text(html, encoding='utf-8', newline='\n')
+    from data_page import facts, render as render_data_page
+    (ROOT / 'site/data.html').write_text(render_data_page(facts(ROOT, [d for d, _ in snapshots])), encoding='utf-8', newline='\n')
     print(f"rows={len(current)} matched_names={sum(bool(e.get('name')) for e in current)} unmatched_vnrs={len(unmatched)} impact={home['impact']} newly_critical={len(critical)} eu_list={eu_list.counts(rows)} eu_alerts={len(alerts)} medicine_pages={medicine_counts}")
     check_pilot(ROOT / 'site')
 
