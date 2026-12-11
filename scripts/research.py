@@ -21,6 +21,12 @@ a question whose data cannot be used is null in r/summary.json, a `::warning::` 
     Only groups with MIN_ENDED ended shortages are shown, in the order of the ATC code, never by length.
 `e` Which medicines have come back? Packages with two or more listing periods; an absence of MERGE_DAYS days or less (the days between the
     two captures that list the package) is not a return. Question d uses the same periods.
+`f` How often does the estimated end date move? Totals only. The notices listed in the first capture of the last MOVE_DAYS days before the
+    latest capture, followed to the latest one, also those that left. A notice is one shortage period of build.events (periods.continued), and a
+    move is a change of its end date that build.end_date_changes counts (history_cards.counted_changes), so there is no second rule for either.
+    Captures are not daily everywhere and a date that moves and moves back between two captures is not seen: the counts are lower limits. Left out
+    unless the captures are continuous from the start of the window. This is not the count of the Trends page, which is the notices on the list
+    now that have changed at any time in the captures.
 
 The file is checked against the published current.json and week.json, read back from disk; any difference withholds it. The build never
 fails because of this module.
@@ -37,11 +43,12 @@ from pathlib import Path
 import kanta
 from changes import week_events
 from gaps import add_capture, days_between
+from history_cards import counted_changes
 from triage import medicine_name, one_per_vnr
 
-V = 2
+V = 3
 META_KEYS = ('archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked')
-QUESTIONS = ('a', 'b', 'c', 'd', 'e')
+QUESTIONS = ('a', 'b', 'c', 'd', 'e', 'f')
 MERGE_DAYS = 7
 MIN_ATC_AGREEMENT = 0.95
 WINDOW_DAYS = 14
@@ -53,6 +60,11 @@ MIN_ENDED_ALL = 30
 # Fewer days of archive than this cannot show a return.
 MIN_ARCHIVE_DAYS = 2 * MERGE_DAYS
 Z95 = 1.96
+# Question f: the window, and how many days shorter it may be when no capture is of its first day.
+MOVE_DAYS = 30
+MOVE_SLACK_DAYS = 2
+# The upper limits of the bands of a later move, in days; the last band has none.
+MOVE_BANDS = (14, 30, 90)
 
 # ---- Strength: the free text of Kanta, e.g. "50 mg", "50mg", "0,5 mg/ml", "20/12,5 mg", "100 000 IU".
 _MASS = {'g': 1000, 'mg': 1, 'mikrog': Fraction(1, 1000), 'mcg': Fraction(1, 1000), 'µg': Fraction(1, 1000), 'μg': Fraction(1, 1000)}
@@ -468,6 +480,33 @@ def question_e(snapshots, events, medicines):
             'unlisted': len(back) - sum(r['packs'] for r in rows)}
 
 
+# ---- f
+def question_f(events, snapshots, history, end_date_changes):
+    """Totals of the end date moves of the notices on the list at the start of the window; None without MOVE_DAYS of continuous captures,
+    a capture near the first day of the window, or MIN_CASES notices."""
+    run = [d for d, _ in recent_run(snapshots)]
+    last = run[-1]
+    start = next(d for d in run if days_between(d, last) <= MOVE_DAYS)
+    if days_between(run[0], last) < MOVE_DAYS or days_between(start, last) < MOVE_DAYS - MOVE_SLACK_DAYS:
+        return None
+    listed = [e for e in events if e['first_seen'] <= start <= e['last_seen']]
+    if len(listed) < MIN_CASES:
+        return None
+    kinds, later, earlier = {'later': 0, 'earlier': 0, 'both': 0}, [], []
+    for e in listed:
+        moves = [days_between(a['date'], b['date']) for a, b in counted_changes(e, history, end_date_changes) if b['seen'] > start and a['date'] and b['date']]
+        up, down = [m for m in moves if m > 0], [-m for m in moves if m < 0]
+        if up or down:
+            kinds['both' if up and down else 'later' if up else 'earlier'] += 1
+        later += up
+        earlier += down
+    bands = [sum(low < m <= high for m in later) for low, high in zip((0, *MOVE_BANDS), (*MOVE_BANDS, math.inf))]
+    # median_low: a whole number of days that at least half of the moves do not pass.
+    return {'from': start, 'to': last, 'days': days_between(start, last), 'since': run[0], 'listed': len(listed), 'moved': sum(kinds.values()), **kinds,
+            'moves_later': len(later), 'moves_earlier': len(earlier), 'bands': bands,
+            'median_later': statistics.median_low(later) if later else None, 'median_earlier': statistics.median_low(earlier) if earlier else None}
+
+
 # ---- publishing
 def kanta_medicines(release, folder=kanta.FOLDER):
     """The medicine fields of the release that pack_size.verify accepted; raises when it accepted none, or the fields are not there."""
@@ -490,7 +529,7 @@ def _attempt(name, make):
         return None
 
 
-def build_research(events, history, snapshots, meta, current, register_packs, members, release, folder=kanta.FOLDER):
+def build_research(events, history, snapshots, meta, current, register_packs, members, release, folder=kanta.FOLDER, end_date_changes=None):
     """The document of site/r/summary.json. `events` are all events, `history` the capture list, `current` the notices on the list now."""
     try:
         medicines, why = kanta_medicines(release, folder), None
@@ -506,7 +545,8 @@ def build_research(events, history, snapshots, meta, current, register_packs, me
              'b': _attempt('b', lambda: question_b(snapshots)),
              'c': _attempt('c', lambda: question_c(events, snapshots, history, medicines, found_a['rows'] if found_a else ())),
              'd': _attempt('d', lambda: question_d(snapshots, events)),
-             'e': _attempt('e', lambda: question_e(snapshots, events, medicines))}
+             'e': _attempt('e', lambda: question_e(snapshots, events, medicines)),
+             'f': _attempt('f', lambda: question_f(events, snapshots, history, end_date_changes))}
     return dict({'v': V}, **{k: meta[k] for k in META_KEYS}, kanta={'version': release.version} if found_a else None, **found)
 
 
@@ -519,7 +559,7 @@ def differences(doc, site):
     if any(doc[k] != current[k] for k in META_KEYS):
         why.append('meta')
     ongoing = {e['NordicArticleNumber'] for e in current['events'] if e.get('Valid') == 'K'}
-    a, b, c, d, e = (doc[q] for q in QUESTIONS)
+    a, b, c, d, e, f = (doc[q] for q in QUESTIONS)
     if a and (a['count'] != len(a['rows']) or a['count'] > a['total'] or any(r['vnr'] not in ongoing or not r['strength'] for r in a['rows'])):
         why.append('a')
     if b and (b['within'] + b['later'] + b['earlier'] != b['n'] or b['within_after'] > b['within'] or b['later_listed'] > b['later']):
@@ -531,10 +571,12 @@ def differences(doc, site):
         why.append('d')
     if e and (e['now'] > e['count'] or sum(r['packs'] for r in e['rows']) + e['unlisted'] != e['count']):
         why.append('e')
+    if f and (f['later'] + f['earlier'] + f['both'] != f['moved'] or f['moved'] > f['listed'] or sum(f['bands']) != f['moves_later'] or f['to'] != current['snapshot_date']):
+        why.append('f')
     return why
 
 
-def publish_research(site, events, history, snapshots, meta, current, register_packs, members, release, folder=kanta.FOLDER):
+def publish_research(site, events, history, snapshots, meta, current, register_packs, members, release, folder=kanta.FOLDER, end_date_changes=None):
     """Write site/r/summary.json, or nothing when no question can be answered or the document differs from the published files (reason codes
     returned, a warning printed). Never raises; an old file is removed first."""
     out = Path(site) / 'r'
@@ -545,7 +587,7 @@ def publish_research(site, events, history, snapshots, meta, current, register_p
     except Exception as error:
         print(f'::warning::Research page: old file not removed: {type(error).__name__}: {ascii(str(error))}')
     try:
-        doc = json.loads(json.dumps(build_research(events, history, snapshots, meta, current, register_packs, members, release, folder)))
+        doc = json.loads(json.dumps(build_research(events, history, snapshots, meta, current, register_packs, members, release, folder, end_date_changes)))
         why = differences(doc, site) if any(doc[q] for q in QUESTIONS) else ['empty']
         if not why:
             temp = out / 'summary.json.tmp'

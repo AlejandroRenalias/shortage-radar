@@ -321,7 +321,7 @@ def item(vnr, **extra):
 
 
 RESEARCH_SUMMARY = {
-    'v': 2, 'archive_start': '2024-11-18', 'snapshot_date': '2026-12-05', 'source_metadata': {}, 'generated_at': '2026-12-05T05:00:00+00:00',
+    'v': 3, 'archive_start': '2024-11-18', 'snapshot_date': '2026-12-05', 'source_metadata': {}, 'generated_at': '2026-12-05T05:00:00+00:00',
     'last_checked': None, 'kanta': {'version': '2026.024'},
     'a': {'count': 7, 'total': 40, 'rows': [item(f'{100000 + i}', end='2027-04-19') for i in range(7)]},
     'b': {'n': 100, 'within': 54, 'within_after': 40, 'later': 40, 'later_listed': 25, 'earlier': 6, 'median_late': 35, 'from': '2026-09-15',
@@ -333,6 +333,8 @@ RESEARCH_SUMMARY = {
           'listed_age': 94, 'groups': [{'code': 'C', 'median': 43, 'lower': 33, 'upper': 59, 'periods': 169, 'listed': 82},
                                        {'code': 'J', 'median': 63, 'lower': 30, 'upper': 92, 'periods': 89, 'listed': 52},
                                        {'code': 'N', 'median': 56, 'lower': 41, 'upper': None, 'periods': 299, 'listed': 185}]},
+    'f': {'from': '2026-11-05', 'to': '2026-12-05', 'days': 30, 'since': '2026-09-15', 'listed': 100, 'moved': 36, 'later': 28, 'earlier': 6, 'both': 2,
+          'moves_later': 34, 'moves_earlier': 9, 'bands': [8, 7, 14, 5], 'median_later': 31, 'median_earlier': 18},
     'e': {'count': 8, 'now': 6, 'median_away': 28, 'first_capture': '2026-09-15', 'last_capture': '2026-12-05', 'days': 81, 'unlisted': 1,
           'rows': [item('400000', times=3, now=False, since='2026-10-27'), item('400001', packs=2, times=2, now=True, since='2026-12-04')]
           + [item(f'{100000 + i}', times=2, now=True, since='2026-12-01') for i in range(4)]},
@@ -343,7 +345,7 @@ RESEARCH_NOTES = [
     ('rsEArchive', 'come-back', '.rs-warn', 'The archive covers', 'Arkisto kattaa'),
     ('rsDShort', 'how-long', '.rs-counts', 'Time from the reported start', 'Aika ilmoitetusta alusta'),
 ]
-RESEARCH_QUESTIONS = ('no-other-pack', 'end-dates', 'this-week', 'how-long', 'come-back')
+RESEARCH_QUESTIONS = ('no-other-pack', 'end-dates', 'date-moves', 'this-week', 'how-long', 'come-back')
 
 
 def research_site(folder):

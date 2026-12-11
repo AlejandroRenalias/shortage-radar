@@ -30,13 +30,14 @@ const item = (vnr, extra) => Object.assign({vnr, name: {fi: 'Ketiapiini', en: 'Q
 const rows = (n, extra) => Array.from({length: n}, (_, i) => item(String(100000 + i), extra));
 function sample() {
   return {
-    v: 2, archive_start: '2024-11-18', snapshot_date: '2026-12-05', source_metadata: {}, generated_at: '2026-12-05T05:00:00+00:00', last_checked: null, kanta: {version: '2026.024'},
+    v: 3, archive_start: '2024-11-18', snapshot_date: '2026-12-05', source_metadata: {}, generated_at: '2026-12-05T05:00:00+00:00', last_checked: null, kanta: {version: '2026.024'},
     a: {count: 7, total: 40, rows: rows(7, {end: '2027-04-19'})},
     b: {n: 100, within: 54, within_after: 40, later: 40, later_listed: 25, earlier: 6, median_late: 35, from: '2026-09-15', to: '2026-11-21', first_capture: '2026-09-15', last_capture: '2026-12-05'},
     d: {first_capture: '2026-09-15', last_capture: '2026-12-05', median: 47, lower: 41, upper: 53, periods: 1200, ended: 545, listed_age: 94,
         groups: [{code: 'C', median: 43, lower: 33, upper: 59, periods: 169, listed: 82}, {code: 'J', median: 63, lower: 30, upper: 92, periods: 89, listed: 52}, {code: 'N', median: 56, lower: 41, upper: null, periods: 299, listed: 185}]},
     e: {count: 8, now: 6, median_away: 28, first_capture: '2026-09-15', last_capture: '2026-12-05', days: 81, unlisted: 1,
         rows: [item('400000', {times: 3, now: false, since: '2026-10-27'}), item('400001', {packs: 2, times: 2, now: true, since: '2026-12-04'}), ...rows(5, {times: 2, now: true, since: '2026-12-01'}).slice(0, 4)]},
+    f: null,
     c: {from: '2026-11-28', to: '2026-12-05', days: 7, new: 3, left: 2, upcoming: 1, reached: 1, new_unlisted: 0, left_unlisted: 0,
         new_rows: [item('200000', {date: '2026-12-08', upcoming: true, no_other: true}), item('200001', {packs: 2, date: '2026-11-30', upcoming: false, no_other: false})],
         left_rows: [item('300000', {date: '2026-12-05', reached: true}), item('300001', {date: '2026-12-05', reached: false})]},
@@ -238,4 +239,28 @@ test('no list row is styled under 16px, and the open question and the focus are 
   assert.doesNotMatch(css, /font-size:\.\d/);
   assert.match(css, /\.rs-q\[aria-expanded="true"\]\{[^}]*outline/);
   assert.match(css, /\.rs-q:focus-visible\{outline:3px/);
+});
+
+const moves = {from: '2026-11-05', to: '2026-12-05', days: 30, since: '2026-09-15', listed: 746, moved: 271, later: 209, earlier: 41, both: 21,
+  moves_later: 263, moves_earlier: 72, bands: [60, 53, 109, 41], median_later: 31, median_earlier: 18};
+
+test('end date moves: the numbers, what was counted and its limits, in both languages', async () => {
+  for (const [lang, expected] of [['en', [/On 5 Nov, 746 notices were on the list\. 271 of them \(36%\) got a new estimated end date within 30 days, by 5 Dec\./, /do not say whether the current estimate will hold/, /lower limits.*continuous from 15 Sep 2026/, /does not show pharmacy stock/]],
+    ['fi', [/Listalla 5\.11\. oli 746 ilmoitusta\. Niistä 271 \(36 %\) sai uuden arvioidun päättymispäivän 30 päivässä, 5\.12\. mennessä\./, /eivät kerro, pitääkö nykyinen arvio/, /alarajoja.*yhtäjaksoisia/, /ei näytä apteekkien varastotietoja/]]]) {
+    const d = sample(); d.f = moves;
+    await flow(d, lang);
+    assert.deepEqual(buttons().map(b => b.attrs['data-q']), ['no-other-pack', 'end-dates', 'date-moves', 'this-week', 'how-long', 'come-back']);
+    const panel = panels()[2], text = nb(panel.textContent);
+    for (const re of expected) assert.match(text, re);
+    assert.deepEqual(panel.byClass('rs-val').map(n => n.textContent), ['209', '41', '21', '60', '53', '109', '41']);
+    assert.equal(panel.find('a').length, 0);
+  }
+  run("language='en'");
+});
+
+test('end date moves: numbers that do not agree are not shown', async () => {
+  for (const change of [{moved: 272}, {bands: [60, 53, 109, 42]}, {median_earlier: null}, {since: '2026-11-06'}, {listed: 0}]) {
+    const d = sample(); d.f = {...moves, ...change};
+    assert.match((await flow(d)).text, /The answers cannot be shown now/, JSON.stringify(change));
+  }
 });

@@ -587,6 +587,7 @@ html:not([lang="fi"]) .l-fi-only{display:none}
 .rs-answer{font-size:1.15rem;margin:0 0 var(--s3)}
 .rs-warn{margin:0 0 var(--s3)}
 .rs-counts,.rs-none{font-size:1rem;line-height:1.5;color:var(--muted)}
+.rs-after{margin-top:var(--s4)}
 .rs-lh{display:flex;justify-content:space-between;gap:var(--s3);margin:var(--s4) 0 0;padding-bottom:var(--s1);font-size:1rem;line-height:1.35;color:var(--muted);border-bottom:2px solid var(--ink)}
 .rs-lh span:last-child{text-align:right}
 .rs-rows{list-style:none;margin:0;padding:0}

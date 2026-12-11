@@ -53,11 +53,18 @@ function validE(e) {
     && realDate(e.first_capture) && realDate(e.last_capture) && isCount(e.days) && isCount(e.unlisted)
     && validRows(e.rows, ['times', 'now', 'since'], r => Number.isInteger(r.times) && r.times >= 2 && typeof r.now === 'boolean' && realDate(r.since)) && sum(e.rows.map(r => r.packs)) + e.unlisted === e.count;
 }
+function validF(f) {
+  const counts = ['days', 'listed', 'moved', 'later', 'earlier', 'both', 'moves_later', 'moves_earlier'];
+  return sameKeys(f, [...counts, 'from', 'to', 'since', 'bands', 'median_later', 'median_earlier']) && counts.every(k => isCount(f[k])) && ['from', 'to', 'since'].every(k => realDate(f[k]))
+    && f.since <= f.from && f.from < f.to && f.listed > 0 && f.later + f.earlier + f.both === f.moved && f.moved <= f.listed
+    && Array.isArray(f.bands) && f.bands.length === 4 && f.bands.every(isCount) && sum(f.bands) === f.moves_later
+    && (f.moves_later ? isCount(f.median_later) : f.median_later === null) && (f.moves_earlier ? isCount(f.median_earlier) : f.median_earlier === null);
+}
 function validData(d) {
-  if (!sameKeys(d, ['v', 'archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked', 'kanta', 'a', 'b', 'c', 'd', 'e'])) return false;
-  if (d.v !== 2 || !realDate(d.archive_start) || !realDate(d.snapshot_date) || !isObject(d.source_metadata) || !isString(d.generated_at) || !(d.last_checked === null || realDate(d.last_checked))) return false;
+  if (!sameKeys(d, ['v', 'archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked', 'kanta', 'a', 'b', 'c', 'd', 'e', 'f'])) return false;
+  if (d.v !== 3 || !realDate(d.archive_start) || !realDate(d.snapshot_date) || !isObject(d.source_metadata) || !isString(d.generated_at) || !(d.last_checked === null || realDate(d.last_checked))) return false;
   if (d.a === null ? d.kanta !== null : !(sameKeys(d.kanta, ['version']) && isString(d.kanta.version))) return false;
-  const tests = {a: validA, b: validB, c: validC, d: validD, e: validE};
+  const tests = {a: validA, b: validB, c: validC, d: validD, e: validE, f: validF};
   return Object.entries(tests).every(([k, test]) => d[k] === null || test(d[k])) && Object.keys(tests).some(k => d[k] !== null);
 }
 
@@ -125,6 +132,17 @@ const QUESTIONS = [
       el('p', 'rs-counts', t.rsBShort(n(b.n), shortDate(b.from, year), dateText(b.to))), rows,
       method([t.rsBHow, t.rsBWindow(dateText(b.first_capture), dateText(b.last_capture))])];
   }},
+  {key: 'f', id: 'date-moves', text: 'rsF', value: f => percent(f.moved, f.listed), menuText: f => copy[language].rsFMenu(numberText(f.days)), body(f) {
+    const t = copy[language], n = numberText, year = f.to.slice(0, 4), from = shortDate(f.from, year);
+    const line = (label, fact, k) => add(el('li'), add(el('div', 'rs-what'), el('span', 'rs-label', label), fact ? el('span', 'rs-meta', fact) : null), el('span', 'rs-val', n(k)));
+    const table = (head, rows) => add(el('div'), add(el('p', 'rs-lh'), el('span', null, head[0]), el('span', null, head[1])), add(el('ul', 'rs-rows'), ...rows));
+    const medians = [f.moves_later ? t.rsFMedianLater(n(f.median_later), n(f.moves_later)) : '', f.moves_earlier ? t.rsFMedianEarlier(n(f.median_earlier), n(f.moves_earlier)) : ''].filter(Boolean).join(' ');
+    return [el('p', 'rs-answer', t.rsFAnswer(from, n(f.listed), n(f.moved), percent(f.moved, f.listed), n(f.days), shortDate(f.to, year))),
+      table([t.rsFDirection, t.rsFNotices], [line(t.rsFLater, t.rsFLaterFact, f.later), line(t.rsFEarlier, t.rsFEarlierFact, f.earlier), line(t.rsFBoth, t.rsFBothFact, f.both)]),
+      f.moves_later ? table([t.rsFHowFar, t.rsFMoves], [t.rsFBand1, t.rsFBand2, t.rsFBand3, t.rsFBand4].map((label, i) => line(label, i === 2 ? t.rsFBand3Fact : '', f.bands[i]))) : null,
+      medians ? el('p', 'rs-counts rs-after', medians) : null, el('p', medians ? 'rs-counts' : 'rs-counts rs-after', t.rsFCounted(from)), el('p', 'rs-counts', t.rsFLower(dateText(f.since))), el('p', 'rs-counts', t.rsFStock),
+      method([t.rsFHow, t.rsFTrends])];
+  }},
   {key: 'c', id: 'this-week', text: 'rsC', value: c => `${numberText(c.new)} / ${numberText(c.left)}`, body(c) {
     const t = copy[language], n = numberText;
     const newRows = c.new_rows.map(r => row(r, [r.packs > 1 ? t.rsPacks(n(r.packs)) : '', r.no_other ? t.rsNoOther : ''],
@@ -184,7 +202,7 @@ function render() {
   answered.forEach(q => {
     const found = data[q.key];
     const button = el('button', 'rs-q', null, {type: 'button', 'data-q': q.id, 'aria-controls': 'rs-panel-' + q.id});
-    add(button, el('span', 'rs-ql', t[q.text + 'Title']), add(el('span', 'rs-qv'), el('span', 'rs-qn', q.value(found)), el('span', 'rs-qs', t[q.text + 'Menu'])));
+    add(button, el('span', 'rs-ql', t[q.text + 'Title']), add(el('span', 'rs-qv'), el('span', 'rs-qn', q.value(found)), el('span', 'rs-qs', q.menuText ? q.menuText(found) : t[q.text + 'Menu'])));
     button.addEventListener('click', () => choose(q.id));
     add(menu, add(el('li'), button));
     const panel = el('section', 'rs-panel', null, {id: 'rs-panel-' + q.id, 'data-q': q.id, 'aria-labelledby': 'rs-title-' + q.id});

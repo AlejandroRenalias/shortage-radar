@@ -596,7 +596,7 @@ def build():
     # The research page (r/summary.json) (research.py): checked against current.json and week.json just written; whatever happens there, the build goes on.
     try:
         from research import publish_research
-        publish_research(ROOT / 'site', es, history, snapshots, meta, current, register_packs, members, release)
+        publish_research(ROOT / 'site', es, history, snapshots, meta, current, register_packs, members, release, end_date_changes=end_date_changes)
     except Exception as error:
         print(f'::warning::Research page not built: {type(error).__name__}: {ascii(str(error))}')
     for name, text in feeds(es, snapshots, history, critical).items():
