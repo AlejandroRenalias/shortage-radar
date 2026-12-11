@@ -21,14 +21,14 @@ a question whose data cannot be used is null in r/summary.json, a `::warning::` 
     Only groups with MIN_ENDED ended shortages are shown, in the order of the ATC code, never by length.
 `e` Which medicines have come back? Packages with two or more listing periods; an absence of MERGE_DAYS days or less (the days between the
     two captures that list the package) is not a return. Question d uses the same periods.
-`f` How often does the estimated end date move? Totals only. The notices listed in the first capture of the last MOVE_DAYS days before the
-    latest capture, followed to the latest one, also those that left. A notice is one shortage period of build.events (periods.continued), and a
-    move is a change of its end date that build.end_date_changes counts (history_cards.counted_changes), so there is no second rule for either.
-    The notices of the start are those of the last capture on or before it. A date that moves and moves back between two captures is not seen:
-    the count of moved notices is a lower limit; the direction and the distance are what the captures show. Without figures the file gives the
-    reason: the captures are shorter than the window, more than gaps.MAX_GAP_DAYS lie between two of them in the window or around its start, or
-    there are fewer than MIN_CASES notices. The page withholds them too when its data is stale. This is not the count of the Trends page, which
-    is the notices on the list now that have changed at any time in the captures.
+`f` How often does the estimated end date move? Totals only. The notices listed in one capture, the start, followed to the latest one, also
+    those that left. The start is the capture nearest to MOVE_DAYS days before the latest (at most MOVE_SLACK days off; a tie takes the earlier
+    one), and the page gives its date and the true number of days. A notice is one shortage period of build.events (periods.continued), and a
+    move is a change of its end date, first seen after the start, that build.end_date_changes counts (history_cards.counted_changes), so there is
+    no second rule for either. Saved captures can miss moves: a date moved and moved back between two of them, and a notice that leaves the list
+    and returns is a new one. Without figures the file gives the reason: the captures are too short, more than gaps.MAX_GAP_DAYS lie between two
+    of them, none is near enough to the start, or there are fewer than MIN_CASES notices. The page withholds them too when its data is stale.
+    This is not the count of the Trends page, which is the notices on the list now that have changed at any time in the captures.
 
 The file is checked against the published current.json and week.json, read back from disk; any difference withholds it. The build never
 fails because of this module.
@@ -65,8 +65,9 @@ MIN_ENDED_ALL = 30
 # Fewer days of archive than this cannot show a return.
 MIN_ARCHIVE_DAYS = 2 * MERGE_DAYS
 Z95 = 1.96
-# Question f: the window.
+# Question f: the window, and how far from it the start capture may be.
 MOVE_DAYS = 30
+MOVE_SLACK = 5
 # The upper limits of the bands of a later move, in days; the last band has none.
 MOVE_BANDS = (14, 30, 90)
 
@@ -486,23 +487,22 @@ def question_e(snapshots, events, medicines):
 
 # ---- f
 def question_f(events, snapshots, history, end_date_changes):
-    """Totals of the end date moves in the last MOVE_DAYS days of the notices on the list at their start, or {'reason': why there are none}."""
+    """Totals of the end date moves from a capture about MOVE_DAYS days ago to the newest, of the notices that capture listed, or {'reason': why there are none}."""
     days = [d for d, _ in snapshots]
     run = [d for d, _ in recent_run(snapshots)]
     last = run[-1]
-    opening = (date.fromisoformat(last) - timedelta(MOVE_DAYS)).isoformat()
-    if days[0] > opening:
-        return {'reason': 'history'}
-    if run[0] > opening:
-        # A long gap around the first day of the window leaves no capture to read the start from; any other is inside the window.
-        return {'reason': 'start' if any(x < opening < y and is_gap(x, y) for x, y in zip(days, days[1:])) else 'gap'}
-    as_of = [d for d in run if d <= opening][-1]
-    listed = [e for e in events if e['first_seen'] <= as_of <= e['last_seen']]
+    # The start is a capture: the one nearest to MOVE_DAYS before the newest (a tie takes the earlier one). What was listed on any other day is not known.
+    near = [d for d in run if abs(days_between(d, last) - MOVE_DAYS) <= MOVE_SLACK]
+    if not near:
+        target = (date.fromisoformat(last) - timedelta(MOVE_DAYS)).isoformat()
+        return {'reason': 'history' if days[0] > target else 'gap' if run[0] > target else 'start'}
+    start = min(near, key=lambda d: (abs(days_between(d, last) - MOVE_DAYS), d))
+    listed = [e for e in events if e['first_seen'] <= start <= e['last_seen']]
     if len(listed) < MIN_CASES:
         return {'reason': 'few'}
     kinds, later, earlier = {'later': 0, 'earlier': 0, 'both': 0}, [], []
     for e in listed:
-        moves = [days_between(a['date'], b['date']) for a, b in counted_changes(e, history, end_date_changes) if b['seen'] > as_of and a['date'] and b['date']]
+        moves = [days_between(a['date'], b['date']) for a, b in counted_changes(e, history, end_date_changes) if b['seen'] > start and a['date'] and b['date']]
         up, down = [m for m in moves if m > 0], [-m for m in moves if m < 0]
         if up or down:
             kinds['both' if up and down else 'later' if up else 'earlier'] += 1
@@ -510,7 +510,7 @@ def question_f(events, snapshots, history, end_date_changes):
         earlier += down
     bands = [sum(low < m <= high for m in later) for low, high in zip((0, *MOVE_BANDS), (*MOVE_BANDS, math.inf))]
     # median_low: a whole number of days that at least half of the moves do not pass.
-    return {'from': opening, 'as_of': as_of, 'to': last, 'days': MOVE_DAYS, 'since': run[0], 'listed': len(listed), 'moved': sum(kinds.values()), **kinds,
+    return {'from': start, 'to': last, 'days': days_between(start, last), 'listed': len(listed), 'moved': sum(kinds.values()), **kinds,
             'moves_later': len(later), 'moves_earlier': len(earlier), 'bands': bands,
             'median_later': statistics.median_low(later) if later else None, 'median_earlier': statistics.median_low(earlier) if earlier else None}
 

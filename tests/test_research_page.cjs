@@ -15,6 +15,8 @@ class Node {
   getAttribute(k) { return this.attrs[k]; }
   addEventListener(name, f) { this.on[name] = f; }
   appendChild(n) { this.kids.push(n); return n; }
+  get children() { return this.kids; }
+  insertBefore(n, next) { this.kids.splice(next ? this.kids.indexOf(next) : this.kids.length, 0, n); return n; }
   replaceChildren() { this.kids = []; this.own = ''; }
   set textContent(v) { this.kids = []; this.own = String(v); }
   get textContent() { return this.own + this.kids.map(k => k.textContent).join(' '); }
@@ -45,7 +47,7 @@ function sample() {
 const clone = x => JSON.parse(JSON.stringify(x));
 const nb = s => s.replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
 
-// `moves` is the answer for r/date-moves.json: its content, or nothing for a file that is not there.
+// `moves` is the answer for r/date-moves.json: its content, nothing for a file that is not there, or 'held' for no answer yet (`pending`).
 async function flow(answer, lang = 'en', moves) {
   const pending = {};
   doc.root = new Node('div'); doc.root.textContent = 'LOADING';
@@ -53,13 +55,13 @@ async function flow(answer, lang = 'en', moves) {
   run(`language='${lang}'; data=null; ready=false; open=''; renderChrome = () => {}`);
   run('loadResearch()');
   const before = doc.root.textContent;
-  if (moves) pending['r/date-moves.json'].resolve({ok: true, json: () => Promise.resolve(moves)});
+  if (moves === 'held') {} else if (moves) pending['r/date-moves.json'].resolve({ok: true, json: () => Promise.resolve(moves)});
   else pending['r/date-moves.json'].resolve({ok: false});
   if (answer === 'reject') pending['r/summary.json'].reject(new Error('network'));
   else if (answer === 'status') pending['r/summary.json'].resolve({ok: false});
   else pending['r/summary.json'].resolve({ok: true, json: () => Promise.resolve(answer)});
   await new Promise(r => setTimeout(r, 5));
-  return {before, requests: Object.keys(pending), root: doc.root, text: nb(doc.root.textContent)};
+  return {before, pending, requests: Object.keys(pending), root: doc.root, text: nb(doc.root.textContent)};
 }
 const buttons = () => doc.root.byClass('rs-q');
 const panels = () => doc.root.byClass('rs-panel');
@@ -243,7 +245,7 @@ test('no list row is styled under 16px, and the open question and the focus are 
   assert.match(css, /\.rs-q:focus-visible\{outline:3px/);
 });
 
-const moves = {from: '2026-11-05', as_of: '2026-11-05', to: '2026-12-05', days: 30, since: '2026-09-15', listed: 746, moved: 271, later: 209, earlier: 41, both: 21,
+const moves = {from: '2026-11-05', to: '2026-12-05', days: 30, listed: 746, moved: 271, later: 209, earlier: 41, both: 21,
   moves_later: 263, moves_earlier: 72, bands: [60, 53, 109, 41], median_later: 31, median_earlier: 18};
 const day = ago => new Date(Date.now() - ago * 86400000).toISOString().slice(0, 10);
 // A summary checked today, and a date-moves file of the same build.
@@ -255,22 +257,23 @@ const WITHOUT = WITH_MOVES.filter(id => id !== 'date-moves');
 
 test('end date moves: the numbers, what was counted and its limits, in both languages', async () => {
   for (const [lang, expected] of [['en', [/On 5 Nov, 746 notices were on the list\. 271 of them \(36%\) got a new estimated end date within 30 days, by 5 Dec\./, /do not say whether the current estimate will hold/,
-    /number of notices that got a new date is a lower limit.*Which way and how far are what the saved captures show.*Since 15 Sep 2026, saved captures are at most 14 days apart/, /does not show pharmacy stock/,
+    /Saved captures can miss moves: .*moved back between two captures.*leaves the list and returns counts as a new notice/, /does not show pharmacy stock/,
     /15–30 days.*31–90 days.*Over 90 days/, /At least half of the moves to a later date were 31 days or less/]],
     ['fi', [/Listalla 5\.11\. oli 746 ilmoitusta\. Niistä 271 \(36 %\) sai uuden arvioidun päättymispäivän 30 päivässä, 5\.12\. mennessä\./, /eivät kerro, pitääkö nykyinen arvio/,
-      /määrä on alaraja.*Suunta ja siirron pituus ovat se, mitä tallennukset näyttävät.*enintään 14 päivää/, /ei näytä apteekkien varastotietoja/, /31–90 päivää.*Yli 90 päivää/, /Vähintään puolet siirroista myöhemmäksi/]]]) {
+      /Tallennuksista voi jäädä siirtoja näkemättä: .*poistunut ja palannut ilmoitus lasketaan uudeksi/, /ei näytä apteekkien varastotietoja/, /31–90 päivää.*Yli 90 päivää/, /Vähintään puolet siirroista myöhemmäksi/]]]) {
     const d = fresh();
     await flow(d, lang, movesFile(moves, d));
     assert.deepEqual(ids(), WITH_MOVES);
     const panel = panels()[2], text = nb(panel.textContent);
     for (const re of expected) assert.match(text, re);
-    assert.doesNotMatch(text, /continuous|yhtäjaksoi|3 months|3 kuukautta|saved capture of|tehdystä tallennuksesta/);
+    assert.doesNotMatch(text, /continuous|yhtäjaksoi|3 months|3 kuukautta|lower limit|alaraja/);
     assert.deepEqual(panel.byClass('rs-val').map(n => n.textContent), ['209', '41', '21', '60', '53', '109', '41']);
     assert.equal(panel.byClass('rs-warn').length, 3);
   }
   const d = fresh();
-  await flow(d, 'en', movesFile({...moves, as_of: '2026-11-02'}, d));
-  assert.match(nb(panels()[2].textContent), /The list of that day is read from the saved capture of 2 Nov\./);
+  await flow(d, 'en', movesFile({...moves, from: '2026-11-03', days: 32}, d));
+  assert.match(nb(panels()[2].textContent), /On 3 Nov, 746 notices .* within 32 days, by 5 Dec\./);
+  assert.match(nb(buttons()[2].textContent), /got a new date in 32 days/);
   run("language='en'");
 });
 
@@ -305,9 +308,44 @@ test('end date moves: an old capture of an unchanged file that was checked now i
 test('end date moves: without a usable file of the same build the other five questions are shown', async () => {
   const d = fresh();
   for (const file of [undefined, {...movesFile(moves, d), generated_at: 'other'}, movesFile(null, d),
-    ...[{moved: 272}, {bands: [60, 53, 109, 42]}, {median_earlier: null}, {since: '2026-11-06'}, {as_of: '2026-11-06'}, {listed: 0}].map(change => movesFile({...moves, ...change}, d)),
+    ...[{moved: 272}, {bands: [60, 53, 109, 42]}, {median_earlier: null}, {from: '2026-11-06'}, {days: 29}, {listed: 0}].map(change => movesFile({...moves, ...change}, d)),
     movesFile({reason: 'stale'}, d), movesFile({reason: 'other'}, d)]) {
     await flow(d, 'en', file);
     assert.deepEqual(ids(), WITHOUT, JSON.stringify(file));
   }
+});
+
+test('end date moves: a pending, slow or failing file never holds back the other five questions', async () => {
+  const settle = () => new Promise(r => setTimeout(r, 5));
+  for (const lang of ['fi', 'en']) {
+    const d = fresh();
+    for (const end of [h => h.resolve({ok: true, json: () => Promise.resolve(movesFile(moves, d))}),
+      h => h.resolve({ok: false}), h => h.reject(new Error('network')), h => h.resolve({ok: true, json: () => Promise.reject(new Error('bad'))})]) {
+      const f = await flow(d, lang, 'held');
+      assert.deepEqual(ids(), WITHOUT);
+      buttons()[2].on.click();
+      const shown = [...buttons(), ...panels()];
+      const slow = f.pending['r/date-moves.json'];
+      end(slow);
+      await settle();
+      const added = ids().includes('date-moves');
+      assert.deepEqual(ids(), added ? WITH_MOVES : WITHOUT);
+      assert.deepEqual(panels().map(p => p.attrs['data-q']), ids());
+      // What was drawn stays, and what was open stays open.
+      assert.deepEqual([...buttons(), ...panels()].filter(n => n.attrs['data-q'] !== 'date-moves'), shown);
+      assert.deepEqual(panels().filter(p => !p.hidden).map(p => p.attrs['data-q']), ['this-week']);
+    }
+  }
+  run("language='en'");
+});
+
+test('end date moves: a file that arrives late opens the question that the address asks for', async () => {
+  const d = fresh();
+  ctx.location = {hash: '#date-moves'};
+  try {
+    const f = await flow(d, 'en', 'held');
+    f.pending['r/date-moves.json'].resolve({ok: true, json: () => Promise.resolve(movesFile(moves, d))});
+    await new Promise(r => setTimeout(r, 5));
+    assert.deepEqual(panels().filter(p => !p.hidden).map(p => p.attrs['data-q']), ['date-moves']);
+  } finally { delete ctx.location; }
 });

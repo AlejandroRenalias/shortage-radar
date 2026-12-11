@@ -688,28 +688,47 @@ def test_f_counts_only_the_window_and_only_notices_listed_at_its_start():
     found = moved({'before': ends((0, '2027-01-01'), (30, '2027-02-01')),         # seen in the first capture of the window: before it
                    'new': ends((31, '2027-01-01'), (40, '2027-02-01')),           # came after the start
                    'left': ends((0, '2027-01-01'), (35, '2027-02-01'), last=38)})  # left, still counted
-    assert (found['from'], found['to'], found['days'], found['since']) == ('2026-10-31', '2026-11-30', 30, '2026-10-01')
+    assert (found['from'], found['to'], found['days']) == ('2026-10-31', '2026-11-30', 30)
     assert (found['listed'], found['moved'], found['later']) == (52, 1, 1)
 
 
 def test_f_without_figures_gives_the_reason():
     gap = days_from('2026-10-01', 40) + days_from('2026-11-25', 6)       # 16 days without a capture, inside the window
     assert moved({'a': ends((0, '2027-01-01'), (30, '2027-02-01'), last=44)}, days=gap) == {'reason': 'gap'}
-    around = days_from('2026-10-01', 9) + days_from('2026-10-24', 22)    # 15 days without a capture around the first day, 15 Oct
-    assert moved(days=around) == {'reason': 'start'}
-    assert moved(days=days_from('2026-10-01', 30)) == {'reason': 'history'}      # 29 days
-    assert moved(days=days_from('2026-10-01', 31))['days'] == 30
+    apart = days_from('2026-10-01', 10) + ['2026-10-14', '2026-10-26'] + days_from('2026-11-08', 7)    # no gap, but captures 31 and 19 days back
+    assert moved(days=apart)['days'] == 31
+    assert moved(days=[d for d in apart if d != '2026-10-14'] ) == {'reason': 'gap'}
+    sparse = days_from('2026-10-01', 9) + ['2026-10-21'] + days_from('2026-11-02', 13)    # 36 and 24 days back, 12 apart
+    assert moved(days=sparse) == {'reason': 'start'}
+    assert moved(days=days_from('2026-10-01', 25)) == {'reason': 'history'}      # 24 days
+    assert moved(days=days_from('2026-10-01', 26))['days'] == 25
     assert moved(n=49) == {'reason': 'few'}
 
 
-def test_f_reads_the_start_from_the_last_capture_on_or_before_it_and_keeps_30_days():
-    # No capture on 31 Oct or 30 Oct: the list of 31 Oct is the one of 29 Oct, never a window of 29 or 28 days.
-    days = [d for d in days_from('2026-10-01', 61) if d not in ('2026-10-30', '2026-10-31')]
-    snapshots = [(d, [row(f's{k}', end='2027-01-01') for k in range(50)] + ([row('old', end='2027-01-01')] if d <= '2026-10-29' else [])
-                  + ([row('late', end='2027-01-01')] if d >= '2026-11-01' else [])) for d in days]
+def listing(days, extra):
+    """moving() with 50 steady notices, plus `extra` {vnr: (days that list it, end date of a day)}."""
+    return [(d, [row(f's{k}', end='2027-01-01') for k in range(50)] + [row(vnr, end=end(d)) for vnr, (on, end) in extra.items() if on(d)]) for d in days]
+
+
+@pytest.mark.parametrize('missing, start, days', [((), '2026-10-31', 30), (('2026-10-31',), '2026-10-30', 31),
+                                                  (('2026-10-30', '2026-10-31'), '2026-11-01', 29)])
+def test_f_names_only_a_capture_and_the_notices_it_listed(missing, start, days):
+    snapshots = listing([d for d in days_from('2026-10-01', 61) if d not in missing], {
+        'early': (lambda d: d <= start, lambda d: '2027-01-01'),                 # left right after the start
+        'late': (lambda d: d > start, lambda d: '2027-01-01'),                   # not there at the start
+        'seen': (lambda d: True, lambda d: '2027-02-01' if d >= start else '2027-01-01'),      # the new date is already on the start capture
+        'after': (lambda d: True, lambda d: '2027-02-01' if d > start else '2027-01-01')})
     es, history = events(snapshots)
     found = question_f(es, snapshots, history, end_date_changes)
-    assert (found['from'], found['as_of'], found['to'], found['days'], found['listed']) == ('2026-10-31', '2026-10-29', '2026-11-30', 30, 51)
+    assert (found['from'], found['to'], found['days']) == (start, '2026-11-30', days)
+    assert start in [d for d, _ in snapshots]
+    assert (found['listed'], found['moved']) == (53, 1)
+
+
+def test_f_takes_the_capture_nearest_to_30_days_back():
+    # 33 days back against 29 days back: the nearer one, with its own number of days.
+    days = [d for d in days_from('2026-10-01', 61) if not '2026-10-29' <= d <= '2026-10-31']
+    assert moved(days=days)['from'] == '2026-11-01'
 
 
 def test_f_has_its_own_file_and_the_summary_keeps_the_released_shape(tmp_path):

@@ -338,7 +338,7 @@ RESEARCH_SUMMARY = {
           + [item(f'{100000 + i}', times=2, now=True, since='2026-12-01') for i in range(4)]},
 }
 RESEARCH_MOVES = {'v': 1, 'generated_at': RESEARCH_SUMMARY['generated_at'], 'f': {
-    'from': '2026-11-05', 'as_of': '2026-11-05', 'to': '2026-12-05', 'days': 30, 'since': '2026-09-15', 'listed': 100, 'moved': 36, 'later': 28, 'earlier': 6,
+    'from': '2026-11-05', 'to': '2026-12-05', 'days': 30, 'listed': 100, 'moved': 36, 'later': 28, 'earlier': 6,
     'both': 2, 'moves_later': 34, 'moves_earlier': 9, 'bands': [8, 7, 14, 5], 'median_later': 31, 'median_earlier': 18}}
 # A note of the research page: its key, the question it is in, the element, and the start of its text in English and Finnish.
 RESEARCH_NOTES = [
