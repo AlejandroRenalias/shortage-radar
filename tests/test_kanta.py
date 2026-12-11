@@ -289,6 +289,15 @@ def test_kanta_is_a_job_of_its_own_that_nothing_else_depends_on_except_the_alert
     assert 'needs.kanta' not in next(line for line in alert.splitlines() if line.strip().startswith('RESULT:'))
 
 
+def test_a_failed_save_passes_the_job_and_still_opens_the_alert():
+    kanta_job = job('kanta')
+    save_step = kanta_job.split('name: Save new Kanta releases\n', 1)[1].split('      - name:', 1)[0]
+    assert 'id: save' in save_step and 'continue-on-error: true' in save_step
+    assert 'saved: ${{ steps.save.outcome }}' in kanta_job
+    line = next(line for line in job('alert').splitlines() if 'PIPELINE=kanta RESULT=' in line)
+    assert "needs.kanta.result == 'success' && needs.kanta.outputs.saved == 'success' && 'success' || 'failure'" in line
+
+
 def test_the_commit_step_pushes_the_saved_releases_and_no_temporary_file(tmp_path, monkeypatch):
     bash = need_bash()
     origin, work = tmp_path / 'origin.git', tmp_path / 'work'

@@ -152,6 +152,22 @@ def test_the_release_that_covers_the_day_is_used_never_the_latest(data):
     assert assess(data, releases=[current(), failed])[1].version == '2026.024'
 
 
+@pytest.mark.parametrize('bad', [
+    {k: val for k, val in CODES.items() if k != '200001'},   # too few listed packages found
+    dict(CODES, **{'200001': ('0051', '0000510030')}),       # another group than the register's
+])
+def test_a_release_that_fails_the_checks_leaves_the_last_valid_one_of_the_day(data, capsys, bad):
+    corrected = ('2026.026', '2026-12-01', '2026-12-14', bad, 'ok')
+    found, release = assess(data, releases=[current(), corrected])
+    assert release.ok and release.version == '2026.024' and found == assess(data)[0]
+    assert '::warning::Kanta 2026.026 is not used, 2026.024 is used instead' in capsys.readouterr().out
+    # An older release that does not cover the day is never the fallback.
+    expired = ('2026.023', '2026-11-15', '2026-11-30', CODES, 'ok')
+    found, release = assess(data, releases=[expired, corrected])
+    assert not release.ok and release.version == '2026.026'
+    unknown_for_every_human_package(found)
+
+
 def unknown_for_every_human_package(found):
     assert found['400001'] == fields(None)
     assert all(found[vnr] == fields('unknown') for vnr in LISTED - {'400001'})

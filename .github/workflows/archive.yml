@@ -238,13 +238,16 @@ jobs:
       issues: write
   kanta:
     # Saves each release of Kela's Pharmaceutical Database (scripts/kanta.py). A job of its own, after the archive has pushed: its
-    # failure, time-out or commit cannot stop or change the shortage archive, the ledger, the counts or the site build. The alert job reports it.
+    # failure, time-out or commit cannot stop or change the shortage archive, the ledger, the counts or the site build. A failed save
+    # does not fail the job: the saved releases stay in use, and the alert job reports it from the step's outcome.
     needs: archive
     if: always() && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
+    outputs:
+      saved: ${{ steps.save.outcome }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -253,6 +256,8 @@ jobs:
         with:
           python-version: '3.12'
       - name: Save new Kanta releases
+        id: save
+        continue-on-error: true
         timeout-minutes: 6
         run: python scripts/kanta.py
       - name: Commit Kanta releases
@@ -291,7 +296,7 @@ jobs:
         run: |
           python scripts/pipeline_alert.py
           # The Kanta job has an entry of its own; a time-out reads as cancelled, so everything but success and skipped is a failure.
-          if [ '${{ needs.kanta.result }}' != skipped ]; then PIPELINE=kanta RESULT=${{ needs.kanta.result == 'success' && 'success' || 'failure' }} python scripts/pipeline_alert.py; fi
+          if [ '${{ needs.kanta.result }}' != skipped ]; then PIPELINE=kanta RESULT=${{ needs.kanta.result == 'success' && needs.kanta.outputs.saved == 'success' && 'success' || 'failure' }} python scripts/pipeline_alert.py; fi
           if [ '${{ needs.archive.result }}' = success ]; then
             PIPELINE=archive-stale RESULT=success python scripts/pipeline_alert.py
             # The register step and the age check continue on error; their outcome opens or closes the issue entry here.
