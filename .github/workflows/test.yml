@@ -33,6 +33,7 @@ jobs:
       contents: read
     outputs:
       docs_only: ${{ steps.docs.outputs.docs_only }}
+      page_tests: ${{ steps.page_tests.outputs.page_tests }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -42,6 +43,9 @@ jobs:
           python-version: '3.12'
       - id: docs
         run: python scripts/docs_only.py ${{ github.sha }}^1 ${{ github.sha }}
+      # Whether the design job runs the tests of the page check (scripts/page_tests.py), on the same two commits.
+      - id: page_tests
+        run: python scripts/page_tests.py ${{ github.sha }}^1 ${{ github.sha }}
   # The heavy jobs wait for the quick `test` job and do not start when it fails: its failure shows within minutes and keeps the pull request red.
   # Skipped as docs-only only when the classifier succeeded and printed docs_only=true: if it fails (an unknown base, a git error), the heavy jobs run.
   pages-build:
@@ -83,7 +87,10 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install pytest playwright==1.65.2 && python -m playwright install --with-deps chromium
       # The tests of the page check, in 4 parts (tests/conftest.py --shard): every test runs in exactly one part.
-      - run: python -m pytest -q tests/test_check_pages.py --shard ${{ matrix.shard }}/4
+      # Skipped only when the classifier succeeded and printed page_tests=false: no file that these tests read or run changed.
+      - name: python -m pytest -q tests/test_check_pages.py
+        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.page_tests != 'false' }}
+        run: python -m pytest -q tests/test_check_pages.py --shard ${{ matrix.shard }}/4
         env:
           REQUIRE_BROWSER: '1'
       # The first parent of the pull request's merge commit is the tip of the base branch.
