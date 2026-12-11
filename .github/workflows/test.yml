@@ -61,7 +61,9 @@ jobs:
       - run: python scripts/fetch_register.py
       - run: python scripts/build.py
       - run: node --test tests/test_names_exhaustive.cjs tests/test_service_links.cjs
-      - run: python -m pip install pytest && python -m pytest -q tests/test_group_pages.py tests/test_history_cards.py tests/test_built_assets.py
+      - run: python -m pip install pytest && python -m pytest -q tests/test_group_pages.py tests/test_history_cards.py tests/test_built_assets.py tests/test_data_dictionary.py
+        env:
+          REQUIRE_BUILD: "1"
       # A kept page and a new page across a deploy, in a real browser.
       - run: python -m pip install playwright==1.65.2 && python -m playwright install --with-deps chromium
       - run: python -m pytest -q tests/test_after_deploy.py

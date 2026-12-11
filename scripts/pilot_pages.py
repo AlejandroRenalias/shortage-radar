@@ -70,7 +70,7 @@ SHARED = {
     'noticeTitle': 'Tämä ei ole lääketieteellinen neuvo.',
 }
 T = SHARED
-FIMEA_DATA = 'https://fimea.fi/avoin_data'
+FIMEA_DATA = 'https://fimea.fi/tietoa_fimeasta/avoin-data'
 LICENCE = 'https://creativecommons.org/licenses/by/4.0/'
 # The banner texts of site/i18n.js (staleFile, staleRegister, stale); a test keeps them equal. {d} is the file's date.
 STALE_TEXT = {

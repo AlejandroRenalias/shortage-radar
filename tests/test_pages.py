@@ -111,7 +111,7 @@ def test_404_page_uses_absolute_paths():
 def test_sitemap_lists_the_indexable_pages():
     root = ET.parse(ROOT / 'site/sitemap.xml').getroot()
     urls = [e.text for e in root.iter('{http://www.sitemaps.org/schemas/sitemap/0.9}loc')]
-    assert urls == [SITE_URL + n for n in ('', 'shortages', 'trends', 'critical', 'critical-methods', 'professionals', 'about')] + [SITE_URL + f'laake/{n}' for n in ('estradot', 'rybelsus', 'elvanse', 'yasmin', 'nasonex')]
+    assert urls == [SITE_URL + n for n in ('', 'shortages', 'trends', 'critical', 'critical-methods', 'professionals', 'data', 'about')] + [SITE_URL + f'laake/{n}' for n in ('estradot', 'rybelsus', 'elvanse', 'yasmin', 'nasonex')]
 
 
 def test_every_script_and_style_a_page_loads_exists():

@@ -105,7 +105,7 @@ def test_the_details_are_in_the_html(tmp_path):
         for v in m['vnrs']:
             assert v in text
             assert f'href="../medicine.html?vnr={v}"' in pages[m['slug']]
-        assert 'href="https://fimea.fi/avoin_data"' in pages[m['slug']] and 'href="../shortages.html"' in pages[m['slug']]
+        assert 'href="https://fimea.fi/tietoa_fimeasta/avoin-data"' in pages[m['slug']] and 'href="../shortages.html"' in pages[m['slug']]
 
 
 def test_all_data_text_is_escaped(tmp_path):
@@ -216,7 +216,7 @@ def test_every_internal_link_on_the_pages_and_the_linking_page_resolves(tmp_path
     linking = render_pages(749)
     built = set(linking) | {path(m) for m in PILOT}
     # Files that build.py writes and render_pages does not.
-    data = {'feed.xml', 'feed-fi.xml', 'shortages.csv', 'data.json', 'critical.html'}
+    data = {'feed.xml', 'feed-fi.xml', 'shortages.csv', 'data.json', 'critical.html', 'data.html'}
     for name, html in [(path(m), pages[m['slug']]) for m in PILOT] + [('shortages.html', linking['shortages.html'])]:
         found = Links(html)
         for ref in found.refs:
