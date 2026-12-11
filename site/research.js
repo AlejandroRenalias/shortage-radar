@@ -1,6 +1,7 @@
 // Research: a menu of questions with one answer open at a time, from r/summary.json (scripts/research.py). Read only.
-// One request. The file is checked field by field (shape, types, and that its numbers agree with each other); anything else shows the one
-// neutral message. A question that the file does not answer (null) is not in the menu. Nothing is shown before the request has settled.
+// Date moves are in a file of their own (r/date-moves.json): without it, or with one of another build, only that question is left out.
+// Each file is checked field by field (shape, types, and that its numbers agree with each other); anything else shows the one
+// neutral message. A question that the file does not answer (null) is not in the menu. Nothing is shown before the summary request has settled.
 // Every text from the data is put in with textContent, never as HTML.
 const isObject = x => !!x && typeof x === 'object' && !Array.isArray(x);
 const sameKeys = (o, keys) => isObject(o) && Object.keys(o).length === keys.length && keys.every(k => k in o);
@@ -52,6 +53,19 @@ function validE(e) {
   return sameKeys(e, ['count', 'now', 'median_away', 'first_capture', 'last_capture', 'days', 'rows', 'unlisted']) && isCount(e.count) && isCount(e.now) && e.now <= e.count && maybeDays(e.median_away)
     && realDate(e.first_capture) && realDate(e.last_capture) && isCount(e.days) && isCount(e.unlisted)
     && validRows(e.rows, ['times', 'now', 'since'], r => Number.isInteger(r.times) && r.times >= 2 && typeof r.now === 'boolean' && realDate(r.since)) && sum(e.rows.map(r => r.packs)) + e.unlisted === e.count;
+}
+// Why there are no figures of the date moves: the key of the sentence. 'stale' is decided here, when the page is read.
+const NO_MOVES = {history: 'rsFNoHistory', gap: 'rsFNoGap', start: 'rsFNoStart', few: 'rsFNoFew', stale: 'rsFNoStale'};
+// The newest capture is not current: the shortage file or the last check is stale by the rule of the page banner (lib.js, renderChrome).
+const staleList = d => staleSources(d.source_metadata).some(x => x.file === 'shortages') || (freshnessInfo(d).stale && !(d.last_checked && d.snapshot_date > d.last_checked));
+const noMoves = f => f.reason || (staleList(data) ? 'stale' : '');
+function validF(f) {
+  if (isObject(f) && 'reason' in f) return sameKeys(f, ['reason']) && f.reason !== 'stale' && Object.keys(NO_MOVES).includes(f.reason);
+  const counts = ['days', 'listed', 'moved', 'later', 'earlier', 'both', 'moves_later', 'moves_earlier'];
+  return sameKeys(f, [...counts, 'from', 'to', 'bands', 'median_later', 'median_earlier']) && counts.every(k => isCount(f[k])) && ['from', 'to'].every(k => realDate(f[k]))
+    && f.days > 0 && Date.parse(f.to) - Date.parse(f.from) === f.days * 86400000 && f.listed > 0 && f.later + f.earlier + f.both === f.moved && f.moved <= f.listed
+    && Array.isArray(f.bands) && f.bands.length === 4 && f.bands.every(isCount) && sum(f.bands) === f.moves_later
+    && (f.moves_later ? isCount(f.median_later) : f.median_later === null) && (f.moves_earlier ? isCount(f.median_earlier) : f.median_earlier === null);
 }
 function validData(d) {
   if (!sameKeys(d, ['v', 'archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked', 'kanta', 'a', 'b', 'c', 'd', 'e'])) return false;
@@ -125,6 +139,19 @@ const QUESTIONS = [
       el('p', 'rs-counts', t.rsBShort(n(b.n), shortDate(b.from, year), dateText(b.to))), rows,
       method([t.rsBHow, t.rsBWindow(dateText(b.first_capture), dateText(b.last_capture))])];
   }},
+  {key: 'f', id: 'date-moves', text: 'rsF', value: f => noMoves(f) ? '–' : percent(f.moved, f.listed), menuText: f => noMoves(f) ? copy[language].rsFNoMenu : copy[language].rsFMenu(numberText(f.days)), body(f) {
+    if (noMoves(f)) return [el('p', 'rs-warn', copy[language][NO_MOVES[noMoves(f)]])];
+    const t = copy[language], n = numberText, year = f.to.slice(0, 4), from = shortDate(f.from, year);
+    const line = (label, fact, k) => add(el('li'), add(el('div', 'rs-what'), el('span', 'rs-label', label), fact ? el('span', 'rs-meta', fact) : null), el('span', 'rs-val', n(k)));
+    const table = (head, rows) => add(el('div'), add(el('p', 'rs-lh'), el('span', null, head[0]), el('span', null, head[1])), add(el('ul', 'rs-rows'), ...rows));
+    const medians = [f.moves_later ? t.rsFMedianLater(n(f.median_later), n(f.moves_later)) : '', f.moves_earlier ? t.rsFMedianEarlier(n(f.median_earlier), n(f.moves_earlier)) : ''].filter(Boolean).join(' ');
+    return [el('p', 'rs-answer', t.rsFAnswer(from, n(f.listed), n(f.moved), percent(f.moved, f.listed), n(f.days), shortDate(f.to, year))),
+      table([t.rsFDirection, t.rsFNotices], [line(t.rsFLater, t.rsFLaterFact, f.later), line(t.rsFEarlier, t.rsFEarlierFact, f.earlier), line(t.rsFBoth, t.rsFBothFact, f.both)]),
+      f.moves_later ? table([t.rsFHowFar, t.rsFMoves], [t.rsFBand1, t.rsFBand2, t.rsFBand3, t.rsFBand4].map((label, i) => line(label, '', f.bands[i]))) : null,
+      medians ? el('p', 'rs-counts rs-after', medians) : null, el('p', medians ? 'rs-counts rs-warn' : 'rs-counts rs-warn rs-after', t.rsFCounted(from)),
+      el('p', 'rs-counts rs-warn', t.rsFMissed), el('p', 'rs-counts rs-warn', t.rsFStock),
+      method([t.rsFHow, t.rsFTrends])];
+  }},
   {key: 'c', id: 'this-week', text: 'rsC', value: c => `${numberText(c.new)} / ${numberText(c.left)}`, body(c) {
     const t = copy[language], n = numberText;
     const newRows = c.new_rows.map(r => row(r, [r.packs > 1 ? t.rsPacks(n(r.packs)) : '', r.no_other ? t.rsNoOther : ''],
@@ -173,6 +200,29 @@ function choose(id) {
 }
 const fromAddress = () => (typeof location !== 'undefined' && location.hash || '').slice(1);
 
+// The menu item and the panel of one question.
+function question(q) {
+  const t = copy[language], found = data[q.key];
+  const button = el('button', 'rs-q', null, {type: 'button', 'data-q': q.id, 'aria-controls': 'rs-panel-' + q.id});
+  add(button, el('span', 'rs-ql', t[q.text + 'Title']), add(el('span', 'rs-qv'), el('span', 'rs-qn', q.value(found)), el('span', 'rs-qs', q.menuText ? q.menuText(found) : t[q.text + 'Menu'])));
+  button.addEventListener('click', () => choose(q.id));
+  const panel = el('section', 'rs-panel', null, {id: 'rs-panel-' + q.id, 'data-q': q.id, 'aria-labelledby': 'rs-title-' + q.id});
+  const mark = q.markText ? q.markText(found) : q.mark ? t[q.mark] : null;
+  add(panel, el('h2', null, t[q.text + 'Title'], {id: 'rs-title-' + q.id}), mark ? el('p', 'rs-mark', mark) : null, ...q.body(found));
+  return {item: add(el('li'), button), panel};
+}
+
+// The date moves of a file of the same build as the summary, else null.
+const movesOf = (m, d) => sameKeys(m, ['v', 'generated_at', 'f']) && m.v === 1 && m.generated_at === d.generated_at && m.f !== null && validF(m.f) ? m.f : null;
+// Puts the date moves into a page that is already shown. The others stay as they are: what is open and where the focus is.
+function addMoves() {
+  const answered = QUESTIONS.filter(q => data[q.key]), at = answered.findIndex(q => q.key === 'f');
+  const next = answered[at + 1], {item, panel} = question(answered[at]);
+  const menu = document.querySelectorAll('.rs-menu')[0], panels = document.querySelectorAll('.rs-panels')[0];
+  menu.insertBefore(item, next ? menu.children[at] : null);
+  panels.insertBefore(panel, next ? panels.children[at] : null);
+  show(fromAddress() === answered[at].id ? answered[at].id : open);
+}
 function render() {
   const t = copy[language], root = $('research');
   if (!ready || !root) return;
@@ -182,14 +232,8 @@ function render() {
   if (!answered.some(q => q.id === open)) open = (answered.find(q => q.id === fromAddress()) || answered[0]).id;
   const menu = el('ul', 'rs-menu'), panels = el('div', 'rs-panels');
   answered.forEach(q => {
-    const found = data[q.key];
-    const button = el('button', 'rs-q', null, {type: 'button', 'data-q': q.id, 'aria-controls': 'rs-panel-' + q.id});
-    add(button, el('span', 'rs-ql', t[q.text + 'Title']), add(el('span', 'rs-qv'), el('span', 'rs-qn', q.value(found)), el('span', 'rs-qs', t[q.text + 'Menu'])));
-    button.addEventListener('click', () => choose(q.id));
-    add(menu, add(el('li'), button));
-    const panel = el('section', 'rs-panel', null, {id: 'rs-panel-' + q.id, 'data-q': q.id, 'aria-labelledby': 'rs-title-' + q.id});
-    const mark = q.markText ? q.markText(found) : q.mark ? t[q.mark] : null;
-    add(panel, el('h2', null, t[q.text + 'Title'], {id: 'rs-title-' + q.id}), mark ? el('p', 'rs-mark', mark) : null, ...q.body(found));
+    const {item, panel} = question(q);
+    add(menu, item);
     add(panels, panel);
   });
   add(root, add(el('div', 'rs-split'), add(el('nav', null, null, {'aria-label': t.rsMenuLabel}), menu), panels),
@@ -197,9 +241,15 @@ function render() {
   show(open);
 }
 function loadResearch() {
+  // The page is drawn as soon as the summary has settled. The date moves have a file of their own that never holds it back.
+  let moves = null;
+  fetchJson('r/date-moves.json').then(m => {
+    moves = m;
+    if (data && (data.f = movesOf(m, data))) addMoves();
+  }).catch(() => {});
   fetchJson('r/summary.json').then(d => {
     // The same small file carries the source dates for the page chrome, but only a file that passes every check is used at all.
-    data = validData(d) ? d : null;
+    data = validData(d) ? {...d, f: movesOf(moves, d)} : null;
     if (data) { try { renderChrome(d); } catch (_) {} }
     ready = true; render();
   }, () => { ready = true; render(); });

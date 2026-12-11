@@ -337,13 +337,16 @@ RESEARCH_SUMMARY = {
           'rows': [item('400000', times=3, now=False, since='2026-10-27'), item('400001', packs=2, times=2, now=True, since='2026-12-04')]
           + [item(f'{100000 + i}', times=2, now=True, since='2026-12-01') for i in range(4)]},
 }
+RESEARCH_MOVES = {'v': 1, 'generated_at': RESEARCH_SUMMARY['generated_at'], 'f': {
+    'from': '2026-11-05', 'to': '2026-12-05', 'days': 30, 'listed': 100, 'moved': 36, 'later': 28, 'earlier': 6,
+    'both': 2, 'moves_later': 34, 'moves_earlier': 9, 'bands': [8, 7, 14, 5], 'median_later': 31, 'median_earlier': 18}}
 # A note of the research page: its key, the question it is in, the element, and the start of its text in English and Finnish.
 RESEARCH_NOTES = [
     ('rsDApprox', 'how-long', '.rs-warn', 'This is an estimate.', 'Tämä on arvio.'),
     ('rsEArchive', 'come-back', '.rs-warn', 'The archive covers', 'Arkisto kattaa'),
     ('rsDShort', 'how-long', '.rs-counts', 'Time from the reported start', 'Aika ilmoitetusta alusta'),
 ]
-RESEARCH_QUESTIONS = ('no-other-pack', 'end-dates', 'this-week', 'how-long', 'come-back')
+RESEARCH_QUESTIONS = ('no-other-pack', 'end-dates', 'date-moves', 'this-week', 'how-long', 'come-back')
 
 
 def research_site(folder):
@@ -355,6 +358,7 @@ def research_site(folder):
                                           encoding='utf-8')
     (folder / 'r').mkdir(exist_ok=True)
     (folder / 'r/summary.json').write_text(json.dumps(RESEARCH_SUMMARY), encoding='utf-8')
+    (folder / 'r/date-moves.json').write_text(json.dumps(RESEARCH_MOVES), encoding='utf-8')
 
 
 REMOVE_NOTE = """([question, selector, start]) => {
