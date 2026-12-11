@@ -212,6 +212,17 @@ function question(q) {
   return {item: add(el('li'), button), panel};
 }
 
+// The date moves of a file of the same build as the summary, else null.
+const movesOf = (m, d) => sameKeys(m, ['v', 'generated_at', 'f']) && m.v === 1 && m.generated_at === d.generated_at && m.f !== null && validF(m.f) ? m.f : null;
+// Puts the date moves into a page that is already shown. The others stay as they are: what is open and where the focus is.
+function addMoves() {
+  const answered = QUESTIONS.filter(q => data[q.key]), at = answered.findIndex(q => q.key === 'f');
+  const next = answered[at + 1], {item, panel} = question(answered[at]);
+  const menu = document.querySelectorAll('.rs-menu')[0], panels = document.querySelectorAll('.rs-panels')[0];
+  menu.insertBefore(item, next ? menu.children[at] : null);
+  panels.insertBefore(panel, next ? panels.children[at] : null);
+  show(fromAddress() === answered[at].id ? answered[at].id : open);
+}
 function render() {
   const t = copy[language], root = $('research');
   if (!ready || !root) return;
@@ -229,19 +240,8 @@ function render() {
     el('p', 'rs-source note', [t.rsSource, data.kanta ? t.rsSourceKela : '', t.rsSourceChanged(dateText(data.snapshot_date))].filter(Boolean).join(' ')));
   show(open);
 }
-// The date moves of a file of the same build as the summary, else null.
-const movesOf = (m, d) => sameKeys(m, ['v', 'generated_at', 'f']) && m.v === 1 && m.generated_at === d.generated_at && m.f !== null && validF(m.f) ? m.f : null;
-// Puts the date moves into a page that is already shown. The others stay as they are: what is open and where the focus is.
-function addMoves() {
-  const answered = QUESTIONS.filter(q => data[q.key]), at = answered.findIndex(q => q.key === 'f');
-  const next = answered[at + 1], {item, panel} = question(answered[at]);
-  const menu = document.querySelectorAll('.rs-menu')[0], panels = document.querySelectorAll('.rs-panels')[0];
-  menu.insertBefore(item, next ? menu.children[at] : null);
-  panels.insertBefore(panel, next ? panels.children[at] : null);
-  show(fromAddress() === answered[at].id ? answered[at].id : open);
-}
-// The page is drawn as soon as the summary has settled. The date moves have a file of their own that never holds it back.
 function loadResearch() {
+  // The page is drawn as soon as the summary has settled. The date moves have a file of their own that never holds it back.
   let moves = null;
   fetchJson('r/date-moves.json').then(m => {
     moves = m;
