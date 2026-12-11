@@ -245,9 +245,11 @@ test('every line style that the timeline draws is named under it, and no other',
   assert.deepEqual(keyOf(page('fi', {...EVENT, gaps: [gap]})), ['Katkoviiva: aika yrityksen arvioon asti.', 'Pisteviiva: tältä ajalta ei ole tietoa.']);
   assert.deepEqual(keyOf(page('en', {...EVENT, Valid: 'E', UnavailableFrom: day(5)})), ['Dashed line: reported time that the data does not confirm yet.']);
   assert.deepEqual(keyOf(page('en', {...EVENT, EndingDate: day(-3), last_seen: day(0)})), ['Solid line: the reported period so far.', 'Dark line: time after the estimate date.']);
-  assert.deepEqual(keyOf(page('en', {...EVENT, removed_on: '2026-12-01'}))[0], 'Solid line: the reported period.');
+  // A notice that left the list is drawn as of its last capture, so that day counts from today, as the start does: a fixed day comes to precede the start.
+  const gone = {...EVENT, last_seen: day(-1), removed_on: day(0)};
+  assert.deepEqual(keyOf(page('en', gone))[0], 'Solid line: the reported period.');
   // The medicine page says when the notice was seen inside "History", not under the timeline.
-  const left = page('fi', {...EVENT, removed_on: '2026-12-01'}).match(/<section class="panel timeline"[\s\S]*?<\/section>/)[0];
+  const left = page('fi', gone).match(/<section class="panel timeline"[\s\S]*?<\/section>/)[0];
   assert.doesNotMatch(left, /tilannekuv|Ei havaintoja/);
 });
 
