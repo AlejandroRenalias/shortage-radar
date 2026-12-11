@@ -24,8 +24,7 @@ KINDS = {
 
 # What an empty value means.
 FILLED = ('Always filled.', 'Aina täytetty.')
-REGISTER = ('Empty or missing when Fimea’s medicine register does not have the VNR, or gives no value.',
-            'Tyhjä tai puuttuu, jos Fimean lääkerekisterissä ei ole VNR-numeroa tai arvoa.')
+REGISTER = ('Empty or missing: no value in Fimea’s register.', 'Tyhjä tai puuttuu: ei arvoa Fimean rekisterissä.')
 NOTICE = ('Empty when the company gave no date.', 'Tyhjä, jos yritys ei ilmoittanut päivää.')
 NO_GROUP = ('Empty when the package has no substitution group.', 'Tyhjä, jos pakkauksella ei ole vaihtokelpoisuusryhmää.')
 CURRENT = ('Only on notices that are still listed. Missing on notices that have left the list.',

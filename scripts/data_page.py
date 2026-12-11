@@ -46,7 +46,7 @@ def facts(root, capture_days):
 
 def _field(f):
     kind = tx(*d.KINDS[f.kind]) + (f' <span class="dd-values">{escape(f.values)}</span>' if f.values else '')
-    blank = '' if f.blank == d.FILLED else f'<span class="dd-blank">{tx("Blank:", "Tyhjä:")} {tx(*f.blank)}</span>'
+    blank = '' if f.blank == d.FILLED else f'<span class="dd-blank">{tx(*f.blank)}</span>'
     return f'<div class="dd-field"><dt><code>{escape(f.name)}</code><span class="dd-kind">{kind}</span></dt><dd>{tx(*f.meaning)}{blank}</dd></div>'
 
 
@@ -145,7 +145,7 @@ def body(info):
             f'<li>{tx("“No reported shortage” never means available.", "”Ei ilmoitettua häiriötä” ei koskaan tarkoita, että lääkettä on saatavilla.")}</li>'
             f'<li>{tx("The same active substance never means that two medicines are interchangeable.", "Sama vaikuttava aine ei koskaan tarkoita, että kaksi lääkettä ovat vaihtokelpoisia.")}</li></ul></section>'
             f'<nav class="dd-toc" aria-labelledby="dd-toc"><h2 id="dd-toc">{tx("Files", "Tiedostot")}</h2><ul class="links">{toc}</ul></nav>'
-            f'<p class="note">{tx("A field with no “Blank” note is always filled. Other files that the site loads for its own pages are not downloads and can change at any time.", "Kenttä, jolla ei ole ”Tyhjä”-selitystä, on aina täytetty. Muut sivuston omia sivujaan varten lataamat tiedostot eivät ole latauksia, ja ne voivat muuttua milloin tahansa.")}</p>'
+            f'<p class="note">{tx("A grey note says when a field has no value. A field without one is always filled. Other files that the site loads for its own pages are not downloads and can change at any time.", "Harmaa huomautus kertoo, milloin kentällä ei ole arvoa. Muut kentät on aina täytetty. Muut sivuston omia sivujaan varten lataamat tiedostot eivät ole latauksia, ja ne voivat muuttua milloin tahansa.")}</p>'
             + ''.join(_section(*f) for f in files) + '</div>')
 
 

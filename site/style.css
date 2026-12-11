@@ -1437,6 +1437,7 @@ html[data-page="shortages"] .size-note{max-width:72ch;margin:0 0 var(--gap-2);fo
 .dd{padding-block:var(--s5) var(--s6);font-size:17px;line-height:1.5;overflow-wrap:anywhere}
 .dd .dd-box{max-width:760px;margin:var(--s3) 0 var(--s5)}
 .dd .dd-toc .links{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));column-gap:var(--s5)}
+.dd .note{margin-top:var(--s4)}
 .dd-file{padding-top:var(--s5)}
 .dd-links{display:flex;flex-wrap:wrap;column-gap:var(--s5)}
 .dd-facts{margin:var(--s2) 0 var(--s4);max-width:860px}
