@@ -12,6 +12,7 @@ import sys
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 import pytest
@@ -21,14 +22,16 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 sys.path.insert(0, str(ROOT / 'tests'))
 import assets
 import build
+import research
 from test_build import row
+from test_check_pages import RESEARCH_SUMMARY
 
 if os.environ.get('REQUIRE_BROWSER'):
     from playwright import sync_api
 else:
     sync_api = pytest.importorskip('playwright.sync_api')
 
-PAGES = ('index.html', 'shortages.html', 'medicine.html?vnr=012345', 'critical.html', 'trends.html', 'professionals.html')
+PAGES = ('index.html', 'shortages.html', 'medicine.html?vnr=012345', 'critical.html', 'trends.html', 'professionals.html', 'research.html')
 
 
 class Host(SimpleHTTPRequestHandler):
@@ -59,12 +62,22 @@ def sites(tmp_path_factory):
             shutil.copy(file, source / file.name)
     for file in new_source.glob('*.js'):
         file.write_text(re.sub(r'\b(markReady|fetchJson)\b', r'\1Next', file.read_text(encoding='utf-8')), encoding='utf-8')
+    # The research script of the first deploy is the released one: it accepts only the summary file of version 2 with its five questions.
+    shutil.copy(ROOT / 'tests/fixtures/research-v2.js', old_source / 'research.js')
     (new_source / 'style.css').write_text((new_source / 'style.css').read_text(encoding='utf-8') + '\n/* next */\n', encoding='utf-8')
     out = {}
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(build, 'load_snapshots', lambda: ([('2026-11-01', [row()]), ('2026-11-08', [row()])], set()))
         patch.setattr(build, 'read_rss_counts', lambda: [])
         patch.setattr(build, 'register', lambda *args: {'012345': {'name': 'Example'}})
+        # The five released questions get fixed answers, so that the small data publishes a research file; the build writes it.
+        for key in 'abcde':
+            patch.setattr(research, f'question_{key}', lambda *args, key=key: RESEARCH_SUMMARY[key])
+        make = research.build_research
+        patch.setattr(research, 'kanta_medicines', lambda *args: {})
+        patch.setattr(research, 'differences', lambda *args: [])
+        patch.setattr(research, 'build_research', lambda events, history, snapshots, meta, current, packs, members, release, *args, **kw:
+                      make(events, history, snapshots, meta, current, packs, members, SimpleNamespace(version='2026.001'), *args, **kw))
         for name, source in (('old', old_source), ('new', new_source)):
             root = tmp / name
             (root / 'site').mkdir(parents=True)
@@ -114,6 +127,8 @@ def faults(context, url):
         page.wait_for_load_state('networkidle')
     except sync_api.TimeoutError:
         found.append('the page script did not start')
+    if 'research.html' in url and (questions := page.locator('.rs-q').count()) < 5:
+        found.append(f'{questions} research questions')
     if page.evaluate('(() => { const e = document.getElementById("load-error"); return !!e && !e.hidden; })()'):
         found.append('the load error shows')
     page.close()

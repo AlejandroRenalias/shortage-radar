@@ -570,7 +570,7 @@ def test_without_kanta_question_a_is_left_out_and_the_build_goes_on(tmp_path, ca
     site, args = site_of(tmp_path)
     assert publish_research(site, *args, release=None) == []
     doc = json.loads((site / 'r/summary.json').read_text(encoding='utf-8'))
-    assert doc['v'] == 3 and doc['a'] is None and doc['kanta'] is None and doc['b'] is None and doc['c']['new'] == 4 and doc['d'] is None and doc['e'] is None
+    assert doc['v'] == 2 and doc['a'] is None and doc['kanta'] is None and doc['b'] is None and doc['c']['new'] == 4 and doc['d'] is None and doc['e'] is None
     out = capsys.readouterr().out
     assert '::warning::Research question a left out' in out and '::warning::Research question b left out' in out
 
@@ -692,14 +692,33 @@ def test_f_counts_only_the_window_and_only_notices_listed_at_its_start():
     assert (found['listed'], found['moved'], found['later']) == (52, 1, 1)
 
 
-def test_f_needs_continuous_captures_and_enough_notices():
-    gap = days_from('2026-10-01', 20) + days_from('2026-11-05', 25)      # 16 days without a capture: no 30 continuous days
-    assert moved({'a': ends((0, '2027-01-01'), (30, '2027-02-01'), last=44)}, days=gap) is None
-    assert moved(days=days_from('2026-10-01', 30)) is None               # 29 days
+def test_f_without_figures_gives_the_reason():
+    gap = days_from('2026-10-01', 40) + days_from('2026-11-25', 6)       # 16 days without a capture, inside the window
+    assert moved({'a': ends((0, '2027-01-01'), (30, '2027-02-01'), last=44)}, days=gap) == {'reason': 'gap'}
+    around = days_from('2026-10-01', 9) + days_from('2026-10-24', 22)    # 15 days without a capture around the first day, 15 Oct
+    assert moved(days=around) == {'reason': 'start'}
+    assert moved(days=days_from('2026-10-01', 30)) == {'reason': 'history'}      # 29 days
     assert moved(days=days_from('2026-10-01', 31))['days'] == 30
-    assert moved(n=49) is None
-    # No capture near the first day of the window.
-    assert moved(days=days_from('2026-10-01', 9) + days_from('2026-10-20', 22)) is None
+    assert moved(n=49) == {'reason': 'few'}
+
+
+def test_f_reads_the_start_from_the_last_capture_on_or_before_it_and_keeps_30_days():
+    # No capture on 31 Oct or 30 Oct: the list of 31 Oct is the one of 29 Oct, never a window of 29 or 28 days.
+    days = [d for d in days_from('2026-10-01', 61) if d not in ('2026-10-30', '2026-10-31')]
+    snapshots = [(d, [row(f's{k}', end='2027-01-01') for k in range(50)] + ([row('old', end='2027-01-01')] if d <= '2026-10-29' else [])
+                  + ([row('late', end='2027-01-01')] if d >= '2026-11-01' else [])) for d in days]
+    es, history = events(snapshots)
+    found = question_f(es, snapshots, history, end_date_changes)
+    assert (found['from'], found['as_of'], found['to'], found['days'], found['listed']) == ('2026-10-31', '2026-10-29', '2026-11-30', 30, 51)
+
+
+def test_f_has_its_own_file_and_the_summary_keeps_the_released_shape(tmp_path):
+    site, args = site_of(tmp_path)
+    assert publish_research(site, *args, release=None, end_date_changes=end_date_changes) == []
+    summary = json.loads((site / 'r/summary.json').read_text(encoding='utf-8'))
+    assert set(summary) == {'v', 'archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked', 'kanta', 'a', 'b', 'c', 'd', 'e'}
+    moves = json.loads((site / 'r/date-moves.json').read_text(encoding='utf-8'))
+    assert moves == {'v': 1, 'generated_at': summary['generated_at'], 'f': {'reason': 'history'}}
 
 
 def test_f_leaves_a_change_across_a_long_gap_to_the_build_rule():

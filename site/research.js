@@ -1,5 +1,6 @@
 // Research: a menu of questions with one answer open at a time, from r/summary.json (scripts/research.py). Read only.
-// One request. The file is checked field by field (shape, types, and that its numbers agree with each other); anything else shows the one
+// Date moves are in a file of their own (r/date-moves.json): without it, or with one of another build, only that question is left out.
+// Each file is checked field by field (shape, types, and that its numbers agree with each other); anything else shows the one
 // neutral message. A question that the file does not answer (null) is not in the menu. Nothing is shown before the request has settled.
 // Every text from the data is put in with textContent, never as HTML.
 const isObject = x => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -53,18 +54,24 @@ function validE(e) {
     && realDate(e.first_capture) && realDate(e.last_capture) && isCount(e.days) && isCount(e.unlisted)
     && validRows(e.rows, ['times', 'now', 'since'], r => Number.isInteger(r.times) && r.times >= 2 && typeof r.now === 'boolean' && realDate(r.since)) && sum(e.rows.map(r => r.packs)) + e.unlisted === e.count;
 }
+// Why there are no figures of the date moves: the key of the sentence. 'stale' is decided here, when the page is read.
+const NO_MOVES = {history: 'rsFNoHistory', gap: 'rsFNoGap', start: 'rsFNoStart', few: 'rsFNoFew', stale: 'rsFNoStale'};
+// The newest capture is not current: the shortage file or the last check is stale by the rule of the page banner (lib.js, renderChrome).
+const staleList = d => staleSources(d.source_metadata).some(x => x.file === 'shortages') || (freshnessInfo(d).stale && !(d.last_checked && d.snapshot_date > d.last_checked));
+const noMoves = f => f.reason || (staleList(data) ? 'stale' : '');
 function validF(f) {
+  if (isObject(f) && 'reason' in f) return sameKeys(f, ['reason']) && f.reason !== 'stale' && Object.keys(NO_MOVES).includes(f.reason);
   const counts = ['days', 'listed', 'moved', 'later', 'earlier', 'both', 'moves_later', 'moves_earlier'];
-  return sameKeys(f, [...counts, 'from', 'to', 'since', 'bands', 'median_later', 'median_earlier']) && counts.every(k => isCount(f[k])) && ['from', 'to', 'since'].every(k => realDate(f[k]))
-    && f.since <= f.from && f.from < f.to && f.listed > 0 && f.later + f.earlier + f.both === f.moved && f.moved <= f.listed
+  return sameKeys(f, [...counts, 'from', 'as_of', 'to', 'since', 'bands', 'median_later', 'median_earlier']) && counts.every(k => isCount(f[k])) && ['from', 'as_of', 'to', 'since'].every(k => realDate(f[k]))
+    && f.since <= f.as_of && f.as_of <= f.from && f.from < f.to && f.listed > 0 && f.later + f.earlier + f.both === f.moved && f.moved <= f.listed
     && Array.isArray(f.bands) && f.bands.length === 4 && f.bands.every(isCount) && sum(f.bands) === f.moves_later
     && (f.moves_later ? isCount(f.median_later) : f.median_later === null) && (f.moves_earlier ? isCount(f.median_earlier) : f.median_earlier === null);
 }
 function validData(d) {
-  if (!sameKeys(d, ['v', 'archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked', 'kanta', 'a', 'b', 'c', 'd', 'e', 'f'])) return false;
-  if (d.v !== 3 || !realDate(d.archive_start) || !realDate(d.snapshot_date) || !isObject(d.source_metadata) || !isString(d.generated_at) || !(d.last_checked === null || realDate(d.last_checked))) return false;
+  if (!sameKeys(d, ['v', 'archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked', 'kanta', 'a', 'b', 'c', 'd', 'e'])) return false;
+  if (d.v !== 2 || !realDate(d.archive_start) || !realDate(d.snapshot_date) || !isObject(d.source_metadata) || !isString(d.generated_at) || !(d.last_checked === null || realDate(d.last_checked))) return false;
   if (d.a === null ? d.kanta !== null : !(sameKeys(d.kanta, ['version']) && isString(d.kanta.version))) return false;
-  const tests = {a: validA, b: validB, c: validC, d: validD, e: validE, f: validF};
+  const tests = {a: validA, b: validB, c: validC, d: validD, e: validE};
   return Object.entries(tests).every(([k, test]) => d[k] === null || test(d[k])) && Object.keys(tests).some(k => d[k] !== null);
 }
 
@@ -132,15 +139,17 @@ const QUESTIONS = [
       el('p', 'rs-counts', t.rsBShort(n(b.n), shortDate(b.from, year), dateText(b.to))), rows,
       method([t.rsBHow, t.rsBWindow(dateText(b.first_capture), dateText(b.last_capture))])];
   }},
-  {key: 'f', id: 'date-moves', text: 'rsF', value: f => percent(f.moved, f.listed), menuText: f => copy[language].rsFMenu(numberText(f.days)), body(f) {
+  {key: 'f', id: 'date-moves', text: 'rsF', value: f => noMoves(f) ? '–' : percent(f.moved, f.listed), menuText: f => noMoves(f) ? copy[language].rsFNoMenu : copy[language].rsFMenu(numberText(f.days)), body(f) {
+    if (noMoves(f)) return [el('p', 'rs-warn', copy[language][NO_MOVES[noMoves(f)]])];
     const t = copy[language], n = numberText, year = f.to.slice(0, 4), from = shortDate(f.from, year);
     const line = (label, fact, k) => add(el('li'), add(el('div', 'rs-what'), el('span', 'rs-label', label), fact ? el('span', 'rs-meta', fact) : null), el('span', 'rs-val', n(k)));
     const table = (head, rows) => add(el('div'), add(el('p', 'rs-lh'), el('span', null, head[0]), el('span', null, head[1])), add(el('ul', 'rs-rows'), ...rows));
     const medians = [f.moves_later ? t.rsFMedianLater(n(f.median_later), n(f.moves_later)) : '', f.moves_earlier ? t.rsFMedianEarlier(n(f.median_earlier), n(f.moves_earlier)) : ''].filter(Boolean).join(' ');
     return [el('p', 'rs-answer', t.rsFAnswer(from, n(f.listed), n(f.moved), percent(f.moved, f.listed), n(f.days), shortDate(f.to, year))),
       table([t.rsFDirection, t.rsFNotices], [line(t.rsFLater, t.rsFLaterFact, f.later), line(t.rsFEarlier, t.rsFEarlierFact, f.earlier), line(t.rsFBoth, t.rsFBothFact, f.both)]),
-      f.moves_later ? table([t.rsFHowFar, t.rsFMoves], [t.rsFBand1, t.rsFBand2, t.rsFBand3, t.rsFBand4].map((label, i) => line(label, i === 2 ? t.rsFBand3Fact : '', f.bands[i]))) : null,
-      medians ? el('p', 'rs-counts rs-after', medians) : null, el('p', medians ? 'rs-counts' : 'rs-counts rs-after', t.rsFCounted(from)), el('p', 'rs-counts', t.rsFLower(dateText(f.since))), el('p', 'rs-counts', t.rsFStock),
+      f.moves_later ? table([t.rsFHowFar, t.rsFMoves], [t.rsFBand1, t.rsFBand2, t.rsFBand3, t.rsFBand4].map((label, i) => line(label, '', f.bands[i]))) : null,
+      medians ? el('p', 'rs-counts rs-after', medians) : null, el('p', medians ? 'rs-counts rs-warn' : 'rs-counts rs-warn rs-after', [t.rsFCounted(from), f.as_of === f.from ? '' : t.rsFAsOf(shortDate(f.as_of, year))].filter(Boolean).join(' ')),
+      el('p', 'rs-counts rs-warn', t.rsFLower(dateText(f.since))), el('p', 'rs-counts rs-warn', t.rsFStock),
       method([t.rsFHow, t.rsFTrends])];
   }},
   {key: 'c', id: 'this-week', text: 'rsC', value: c => `${numberText(c.new)} / ${numberText(c.left)}`, body(c) {
@@ -215,12 +224,13 @@ function render() {
   show(open);
 }
 function loadResearch() {
-  fetchJson('r/summary.json').then(d => {
+  const moves = fetchJson('r/date-moves.json').catch(() => null);
+  fetchJson('r/summary.json').then(d => moves.then(m => {
     // The same small file carries the source dates for the page chrome, but only a file that passes every check is used at all.
-    data = validData(d) ? d : null;
+    data = validData(d) ? {...d, f: sameKeys(m, ['v', 'generated_at', 'f']) && m.v === 1 && m.generated_at === d.generated_at && m.f !== null && validF(m.f) ? m.f : null} : null;
     if (data) { try { renderChrome(d); } catch (_) {} }
     ready = true; render();
-  }, () => { ready = true; render(); });
+  }), () => { ready = true; render(); });
 }
 if (typeof document !== 'undefined' && document.documentElement.dataset && document.documentElement.dataset.page === 'research') {
   start(render);

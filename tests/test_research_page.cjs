@@ -30,14 +30,13 @@ const item = (vnr, extra) => Object.assign({vnr, name: {fi: 'Ketiapiini', en: 'Q
 const rows = (n, extra) => Array.from({length: n}, (_, i) => item(String(100000 + i), extra));
 function sample() {
   return {
-    v: 3, archive_start: '2024-11-18', snapshot_date: '2026-12-05', source_metadata: {}, generated_at: '2026-12-05T05:00:00+00:00', last_checked: null, kanta: {version: '2026.024'},
+    v: 2, archive_start: '2024-11-18', snapshot_date: '2026-12-05', source_metadata: {}, generated_at: '2026-12-05T05:00:00+00:00', last_checked: null, kanta: {version: '2026.024'},
     a: {count: 7, total: 40, rows: rows(7, {end: '2027-04-19'})},
     b: {n: 100, within: 54, within_after: 40, later: 40, later_listed: 25, earlier: 6, median_late: 35, from: '2026-09-15', to: '2026-11-21', first_capture: '2026-09-15', last_capture: '2026-12-05'},
     d: {first_capture: '2026-09-15', last_capture: '2026-12-05', median: 47, lower: 41, upper: 53, periods: 1200, ended: 545, listed_age: 94,
         groups: [{code: 'C', median: 43, lower: 33, upper: 59, periods: 169, listed: 82}, {code: 'J', median: 63, lower: 30, upper: 92, periods: 89, listed: 52}, {code: 'N', median: 56, lower: 41, upper: null, periods: 299, listed: 185}]},
     e: {count: 8, now: 6, median_away: 28, first_capture: '2026-09-15', last_capture: '2026-12-05', days: 81, unlisted: 1,
         rows: [item('400000', {times: 3, now: false, since: '2026-10-27'}), item('400001', {packs: 2, times: 2, now: true, since: '2026-12-04'}), ...rows(5, {times: 2, now: true, since: '2026-12-01'}).slice(0, 4)]},
-    f: null,
     c: {from: '2026-11-28', to: '2026-12-05', days: 7, new: 3, left: 2, upcoming: 1, reached: 1, new_unlisted: 0, left_unlisted: 0,
         new_rows: [item('200000', {date: '2026-12-08', upcoming: true, no_other: true}), item('200001', {packs: 2, date: '2026-11-30', upcoming: false, no_other: false})],
         left_rows: [item('300000', {date: '2026-12-05', reached: true}), item('300001', {date: '2026-12-05', reached: false})]},
@@ -46,13 +45,16 @@ function sample() {
 const clone = x => JSON.parse(JSON.stringify(x));
 const nb = s => s.replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
 
-async function flow(answer, lang = 'en') {
+// `moves` is the answer for r/date-moves.json: its content, or nothing for a file that is not there.
+async function flow(answer, lang = 'en', moves) {
   const pending = {};
   doc.root = new Node('div'); doc.root.textContent = 'LOADING';
   ctx.fetch = url => new Promise((resolve, reject) => { pending[url] = {resolve, reject}; });
   run(`language='${lang}'; data=null; ready=false; open=''; renderChrome = () => {}`);
   run('loadResearch()');
   const before = doc.root.textContent;
+  if (moves) pending['r/date-moves.json'].resolve({ok: true, json: () => Promise.resolve(moves)});
+  else pending['r/date-moves.json'].resolve({ok: false});
   if (answer === 'reject') pending['r/summary.json'].reject(new Error('network'));
   else if (answer === 'status') pending['r/summary.json'].resolve({ok: false});
   else pending['r/summary.json'].resolve({ok: true, json: () => Promise.resolve(answer)});
@@ -65,7 +67,7 @@ const state = () => [buttons().map(b => b.attrs['aria-expanded']).join(), panels
 
 test('the menu has a real button for each question, and one answer is open at a time', async () => {
   const f = await flow(sample());
-  assert.deepEqual(f.requests, ['r/summary.json']);
+  assert.deepEqual(f.requests.sort(), ['r/date-moves.json', 'r/summary.json']);
   assert.equal(f.before, 'LOADING');
   assert.equal(buttons().length, 5);
   for (const [i, b] of buttons().entries()) {
@@ -241,26 +243,71 @@ test('no list row is styled under 16px, and the open question and the focus are 
   assert.match(css, /\.rs-q:focus-visible\{outline:3px/);
 });
 
-const moves = {from: '2026-11-05', to: '2026-12-05', days: 30, since: '2026-09-15', listed: 746, moved: 271, later: 209, earlier: 41, both: 21,
+const moves = {from: '2026-11-05', as_of: '2026-11-05', to: '2026-12-05', days: 30, since: '2026-09-15', listed: 746, moved: 271, later: 209, earlier: 41, both: 21,
   moves_later: 263, moves_earlier: 72, bands: [60, 53, 109, 41], median_later: 31, median_earlier: 18};
+const day = ago => new Date(Date.now() - ago * 86400000).toISOString().slice(0, 10);
+// A summary checked today, and a date-moves file of the same build.
+const fresh = more => Object.assign(sample(), {last_checked: day(0)}, more);
+const movesFile = (f, d) => ({v: 1, generated_at: d.generated_at, f});
+const ids = () => buttons().map(b => b.attrs['data-q']);
+const WITH_MOVES = ['no-other-pack', 'end-dates', 'date-moves', 'this-week', 'how-long', 'come-back'];
+const WITHOUT = WITH_MOVES.filter(id => id !== 'date-moves');
 
 test('end date moves: the numbers, what was counted and its limits, in both languages', async () => {
-  for (const [lang, expected] of [['en', [/On 5 Nov, 746 notices were on the list\. 271 of them \(36%\) got a new estimated end date within 30 days, by 5 Dec\./, /do not say whether the current estimate will hold/, /lower limits.*continuous from 15 Sep 2026/, /does not show pharmacy stock/]],
-    ['fi', [/Listalla 5\.11\. oli 746 ilmoitusta\. Niistä 271 \(36 %\) sai uuden arvioidun päättymispäivän 30 päivässä, 5\.12\. mennessä\./, /eivät kerro, pitääkö nykyinen arvio/, /alarajoja.*yhtäjaksoisia/, /ei näytä apteekkien varastotietoja/]]]) {
-    const d = sample(); d.f = moves;
-    await flow(d, lang);
-    assert.deepEqual(buttons().map(b => b.attrs['data-q']), ['no-other-pack', 'end-dates', 'date-moves', 'this-week', 'how-long', 'come-back']);
+  for (const [lang, expected] of [['en', [/On 5 Nov, 746 notices were on the list\. 271 of them \(36%\) got a new estimated end date within 30 days, by 5 Dec\./, /do not say whether the current estimate will hold/,
+    /number of notices that got a new date is a lower limit.*Which way and how far are what the saved captures show.*Since 15 Sep 2026, saved captures are at most 14 days apart/, /does not show pharmacy stock/,
+    /15–30 days.*31–90 days.*Over 90 days/, /At least half of the moves to a later date were 31 days or less/]],
+    ['fi', [/Listalla 5\.11\. oli 746 ilmoitusta\. Niistä 271 \(36 %\) sai uuden arvioidun päättymispäivän 30 päivässä, 5\.12\. mennessä\./, /eivät kerro, pitääkö nykyinen arvio/,
+      /määrä on alaraja.*Suunta ja siirron pituus ovat se, mitä tallennukset näyttävät.*enintään 14 päivää/, /ei näytä apteekkien varastotietoja/, /31–90 päivää.*Yli 90 päivää/, /Vähintään puolet siirroista myöhemmäksi/]]]) {
+    const d = fresh();
+    await flow(d, lang, movesFile(moves, d));
+    assert.deepEqual(ids(), WITH_MOVES);
     const panel = panels()[2], text = nb(panel.textContent);
     for (const re of expected) assert.match(text, re);
+    assert.doesNotMatch(text, /continuous|yhtäjaksoi|3 months|3 kuukautta|saved capture of|tehdystä tallennuksesta/);
     assert.deepEqual(panel.byClass('rs-val').map(n => n.textContent), ['209', '41', '21', '60', '53', '109', '41']);
-    assert.equal(panel.find('a').length, 0);
+    assert.equal(panel.byClass('rs-warn').length, 3);
+  }
+  const d = fresh();
+  await flow(d, 'en', movesFile({...moves, as_of: '2026-11-02'}, d));
+  assert.match(nb(panels()[2].textContent), /The list of that day is read from the saved capture of 2 Nov\./);
+  run("language='en'");
+});
+
+test('end date moves: without figures the question stays and says why, in both languages', async () => {
+  const old = new Date(Date.now() - 4 * 86400000).toUTCString();
+  const cases = [
+    [fresh(), {reason: 'history'}, /do not yet cover 30 days/, /eivät vielä kata 30 päivää/],
+    [fresh(), {reason: 'gap'}, /more than 14 days apart/, /väli on ollut yli 14 päivää/],
+    [fresh(), {reason: 'start'}, /close enough to the start/, /jakson alun läheltä/],
+    [fresh(), {reason: 'few'}, /fewer than 50 notices/, /alle 50 ilmoitusta/],
+    [fresh({source_metadata: {shortages_last_modified: old}}), moves, /not up to date/, /eivät ole ajan tasalla/],
+    [fresh({last_checked: day(5), snapshot_date: day(6)}), moves, /not up to date/, /eivät ole ajan tasalla/],
+  ];
+  for (const [d, f, en, fi] of cases) {
+    for (const [lang, re] of [['en', en], ['fi', fi]]) {
+      await flow(d, lang, movesFile(f, d));
+      assert.deepEqual(ids(), WITH_MOVES);
+      assert.match(nb(panels()[2].textContent), re);
+      assert.equal(panels()[2].byClass('rs-val').length, 0);
+      assert.match(nb(buttons()[2].textContent), lang === 'en' ? /– no figures now/ : /– ei lukuja nyt/);
+    }
   }
   run("language='en'");
 });
 
-test('end date moves: numbers that do not agree are not shown', async () => {
-  for (const change of [{moved: 272}, {bands: [60, 53, 109, 42]}, {median_earlier: null}, {since: '2026-11-06'}, {listed: 0}]) {
-    const d = sample(); d.f = {...moves, ...change};
-    assert.match((await flow(d)).text, /The answers cannot be shown now/, JSON.stringify(change));
+test('end date moves: an old capture of an unchanged file that was checked now is not stale', async () => {
+  const d = fresh({snapshot_date: '2026-12-05', source_metadata: {shortages_last_modified: new Date().toUTCString()}});
+  await flow(d, 'en', movesFile(moves, d));
+  assert.match(nb(panels()[2].textContent), /271 of them/);
+});
+
+test('end date moves: without a usable file of the same build the other five questions are shown', async () => {
+  const d = fresh();
+  for (const file of [undefined, {...movesFile(moves, d), generated_at: 'other'}, movesFile(null, d),
+    ...[{moved: 272}, {bands: [60, 53, 109, 42]}, {median_earlier: null}, {since: '2026-11-06'}, {as_of: '2026-11-06'}, {listed: 0}].map(change => movesFile({...moves, ...change}, d)),
+    movesFile({reason: 'stale'}, d), movesFile({reason: 'other'}, d)]) {
+    await flow(d, 'en', file);
+    assert.deepEqual(ids(), WITHOUT, JSON.stringify(file));
   }
 });

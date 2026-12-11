@@ -1,0 +1,212 @@
+// Research: a menu of questions with one answer open at a time, from r/summary.json (scripts/research.py). Read only.
+// One request. The file is checked field by field (shape, types, and that its numbers agree with each other); anything else shows the one
+// neutral message. A question that the file does not answer (null) is not in the menu. Nothing is shown before the request has settled.
+// Every text from the data is put in with textContent, never as HTML.
+const isObject = x => !!x && typeof x === 'object' && !Array.isArray(x);
+const sameKeys = (o, keys) => isObject(o) && Object.keys(o).length === keys.length && keys.every(k => k in o);
+const isString = x => typeof x === 'string';
+const isCount = x => Number.isInteger(x) && x >= 0;
+const SHOWN = 5;           // rows of a list before "Show all"
+const ONE_COLUMN = 899;    // up to this width the answer is under the menu
+let data = null, ready = false, open = '';   // ready: the request has settled; data stays null when it could not be used
+
+function realDate(x) {
+  if (!isString(x) || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(x)) return false;
+  const t = new Date(x + 'T00:00:00Z');
+  return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === x;
+}
+const sum = list => list.reduce((a, b) => a + b, 0);
+
+// ---- Checks of the file
+const ROW = ['vnr', 'name', 'strength', 'form', 'packs'];
+function validRows(rows, extra, test) {
+  return Array.isArray(rows) && rows.every(r => sameKeys(r, [...ROW, ...extra]) && isString(r.vnr) && /^[0-9]{6}$/.test(r.vnr)
+    && sameKeys(r.name, ['fi', 'en']) && isString(r.name.fi) && r.name.fi !== '' && isString(r.name.en) && r.name.en !== ''
+    && isString(r.strength) && r.strength !== '' && isString(r.form) && Number.isInteger(r.packs) && r.packs >= 1 && test(r));
+}
+function validA(a) {
+  return sameKeys(a, ['count', 'total', 'rows']) && isCount(a.count) && isCount(a.total) && a.count <= a.total
+    && validRows(a.rows, ['end'], r => realDate(r.end)) && a.rows.length === a.count;
+}
+function validB(b) {
+  const counts = ['n', 'within', 'within_after', 'later', 'later_listed', 'earlier'];
+  return sameKeys(b, [...counts, 'median_late', 'from', 'to', 'first_capture', 'last_capture']) && counts.every(k => isCount(b[k])) && b.n > 0
+    && b.within + b.later + b.earlier === b.n && b.within_after <= b.within && b.later_listed <= b.later
+    && (b.later ? isCount(b.median_late) : b.median_late === null) && ['from', 'to', 'first_capture', 'last_capture'].every(k => realDate(b[k]));
+}
+function validC(c) {
+  return sameKeys(c, ['from', 'to', 'days', 'new', 'left', 'upcoming', 'reached', 'new_rows', 'left_rows', 'new_unlisted', 'left_unlisted']) && realDate(c.from) && realDate(c.to) && c.from < c.to
+    && ['days', 'new', 'left', 'upcoming', 'reached', 'new_unlisted', 'left_unlisted'].every(k => isCount(c[k])) && c.upcoming <= c.new && c.reached <= c.left
+    && validRows(c.new_rows, ['date', 'upcoming', 'no_other'], r => realDate(r.date) && typeof r.upcoming === 'boolean' && typeof r.no_other === 'boolean')
+    && validRows(c.left_rows, ['date', 'reached'], r => realDate(r.date) && typeof r.reached === 'boolean')
+    && sum(c.new_rows.map(r => r.packs)) + c.new_unlisted === c.new && sum(c.left_rows.map(r => r.packs)) + c.left_unlisted === c.left;
+}
+const maybeDays = x => x === null || isCount(x);
+function validD(d) {
+  return sameKeys(d, ['first_capture', 'last_capture', 'median', 'lower', 'upper', 'periods', 'ended', 'listed_age', 'groups']) && realDate(d.first_capture) && realDate(d.last_capture)
+    && isCount(d.median) && d.median > 0 && maybeDays(d.lower) && maybeDays(d.upper) && isCount(d.periods) && isCount(d.ended) && d.ended <= d.periods && maybeDays(d.listed_age)
+    && Array.isArray(d.groups) && d.groups.every((g, i) => sameKeys(g, ['code', 'median', 'lower', 'upper', 'periods', 'listed']) && isString(g.code) && /^[A-PR-Z]$/.test(g.code)
+      && (i === 0 || d.groups[i - 1].code < g.code) && isCount(g.median) && g.median > 0 && maybeDays(g.lower) && maybeDays(g.upper) && isCount(g.periods) && isCount(g.listed) && g.listed <= g.periods);
+}
+function validE(e) {
+  return sameKeys(e, ['count', 'now', 'median_away', 'first_capture', 'last_capture', 'days', 'rows', 'unlisted']) && isCount(e.count) && isCount(e.now) && e.now <= e.count && maybeDays(e.median_away)
+    && realDate(e.first_capture) && realDate(e.last_capture) && isCount(e.days) && isCount(e.unlisted)
+    && validRows(e.rows, ['times', 'now', 'since'], r => Number.isInteger(r.times) && r.times >= 2 && typeof r.now === 'boolean' && realDate(r.since)) && sum(e.rows.map(r => r.packs)) + e.unlisted === e.count;
+}
+function validData(d) {
+  if (!sameKeys(d, ['v', 'archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked', 'kanta', 'a', 'b', 'c', 'd', 'e'])) return false;
+  if (d.v !== 2 || !realDate(d.archive_start) || !realDate(d.snapshot_date) || !isObject(d.source_metadata) || !isString(d.generated_at) || !(d.last_checked === null || realDate(d.last_checked))) return false;
+  if (d.a === null ? d.kanta !== null : !(sameKeys(d.kanta, ['version']) && isString(d.kanta.version))) return false;
+  const tests = {a: validA, b: validB, c: validC, d: validD, e: validE};
+  return Object.entries(tests).every(([k, test]) => d[k] === null || test(d[k])) && Object.keys(tests).some(k => d[k] !== null);
+}
+
+// ---- Elements: text goes in with textContent only.
+function el(tag, cls, text, attrs) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined && text !== null) n.textContent = text;
+  if (attrs) for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+  return n;
+}
+function add(parent, ...kids) { kids.forEach(k => { if (k) parent.appendChild(k); }); return parent; }
+// "5.12." in Finnish and "5 Dec" in English; the year is written only when it is not the year of the data.
+function shortDate(s, year = data.snapshot_date.slice(0, 4)) {
+  if (s.slice(0, 4) !== year) return dateText(s);
+  const [, m, d] = s.split('-').map(Number);
+  return language === 'fi' ? `${d}.${m}.` : dateText(s).slice(0, -5);
+}
+const percent = (k, n) => copy[language].rsPercent(numberText(Math.round(100 * k / n)));
+
+// One row of a list: the medicine (a link to one of its packages), what tells it apart, and one value on the right.
+function row(r, facts, value) {
+  const name = nameWithStrength({name: r.name[language], strength: r.strength, pack: ''});
+  const link = el('a', 'rs-name', name, {href: `medicine.html?vnr=${r.vnr}`});
+  const meta = el('span', 'rs-meta', [r.form ? formText(r.form) : '', ...facts].filter(Boolean).join(', '));
+  return add(el('li'), add(el('div', 'rs-what'), link, meta), el('span', 'rs-val', value));
+}
+// A list under its two column names: the first rows, and the rest behind "Show all".
+function rowList(head, rows, showAll) {
+  const t = copy[language];
+  if (!rows.length) return add(el('div'), el('p', 'rs-none', t.rsNone));
+  const list = items => add(el('ul', 'rs-rows'), ...items);
+  const more = rows.length > SHOWN ? add(el('details', 'rs-more'), el('summary', null, showAll), list(rows.slice(SHOWN))) : null;
+  return add(el('div'), add(el('p', 'rs-lh'), el('span', null, head[0]), el('span', null, head[1])), list(rows.slice(0, SHOWN)), more);
+}
+const method = parts => add(el('details', 'rs-how'), el('summary', null, copy[language].rsHow), ...parts.map(text => el('p', null, text)));
+
+// The packages that have no row because their strength is not known.
+const unlisted = k => k ? el('p', 'rs-counts', copy[language].rsCUnlisted(numberText(k))) : null;
+
+const weeks = days => Math.max(1, Math.round(days / 7));
+// Whole weeks that a claim of "at least" can stand on: never more than the days say (96 days are 13 weeks, not 14; 6 days are no week).
+const fullWeeks = days => Math.floor(days / 7);
+// A lower limit as a length: in whole weeks from 7 days on, in days below that ("at least 6 days", never "at least 1 week").
+const atLeast = (days, long) => copy[language].rsAtLeast(days < 7 ? copy[language].rsDays(days) : long ? copy[language].rsWeeksLong(fullWeeks(days)) : copy[language].rsWeeks(numberText(fullWeeks(days))));
+// The range of a median in weeks, "6–8 wk" (or "6–8 weeks" when `long`); "at least ..." where the upper limit is not known; '' where the lower limit is not known.
+const range = (lower, upper, long) => lower === null ? '' : upper === null ? atLeast(lower, long) : weeks(lower) === weeks(upper) ? ''
+  : (long ? copy[language].rsWeeksLong : copy[language].rsWeeks)(`${numberText(weeks(lower))}–${numberText(weeks(upper))}`);
+
+// ---- The questions, in menu order. A further question is one more entry here and one more key in the file.
+const QUESTIONS = [
+  {key: 'a', id: 'no-other-pack', text: 'rsA', value: a => numberText(a.count), body(a) {
+    const t = copy[language];
+    const rows = a.rows.map(r => row(r, [t.rsPacksListed(numberText(r.packs))], shortDate(r.end)));
+    return [el('p', 'rs-answer', t.rsAAnswer(numberText(a.count), numberText(a.total))), el('p', 'rs-counts', t.rsAShort),
+      rowList([t.rsMedicine, t.rsAEnd], rows, t.rsShowAll(numberText(rows.length))), method([t.rsAHow, t.rsAOrder])];
+  }},
+  {key: 'b', id: 'end-dates', text: 'rsB', mark: 'rsBMark', value: b => percent(b.within, b.n), body(b) {
+    const t = copy[language], n = numberText, year = b.last_capture.slice(0, 4);
+    const outcome = (label, k, fact) => add(el('li'), add(el('div', 'rs-what'), el('span', 'rs-label', label), fact ? el('span', 'rs-meta', fact) : null),
+      el('span', 'rs-val', t.rsBValue(percent(k, b.n), n(k))));
+    const rows = add(el('ul', 'rs-rows'), outcome(t.rsBWithin, b.within, t.rsBWithinFact(n(b.within_after))),
+      outcome(t.rsBLater, b.later, b.later ? t.rsBLaterFact(n(b.later_listed), n(b.median_late)) : ''), outcome(t.rsBEarlier, b.earlier, ''));
+    return [el('p', 'rs-answer', t.rsBAnswer(percent(b.within, b.n))), el('p', 'rs-warn', t.rsBNotProof),
+      el('p', 'rs-counts', t.rsBShort(n(b.n), shortDate(b.from, year), dateText(b.to))), rows,
+      method([t.rsBHow, t.rsBWindow(dateText(b.first_capture), dateText(b.last_capture))])];
+  }},
+  {key: 'c', id: 'this-week', text: 'rsC', value: c => `${numberText(c.new)} / ${numberText(c.left)}`, body(c) {
+    const t = copy[language], n = numberText;
+    const newRows = c.new_rows.map(r => row(r, [r.packs > 1 ? t.rsPacks(n(r.packs)) : '', r.no_other ? t.rsNoOther : ''],
+      (r.upcoming ? t.rsStarts : t.rsStarted)(shortDate(r.date))));
+    const leftRows = c.left_rows.map(r => row(r, [r.packs > 1 ? t.rsPacks(n(r.packs)) : '', r.reached ? t.rsReached : t.rsBefore], shortDate(r.date)));
+    return [el('p', 'rs-answer', t.rsCAnswer(n(c.new), n(c.left), shortDate(c.from), dateText(c.to))), el('p', 'rs-counts', t.rsCShort),
+      el('h3', null, t.rsCNew), rowList([t.rsMedicine, t.rsCStart], newRows, t.rsShowRows(n(newRows.length))), unlisted(c.new_unlisted),
+      el('h3', null, t.rsCLeft), rowList([t.rsMedicine, t.rsCGone], leftRows, t.rsShowRows(n(leftRows.length))), unlisted(c.left_unlisted),
+      method([t.rsCHow(dateText(c.from), n(c.days)), t.rsCRows(n(c.upcoming), n(c.new), n(c.reached), n(c.left))])];
+  }},
+  {key: 'd', id: 'how-long', text: 'rsD', mark: 'rsDMark', value: d => copy[language].rsWeeks(numberText(weeks(d.median))), body(d) {
+    const t = copy[language], n = numberText;
+    const items = d.groups.map(g => {
+      const span = range(g.lower, g.upper);
+      return add(el('li'), add(el('div', 'rs-what'), el('span', 'rs-label', groupName(g.code)),
+        el('span', 'rs-meta', [t.rsDFacts(n(g.periods), n(g.listed)), span ? t.rsDRange(span) : ''].filter(Boolean).join(', '))), el('span', 'rs-val', t.rsWeeks(n(weeks(g.median)))));
+    });
+    const span = range(d.lower, d.upper, true);
+    return [el('p', 'rs-answer', t.rsDAnswer(n(weeks(d.median)), span)), d.listed_age === null ? null : el('p', 'rs-answer', t.rsDAge(atLeast(d.listed_age, true))),
+      el('p', 'rs-counts', t.rsDShort), el('p', 'rs-warn', t.rsDApprox),
+      d.groups.length ? add(el('div'), add(el('p', 'rs-lh'), el('span', null, t.rsDGroup), el('span', null, t.rsDMedian)), add(el('ul', 'rs-rows'), ...items)) : null,
+      method([t.rsDHow(n(d.periods), n(d.ended), n(d.periods - d.ended)), t.rsDWindow(dateText(d.first_capture), dateText(d.last_capture))])];
+  }},
+  {key: 'e', id: 'come-back', text: 'rsE', mark: null, markText: e => copy[language].rsEMark(numberText(e.days)), value: e => numberText(e.count), body(e) {
+    const t = copy[language], n = numberText;
+    const rows = e.rows.map(r => row(r, [r.packs > 1 ? t.rsPacks(n(r.packs)) : '', r.now ? t.rsOnListNow : t.rsNotOnListNow], t.rsETimes(n(r.times))));
+    return [el('p', 'rs-answer', t.rsEAnswer(n(e.count), n(e.now))), el('p', 'rs-counts', t.rsEShort),
+      el('p', 'rs-warn', t.rsEArchive(n(e.days), dateText(e.first_capture), dateText(e.last_capture))),
+      rowList([t.rsMedicine, t.rsEPeriods], rows, t.rsShowRows(n(rows.length))), unlisted(e.unlisted),
+      method([t.rsEHow, e.median_away === null ? '' : t.rsEAway(n(e.median_away))].filter(Boolean))];
+  }}
+];
+
+// Opens one question: its button says so (aria-expanded) and its panel is the only one shown.
+function show(id) {
+  open = id;
+  document.querySelectorAll('.rs-q').forEach(b => b.setAttribute('aria-expanded', String(b.getAttribute('data-q') === id)));
+  document.querySelectorAll('.rs-panel').forEach(p => { p.hidden = p.getAttribute('data-q') !== id; });
+}
+function choose(id) {
+  show(id);
+  try { history.replaceState(null, '', '#' + id); } catch (_) {}
+  // On a narrow screen the answer is below the menu: bring it into view. The focus stays on the button.
+  const panel = $('rs-panel-' + id);
+  if (panel && panel.scrollIntoView && typeof matchMedia === 'function' && matchMedia(`(max-width:${ONE_COLUMN}px)`).matches) panel.scrollIntoView({block: 'start'});
+}
+const fromAddress = () => (typeof location !== 'undefined' && location.hash || '').slice(1);
+
+function render() {
+  const t = copy[language], root = $('research');
+  if (!ready || !root) return;
+  root.replaceChildren();
+  if (!data) { root.appendChild(el('p', 'state', t.rsUnavailable)); return; }
+  const answered = QUESTIONS.filter(q => data[q.key]);
+  if (!answered.some(q => q.id === open)) open = (answered.find(q => q.id === fromAddress()) || answered[0]).id;
+  const menu = el('ul', 'rs-menu'), panels = el('div', 'rs-panels');
+  answered.forEach(q => {
+    const found = data[q.key];
+    const button = el('button', 'rs-q', null, {type: 'button', 'data-q': q.id, 'aria-controls': 'rs-panel-' + q.id});
+    add(button, el('span', 'rs-ql', t[q.text + 'Title']), add(el('span', 'rs-qv'), el('span', 'rs-qn', q.value(found)), el('span', 'rs-qs', t[q.text + 'Menu'])));
+    button.addEventListener('click', () => choose(q.id));
+    add(menu, add(el('li'), button));
+    const panel = el('section', 'rs-panel', null, {id: 'rs-panel-' + q.id, 'data-q': q.id, 'aria-labelledby': 'rs-title-' + q.id});
+    const mark = q.markText ? q.markText(found) : q.mark ? t[q.mark] : null;
+    add(panel, el('h2', null, t[q.text + 'Title'], {id: 'rs-title-' + q.id}), mark ? el('p', 'rs-mark', mark) : null, ...q.body(found));
+    add(panels, panel);
+  });
+  add(root, add(el('div', 'rs-split'), add(el('nav', null, null, {'aria-label': t.rsMenuLabel}), menu), panels),
+    el('p', 'rs-source note', [t.rsSource, data.kanta ? t.rsSourceKela : '', t.rsSourceChanged(dateText(data.snapshot_date))].filter(Boolean).join(' ')));
+  show(open);
+}
+function loadResearch() {
+  fetchJson('r/summary.json').then(d => {
+    // The same small file carries the source dates for the page chrome, but only a file that passes every check is used at all.
+    data = validData(d) ? d : null;
+    if (data) { try { renderChrome(d); } catch (_) {} }
+    ready = true; render();
+  }, () => { ready = true; render(); });
+}
+if (typeof document !== 'undefined' && document.documentElement.dataset && document.documentElement.dataset.page === 'research') {
+  start(render);
+  if (typeof addEventListener === 'function') addEventListener('hashchange', () => { if (data && QUESTIONS.some(q => q.id === fromAddress() && data[q.key])) show(fromAddress()); });
+  loadResearch();
+  markReady();
+}
