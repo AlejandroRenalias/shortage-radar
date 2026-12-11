@@ -280,10 +280,10 @@ test('end date moves: the numbers, what was counted and its limits, in both lang
 test('end date moves: without figures the question stays and says why, in both languages', async () => {
   const old = new Date(Date.now() - 4 * 86400000).toUTCString();
   const cases = [
-    [fresh(), {reason: 'history'}, /do not yet cover 30 days/, /eivät vielä kata 30 päivää/],
-    [fresh(), {reason: 'gap'}, /more than 14 days apart/, /väli on ollut yli 14 päivää/],
-    [fresh(), {reason: 'start'}, /close enough to the start/, /jakson alun läheltä/],
-    [fresh(), {reason: 'few'}, /fewer than 50 notices/, /alle 50 ilmoitusta/],
+    [fresh(), {reason: 'history'}, /do not yet cover about 30 days/, /eivät vielä kata noin 30 päivää/],
+    [fresh(), {reason: 'gap'}, /gap of more than 14 days between saved captures/, /tallennusten väli on yli 14 päivää/],
+    [fresh(), {reason: 'start'}, /close enough to the start of the comparison/, /vertailun alun läheltä/],
+    [fresh(), {reason: 'few'}, /fewer than 50 notices/, /vertailun alussa listalla oli alle 50 ilmoitusta/],
     [fresh({source_metadata: {shortages_last_modified: old}}), moves, /not up to date/, /eivät ole ajan tasalla/],
     [fresh({last_checked: day(5), snapshot_date: day(6)}), moves, /not up to date/, /eivät ole ajan tasalla/],
   ];
