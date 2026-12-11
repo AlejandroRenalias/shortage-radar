@@ -29,7 +29,20 @@ WORKFLOW = ROOT / '.github/workflows/test.yml'
     (('M', '.github/workflows/test.yml'), True),                              # the workflow
     (('A', 'requirements.txt'), True),
     (('A', 'pyproject.toml'), True),
+    (('M', 'pytest.ini'), True),                                              # pytest configuration at the root
+    (('A', '.pytest.ini'), True),
+    (('A', 'pytest.toml'), True),
+    (('A', '.pytest.toml'), True),
+    (('M', 'tests/pytest.ini'), True),                                        # and under tests/
+    (('A', 'tests/.pytest.ini'), True),
+    (('A', 'tests/pytest.toml'), True),
+    (('A', 'tests/.pytest.toml'), True),
+    (('A', 'tests/pyproject.toml'), True),
+    (('A', 'tests/tox.ini'), True),
+    (('A', 'tests/setup.cfg'), True),
     (('M', 'scripts/build.py'), False),                                       # a data-pipeline script only
+    (('M', 'docs/pytest.md'), False),                                         # a nearby file that pytest does not read
+    (('M', 'tests/notes.md'), False),
     (('M', 'scripts/fetch_register.py'), False),
     (('M', 'data/source/last-check.json'), False),
     (('M', 'tests/test_build.py'), False),

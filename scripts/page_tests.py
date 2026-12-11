@@ -22,7 +22,10 @@ SCRIPTS = ('assets', 'changes', 'check_elements', 'check_layout', 'check_pages',
 # `*` also matches `/`: site/*.js is every script file under site/.
 PATTERNS = (*(f'scripts/{name}.py' for name in SCRIPTS), 'tests/test_check_pages.py', 'tests/conftest.py', 'design-checks/*',
             '.github/workflows/test.yml', 'site/*.js', 'site/*.css', 'site/fonts/*',
-            'requirements*.txt', 'pyproject.toml', 'setup.cfg', 'tox.ini', 'pytest.ini', 'conftest.py')
+            'requirements*.txt', 'pyproject.toml', 'setup.cfg', 'tox.ini', 'pytest.ini', 'conftest.py',
+            # pytest reads the first of these in the root and in tests/ (its rootdir and test-path search).
+            '.pytest.ini', 'pytest.toml', '.pytest.toml', 'tests/pytest.ini', 'tests/.pytest.ini', 'tests/pytest.toml',
+            'tests/.pytest.toml', 'tests/pyproject.toml', 'tests/tox.ini', 'tests/setup.cfg')
 
 
 def is_relevant(path):
