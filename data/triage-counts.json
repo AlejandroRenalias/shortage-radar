@@ -200,6 +200,16 @@
    "nogroup": 102,
    "vet": 41,
    "critical": 75
+  },
+  {
+   "date": "2026-12-12",
+   "register_date": "2026-12-12",
+   "total": 747,
+   "substitute": 527,
+   "no_alternative": 77,
+   "nogroup": 103,
+   "vet": 40,
+   "critical": 77
   }
  ]
 }
