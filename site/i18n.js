@@ -1008,7 +1008,7 @@ const copy = {
     navEuList: "EU-lista",
     navAbout: "Tietoa",
     title_index: "Saatavuustutka: lääkkeiden saatavuushäiriöt Suomessa",
-    desc_index: "Onko lääkkeelläsi saatavuushäiriö? Hae Fimean listalta ilmoitetut saatavuushäiriöt ja katso ilmoitettu alkamispäivä ja yrityksen arvioima päättymispäivä.",
+    desc_index: "Onko lääkkeelläsi saatavuushäiriö? Hae Fimean listalta ilmoitetut saatavuushäiriöt ja toimitushäiriöt ja katso ilmoitettu alkamispäivä ja yrityksen arvioima päättymispäivä.",
     title_shortages: "Lääkkeiden saatavuushäiriöt Suomessa | Saatavuustutka",
     desc_shortages: "Hae ja rajaa Fimean saatavuushäiriölistalla olevat lääkepakkaukset. Näet alkamispäivät ja yrityksen arvioimat päättymispäivät.",
     title_medicine: "Lääke | Saatavuustutka",

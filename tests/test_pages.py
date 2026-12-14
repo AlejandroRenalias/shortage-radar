@@ -60,9 +60,10 @@ def test_each_page_has_one_h1_a_skip_link_main_and_its_own_canonical_and_csp():
         assert 'class="skip-link" href="#main"' in html and '<main id="main"' in html
         assert 'name="referrer" content="no-referrer"' in html
         assert "default-src 'self'" in html and 'script-src \'self\'' in html and '<script>' not in html
-        expected = page_url(f)
-        assert f'<link rel="canonical" href="{expected}">' in html
-        assert f'property="og:url" content="{expected}"' in html
+        if f not in ('medicine.html', 'group.html', 'medicines.html'):  # noindex: tests/test_search_visibility.py
+            expected = page_url(f)
+            assert f'<link rel="canonical" href="{expected}">' in html
+            assert f'property="og:url" content="{expected}"' in html
         assert 'og:image:width" content="1200"' in html
     # Only the pages with a search form that sends the visitor elsewhere may submit forms.
     assert "form-action 'self'" in out['professionals.html'] and "form-action 'self'" in out['medicine.html'] and "form-action 'self'" in out['medicines.html']

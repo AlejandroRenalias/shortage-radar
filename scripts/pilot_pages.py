@@ -7,6 +7,9 @@ never on the clock. Notice dates are read as of the capture date.
 Old data: the build writes the site's warning into the page when its sources are already old on the build day, and site/laake.js
 applies the same rule again on the visitor's day, to the dates the page itself carries.
 
+A search engine can quote a page long after it changed. So the title and the description never state a status, and every block that
+states a status or a date is marked data-nosnippet (on a div or a section: Google reads it on div, span and section).
+
 A page has one of three states: `listed` (the capture has notices), `absent` (it has none: no dates are shown) and `withheld`
 (the data cannot be read safely: no statement about the list either way). The rules fail closed:
 - `absent` only when every notice of the capture is identified in the register: any one that is not could be this medicine.
@@ -93,12 +96,12 @@ def fi_date(iso):
 
 
 def title(entry):
-    return f"{entry['name']} ja Fimean saatavuushäiriölista | {T['brand']}"
+    return f"{entry['name']}: saatavuus ja toimitushäiriöt | {T['brand']}"
 
 
 def description(entry):
-    return (f"{entry['name']} ({entry['substance']}): mitä Fimean saatavuushäiriölistan aineisto kertoo, minkä päivän aineistosta on kyse "
-            'ja linkki Fimean lähteeseen.')
+    return (f"{entry['name']} ({entry['substance']}), saatavuus ja toimitushäiriöt: mitä Fimean saatavuushäiriölistan aineisto kertoo, "
+            'minkä päivän aineistosta on kyse ja linkki Fimean lähteeseen.')
 
 
 def stale_banner(meta):
@@ -120,7 +123,7 @@ def stale_banner(meta):
     except Exception:
         pass  # no readable build day: the script still judges the dates there are
     own = f' data-source="{escape(json.dumps(data, sort_keys=True))}"' if data else ''
-    return (f'<div class="stale" id="stale"{own}{"" if warnings else " hidden"}><div class="wrap"><svg class="uicon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">'
+    return (f'<div class="stale" id="stale" data-nosnippet{own}{"" if warnings else " hidden"}><div class="wrap"><svg class="uicon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">'
             f'<path d="M12 3.500 2.500 20h19z"/><path d="M12 10v4.500M12 17.500h.01"/></svg><p id="stale-text">{escape(" ".join(warnings))}</p></div></div>')
 
 
@@ -209,6 +212,11 @@ def spec(e):
     return values
 
 
+def unquoted(html):
+    """A block that search results must not quote. Each block of .med-single gets its own, so the grid's gaps stay as they are."""
+    return f'<div data-nosnippet>{html}</div>'
+
+
 def row(term, value):
     return f'<div><dt>{escape(term)}:</dt><dd>{escape(value)}</dd></div>'
 
@@ -244,7 +252,7 @@ def package_html(vnr, notices, day):
             + row(T['substance'], s['substances']) + row(T['vnr'], s['vnr']) + '</dl>' + notice_html(first, day))
     body += ''.join(f'<h3>{T["otherNotice"]}</h3>{notice_html(e, day)}' for e in others)
     link_text = f'{T["mdPackagePage"]}: {first["name"]} {s["strength"]}, {s["pack"]} (VNR {vnr})'
-    return f'<section class="panel">{body}<p class="group-link"><a href="../medicine.html?vnr={s["vnr"]}">{escape(link_text)}</a></p></section>'
+    return f'<section class="panel" data-nosnippet>{body}<p class="group-link"><a href="../medicine.html?vnr={s["vnr"]}">{escape(link_text)}</a></p></section>'
 
 
 def number(text):
@@ -272,9 +280,9 @@ def listed_body(entry, mine, day, unknown=False):
              else 'Sivulla näkyvät vain ne pakkaukset, joista listalla on ilmoitus.')
     # The same case as the label in notice_html: only a notice that is marked as not started can have a start date behind it.
     passed = any(e.get('Valid') == 'E' and e.get('UnavailableFrom', '') < day for e in mine)
-    return (f'<p class="grp-summary">{escape(lead)}</p><p class="grp-stock">{T["histLeftNote"]}</p>'
-            f'<p class="note">{shown} Päättymispäivä on yrityksen arvio.</p>'
-            + (f'<p class="note">{T["startPassed"]}</p>' if passed else '')
+    return (unquoted(f'<p class="grp-summary">{escape(lead)}</p>') + unquoted(f'<p class="grp-stock">{T["histLeftNote"]}</p>')
+            + unquoted(f'<p class="note">{shown} Päättymispäivä on yrityksen arvio.</p>')
+            + (unquoted(f'<p class="note">{T["startPassed"]}</p>') if passed else '')
             + ''.join(package_html(v, by_vnr[v], day) for v in sorted(by_vnr, key=order)))
 
 
@@ -286,18 +294,18 @@ def archive_links(past):
         parts = [x for x in (strength_label(e.get('strength', ''), 'fi'), (e.get('pack_label') or {}).get('fi', '')) if x]
         text = f"{T['pastOpen']}: {e['name']} {', '.join(parts)} (VNR {vnr})"
         items.append(f'<li><a href="../medicine.html?vnr={escape(vnr)}">{escape(text)}</a></li>')
-    return f'<section class="panel"><h2>Aiemmin listalla olleet pakkaukset</h2><ul class="links">{"".join(items)}</ul></section>' if items else ''
+    return f'<section class="panel" data-nosnippet><h2>Aiemmin listalla olleet pakkaukset</h2><ul class="links">{"".join(items)}</ul></section>' if items else ''
 
 
 def absent_body(entry, past, day):
     lead = f'Fimean {fi_date(day)} päivätyllä saatavuushäiriölistalla ei ole ilmoitusta lääkkeestä {entry["name"]}.'
-    return (f'<p class="grp-summary">{escape(lead)}</p><p class="grp-stock">{T["histLeftNote"]}</p><p class="note">{LEFT}</p>'
-            + archive_links(past))
+    return (unquoted(f'<p class="grp-summary">{escape(lead)}</p>') + unquoted(f'<p class="grp-stock">{T["histLeftNote"]}</p>')
+            + unquoted(f'<p class="note">{LEFT}</p>') + archive_links(past))
 
 
 def withheld_body(entry):
-    return ('<p class="grp-summary">Tämän lääkkeen tietoja ei voi nyt näyttää. Hae saatavuushäiriölistalta, tarkista Fimean lähde tai kysy apteekista.</p>'
-            f'<p class="grp-stock">{T["histLeftNote"]}</p>')
+    return (unquoted('<p class="grp-summary">Tämän lääkkeen tietoja ei voi nyt näyttää. Hae saatavuushäiriölistalta, tarkista Fimean lähde tai kysy apteekista.</p>')
+            + unquoted(f'<p class="grp-stock">{T["histLeftNote"]}</p>'))
 
 
 def document(entry, body, meta, day=None):
@@ -305,7 +313,7 @@ def document(entry, body, meta, day=None):
     t, d = escape(title(entry)), escape(description(entry))
     nav = ''.join(f'<a href="../{m["file"]}">{icon(m["icon"])}<span>{T[m["nav"]]}</span></a>' for m in PAGES.values() if m['nav'])
     foot_links = ''.join(f'<li><a href="../{m["file"]}">{T[m["nav"]]}</a></li>' for m in PAGES.values() if m['nav'])
-    captured = f'<p class="data-date">Aineiston päivä (tilannekuva): {fi_date(day)}</p>' if day else ''
+    captured = unquoted(f'<p class="data-date">Aineiston päivä (tilannekuva): {fi_date(day)}</p>') if day else ''
     return ('<!doctype html>\n<html lang="fi" data-page="laake">\n<head>\n<meta charset="utf-8">\n'
             '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; img-src \'self\' data:; style-src \'self\'; script-src \'self\'; base-uri \'none\'; form-action \'none\'">\n'
             '<meta name="referrer" content="no-referrer">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n'
