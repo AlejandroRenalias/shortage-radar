@@ -372,7 +372,7 @@ function priceMarkup(e, same, price) {
   const {from, to} = price.period;
   const period = `${from.slice(0, 4) === to.slice(0, 4) ? dayMonth(from) : dateText(from)}–${dateText(to)}`;
   return `<section class="panel price-box" data-price aria-labelledby="price-title"><h2 id="price-title">${esc(others.length ? t.priceTitleSame : t.priceTitle)}</h2><dl class="price-list">${mine}${range}</dl>`
-    + `<p class="price-note">${esc(t.priceNote(period))} ${esc(t.priceSource)} <a href="https://creativecommons.org/licenses/by/4.0/" ${OUTSIDE}>CC BY 4.0</a>${esc(t.priceSourceRest)}</p></section>`;
+    + `<p class="price-note">${others.length ? `${esc(t.sizeSameNote)} ` : ''}${esc(t.priceNote(period))} ${esc(t.priceSource)} <a href="https://creativecommons.org/licenses/by/4.0/" ${OUTSIDE}>CC BY 4.0</a>${esc(t.priceSourceRest)}</p></section>`;
 }
 // A page that stays open past the end of the period loses its prices.
 function dropOldPrices() {
@@ -530,7 +530,8 @@ if (typeof document !== 'undefined' && document.documentElement.dataset && docum
   window.addEventListener('focus', syncFollow);
   window.addEventListener('popstate', removePharmacy);
   ['focus', 'pageshow', 'visibilitychange'].forEach(type => window.addEventListener(type, dropOldPrices));
-  if (typeof setInterval === 'function') setInterval(dropOldPrices, 60000);
+  // Every second, so an open tab loses its prices at midnight in Helsinki, and soon after the computer wakes up.
+  if (typeof setInterval === 'function') setInterval(dropOldPrices, 1000);
   const build = followBuild();
   build.then(b => { followBuildId = b; syncFollow(); });
   if (validVnr(vnr)) loadHistory(vnr);

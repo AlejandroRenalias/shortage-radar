@@ -32,7 +32,7 @@ const values = html => [...box(html).matchAll(/<dd[^>]*>(.*?)<\/dd>/g)].map(m =>
 test('the box has this price and the range of the same-size packages without a reported shortage; the column has each price', () => {
   const html = markup(page());
   assert.deepEqual(values(html), ['€18.15', '€17.99–€18.49']);
-  assert.match(box(html), /2 other packages of this size, no reported shortage/);
+  assert.match(box(html), /2 other packages in the same pack-size class, no reported shortage/);
   assert.deepEqual(cells(html).sort(), ['€15.00', '€17.99', '€18.49', '€18.83']);
   assert.match(box(html), /1 Dec–14 Dec 2026/);
   assert.match(box(html), /CC BY 4\.0/);
@@ -84,4 +84,57 @@ test('a page that stays open past the period drops every price', () => {
   env.__p = {price_period: {from: '2026-12-01', to: '2026-12-14'}};
   vm.runInContext('shard = __p; dropOldPrices()', env);
   assert.deepEqual([removed.length, classes], [1, ['has-price']]);
+});
+
+test('the box names the pack-size class as the alternatives section does, never one size', () => {
+  for (const [language, title, rows, note] of [
+    ['en', 'List prices in the same pack-size class', /2 other packages in the same pack-size class/, 'A class can include slightly different sizes, such as packs of 28 and 30.'],
+    ['fi', 'Listahinnat samassa pakkauskokoluokassa', /2 muuta pakkausta samassa pakkauskokoluokassa/, 'Samaan luokkaan voi kuulua hieman eri kokoja, esimerkiksi 28 ja 30 kappaleen pakkaus.']]) {
+    const text = box(markup(page(NOW, language)));
+    assert.ok(text.includes(`<h2 id="price-title">${title}</h2>`));
+    assert.match(text, rows);
+    assert.ok(text.includes(note));
+    assert.doesNotMatch(text, /this size|samankokoi|samassa koossa/);
+  }
+  assert.match(box(markup(page(NOW, 'fi'), data(), E)), /2 muuta pakkausta/);
+  const one = page(NOW, 'fi');
+  one.__a = {shard: data(), e: E, groups: GROUPS, classes: {'100002': 'same'}};
+  assert.match(vm.runInContext('impactMarkup(__a.e, __a.groups, {classes: __a.classes, price: priceData(__a.e, __a.shard)})', one), /1 muu pakkaus samassa pakkauskokoluokassa/);
+});
+
+// The medicine page boots as in a browser, with a clock and timers that the test moves: an open tab must lose its prices at midnight in Helsinki,
+// without any event, within a second or two.
+test('a tab left open drops every price at midnight in Helsinki, in any time zone, also after sleep', async () => {
+  const zone = process.env.TZ;
+  try {
+    for (const tz of ['Europe/Helsinki', 'America/Los_Angeles', 'Asia/Tokyo']) {
+      process.env.TZ = tz;
+      let now = Date.parse('2026-12-14T21:59:55Z');   // 23:59:55 in Helsinki
+      const timers = [];
+      let removed = 0;
+      class Clock extends Date { constructor(...a) { super(...(a.length ? a : [now])); } static now() { return now; } }
+      const node = {remove: () => removed++, classList: {remove() {}}, textContent: ''};
+      const env = vm.createContext({Intl, Date: Clock, URLSearchParams, Promise, console,
+        setInterval: (fn, ms) => timers.push({fn, ms}), setTimeout: () => 0,
+        location: {search: ''}, window: {addEventListener() {}},
+        document: {documentElement: {dataset: {page: 'medicine'}}, getElementById: () => null, querySelectorAll: () => [node]},
+        vnrFromSearch: () => '', validVnr: () => false, start: () => {}, followBuild: () => new Promise(() => {}), fetchJson: () => new Promise(() => {}),
+        markReady: () => {}, fetch: () => new Promise(() => {})});
+      vm.runInContext(['i18n.js', 'lib.js'].map(read).join('\n'), env);
+      Object.assign(env, {vnrFromSearch: () => '', validVnr: () => false, start: () => {}, followBuild: () => new Promise(() => {}), fetchJson: () => new Promise(() => {}), markReady: () => {}});
+      vm.runInContext(read('medicine.js'), env);
+      env.__p = {price_period: {from: '2026-12-01', to: '2026-12-14'}};
+      vm.runInContext('shard = __p', env);
+      const tick = () => timers.filter(t => t.ms <= 2000).forEach(t => t.fn());
+      assert.ok(timers.some(t => t.ms <= 2000), 'a check at least every two seconds');
+      tick(); assert.equal(removed, 0, tz + ' before midnight');
+      now = Date.parse('2026-12-14T22:00:01Z'); tick();
+      assert.ok(removed > 0, tz + ' after midnight');
+      removed = 0;
+      now = Date.parse('2026-12-16T06:00:00Z'); tick();   // the computer slept past the deadline
+      assert.ok(removed > 0, tz + ' after sleep');
+    }
+  } finally {
+    if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone;
+  }
 });
