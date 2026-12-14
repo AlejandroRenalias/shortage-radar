@@ -90,7 +90,7 @@ test('the box names the pack-size class as the alternatives section does, never 
   for (const [language, title, rows, note] of [
     ['en', 'List prices in the same pack-size class', /2 other packages in the same pack-size class/, 'A class can include slightly different sizes, such as packs of 28 and 30.'],
     ['fi', 'Listahinnat samassa pakkauskokoluokassa', /2 muuta pakkausta samassa pakkauskokoluokassa/, 'Samaan luokkaan voi kuulua hieman eri kokoja, esimerkiksi 28 ja 30 kappaleen pakkaus.']]) {
-    const text = box(markup(page(NOW, language)));
+    const text = box(markup(page(NOW, language))).replace(/\u00ad/g, '');   // the Finnish heading may break inside the long word
     assert.ok(text.includes(`<h2 id="price-title">${title}</h2>`));
     assert.match(text, rows);
     assert.ok(text.includes(note));

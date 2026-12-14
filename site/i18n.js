@@ -1410,7 +1410,7 @@ const copy = {
     thShortage: "Häiriötilanne",
     thPrice: "Listahinta",
     priceTitle: "Listahinnat",
-    priceTitleSame: "Listahinnat samassa pakkauskokoluokassa",
+    priceTitleSame: "Listahinnat samassa pakkaus\u00adkoko\u00adluokassa",
     priceThis: "Tämä pakkaus",
     priceOthers: n => `${numberText(n)} ${n === 1 ? 'muu pakkaus' : 'muuta pakkausta'} samassa pakkauskokoluokassa, ei ilmoitettua häiriötä`,
     priceUnknown: "Hintaa ei näytetä",
