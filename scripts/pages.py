@@ -28,15 +28,15 @@ PAGES = {
                  'description': 'Medicines on the EU Union list of critical medicines that Fimea lists as short in Finland.', 'form_action': "'none'"},
     'about': {'file': 'about.html', 'nav': 'navAbout', 'icon': 'info', 'title': 'About the data | Shortage Radar',
               'description': 'What a medicine shortage is, what to do about one, and how this site gets and uses Fimea’s open data.', 'form_action': "'none'"},
-    'medicine': {'file': 'medicine.html', 'nav': None, 'icon': None, 'title': 'Medicine | Shortage Radar',
+    'medicine': {'file': 'medicine.html', 'nav': None, 'icon': None, 'noindex': True, 'title': 'Medicine | Shortage Radar',
                  'description': 'One medicine package on Fimea’s shortage list: status, timeline and what to do.', 'form_action': "'self'"},
-    'group': {'file': 'group.html', 'nav': None, 'icon': None, 'title': 'Packages of one group | Shortage Radar',
+    'group': {'file': 'group.html', 'nav': None, 'icon': None, 'noindex': True, 'title': 'Packages of one group | Shortage Radar',
               'description': 'One group of interchangeable packages and which of them are on Fimea’s shortage list.', 'form_action': "'none'"},
     'my': {'file': 'my.html', 'nav': None, 'icon': None, 'title': 'My medicines | Shortage Radar',
            'description': 'Medicine packages you follow on this device, and what changed on Fimea’s shortage list since you last looked.', 'form_action': "'none'"},
     'research': {'file': 'research.html', 'nav': None, 'icon': None, 'title': 'Research: questions about Fimea’s list | Shortage Radar',
                  'description': 'Questions about Fimea’s shortage list, one answer at a time: medicines with no other pack, estimated end dates, this week’s changes, how long shortages last and which medicines come back.', 'form_action': "'none'"},
-    'medicines': {'file': 'medicines.html', 'nav': None, 'icon': None, 'title': 'Medicine and its packages | Shortage Radar',
+    'medicines': {'file': 'medicines.html', 'nav': None, 'icon': None, 'noindex': True, 'title': 'Medicine and its packages | Shortage Radar',
                   'description': 'One medicine on Fimea’s shortage list, with the notices and history of each package.', 'form_action': "'self'"},
 }
 NAV_LABELS = {'navHome': 'Home', 'navShortages': 'Shortages', 'navEuList': 'EU list', 'navTrends': 'Trends', 'navAbout': 'About'}
@@ -73,9 +73,13 @@ def head(page, prefix, meta):
     scripts = f'<script src="{asset(prefix, "language.js")}"></script><script src="{asset(prefix, "i18n.js")}" defer></script><script src="{asset(prefix, "lib.js")}" defer></script>'
     if meta.get('script'):
         scripts += f'<script src="{asset(prefix, meta["script"])}" defer></script>'
-    canonical = f'<link rel="canonical" href="{url}">' if page != '404' else ''
+    # A page marked `noindex` draws one package or group from its query. Its HTML is one empty shell for every query, and the shell's own
+    # address shows "not found", so it names no canonical or sharing address and asks not to be indexed.
+    noindex = meta.get('noindex', False)
+    canonical = '<meta name="robots" content="noindex">' if noindex else f'<link rel="canonical" href="{url}">' if page != '404' else ''
+    own_url = '' if noindex else f'<meta property="og:url" content="{url}">'
     verification = '<meta name="google-site-verification" content="MgQu9w7egRcHPyDhEF2rZNLWJVI2sbkA2FBC5zLyvxg" />' if page == 'index' else ''
-    og = (f'<meta property="og:title" content="{title}"><meta property="og:description" content="{desc}"><meta property="og:type" content="website"><meta property="og:url" content="{url}">'
+    og = (f'<meta property="og:title" content="{title}"><meta property="og:description" content="{desc}"><meta property="og:type" content="website">{own_url}'
           f'<meta property="og:image" content="{PREVIEW}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="{PREVIEW_ALT}">'
           '<meta property="og:locale" content="en_GB"><meta property="og:locale:alternate" content="fi_FI">'
           f'<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{title}"><meta name="twitter:description" content="{desc}"><meta name="twitter:image" content="{PREVIEW}"><meta name="twitter:image:alt" content="{PREVIEW_ALT}">') if page != '404' else ''
