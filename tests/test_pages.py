@@ -30,10 +30,13 @@ def test_every_page_is_built_with_the_same_header_and_footer():
         assert out[f].count('<footer') == 1 and out[f].count('data-lang-btn="fi"') == 1
 
 
-def test_only_the_home_page_carries_the_google_site_verification_tag():
-    tag = '<meta name="google-site-verification" content="MgQu9w7egRcHPyDhEF2rZNLWJVI2sbkA2FBC5zLyvxg" />'
+def test_only_the_home_page_carries_the_google_site_verification_tags():
+    tags = ['<meta name="google-site-verification" content="MgQu9w7egRcHPyDhEF2rZNLWJVI2sbkA2FBC5zLyvxg" />',
+            '<meta name="google-site-verification" content="IlrZQvLeyxCcQi5ZSzzbfhizEsUNCefxq_XV_9GK9bk" />']
     out = render_pages(749)
-    assert between(out['index.html'], '<head>', '</head>').count(tag) == 1
+    head = between(out['index.html'], '<head>', '</head>')
+    for tag in tags:
+        assert head.count(tag) == 1
     for f in out:
         if f != 'index.html':
             assert 'google-site-verification' not in out[f], f
