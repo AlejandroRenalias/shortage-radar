@@ -17,6 +17,7 @@ Shortage Radar is a static site and archive of reported medicine shortages in Fi
 ## Tests and checks
 
 - Python: `python -m pytest -q`. Node: `node --test tests/*.cjs`.
+- Build first: `python scripts/fetch_register.py`, then `python scripts/build.py`. Tests that read `site/` output skip without a build.
 - CSS, font size or check-threshold changes: run both locally before the first push.
 - Never weaken a check, threshold or allow-list to make CI pass.
 
