@@ -100,7 +100,7 @@ def run_register(tmp_path, xml, listed):
     (tmp_path / 'manifest.json').write_text(json.dumps([{'version': VERSION, 'file': 'r.zip'}]), encoding='utf-8')
     release = ps.Release(True, '', VERSION, '2026-12-01', '2026-12-14', hashlib.sha256(data).hexdigest(),
                          {v: (GROUP, '') for v in numbers})
-    return ps.prices(release, listed, products, members, build.group_key, ps.unpriced_numbers(packs), tmp_path)
+    return ps.prices(release, listed, products, members, build.group_key, ps.unsettled_numbers(packs), tmp_path)
 
 
 def pack_xml(vnr, size='100', unit='kpl', product='a', old=()):

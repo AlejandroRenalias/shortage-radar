@@ -18,7 +18,7 @@ from changes import _shift, feeds, week_summary
 from gaps import MAX_GAP_DAYS, add_capture, days_between, gaps_of, is_gap
 from group_pages import discard_groups, publish_groups
 from medicine_pages import build_pages
-from pack_size import FIELDS as PACK_SIZE_FIELDS, assess as assess_pack_sizes, prices as list_prices, size_classes, unpriced_numbers, unsettled_numbers
+from pack_size import FIELDS as PACK_SIZE_FIELDS, assess as assess_pack_sizes, prices as list_prices, size_classes, unsettled_numbers
 from packs import pack_label
 from periods import continued, notice_key
 from pages import render_pages
@@ -173,7 +173,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     'strengths': {trade name: set of the strengths the register writes for it}} for the name index (`name_index`).
     When `packs` is a dict, it is filled for every package record with {vnr: {'market': triage.market_state, 'old': set of old VNRs,
     'agreed': False, only when the records that apply on `day` disagree on group,
-    market flag, shortage flag or holder, 'one_label': False, only when they disagree on name, strength or pack label (list prices), 'products': [{'substances', 'atc', 'form', 'form_id', 'strength', 'human', 'group'}]}} for the research page (research.py). A record without a VNR gets a key
+    market flag, shortage flag or holder, 'one_label': False, only when they disagree on name, strength or pack label (pack_size.unsettled_numbers reads both), 'products': [{'substances', 'atc', 'form', 'form_id', 'strength', 'human', 'group'}]}} for the research page (research.py). A record without a VNR gets a key
     of its own that starts with `#`.
     `day` (default: today in Helsinki) is the day the register is read for; see triage.is_available_alternative.
     """
@@ -565,7 +565,7 @@ def build():
     shard_dir.mkdir(exist_ok=True)
     market = {v: d['market'] for v, d in details.items() if d.get('market')}
     classes = size_classes(release, current_vnrs, products, members, group_key, unsettled_numbers(register_packs))
-    prices = list_prices(release, current_vnrs, products, members, group_key, unpriced_numbers(register_packs), ROOT / 'data/kanta')
+    prices = list_prices(release, current_vnrs, products, members, group_key, unsettled_numbers(register_packs), ROOT / 'data/kanta')
     period = {'from': release.valid_from, 'to': release.valid_to} if prices else None
     for name, shard in package_shards(es, meta, group_lists(current, members, current_vnrs), market, classes, prices, period).items():
         (shard_dir / f'{name}.json').write_text(json.dumps(shard, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')

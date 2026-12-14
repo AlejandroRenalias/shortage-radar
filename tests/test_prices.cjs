@@ -138,3 +138,69 @@ test('a tab left open drops every price at midnight in Helsinki, in any time zon
     if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone;
   }
 });
+
+// The medicine page with a clock and timers that the test moves, drawn by render(); `prices()` says whether a price is on screen.
+function openPage(start, period) {
+  let now = start, shown = false, nextId = 1;
+  const timers = new Map(), listeners = [], add = (fn, ms, every) => { timers.set(nextId, {fn, at: now + ms, every}); return nextId++; };
+  class Clock extends Date { constructor(...a) { super(...(a.length ? a : [now])); } static now() { return now; } }
+  const node = () => ({textContent: '', dataset: {}, addEventListener() {}, setAttribute() {}});
+  const nodes = {}, root = Object.defineProperty(node(), 'innerHTML', {set: v => { shown = v.includes('data-price'); }});
+  const env = vm.createContext({Intl, Date: Clock, URLSearchParams, location: {search: ''}, navigator: {}, localStorage: {getItem: () => null}, fetch: () => new Promise(() => {}),
+    setTimeout: (fn, ms) => add(fn, Math.max(ms, 1)), setInterval: (fn, ms) => add(fn, ms, ms), clearTimeout: id => timers.delete(id),
+    window: {addEventListener: (type, fn) => listeners.push({type, fn})},
+    document: {documentElement: {dataset: {page: 'medicine'}}, getElementById: id => id === 'medicine' ? root : nodes[id] ||= node(), querySelector: () => null,
+      querySelectorAll: selector => selector === '[data-price]' && shown ? [{remove: () => { shown = false; }}] : []}});
+  vm.runInContext(['i18n.js', 'lib.js'].map(read).join('\n'), env);
+  env.start = () => {};
+  vm.runInContext(read('medicine.js'), env);
+  env.__p = {events: [{...E, Valid: 'K', Company: 'Firma', UnavailableFrom: '2026-11-01', EndingDate: '', spans: [], gaps: [], end_changes: []}], groups: GROUPS,
+    pack_sizes: {'100001': CLASSES}, prices: PRICES, price_period: period, snapshot_date: period.from, source_metadata: {}, generated_at: 'x'};
+  vm.runInContext("language='en'; vnr='100001'; shard=__p; render()", env);
+  return {
+    prices: () => shown,
+    until(time) {
+      for (;;) {
+        const [id, t] = [...timers].filter(([, t]) => t.at <= time).sort((a, b) => a[1].at - b[1].at)[0] || [];
+        if (!id) break;
+        now = Math.max(now, t.at);
+        if (t.every) t.at = now + t.every; else timers.delete(id);
+        t.fn();
+      }
+      now = time;
+    },
+    jump(time, event) { now = time; listeners.filter(l => l.type === event).forEach(l => l.fn({})); },   // no timer has fired
+  };
+}
+
+test('prices are on screen up to Helsinki midnight and not after it, in any time zone, winter or summer time', () => {
+  const zone = process.env.TZ;
+  try {
+    for (const tz of ['Europe/Helsinki', 'America/Los_Angeles', 'Asia/Tokyo']) {
+      process.env.TZ = tz;
+      for (const [period, midnight] of [[{from: '2026-12-01', to: '2026-12-14'}, '2026-12-14T22:00:00Z'], [{from: '2026-10-01', to: '2026-10-14'}, '2026-10-14T21:00:00Z']]) {
+        const end = Date.parse(midnight), tab = openPage(end - 4500, period);
+        assert.equal(tab.prices(), true);
+        tab.until(end - 1);
+        assert.equal(tab.prices(), true, `${tz} ${period.to} 23:59:59.999`);
+        tab.until(end + 1);
+        assert.equal(tab.prices(), false, `${tz} ${period.to} 00:00:00.001`);
+      }
+    }
+  } finally {
+    if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone;
+  }
+});
+
+test('after a clock jump past midnight, returning to the tab or the next check drops the prices at once', () => {
+  const period = {from: '2026-12-01', to: '2026-12-14'}, start = Date.parse('2026-12-14T10:00:00Z'), later = Date.parse('2026-12-15T06:00:00Z');
+  for (const event of ['focus', 'pageshow', 'visibilitychange']) {
+    const tab = openPage(start, period);
+    tab.jump(later, event);
+    assert.equal(tab.prices(), false, event);
+  }
+  const awake = openPage(start, period);   // the computer wakes and sends no event
+  awake.jump(later, 'none');
+  awake.until(later + 1000);
+  assert.equal(awake.prices(), false);
+});

@@ -374,9 +374,22 @@ function priceMarkup(e, same, price) {
   return `<section class="panel price-box" data-price aria-labelledby="price-title"><h2 id="price-title">${esc(others.length ? t.priceTitleSame : t.priceTitle)}</h2><dl class="price-list">${mine}${range}</dl>`
     + `<p class="price-note">${others.length ? `${esc(t.sizeSameNote)} ` : ''}${esc(t.priceNote(period))} ${esc(t.priceSource)} <a href="https://creativecommons.org/licenses/by/4.0/" ${OUTSIDE}>CC BY 4.0</a>${esc(t.priceSourceRest)}</p></section>`;
 }
-// A page that stays open past the end of the period loses its prices.
+// A page that stays open past the end of the period loses its prices. The deadline is the Helsinki midnight that ends the period's last day:
+// 21:00 UTC that day in summer time, else 22:00 UTC (the clocks never change at midnight).
+function priceDeadline(to) {
+  const early = Date.parse(to + 'T21:00:00Z');
+  return helsinkiDay(early) === to ? early + 3600000 : early;
+}
+let priceTimer = null;
+// Checks the clock of the visit now; while the period is open, checks it again at the deadline itself. A delay over 2^31 ms would fire at once.
 function dropOldPrices() {
-  if (!shard || periodOpen(shard.price_period)) return;
+  if (typeof clearTimeout === 'function') clearTimeout(priceTimer);
+  if (!shard) return;
+  if (periodOpen(shard.price_period)) {
+    const wait = priceDeadline(shard.price_period.to) - Date.now();
+    if (wait > 0 && typeof setTimeout === 'function') priceTimer = setTimeout(dropOldPrices, Math.min(wait, 2147483647));
+    return;
+  }
   document.querySelectorAll('[data-price]').forEach(x => x.remove());
   document.querySelectorAll('.has-price').forEach(x => x.classList.remove('has-price'));
 }
@@ -513,6 +526,7 @@ function render() {
     + `<div class="med-side">${topDatesMarkup(e, left)}${actionsMarkup(packageNumber(e), marketState)}</div>`
     + `<div id="history-slot" class="hist-slot"></div>${detailsMarkup(e)}`
     + `<p class="source-note">${esc(sourceLine(e, left, shard.snapshot_date))} <a href="https://fimea.fi/en/about_us/open-data">${esc(t.sourceLink)}</a></p></div>`;
+  dropOldPrices();
   fillHistory();
   if (pharmacyOk) $('pharm-btn').addEventListener('click', () => openPharmacy(pharmacyModel(e, status, shard.snapshot_date)));
   $('follow-btn').addEventListener('click', toggleFollow);
@@ -530,7 +544,7 @@ if (typeof document !== 'undefined' && document.documentElement.dataset && docum
   window.addEventListener('focus', syncFollow);
   window.addEventListener('popstate', removePharmacy);
   ['focus', 'pageshow', 'visibilitychange'].forEach(type => window.addEventListener(type, dropOldPrices));
-  // Every second, so an open tab loses its prices at midnight in Helsinki, and soon after the computer wakes up.
+  // A sleeping computer stops the deadline timer and waking it sends no event, so the clock is also checked every second.
   if (typeof setInterval === 'function') setInterval(dropOldPrices, 1000);
   const build = followBuild();
   build.then(b => { followBuildId = b; syncFollow(); });
