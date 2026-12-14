@@ -1,0 +1,88 @@
+"""List prices of the medicine page (scripts/pack_size.py prices, kanta.prescription_prices) on small fixtures. No network."""
+import hashlib
+import io
+import json
+import sys
+import zipfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build
+import kanta
+import pack_size as ps
+from slices import package_shards
+from test_pack_size import CODES, GROUP, LISTED, DAY, REGISTER, register_xml
+
+VERSION = '2026.024'
+
+
+def release_zip(packages):
+    """`packages`: {vnr: (group, Reseptistatus, price in cents or '')}."""
+    body = ''.join(
+        f'<Laakepakkaus><Yksilointitiedot><Yksilointitunnus>{vnr}</Yksilointitunnus><TunnuksenTyyppi>1</TunnuksenTyyppi></Yksilointitiedot>'
+        f'<Laakevaihto><Substituutioryhma>{group}</Substituutioryhma></Laakevaihto><Hintatiedot><VerollinenMyyntihinta>{cents}</VerollinenMyyntihinta></Hintatiedot>'
+        f'<MuutTiedot><Reseptistatus>{status}</Reseptistatus></MuutTiedot></Laakepakkaus>' for vnr, (group, status, cents) in packages.items())
+    xml = (f'<Laaketietokanta xmlns="http://www.kanta.fi/skeemat/laaketietokanta/2022"><Versionumero>{VERSION}</Versionumero>{body}</Laaketietokanta>')
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, 'w') as archive:
+        archive.writestr('export.xml', xml)
+    return data.getvalue()
+
+
+PACKAGES = {vnr: (group, '1', str(1000 + i)) for i, (vnr, (group, _)) in enumerate(sorted(CODES.items()))}
+
+
+def run(tmp_path, packages=PACKAGES, unsettled=(), sha=None):
+    path = tmp_path / 'register.xml'
+    path.write_text(register_xml(), encoding='utf-8')
+    members = {}
+    products = build.register(path, set(REGISTER), LISTED, members=members, day=DAY, packs={})
+    data = release_zip(packages)
+    folder = tmp_path / 'kanta'
+    folder.mkdir(exist_ok=True)
+    (folder / 'r.zip').write_bytes(data)
+    (folder / 'manifest.json').write_text(json.dumps([{'version': VERSION, 'file': 'r.zip'}]), encoding='utf-8')
+    release = ps.Release(True, '', VERSION, '2026-12-01', '2026-12-14', sha or hashlib.sha256(data).hexdigest(),
+                         {v: (p[0], '') for v, p in packages.items()})
+    return ps.prices(release, LISTED, products, members, build.group_key, unsettled, folder)
+
+
+def test_only_prescription_packages_get_a_price_and_zero_or_none_is_no_price(tmp_path):
+    packages = dict(PACKAGES, **{'100002': (GROUP, '0', '500'), '100003': (GROUP, '1', '0'), '100004': (GROUP, '1', '')})
+    found = run(tmp_path, packages)
+    assert found['100001'] == 1000
+    assert '100002' not in found  # self-care
+    assert found['100003'] is None and found['100004'] is None
+    assert '400001' not in found  # veterinary, even when the file has it
+
+
+def test_records_that_disagree_and_another_group_get_no_price(tmp_path):
+    assert '100002' not in run(tmp_path, unsettled={'100002'})
+    assert '100001' not in run(tmp_path, unsettled={'100001'})
+    found = run(tmp_path, dict(PACKAGES, **{'100002': ('0999', '1', '500'), '100001': ('0999', '1', '500')}))
+    assert '100002' not in found and '100001' not in found
+
+
+def test_an_unusable_release_or_a_changed_file_gives_no_price(tmp_path, capsys):
+    assert ps.prices(ps.unusable('x'), LISTED, {}, {}, build.group_key) == {}
+    assert run(tmp_path, sha='0' * 64) == {}
+    assert 'No prices' in capsys.readouterr().out
+
+
+def test_a_file_without_the_prescription_status_raises(tmp_path):
+    try:
+        kanta.prescription_prices(release_zip({'100001': (GROUP, '', '100')}))
+    except ValueError:
+        return
+    raise AssertionError('accepted')
+
+
+def test_a_data_file_has_the_prices_of_its_packages_and_their_groups():
+    events = [{'NordicArticleNumber': '100001', 'substitution_group': GROUP}]
+    groups = {GROUP: {'available': [{'vnr': '100002'}], 'short': [{'vnr': '100006'}]}}
+    shards = package_shards(events, {}, groups, prices={'100001': 1, '100002': None, '100006': 3, '999999': 4}, price_period={'from': 'a', 'to': 'b'})
+    assert shards['01']['prices'] == {'100001': 1, '100002': None, '100006': 3}
+    assert shards['01']['price_period'] == {'from': 'a', 'to': 'b'}
+    assert shards['00']['prices'] == {}
+    assert package_shards(events, {}, groups)['01']['price_period'] is None

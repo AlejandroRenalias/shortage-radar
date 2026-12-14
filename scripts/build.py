@@ -18,7 +18,7 @@ from changes import _shift, feeds, week_summary
 from gaps import MAX_GAP_DAYS, add_capture, days_between, gaps_of, is_gap
 from group_pages import discard_groups, publish_groups
 from medicine_pages import build_pages
-from pack_size import FIELDS as PACK_SIZE_FIELDS, assess as assess_pack_sizes, size_classes, unsettled_numbers
+from pack_size import FIELDS as PACK_SIZE_FIELDS, assess as assess_pack_sizes, prices as list_prices, size_classes, unsettled_numbers
 from packs import pack_label
 from periods import continued, notice_key
 from pages import render_pages
@@ -559,7 +559,9 @@ def build():
     shard_dir.mkdir(exist_ok=True)
     market = {v: d['market'] for v, d in details.items() if d.get('market')}
     classes = size_classes(release, current_vnrs, products, members, group_key, unsettled_numbers(register_packs))
-    for name, shard in package_shards(es, meta, group_lists(current, members, current_vnrs), market, classes).items():
+    prices = list_prices(release, current_vnrs, products, members, group_key, unsettled_numbers(register_packs), ROOT / 'data/kanta')
+    period = {'from': release.valid_from, 'to': release.valid_to} if prices else None
+    for name, shard in package_shards(es, meta, group_lists(current, members, current_vnrs), market, classes, prices, period).items():
         (shard_dir / f'{name}.json').write_text(json.dumps(shard, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     # The group pages (group.html?g=<code>) (group_pages.py): built from main's notices and the p/NN.json just written; whatever happens there, the build goes on.
     try:

@@ -1,8 +1,10 @@
 """Does an available alternative of a listed package have the same pack-size class? One definition for the site data, the ledger and the checks.
 
+The medicine page also shows list prices from the same accepted release (`prices`).
+
 Fimea's substitution group does not look at pack sizes. Kela's Pharmaceutical Database (Kanta, scripts/kanta.py) has a substitution code
-(`Substituutiokoodi`): the substitution group and a pack-size class. Only that code and Kanta's substitution group (to check it) are read from
-Kanta. Which packages are alternatives comes from Fimea alone (triage.is_available_alternative): no shortage date and no marketing status is
+(`Substituutiokoodi`): the substitution group and a pack-size class. For the pack size only that code and Kanta's substitution group (to check it)
+are read from Kanta. Which packages are alternatives comes from Fimea alone (triage.is_available_alternative): no shortage date and no marketing status is
 taken from Kanta.
 
 `alternative_pack_size` of a listed package:
@@ -131,6 +133,41 @@ def accepted(day, listed, products, group_key, folder=kanta.FOLDER):
             return release
         first = first or release
     return first or load(day, folder)
+
+
+def prices(release, listed, products, members, group_key, unsettled=(), folder=kanta.FOLDER):
+    """For the medicine page: {vnr: list price in cents, or None} of the prescription packages among the listed ones and their group members,
+    from the original of the accepted `release` (no other release is chosen). A number is named under the same identity rule as its pack size:
+    Kanta puts it in the register's substitution group and its register records do not disagree (`unsettled`). A number that is not named gets
+    no price. None: a prescription package without a price. Never raises: then no price is shown."""
+    if not release.ok:
+        return {}
+    try:
+        entry = kanta.manifest(folder)[release.version]
+        data = (folder / entry['file']).read_bytes()
+        if hashlib.sha256(data).hexdigest() != release.sha256:
+            raise ValueError('the saved release does not match the accepted one')
+        found = kanta.prescription_prices(data)
+        out = {}
+        for group, packs in members.items():
+            for p in packs:
+                v = p['vnr']
+                if v in found and v not in unsettled and release.packages.get(v, ('',))[0] == group:
+                    out[v] = found[v]
+        for v in listed:
+            product = products.get(v)
+            if product is None or level(product) == 'vet':
+                out.pop(v, None)
+                continue
+            current = product.get('current_vnr')
+            key = current if current in release.packages else v
+            out.pop(v, None)
+            if not {v, current} & set(unsettled) and key in found and release.packages.get(key, ('',))[0] == (group_key(product) or ''):
+                out[v] = found[key]
+        return out
+    except Exception as error:  # never stop the shortage data
+        print(f'::warning::No prices: {type(error).__name__}: {ascii(str(error))}')
+        return {}
 
 
 def _code(release, vnr, group):
