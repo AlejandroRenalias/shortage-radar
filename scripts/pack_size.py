@@ -135,11 +135,12 @@ def accepted(day, listed, products, group_key, folder=kanta.FOLDER):
     return first or load(day, folder)
 
 
-def prices(release, listed, products, members, group_key, unsettled=(), folder=kanta.FOLDER):
+def prices(release, listed, products, members, group_key, unpriced=(), folder=kanta.FOLDER):
     """For the medicine page: {vnr: list price in cents, or None} of the prescription packages among the listed ones and their group members,
-    from the original of the accepted `release` (no other release is chosen). A number is named under the same identity rule as its pack size:
-    Kanta puts it in the register's substitution group and its register records do not disagree (`unsettled`). A number that is not named gets
-    no price. None: a prescription package without a price. Never raises: then no price is shown."""
+    from the original of the accepted `release` (no other release is chosen). A number is named only when its identity is one: Kanta puts it in
+    the register's substitution group, its register records agree on the group, flags, holder and label (`unpriced`, unpriced_numbers), and an
+    old listed number is the package of its current number only when build.register has checked that (`package_vnr`). A number that is not named
+    gets no price. None: a prescription package without a price. Never raises: then no price is shown."""
     if not release.ok:
         return {}
     try:
@@ -152,17 +153,19 @@ def prices(release, listed, products, members, group_key, unsettled=(), folder=k
         for group, packs in members.items():
             for p in packs:
                 v = p['vnr']
-                if v in found and v not in unsettled and release.packages.get(v, ('',))[0] == group:
+                if v in found and v not in unpriced and release.packages.get(v, ('',))[0] == group:
                     out[v] = found[v]
         for v in listed:
             product = products.get(v)
             if product is None or level(product) == 'vet':
                 out.pop(v, None)
                 continue
-            current = product.get('current_vnr')
-            key = current if current in release.packages else v
             out.pop(v, None)
-            if not {v, current} & set(unsettled) and key in found and release.packages.get(key, ('',))[0] == (group_key(product) or ''):
+            number = v if product.get('current_vnr') == v else product.get('package_vnr')
+            if not number or {v, number} & set(unpriced):
+                continue
+            key = number if number in release.packages else v
+            if key in found and release.packages.get(key, ('',))[0] == (group_key(product) or ''):
                 out[v] = found[key]
         return out
     except Exception as error:  # never stop the shortage data
@@ -180,6 +183,11 @@ def _code(release, vnr, group):
 def unsettled_numbers(register_packs):
     """The numbers whose applicable register records disagree (build.register, `agreed`): never counted as a confirmed alternative."""
     return {vnr for vnr, record in register_packs.items() if not record.get('agreed', True)}
+
+
+def unpriced_numbers(register_packs):
+    """The numbers that get no list price: the unsettled ones and those whose applicable records disagree on name, strength or pack label."""
+    return unsettled_numbers(register_packs) | {vnr for vnr, record in register_packs.items() if not record.get('one_label', True)}
 
 
 def size_classes(release, listed, products, members, group_key, unsettled=()):

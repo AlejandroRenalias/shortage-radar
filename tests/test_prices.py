@@ -86,3 +86,54 @@ def test_a_data_file_has_the_prices_of_its_packages_and_their_groups():
     assert shards['01']['price_period'] == {'from': 'a', 'to': 'b'}
     assert shards['00']['prices'] == {}
     assert package_shards(events, {}, groups)['01']['price_period'] is None
+
+
+def run_register(tmp_path, xml, listed):
+    """Prices as build() computes them, from register text: build.register, then the unnamed numbers, then pack_size.prices."""
+    path = tmp_path / 'register.xml'
+    path.write_text(xml, encoding='utf-8')
+    members, packs = {}, {}
+    products = build.register(path, set(listed), listed, members=members, day=DAY, packs=packs)
+    numbers = {p['vnr'] for group in members.values() for p in group} | set(listed)
+    data = release_zip({v: (GROUP, '1', str(1000 + int(v) % 1000)) for v in numbers})
+    (tmp_path / 'r.zip').write_bytes(data)
+    (tmp_path / 'manifest.json').write_text(json.dumps([{'version': VERSION, 'file': 'r.zip'}]), encoding='utf-8')
+    release = ps.Release(True, '', VERSION, '2026-12-01', '2026-12-14', hashlib.sha256(data).hexdigest(),
+                         {v: (GROUP, '') for v in numbers})
+    return ps.prices(release, listed, products, members, build.group_key, ps.unpriced_numbers(packs), tmp_path)
+
+
+def pack_xml(vnr, size='100', unit='kpl', product='a', old=()):
+    return (f'<Pakkaus Laakevalmiste-ref="{product}"><VNR-numero>{vnr}</VNR-numero>{"".join(f"<VanhaVNR>{x}</VanhaVNR>" for x in old)}'
+            f'<Pakkauskokoteksti>{size}</Pakkauskokoteksti><Pakkauskokoyksikko value="{unit}"/><Kaupanolo><Kaupan>1</Kaupan></Kaupanolo>'
+            '<SaatavuushairioTiedot><Saatavuushairio>0</Saatavuushairio></SaatavuushairioTiedot></Pakkaus>')
+
+
+def product_xml(key, name='Testol', strength='5 mg'):
+    return (f'<Laakevalmiste id="{key}"><Kauppanimi>{name}</Kauppanimi><Vahvuus>{strength}</Vahvuus><Laakemuoto value="tabletti"/>'
+            f'<ATC-koodi id="N02BE01" value="x"/><Substituutioryhma id="{GROUP}" value="{GROUP}"/></Laakevalmiste>')
+
+
+def register_of(*packs, products=(product_xml('a'),)):
+    return f'<Perusrekisteri><Ajopvm>{DAY}</Ajopvm>{"".join(packs)}{"".join(products)}</Perusrekisteri>'
+
+
+def test_records_of_one_number_that_disagree_on_size_or_label_get_no_price(tmp_path):
+    # The listed package (100001) and an alternative (100002): an applicable 30-unit record beside the 100-unit one.
+    for broken in ({'size': '30'}, {'unit': 'ml'}, {'product': 'b'}):
+        xml = register_of(pack_xml('100001'), pack_xml('100001', **broken), pack_xml('100002'), pack_xml('100002', **broken), pack_xml('100003'),
+                          products=(product_xml('a'), product_xml('b', strength='10 mg')))
+        assert run_register(tmp_path, xml, {'100001'}) == {'100003': 1003}, broken
+    # The same record twice agrees.
+    xml = register_of(pack_xml('100001'), pack_xml('100001'), pack_xml('100002'))
+    assert run_register(tmp_path, xml, {'100001'}) == {'100001': 1001, '100002': 1002}
+
+
+def test_an_old_number_is_priced_only_when_one_package_claims_it(tmp_path):
+    one = register_of(pack_xml('100001', size='100', old=['100009']), pack_xml('100002', size='28'))
+    assert run_register(tmp_path, one, {'100009'})['100009'] == 1001
+    two = register_of(pack_xml('100001', size='100', old=['100009']), pack_xml('100002', size='28', old=['100009']))
+    assert '100009' not in run_register(tmp_path, two, {'100009'})
+    # A current number on two records is not an identity of the old number either.
+    repeated = register_of(pack_xml('100001', old=['100009']), pack_xml('100001'), pack_xml('100002'))
+    assert '100009' not in run_register(tmp_path, repeated, {'100009'})
