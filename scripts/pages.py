@@ -78,7 +78,8 @@ def head(page, prefix, meta):
     noindex = meta.get('noindex', False)
     canonical = '<meta name="robots" content="noindex">' if noindex else f'<link rel="canonical" href="{url}">' if page != '404' else ''
     own_url = '' if noindex else f'<meta property="og:url" content="{url}">'
-    verification = '<meta name="google-site-verification" content="MgQu9w7egRcHPyDhEF2rZNLWJVI2sbkA2FBC5zLyvxg" />' if page == 'index' else ''
+    verification = ('<meta name="google-site-verification" content="MgQu9w7egRcHPyDhEF2rZNLWJVI2sbkA2FBC5zLyvxg" />'
+                    '<meta name="google-site-verification" content="IlrZQvLeyxCcQi5ZSzzbfhizEsUNCefxq_XV_9GK9bk" />') if page == 'index' else ''
     og = (f'<meta property="og:title" content="{title}"><meta property="og:description" content="{desc}"><meta property="og:type" content="website">{own_url}'
           f'<meta property="og:image" content="{PREVIEW}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="{PREVIEW_ALT}">'
           '<meta property="og:locale" content="en_GB"><meta property="og:locale:alternate" content="fi_FI">'
