@@ -1455,3 +1455,27 @@ html[data-page="shortages"] .size-note{max-width:72ch;margin:0 0 var(--gap-2);fo
   .dd-field{display:grid;grid-template-columns:300px minmax(0,1fr);gap:var(--s4);padding:var(--s2) 0}
   .dd-field dd{margin:0}
 }
+/* List prices: the box with this package and the range, and the price column of the tables */
+.price-list{margin:0}
+.price-list>div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:var(--s1) var(--s4);padding:var(--gap-2) 0;border-top:1px solid var(--line)}
+.price-list dt{flex:1 1 14rem;font-size:1rem}
+.price-list dd{margin:0 0 0 auto;font-size:1.25rem;font-weight:700;white-space:nowrap}
+.price-list dd.price-unknown{white-space:normal;font-size:1rem;font-weight:400;color:var(--muted)}
+.price-note{margin:var(--gap-2) 0 0;font-size:1rem;line-height:1.5}
+[data-page="medicine"] .alt-table .alt-price{white-space:nowrap}
+[data-page="medicine"] .alt-table td.price-unknown{white-space:normal;color:var(--muted)}
+/* With the price column a table needs more room: columns from 1200 px (the name and holder keep a share of the width), else one block for each package */
+@media (min-width:1200px){
+  [data-page="medicine"] .alt-table.has-price :is(th,td){padding-inline:var(--s1)}
+  [data-page="medicine"] .alt-table.has-price .alt-pack{width:25%}
+  [data-page="medicine"] .alt-table.has-price .alt-holder{width:20%}
+  [data-page="medicine"] .alt-table.has-price .alt-state .st.short{white-space:normal}
+}
+@media (max-width:1199px){
+  .alt-table.has-price,.alt-table.has-price tbody{display:block}
+  .alt-table.has-price thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  [data-page="medicine"] .alt-table.has-price tr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:var(--s3);padding:var(--s4) 0;row-gap:var(--s1);border-bottom:1px solid var(--line)}
+  [data-page="medicine"] .alt-table.has-price td{display:block;padding:0;border:0}
+  [data-page="medicine"] .alt-table.has-price :is(.alt-pack,.alt-holder,.alt-state){grid-column:1/-1}
+  [data-page="medicine"] .alt-table.has-price .stock-link{margin:0}
+}

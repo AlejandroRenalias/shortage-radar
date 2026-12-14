@@ -12,13 +12,15 @@ Credit to use: *Source: Pharmaceutical Database, Kela (Kanta Services), CC BY 4.
 - The research page and `r/summary.json` use **changed data** too: Shortage Radar selects and compares fields to group packages into medicines.
 - The pack-size fields of the site's JSON and CSV files and of the daily ledger are **changed data** too: Shortage Radar compares the substitution codes of packages that Fimea's data makes alternatives. Credit them in the same way: *Source: Pharmaceutical Database, Kela (Kanta Services), CC BY 4.0; selected, converted and joined by Shortage Radar.*
 
-Kela does not endorse this project. The medicine page shows the pack-size classes, with this credit under "Read more".
+- The list prices on the medicine page are **changed data** too: Shortage Radar selects the retail price with VAT of prescription packages (`Reseptistatus` 1: a prescription product, by Kela's description of the data content; 0 is a self-care product) and shows it with its price period.
+
+Kela does not endorse this project. The medicine page shows the pack-size classes, with this credit under "Read more", and the list prices, with the credit next to them.
 
 ## Use
 
 `scripts/pack_size.py` reads the substitution group and the substitution code from the original of the release that covers the day, after a hash check, for `alternative_pack_size` and its three counts. Fields, values and checks: [`docs/internals.md`](../../docs/internals.md), "Pack-size classes of the alternatives".
 
-`scripts/research.py` reads from the same checked original the active substances (numbers and Finnish names), strength, dosage form code, human or veterinary target and ATC code, for the research question about medicines with no other pack (`docs/internals.md`, "Research page"). The research page credits Kela. Nothing else is taken from Kanta.
+`scripts/research.py` reads from the same checked original the active substances (numbers and Finnish names), strength, dosage form code, human or veterinary target and ATC code, for the research question about medicines with no other pack (`docs/internals.md`, "Research page"). The research page credits Kela. For the list prices of the medicine page, `VerollinenMyyntihinta` and `Reseptistatus` are read from the same checked original (`pack_size.prices`). Nothing else is taken from Kanta.
 
 ## Files
 

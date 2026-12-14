@@ -1,8 +1,10 @@
 """Does an available alternative of a listed package have the same pack-size class? One definition for the site data, the ledger and the checks.
 
+The medicine page also shows list prices from the same accepted release (`prices`).
+
 Fimea's substitution group does not look at pack sizes. Kela's Pharmaceutical Database (Kanta, scripts/kanta.py) has a substitution code
-(`Substituutiokoodi`): the substitution group and a pack-size class. Only that code and Kanta's substitution group (to check it) are read from
-Kanta. Which packages are alternatives comes from Fimea alone (triage.is_available_alternative): no shortage date and no marketing status is
+(`Substituutiokoodi`): the substitution group and a pack-size class. For the pack size only that code and Kanta's substitution group (to check it)
+are read from Kanta. Which packages are alternatives comes from Fimea alone (triage.is_available_alternative): no shortage date and no marketing status is
 taken from Kanta.
 
 `alternative_pack_size` of a listed package:
@@ -133,6 +135,44 @@ def accepted(day, listed, products, group_key, folder=kanta.FOLDER):
     return first or load(day, folder)
 
 
+def prices(release, listed, products, members, group_key, unsettled=(), folder=kanta.FOLDER):
+    """For the medicine page: {vnr: list price in cents, or None} of the prescription packages among the listed ones and their group members,
+    from the original of the accepted `release` (no other release is chosen). A number is named only when its identity is one: Kanta puts it in
+    the register's substitution group, its register records agree on the group, flags, holder and label (`unsettled`, unsettled_numbers), and an
+    old listed number is the package of its current number only when build.register has checked that (`package_vnr`). A number that is not named
+    gets no price. None: a prescription package without a price. Never raises: then no price is shown."""
+    if not release.ok:
+        return {}
+    try:
+        entry = kanta.manifest(folder)[release.version]
+        data = (folder / entry['file']).read_bytes()
+        if hashlib.sha256(data).hexdigest() != release.sha256:
+            raise ValueError('the saved release does not match the accepted one')
+        found = kanta.prescription_prices(data)
+        out = {}
+        for group, packs in members.items():
+            for p in packs:
+                v = p['vnr']
+                if v in found and v not in unsettled and release.packages.get(v, ('',))[0] == group:
+                    out[v] = found[v]
+        for v in listed:
+            product = products.get(v)
+            if product is None or level(product) == 'vet':
+                out.pop(v, None)
+                continue
+            out.pop(v, None)
+            number = v if product.get('current_vnr') == v else product.get('package_vnr')
+            if not number or {v, number} & set(unsettled):
+                continue
+            key = number if number in release.packages else v
+            if key in found and release.packages.get(key, ('',))[0] == (group_key(product) or ''):
+                out[v] = found[key]
+        return out
+    except Exception as error:  # never stop the shortage data
+        print(f'::warning::No prices: {type(error).__name__}: {ascii(str(error))}')
+        return {}
+
+
 def _code(release, vnr, group):
     """The code of a package of `group`, or ''. A code counts only when Kanta puts the package in the same group as the register;
     otherwise it is as good as missing."""
@@ -141,8 +181,9 @@ def _code(release, vnr, group):
 
 
 def unsettled_numbers(register_packs):
-    """The numbers whose applicable register records disagree (build.register, `agreed`): never counted as a confirmed alternative."""
-    return {vnr for vnr, record in register_packs.items() if not record.get('agreed', True)}
+    """The numbers whose applicable register records disagree (build.register: `agreed` on group, flags and holder, `one_label` on name,
+    strength and pack label): never counted as a confirmed alternative, and they get no list price."""
+    return {vnr for vnr, record in register_packs.items() if not (record.get('agreed', True) and record.get('one_label', True))}
 
 
 def size_classes(release, listed, products, members, group_key, unsettled=()):

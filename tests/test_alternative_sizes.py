@@ -11,6 +11,7 @@ import test_pack_size as fixture
 from test_pack_size import GROUP, LARGE, SMALL, CODES, assess, data, fields  # noqa: F401 (`data` is a fixture)
 
 import build
+import pack_size as ps
 from pack_size import size_classes, unsettled_numbers
 from triage import level
 
@@ -174,6 +175,21 @@ def test_a_disagreeing_number_is_named_unconfirmed_for_the_medicine_page(tmp_pat
     _, release = assess((tmp_path, products, members, packs))
     classes = size_classes(release, fixture.LISTED, products, members, build.group_key, unsettled_numbers(packs))['100001']
     assert classes['100003'] == 'unconfirmed' and classes['100002'] == 'same' and classes['100004'] == 'other'
+
+
+def test_records_that_disagree_only_on_the_pack_label_are_not_confirmed_either(tmp_path):
+    # A second record of 100003 with the same group, flags and holder, but another pack text.
+    path = tmp_path / 'register.xml'
+    extra = ('<Pakkaus Laakevalmiste-ref="b"><VNR-numero>100003</VNR-numero><Pakkauskokoteksti>1 x 30</Pakkauskokoteksti><Kaupanolo><Kaupan>1</Kaupan></Kaupanolo>'
+             '<SaatavuushairioTiedot><Saatavuushairio>0</Saatavuushairio></SaatavuushairioTiedot></Pakkaus>')
+    path.write_text(fixture.register_xml().replace('<Pakkaus ', extra + '<Pakkaus ', 1), encoding='utf-8')
+    members, packs = {}, {}
+    products = build.register(path, set(fixture.REGISTER), fixture.LISTED, members=members, day=fixture.DAY, packs=packs)
+    records = tmp_path, products, members, packs
+    found, release = assess(records, codes=CODES)
+    assert found['100001'][ps.CONFIRMED] == 1
+    classes = size_classes(release, fixture.LISTED, products, members, build.group_key, unsettled_numbers(packs))['100001']
+    assert classes['100003'] == 'unconfirmed' and classes['100002'] == 'same'
 
 
 def test_a_real_none_stays_none(tmp_path):

@@ -155,6 +155,31 @@ def medicines(data):
     return found
 
 
+def prescription_prices(data):
+    """{vnr: retail price with VAT in cents, or None} of the prescription packages (Reseptistatus 1) of the saved zip `data`, read from the
+    original. None: the file has no price above zero. Reseptistatus, by Kela's description of the data content: 1 = a prescription product,
+    0 = a self-care product. A package with another value, or none, is left out."""
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        members = [info for info in archive.infolist() if info.filename.lower().endswith('.xml')]
+        if len(members) != 1 or members[0].file_size > MAX_XML_BYTES:
+            raise ValueError('Expected one XML file of a normal size in the zip')
+        root = ET.fromstring(archive.read(members[0]))
+    packages = filled = 0
+    found = {}
+    for package in root.findall(NS + 'Laakepakkaus'):
+        if text(package, 'Yksilointitiedot/TunnuksenTyyppi') != '1':
+            continue
+        status = text(package, 'MuutTiedot/Reseptistatus')
+        packages += 1
+        filled += status in ('0', '1')
+        if status == '1':
+            cents = text(package, 'Hintatiedot/VerollinenMyyntihinta')
+            found[text(package, 'Yksilointitiedot/Yksilointitunnus')] = int(cents) if re.fullmatch(r'[0-9]+', cents) and int(cents) > 0 else None
+    if not packages or filled < MIN_FILLED * packages or not any(found.values()):
+        raise ValueError('Reseptistatus or the retail price is missing: the file layout may have changed')
+    return found
+
+
 def write(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name('.tmp-' + path.name)

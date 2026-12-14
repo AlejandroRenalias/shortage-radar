@@ -344,6 +344,55 @@ function toggleFollow() {
 const altReason = (p, t) => !p.listed ? t.altRegister : p.upcoming_start ? t.altUpcoming(dateText(p.upcoming_start)) : t.altListed;
 // The sign of a table row: a notice or a register flag, an upcoming notice, or plain text for no reported shortage.
 const altSign = (p, short) => !short ? 'ok' : p.listed && p.upcoming_start ? 'soon' : 'short';
+// List prices (p/NN.json `prices`, `price_period`): only for a current prescription package of a human medicine, and only on the days of their
+// period, by the clock of the visit, so a page built before a price change shows no old price. Null: nothing about prices is shown.
+const todayIso = () => new Date(todayUTC()).toISOString().slice(0, 10);
+const periodOpen = p => !!p && realDate(p.from) && realDate(p.to) && p.from <= todayIso() && todayIso() <= p.to;
+function priceData(e, data) {
+  return !isVet(e) && periodOpen(data.price_period) && data.prices && e.NordicArticleNumber in data.prices ? {prices: data.prices, period: data.price_period} : null;
+}
+const isPrice = c => Number.isInteger(c) && c > 0;
+function euro(cents) {
+  const n = new Intl.NumberFormat(language === 'fi' ? 'fi-FI' : 'en-GB', {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(cents / 100);
+  return language === 'fi' ? `${n}\u00a0€` : `€${n}`;
+}
+function euroRange(low, high) {
+  if (low === high) return euro(low);
+  return language === 'fi' ? `${euro(low).replace('\u00a0€', '')}–${euro(high)}` : `${euro(low)}–${euro(high)}`;
+}
+// This package's price and the range of the other packages of the same pack-size class that have no reported shortage, with the one note about
+// every price on the page. A range is shown only when each package it counts has a price.
+function priceMarkup(e, same, price) {
+  if (!price) return '';
+  const t = copy[language], own = price.prices[e.NordicArticleNumber], others = same.map(({p}) => price.prices[p.vnr]);
+  const row = (label, value, known) => `<div><dt>${esc(label)}</dt><dd${known ? '' : ' class="price-unknown"'}>${esc(value)}</dd></div>`;
+  const mine = row([t.priceThis, packText(e)].filter(Boolean).join(', '), isPrice(own) ? euro(own) : t.priceUnknown, isPrice(own));
+  const all = others.every(isPrice);
+  const range = others.length ? row(t.priceOthers(others.length), all ? euroRange(Math.min(...others), Math.max(...others)) : t.priceNoRange, all) : '';
+  const {from, to} = price.period;
+  const period = `${from.slice(0, 4) === to.slice(0, 4) ? dayMonth(from) : dateText(from)}–${dateText(to)}`;
+  return `<section class="panel price-box" data-price aria-labelledby="price-title"><h2 id="price-title">${esc(others.length ? t.priceTitleSame : t.priceTitle)}</h2><dl class="price-list">${mine}${range}</dl>`
+    + `<p class="price-note">${others.length ? `${esc(t.sizeSameNote)} ` : ''}${esc(t.priceNote(period))} ${esc(t.priceSource)} <a href="https://creativecommons.org/licenses/by/4.0/" ${OUTSIDE}>CC BY 4.0</a>${esc(t.priceSourceRest)}</p></section>`;
+}
+// A page that stays open past the end of the period loses its prices. The deadline is the Helsinki midnight that ends the period's last day:
+// 21:00 UTC that day in summer time, else 22:00 UTC (the clocks never change at midnight).
+function priceDeadline(to) {
+  const early = Date.parse(to + 'T21:00:00Z');
+  return helsinkiDay(early) === to ? early + 3600000 : early;
+}
+let priceTimer = null;
+// Checks the clock of the visit now; while the period is open, checks it again at the deadline itself. A delay over 2^31 ms would fire at once.
+function dropOldPrices() {
+  if (typeof clearTimeout === 'function') clearTimeout(priceTimer);
+  if (!shard) return;
+  if (periodOpen(shard.price_period)) {
+    const wait = priceDeadline(shard.price_period.to) - Date.now();
+    if (wait > 0 && typeof setTimeout === 'function') priceTimer = setTimeout(dropOldPrices, Math.min(wait, 2147483647));
+    return;
+  }
+  document.querySelectorAll('[data-price]').forEach(x => x.remove());
+  document.querySelectorAll('.has-price').forEach(x => x.classList.remove('has-price'));
+}
 // One row for each other package of the group: those that meet the check first (they have the Apteekki.fi link), then those on the shortage list
 // or flagged in the register, each with its reason. A VNR that the register writes twice is one row.
 function altRows(e, group) {
@@ -353,21 +402,24 @@ function altRows(e, group) {
   }
   return [...rows.values()];
 }
-function altTable(rows, caption, more, limit = 5) {
+function altTable(rows, caption, more, price = null, limit = 5) {
   const t = copy[language];
+  const priceCell = p => !price ? '' : isPrice(price.prices[p.vnr]) ? `<td role="cell" class="alt-price" data-price>${esc(euro(price.prices[p.vnr]))}</td>` : `<td role="cell" class="alt-price price-unknown" data-price>${esc(t.priceUnknown)}</td>`;
   const tr = ({p, short}) => `<tr role="row"><td role="cell" class="alt-pack"><strong>${esc(nameWithStrength(p) || p.name)}</strong>${packText(p) ? `<span>${esc(packText(p))}</span>` : ''}</td>`
     + `<td role="cell" class="alt-holder">${esc(p.company)}</td><td role="cell" class="alt-state"><span class="st ${altSign(p, short)}">${esc(short ? altReason(p, t) : t.altNoReport)}</span></td>`
-    + `<td role="cell" class="alt-link">${short ? '' : stockLink(p, t.checkStock)}</td></tr>`;
-  const table = list => `<table role="table" class="alt-table"><caption class="sr-only">${esc(caption)}</caption><thead role="rowgroup"><tr role="row">${[t.thPackage, t.thHolder, t.thShortage, 'Apteekki.fi'].map(x => `<th role="columnheader" scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody role="rowgroup">${list.map(tr).join('')}</tbody></table>`;
+    + priceCell(p) + `<td role="cell" class="alt-link">${short ? '' : stockLink(p, t.checkStock)}</td></tr>`;
+  const head = x => `<th role="columnheader" scope="col">${esc(x)}</th>`;
+  const heads = [t.thPackage, t.thHolder, t.thShortage].map(head).join('') + (price ? `<th role="columnheader" scope="col" class="alt-price" data-price>${esc(t.thPrice)}</th>` : '') + head('Apteekki.fi');
+  const table = list => `<table role="table" class="alt-table${price ? ' has-price' : ''}"><caption class="sr-only">${esc(caption)}</caption><thead role="rowgroup"><tr role="row">${heads}</tr></thead><tbody role="rowgroup">${list.map(tr).join('')}</tbody></table>`;
   const rest = rows.slice(limit);
   return table(rows.slice(0, limit)) + (rest.length ? `<details class="alts-more"><summary>${esc(more(rest.length))}</summary>${table(rest)}</details>` : '');
 }
 // The rows split by Kela's pack-size class (p/NN.json `pack_sizes`). A package without a known class is never put under "other pack sizes".
-function altSections(rows, classes) {
+function altSections(rows, classes, price = null) {
   const t = copy[language], of = ({p}) => classes[p.vnr] === 'same' || classes[p.vnr] === 'other' ? classes[p.vnr] : 'unknown';
   return [['same', t.sizeSame, t.sizeSameNote, t.altMoreClass], ['other', t.sizeOther, t.sizeOtherAsk, t.altMoreClass], ['unknown', t.sizeUnknown, '', t.altMore]].map(([key, title, note, more]) => {
     const list = rows.filter(row => of(row) === key);
-    return list.length ? `<h3>${esc(title)}</h3>${note ? `<p class="alt-note">${esc(note)}</p>` : ''}${altTable(list, title, more)}` : '';
+    return list.length ? `<h3>${esc(title)}</h3>${note ? `<p class="alt-note">${esc(note)}</p>` : ''}${altTable(list, title, more, key === 'unknown' ? null : price)}` : '';
   }).join('');
 }
 // The alternatives the page counts: the package count of its group, less the available packages that are not confirmed (`unconfirmed`).
@@ -412,7 +464,9 @@ function impactMarkup(e, groups, extra = {}) {
   const excluded = all.filter(row => !row.short && classes[row.p.vnr] === 'unconfirmed').length;
   const checked = rows.filter(row => !row.short).length;
   const dated = extra.registerDate && extra.registerDate !== extra.snapshotDate ? t.altRegisterDate(dateText(extra.registerDate)) : '';
-  const sections = rows.length ? altSections(rows, classes) : '';
+  const price = extra.price || null;
+  const sections = rows.length ? altSections(rows, classes, price) : '';
+  const box = priceMarkup(e, rows.filter(row => !row.short && classes[row.p.vnr] === 'same'), price);
   // "All N" only when no row of the tables is listed or flagged, folded rows included; else the sentence names the rows marked "No reported shortage".
   const flagged = rows.some(row => row.short);
   const meaning = checked ? `<p class="alt-checked">${esc((flagged ? t.altCheckedSome : t.altCheckedAll)(checked))}</p>` : '';
@@ -420,7 +474,7 @@ function impactMarkup(e, groups, extra = {}) {
   const groupLink = code && level !== 'vet' ? `<p class="group-link"><a href="group.html?g=${encodeURIComponent(code)}">${esc(t.mdAllGroup)}</a></p>` : '';
   const summary = `<p class="impact impact-${level}">${esc(altSummary(e, level, excluded))}</p>`;
   const methods = level === 'vet' ? '' : altMethods(e, level, extra, rows.some(({p}) => classes[p.vnr] === 'other'), sizesKnown({kanta: extra.kanta}) && (['none', 'one', 'many'].includes(sizeClass(e)?.key) || Boolean(sizeClass(e)?.atLeast || sizeClass(e)?.open)) && !rows.some(({p}) => classes[p.vnr] === 'same'), excluded);
-  return `<section class="panel impact-panel" aria-labelledby="impact-title"><h2 id="impact-title">${esc(t.impactQuestion)}</h2>${summary}${meaning}${tables}${groupLink}${methods}</section>`;
+  return `${box}<section class="panel impact-panel" aria-labelledby="impact-title"><h2 id="impact-title">${esc(t.impactQuestion)}</h2>${summary}${meaning}${tables}${groupLink}${methods}</section>`;
 }
 // What to do, under the timeline: ask the pharmacy first, then the main action. The longer advice, the company contact and the link are folded.
 function whatMarkup(e, actions = '') {
@@ -462,7 +516,7 @@ function render() {
   document.title = `${e.name || t.unavailable} | ${t.brand}`;
   const pharmacyOk = !staleData(shard), meta = shard.source_metadata || {}, registerDate = sourceDays(meta).register, vnrOf = e.NordicArticleNumber;
   const marketState = (shard.market || {})[vnrOf], market = marketText(marketState, registerDate, shard.snapshot_date);
-  const extra = {classes: (shard.pack_sizes || {})[vnrOf], registerDate, snapshotDate: shard.snapshot_date, kanta: meta.kanta};
+  const extra = {classes: (shard.pack_sizes || {})[vnrOf], registerDate, snapshotDate: shard.snapshot_date, kanta: meta.kanta, price: priceData(e, shard)};
   // Top to bottom: the package, the status, the timeline, what to do with the main action, the alternatives; then the key facts and the
   // secondary actions (a side column on wide screens, style.css), and what is read less often.
   root.innerHTML = `<div class="med-flow"><a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(t.medBack)}</span></a>${headMarkup(e, shard.snapshot_date)}${labelMarkup(e, status, market, sizesKnown(meta))}`
@@ -472,6 +526,7 @@ function render() {
     + `<div class="med-side">${topDatesMarkup(e, left)}${actionsMarkup(packageNumber(e), marketState)}</div>`
     + `<div id="history-slot" class="hist-slot"></div>${detailsMarkup(e)}`
     + `<p class="source-note">${esc(sourceLine(e, left, shard.snapshot_date))} <a href="https://fimea.fi/en/about_us/open-data">${esc(t.sourceLink)}</a></p></div>`;
+  dropOldPrices();
   fillHistory();
   if (pharmacyOk) $('pharm-btn').addEventListener('click', () => openPharmacy(pharmacyModel(e, status, shard.snapshot_date)));
   $('follow-btn').addEventListener('click', toggleFollow);
@@ -488,6 +543,9 @@ if (typeof document !== 'undefined' && document.documentElement.dataset && docum
   window.addEventListener('storage', e => { if (e.key === null || e.key === FOLLOW_KEY) syncFollow(); });
   window.addEventListener('focus', syncFollow);
   window.addEventListener('popstate', removePharmacy);
+  ['focus', 'pageshow', 'visibilitychange'].forEach(type => window.addEventListener(type, dropOldPrices));
+  // A sleeping computer stops the deadline timer and waking it sends no event, so the clock is also checked every second.
+  if (typeof setInterval === 'function') setInterval(dropOldPrices, 1000);
   const build = followBuild();
   build.then(b => { followBuildId = b; syncFollow(); });
   if (validVnr(vnr)) loadHistory(vnr);
