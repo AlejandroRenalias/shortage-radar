@@ -14,7 +14,7 @@ taken from Kanta.
 - `none`: the package has a substitution group, and there is no available alternative in it (triage level `no_alternative`).
 - `unknown`: it cannot be told. Kanta cannot be used for the day; or the package is not in the register or has no substitution group; or the
   package has no code; or no alternative has its code and at least one alternative has no code; or a package that could be of the same
-  size is not confirmed by the register (possible_packages).
+  size is not confirmed by the register (possible_packages); or the listed package itself is disputed (_own_number).
 - None: a veterinary medicine, for which substitution groups do not apply.
 
 A missing code is never read as a different pack-size class. Another class does not mean that the package cannot be substituted.
@@ -161,8 +161,8 @@ def prices(release, listed, products, members, group_key, unsettled=(), folder=k
                 out.pop(v, None)
                 continue
             out.pop(v, None)
-            number = v if product.get('current_vnr') == v else product.get('package_vnr')
-            if not number or {v, number} & set(unsettled):
+            number = _own_number(v, product, unsettled)
+            if not number:
                 continue
             key = number if number in release.packages else v
             if key in found and release.packages.get(key, ('',))[0] == (group_key(product) or ''):
@@ -180,6 +180,13 @@ def _code(release, vnr, group):
     return code if theirs == group else ''
 
 
+def _own_number(vnr, product, unsettled):
+    """The register number a listed package stands for, or None when that is disputed: an old number without the checked `package_vnr`
+    of build.register, or a number of `unsettled` (unsettled_numbers). Then nothing is compared with it: no price and no pack-size class."""
+    number = vnr if product.get('current_vnr') == vnr else product.get('package_vnr')
+    return number if number and not {vnr, number} & set(unsettled) else None
+
+
 def unsettled_numbers(register_packs):
     """The numbers whose applicable register records disagree (build.register: `agreed` on group, flags and holder, `one_label` on name,
     strength and pack label): never counted as a confirmed alternative, and they get no list price."""
@@ -188,8 +195,9 @@ def unsettled_numbers(register_packs):
 
 def size_classes(release, listed, products, members, group_key, unsettled=()):
     """For the medicine page: {listed vnr: {vnr of another package of its group: 'same' | 'other' | 'unconfirmed'}}, by the codes that `fields_for` counts.
-    A package that is not named has no known class: a missing code is never read as another pack size. Without the listed package's own code
-    no 'same' or 'other' is named, but a number of `unsettled` is still named `unconfirmed`, so the page does not list it."""
+    A package that is not named has no known class: a missing code is never read as another pack size. Without the listed package's own code,
+    or with a disputed listed package (_own_number), no 'same' or 'other' is named, but a number of `unsettled` is still named `unconfirmed`,
+    so the page does not list it."""
     out = {}
     if not release.ok:
         return out
@@ -200,7 +208,7 @@ def size_classes(release, listed, products, members, group_key, unsettled=()):
             if not group:
                 continue
             mine = _entry(release, product, vnr)
-            own_code = mine[1] if mine and mine[0] == group else ''
+            own_code = mine[1] if mine and mine[0] == group and _own_number(vnr, product, unsettled) else ''
             own = {vnr, product.get('current_vnr')}
             codes = {p['vnr']: _code(release, p['vnr'], group) for p in members.get(group, []) if p['vnr'] not in own}
 
@@ -247,7 +255,7 @@ def fields_for(release, vnr, product, listed, members, day, group_key, possible,
         return out
     out['alternative_pack_size'] = UNKNOWN
     group = group_key(product) if product is not None else None
-    if not release.ok or not group:
+    if not release.ok or not group or not _own_number(vnr, product, unsettled):
         return out
     # The same packages as `other_packages_count`: the rule and the day of build.register.
     own = {vnr, product.get('current_vnr')}

@@ -203,3 +203,41 @@ def test_a_listed_pack_without_a_size_code_keeps_an_unconfirmed_package_out(tmp_
     assert release.ok and found['100001'] == fields('unknown')
     classes = size_classes(release, fixture.LISTED, records[1], records[2], build.group_key, unsettled_numbers(records[3]))
     assert classes['100001'] == {'100003': 'unconfirmed'}
+
+
+def disputed(tmp_path, xml, listed):
+    """(label, size fields, row classes) of the listed number of `listed` with the register `xml`."""
+    path = tmp_path / 'register.xml'
+    path.write_text(xml, encoding='utf-8')
+    members, packs = {}, {}
+    products = build.register(path, set(fixture.REGISTER) | listed, listed, members=members, day=fixture.DAY, packs=packs)
+    records = tmp_path, products, members, packs
+    found, release = assess(records, listed=listed)
+    assert release.ok, release.reason
+    vnr = next(iter(listed))
+    classes = size_classes(release, listed, products, members, build.group_key, unsettled_numbers(packs)).get(vnr, {})
+    return label(records, vnr, listed=listed), found[vnr], classes
+
+
+def test_a_listed_package_whose_records_disagree_is_not_compared(tmp_path):
+    extra = ('<Pakkaus Laakevalmiste-ref="a"><VNR-numero>100001</VNR-numero><Pakkauskokoteksti>1 x 30</Pakkauskokoteksti><Kaupanolo><Kaupan>1</Kaupan></Kaupanolo>'
+             '<SaatavuushairioTiedot><Saatavuushairio>0</Saatavuushairio></SaatavuushairioTiedot></Pakkaus>')
+    xml = fixture.register_xml().replace('<Pakkaus ', extra + '<Pakkaus ', 1)
+    assert disputed(tmp_path, xml, {'100001'}) == ({'key': 'unsure'}, fields('unknown'), {})
+
+
+def with_old_number(*claimants):
+    """The fixture register in which each of `claimants` names 100009 as its old number."""
+    xml = fixture.register_xml()
+    for vnr in claimants:
+        xml = xml.replace(f'<VNR-numero>{vnr}</VNR-numero>', f'<VNR-numero>{vnr}</VNR-numero><VanhaVNR>100009</VanhaVNR>')
+    return xml
+
+
+def test_an_old_number_claimed_by_two_packages_is_not_compared(tmp_path):
+    assert disputed(tmp_path, with_old_number('100001', '100002'), {'100009'}) == ({'key': 'unsure'}, fields('unknown'), {})
+
+
+def test_an_old_number_of_one_package_is_compared(tmp_path):
+    _, found, classes = disputed(tmp_path, with_old_number('100001'), {'100009'})
+    assert found['alternative_pack_size'] == ps.SAME_SIZE and classes['100002'] == 'same'
