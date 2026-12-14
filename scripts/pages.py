@@ -92,7 +92,7 @@ def head(page, prefix, meta):
             f'<title>{escape(meta["title"])}</title><link rel="stylesheet" href="{asset(prefix, "style.css")}">{scripts}</head>')
 
 
-def header(current, prefix):
+def header(current, prefix, nosnippet=False):
     links = []
     for key, meta in PAGES.items():
         if not meta['nav']:
@@ -105,11 +105,14 @@ def header(current, prefix):
             f'<nav class="nav" aria-label="Main menu" data-i18n-attr="aria-label=navLabel">{"".join(links)}</nav>'
             '<div class="lang needs-js" role="group" aria-label="Language" data-i18n-attr="aria-label=languageLabel"><button type="button" lang="fi" data-lang-btn="fi" aria-pressed="false">Suomi</button><button type="button" lang="en" data-lang-btn="en" aria-pressed="false">English</button></div>'
             '</div></header>\n'
-            '<div class="stale" id="stale" hidden><div class="wrap"><svg class="uicon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12 3.500 2.500 20h19z"/><path d="M12 10v4.500M12 17.500h.01"/></svg><p id="stale-text"></p></div></div>')
+            f'<div class="stale" id="stale"{" data-nosnippet" if nosnippet else ""} hidden><div class="wrap"><svg class="uicon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12 3.500 2.500 20h19z"/><path d="M12 10v4.500M12 17.500h.01"/></svg><p id="stale-text"></p></div></div>')
 
 
-def footer(prefix):
+def footer(prefix, nosnippet=False):
     pages = ''.join(f'<li><a href="{prefix}{m["file"]}" data-i18n="{m["nav"]}">{NAV_LABELS[m["nav"]]}</a></li>' for m in PAGES.values() if m['nav'])
+    times = '<p id="source-times" class="foot-times"></p>'
+    if nosnippet:  # Google reads data-nosnippet on div, span and section only, and the script replaces the text of the paragraph
+        times = f'<div data-nosnippet>{times}</div>'
     return ('<footer class="site-footer"><div class="wrap foot"><div class="foot-about">'
             f'<p class="foot-brand"><span data-i18n="brand">Shortage Radar</span></p>'
             '<p data-i18n="footerTag">Reported medicine shortages in Finland, from Fimea open data. Not medical advice.</p>'
@@ -118,7 +121,7 @@ def footer(prefix):
             f'<p class="foot-feedback"><a href="{prefix}about.html#feedback" data-i18n="footerFeedback">About and feedback</a></p>'
             f'<p class="foot-feedback"><a href="{prefix}professionals.html" data-i18n="footerPros">For professionals</a></p>'
             '<p><span data-i18n="archiveCredit">Earlier captures:</span> <a href="https://web.archive.org/">Internet Archive (web.archive.org)</a></p>'
-            '<p id="source-times" class="foot-times"></p><p class="foot-times" data-i18n="footerNote">Source times show when the files were last modified; the publisher does not provide release times.</p></div>'
+            f'{times}<p class="foot-times" data-i18n="footerNote">Source times show when the files were last modified; the publisher does not provide release times.</p></div>'
             f'<div><h2 class="foot-title" data-i18n="footerPages">Pages</h2><ul>{pages}</ul></div>'
             f'<div><h2 class="foot-title" data-i18n="footerData">Data</h2><ul><li><a href="{prefix}data.html" data-i18n="footerDictionary">Data dictionary</a></li><li><a href="{prefix}shortages.csv" data-i18n="footerCsv">Table (CSV)</a></li><li><a href="{prefix}data.json" data-i18n="footerJson">Full data (JSON)</a></li>'
             f'<li><a href="{prefix}feed.xml" data-feed data-i18n="footerFeed">Changes (feed)</a></li><li><a href="https://fimea.fi/en/about_us/open-data" data-fimea="data" data-i18n="sourceLink">Source and licence</a></li></ul></div>'
@@ -129,8 +132,8 @@ def document(page, body, prefix='', meta=None):
     meta = meta or PAGES[page]
     skip = f'<a class="skip-link" href="#main" data-i18n="skip">Skip to content</a>'
     noscript = f'<noscript><p class="noscript">JavaScript is needed to show the shortage data. / Saatavuustietojen näyttäminen edellyttää JavaScriptiä. <a href="{prefix}shortages.csv">CSV</a>, <a href="{prefix}data.json">JSON</a>, <a href="https://fimea.fi/en/about_us/open-data">Fimea</a></p></noscript>'
-    return (f'<!doctype html>\n<html lang="en" data-page="{page}">\n{head(page, prefix, meta)}\n<body>\n{skip}\n{header(page, prefix)}\n{noscript}\n'
-            f'<main id="main" tabindex="-1">\n{body}\n</main>\n{footer(prefix)}\n</body></html>\n')
+    return (f'<!doctype html>\n<html lang="en" data-page="{page}">\n{head(page, prefix, meta)}\n<body>\n{skip}\n{header(page, prefix, meta.get('nosnippet', False))}\n{noscript}\n'
+            f'<main id="main" tabindex="-1">\n{body}\n</main>\n{footer(prefix, meta.get('nosnippet', False))}\n</body></html>\n')
 
 
 def load_error(link=True):

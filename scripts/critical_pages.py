@@ -34,8 +34,9 @@ def code_file(atc):
     return f'critical-{atc}.html'
 
 
-def meta_for(file, title, description, script='critical.js'):
-    return {'file': file, 'nav': None, 'title': title, 'description': description, 'form_action': "'none'", 'script': script}
+def meta_for(file, title, description, script='critical.js', nosnippet=False):
+    """`nosnippet` marks the old-data warning and the source times of the page chrome, which the script fills with statuses and dates."""
+    return {'file': file, 'nav': None, 'title': title, 'description': description, 'form_action': "'none'", 'script': script, 'nosnippet': nosnippet}
 
 
 def titles(en, fi, desc_en, desc_fi):
@@ -263,34 +264,34 @@ def critical_page(data):
     sections = list_sections(rows, data['eu']['rows'], data.get('packs') or {}, data.get('substance_fi') or {}) or f'<p class="el-empty">{t("empty.list")}</p>'
     codes = ''.join(
         f'<li><a href="{code_file(a)}"><span class="eu-code">{E(a)}</span> {E(row["description"].title())}</a>'
-        + (f' <span class="note">{t("codes.archive", n=num(data["history"][a]["count"]))}</span>' if a in data['history'] else '') + '</li>'
+        + (f' <span class="note" data-nosnippet>{t("codes.archive", n=num(data["history"][a]["count"]))}</span>' if a in data['history'] else '') + '</li>'
         for a, row in sorted(data['eu']['rows'].items()))
     radio = lambda group, value, label: f'<label><input type="radio" name="{group}" value="{value}"{" checked" if not value else ""}><span>{label}</span></label>'
     match_radios = radio('eu-type', '', t('filter.all')) + ''.join(radio('eu-type', k, bi(E(TYPE_NAMES[k]), E(TYPE_NAMES_FI[k]))) for k in TYPES)
     status_radios = radio('eu-status', '', t('filter.status.all')) + radio('eu-status', 'ongoing', t('status.ongoing')) + radio('eu-status', 'upcoming', t('status.upcoming'))
     chart = charts.group_bars(rows)
-    chart_fold = f'<details class="el-chart" id="eu-charts-fold" open><summary><h2>{t("charts.fold")}</h2></summary>{chart}{charts.route_line(rows)}</details>' if chart else ''
+    chart_fold = f'<div data-nosnippet><details class="el-chart" id="eu-charts-fold" open><summary><h2>{t("charts.fold")}</h2></summary>{chart}{charts.route_line(rows)}</details></div>' if chart else ''
     body = f"""<div class="el wrap"{titles(f'{EU_TITLE} | {plain("site", 0)}', f'{plain("title", 1)} | {plain("site", 1)}', plain('meta.list', 0), plain('meta.list', 1))}>
 <div class="el-head"><div><h1>{t('title')}</h1>
 <p class="el-lead">{t('lead.list')}</p>
 <p class="el-safety">{t('safety.head')}</p></div>
-<div class="el-summary">{summary_sentence(ongoing, upcoming)}{notes}</div></div>
+<div class="el-summary" data-nosnippet>{summary_sentence(ongoing, upcoming)}{notes}</div></div>
 <div class="el-cols">
 <form class="el-filter needs-js" id="eu-filter" autocomplete="off" role="search" novalidate>
 <label class="el-label" for="eu-q">{t('filter.search')}</label>
 <div class="el-search"><input id="eu-q" type="search" autocomplete="off" maxlength="100" aria-describedby="eu-hint"{swap_attr('placeholder', 'filter.placeholder.short')}><button type="button" class="btn-quiet" id="eu-more-filters" aria-expanded="false" aria-controls="eu-choices">{t('filter.button')}</button></div>
 <p class="el-hint" id="eu-hint">{t('filter.placeholder')}</p>
-<div class="el-choices" id="eu-choices"><fieldset id="eu-type"><legend>{t('filter.match')}</legend>{match_radios}</fieldset>
+<div class="el-choices" id="eu-choices" data-nosnippet><fieldset id="eu-type"><legend>{t('filter.match')}</legend>{match_radios}</fieldset>
 <fieldset id="eu-status"><legend>{t('filter.status')}</legend>{status_radios}</fieldset></div>
 </form>
-<section class="el-list" aria-labelledby="eu-table-title"><h2 id="eu-table-title" class="sr-only" tabindex="-1">{t('table.title')}</h2>
+<section class="el-list" data-nosnippet aria-labelledby="eu-table-title"><h2 id="eu-table-title" class="sr-only" tabindex="-1">{t('table.title')}</h2>
 <p class="el-shown needs-js" id="eu-shown" role="status" aria-live="polite"></p>
 <div id="eu-results">{sections}</div>
 <nav class="eu-pager el-pager needs-js" id="eu-pager"{swap_attr('aria-label', 'pager.label')} hidden></nav></section></div>
 {chart_fold}
 <section class="el-download" aria-labelledby="eu-dl-title"><h2 id="eu-dl-title">{t('download.title')}</h2>{downloads()}
 <details class="el-codes"><summary>{t('codes.fold', n=len(data['eu']['rows']))}</summary><ul class="eu-codes">{codes}</ul></details></section></div>"""
-    return document('critical', body, meta=meta_for(FILE['critical'], f'{EU_TITLE} | {plain("site", 0)}', plain('meta.list', 0)))
+    return document('critical', body, meta=meta_for(FILE['critical'], f'{EU_TITLE} | {plain("site", 0)}', plain('meta.list', 0), nosnippet=True))
 
 
 def timeline_item(n):
@@ -371,9 +372,9 @@ def code_page(code, row, data):
 <p class="lead">{t('lead.code', code=code, version=meta['version'])}</p>
 <p class="note eu-advice-short">{t('advice.short')}</p></div>
 <div class="wrap eu-code-page">
-<ul class="eu-tiles">{summary_tiles(code, row, notices, h, data['snapshot_date'])}</ul>
-<section aria-labelledby="h-now"><h2 id="h-now">{t('h.now')}</h2>{current}</section>
-<section aria-labelledby="h-history"><h2 id="h-history">{t('h.history')}</h2>{history_block(code, h, data['archive_start'], data['snapshot_date'])}</section>
+<div data-nosnippet><ul class="eu-tiles">{summary_tiles(code, row, notices, h, data['snapshot_date'])}</ul></div>
+<section data-nosnippet aria-labelledby="h-now"><h2 id="h-now">{t('h.now')}</h2>{current}</section>
+<section data-nosnippet aria-labelledby="h-history"><h2 id="h-history">{t('h.history')}</h2>{history_block(code, h, data['archive_start'], data['snapshot_date'])}</section>
 <section aria-labelledby="h-list"><h2 id="h-list" class="sr-only">{t('h.list')}</h2><details class="eu-fold"><summary>{t('h.list')}</summary>
 <dl class="eu-facts"><dt>{t('list.atc')}</dt><dd>{E(code)}</dd><dt>{t('list.substance')}</dt><dd>{E(row['description'])}</dd><dt>{t('list.routes')}</dt><dd>{E(row['route'])}</dd>
 <dt>{t('list.included')}</dt><dd>{bday(row['included'])}</dd><dt>{t('list.version.label')}</dt><dd>{E(meta['version'])} ({E(meta['reference'])}, {bday(meta['published'])})</dd><dt>{t('list.row')}</dt><dd>{row['row']}</dd></dl></details></section>
@@ -381,8 +382,8 @@ def code_page(code, row, data):
 <p>{explained()}</p>
 <p>{t('notes.advice.code', methods=FILE['methods'])}</p>
 <p class="note">{t('source.short')}</p>
-<details class="eu-fold"><summary>{t('source.full')}</summary><p class="note">{credit_text(meta, data['source_metadata'])}</p><p class="note l-fi-only">{t('source.english')}</p></details></details>{downloads()}</section></div>"""
-    return document('critical', body, meta=meta_for(code_file(code), title_en, plain('meta.code', 0, code=code)))
+<details class="eu-fold"><summary>{t('source.full')}</summary><div data-nosnippet><p class="note">{credit_text(meta, data['source_metadata'])}</p></div><p class="note l-fi-only">{t('source.english')}</p></details></details>{downloads()}</section></div>"""
+    return document('critical', body, meta=meta_for(code_file(code), title_en, plain('meta.code', 0, code=code), nosnippet=True))
 
 
 def methods_page(data):

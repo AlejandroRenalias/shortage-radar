@@ -24,7 +24,7 @@ UNINDEXED = ('medicine.html', 'medicines.html', 'group.html')
 STATUS = re.compile(r'saatavilla|ei ole ilmoitusta|on ilmoitus|ei ilmoitusta|tulevas|alkamispäivä|päättymispäivä|arviopäivä|häiriö(stä|llä)|'
                     r'ilmoitettu (häiriö|alkavaksi)|ei voi nyt näyttää|vanhentun|apteekilla sitä|listalta poistuminen|aiemmin listalla|'
                     r'\bvnr\b|\d{1,2}\.\d{1,2}\.\d{4}|\b\d{6}\b', re.I)
-VOID = {'meta', 'link', 'br', 'img', 'input', 'hr', 'path', 'rect', 'circle'}
+VOID = {'meta', 'link', 'br', 'col', 'img', 'input', 'hr', 'path', 'rect', 'circle'}
 
 
 class Snippet(HTMLParser):
