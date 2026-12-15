@@ -617,6 +617,12 @@ test('each chart point has the same date, count and source in the table on phone
       env.drawChart(history, 14, width);
       const points = [...get('chart').innerHTML.matchAll(/<title>([^:]+): (\d+) [^(]+\(([^)]+)\)<\/title>/g)];
       assert.deepEqual(points.map(m => m.slice(1)), rows);
+      const chart = get('chart').innerHTML;
+      const dates = [...chart.matchAll(/<text x="([\d.]+)" y="(\d+)"[^>]*>([^<]+)<\/text>/g)]
+        .filter(m => rows.some(row => row[0] === m[3]));
+      assert.deepEqual(dates.map(m => m[3]), rows.map(row => row[0]));
+      assert.ok(dates.every(m => Number(m[2]) >= 236 + 20));
+      if (width < 300) assert.notEqual(dates[1][2], dates[2][2]);
     }
   }
 });

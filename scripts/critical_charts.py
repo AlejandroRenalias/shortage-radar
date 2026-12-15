@@ -66,12 +66,11 @@ def route_counts(rows, status='ongoing'):
     return out
 
 
-def route_line(rows):
-    """One sentence: the ongoing exact matches by the route of the product."""
+def route_totals(rows):
+    """Ongoing exact matches by route, in the same order as the route names."""
     counts = route_counts(rows)
-    en = ', '.join(f'{n:,} {ROUTE_NAMES[k].lower()}' for k, n in counts.items())
-    fi = ', '.join(f'{n:,} {ROUTE_NAMES_FI[k].lower()}' for k, n in counts.items())
-    return f'<p class="el-routes">{t("chart.routes.line", list=(en, fi))}</p>'
+    items = ''.join(f'<div><dt>{bi(E(ROUTE_NAMES[k]), E(ROUTE_NAMES_FI[k]))}</dt><dd>{n:,}</dd></div>' for k, n in counts.items())
+    return f'<div class="el-routes"><h3>{t("chart.routes.line")}</h3><dl>{items}</dl></div>'
 
 
 def group_bars(rows):
@@ -112,23 +111,24 @@ def timeline_strip(notices, archive_start, snapshot_date):
     t0 = min(day(archive_start), min(day(n['first_seen']) for n in notices))
     t1 = day(snapshot_date)
     span = max((t1 - t0).days, 1)
-    left, right, row, top = 34, 6, 24, 30
+    # Only horizontal positions scale. Keep rows and text the same height at every width.
+    left, right, row, top = 44, 6, 40, 48
     width = 320
     x = lambda iso: left + (day(iso) - t0).days / span * (width - left - right)
-    height = top + row * len(notices) + 6
+    pct = lambda n: f'{n / width:.5%}'
+    height = top + row * len(notices) - 8
     parts = ['<defs><pattern id="eu-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--white)"/><path d="M0 0v6" stroke="var(--muted)" stroke-width="2"/></pattern></defs>']
     for year in range(t0.year + (t0.month > 1 or t0.day > 1), t1.year + 1):
         xs = x(f'{year}-01-01')
         # Keep a full year inside the plot even in the first days of January.
-        label_x = min(xs + 3, width - 44)
-        parts.append(f'<path d="M{xs:.1f} 24V{height}" class="eu-ax"/><text x="{label_x:.1f}" y="20" class="eu-ax-text">{year}</text>')
+        label_x = min(xs + 3, width - 56)
+        parts.append(f'<line x1="{pct(xs)}" x2="{pct(xs)}" y1="32" y2="{height}" class="eu-ax"/><text x="{pct(label_x)}" y="20" class="eu-ax-text">{year}</text>')
     for i, n in enumerate(notices):
         y = top + i * row
-        if i:
-            parts.append(f'<path d="M0 {y - 6}H{width}" class="eu-ax" opacity=".55" vector-effect="non-scaling-stroke"/>')
-        parts.append(f'<text x="{left - 8}" y="{y + 11}" text-anchor="end" class="eu-ax-text">{i + 1}</text>')
+        parts.append(f'<text x="22" y="{y + 11}" text-anchor="end" class="eu-ax-text">{i + 1}</text>')
         end = snapshot_date if n['removed_on'] is None else n['last_seen']
         x0, x1 = x(n['first_seen']), max(x(end), x(n['first_seen']) + 3)
+        parts.append(f'<line x1="28" x2="{pct(x0)}" y1="{y + 6}" y2="{y + 6}" class="eu-ax" opacity=".5"/>')
         unknown = n['listed_at_first_capture'] or n['start_unknown']
         cls = 'eu-tl-bar eu-tl-unknown' if unknown else 'eu-tl-bar'
         name = ' '.join(p for p in (n['name'], n['strength']) if p)
@@ -136,12 +136,12 @@ def timeline_strip(notices, archive_start, snapshot_date):
         label = {i: plain('chart.strip.label', i, name=name, first=n['first_seen'], state=plain(state[0], i, **state[1]),
                           unknown=plain('chart.strip.unknownstart', i) if unknown else '',
                           gaps=''.join(plain('chart.strip.gap', i, a=g['from'], b=g['to']) for g in n['gaps'])) for i in (0, 1)}
-        parts.append(f'<rect x="{x0:.1f}" y="{y}" width="{x1 - x0:.1f}" height="12" rx="3" class="{cls}"><title data-en="{E(label[0])}" data-fi="{E(label[1])}">{E(label[0])}</title></rect>')
+        parts.append(f'<rect x="{pct(x0)}" y="{y}" width="{pct(x1 - x0)}" height="12" rx="3" class="{cls}"><title data-en="{E(label[0])}" data-fi="{E(label[1])}">{E(label[0])}</title></rect>')
         for g in n['gaps']:
             gx0, gx1 = x(g['from']), x(g['to'])
-            parts.append(f'<rect x="{gx0:.1f}" y="{y}" width="{max(gx1 - gx0, 2):.1f}" height="12" class="eu-tl-gap"><title{swap("chart.strip.gaptitle", a=g["from"], b=g["to"])}>{E(plain("chart.strip.gaptitle", 0, a=g["from"], b=g["to"]))}</title></rect>')
+            parts.append(f'<rect x="{pct(gx0)}" y="{y}" width="{pct(max(gx1 - gx0, 2))}" height="12" class="eu-tl-gap"><title{swap("chart.strip.gaptitle", a=g["from"], b=g["to"])}>{E(plain("chart.strip.gaptitle", 0, a=g["from"], b=g["to"]))}</title></rect>')
     key = (f'<p class="eu-legend"><span><svg class="eu-key-svg" viewBox="0 0 24 10" width="24" height="10" aria-hidden="true"><rect width="24" height="10" rx="3" class="eu-tl-bar"/></svg>{t("chart.strip.listed")}</span>'
            f'<span><svg class="eu-key-svg" viewBox="0 0 24 10" width="24" height="10" aria-hidden="true"><rect x="1" y="1" width="22" height="8" rx="3" class="eu-tl-bar eu-tl-unknown"/></svg>{t("chart.strip.unknown")}</span>'
            f'<span><svg class="eu-key-svg" viewBox="0 0 24 10" width="24" height="10" aria-hidden="true"><rect width="24" height="12" class="eu-tl-gap"/></svg>{t("chart.strip.nocapture")}</span></p>')
     return (f'<figure class="eu-chart eu-strip"><figcaption>{t("chart.strip.caption")}</figcaption>{key}'
-            f'<svg viewBox="0 0 {width} {height}" role="img"{swap_attr("aria-label", "chart.strip.aria", n=len(notices))} class="eu-strip-svg" preserveAspectRatio="xMinYMin meet">{"".join(parts)}</svg></figure>')
+            f'<svg width="100%" height="{height}" role="img"{swap_attr("aria-label", "chart.strip.aria", n=len(notices))} class="eu-strip-svg">{"".join(parts)}</svg></figure>')

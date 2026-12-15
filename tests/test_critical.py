@@ -483,15 +483,16 @@ def test_long_urls_wrap_in_the_notes_and_other_credit_text():
     assert '.eu-notes,.el,.eu-code-page,.eu-facts{overflow-wrap:anywhere}' in css
 
 
-def test_timeline_strip_year_labels_leave_room_for_the_larger_phone_size():
+def test_timeline_strip_keeps_years_inside_the_plot_at_fixed_text_size():
     import critical_charts as charts
     n = {'name': 'Esomep', 'strength': '', 'first_seen': '2025-09-15', 'last_seen': '2026-11-20', 'removed_on': None, 'listed_at_first_capture': False, 'start_unknown': False, 'gaps': []}
     svg = charts.timeline_strip([n], '2025-09-15', '2026-11-23')
-    assert 'y="20" class="eu-ax-text">2026<' in svg   # leave room above the 17 px label on a phone
+    assert 'y="20" class="eu-ax-text">2026<' in svg   # leave room above the label
     january = charts.timeline_strip([n], '2025-09-15', '2027-01-01')
-    assert 'x="276.0" y="20" class="eu-ax-text">2027<' in january
+    assert 'x="82.50000%" y="20" class="eu-ax-text">2027<' in january
     css = (Path(__file__).resolve().parents[1] / 'site/style.css').read_text(encoding='utf-8')
-    assert '@media (max-width:420px){.eu-ax-text{font-size:17px}}' in css and '@media (max-width:560px){.eu-ax-text{font-size:15px}}' in css
+    assert '.eu-ax-text{fill:var(--muted);font-size:16px}' in css
+    assert 'viewBox' not in svg.split('class="eu-strip-svg"')[0].rsplit('<svg', 1)[1]
 
 
 def test_strip_numbers_match_the_visible_and_folded_notices_in_order():
@@ -504,6 +505,12 @@ def test_strip_numbers_match_the_visible_and_folded_notices_in_order():
     assert '<ol class="eu-timeline" start="9"><li class="eu-step"><div class="eu-step-head"><strong>Pack 9' in html
     bars = re.findall(r'<title data-en="(Pack \d+) [^"]*?first seen (\d{4}-\d\d-\d\d)', html)
     assert bars == [(n['name'], n['first_seen']) for n in notices]
+    bar_y = [int(y) for y in re.findall(r'<rect x="[^"]+%" y="(\d+)" [^>]+class="eu-tl-bar', html)]
+    assert len(bar_y) == len(notices)
+    assert all(b - a >= 36 for a, b in zip(bar_y, bar_y[1:]))
+    guides = re.findall(r'<line x1="28" x2="([^"]+)" y1="(\d+)" y2="\d+" class="eu-ax" opacity=".5"', html)
+    assert [int(y) for _, y in guides] == [y + 6 for y in bar_y]
+    assert [x for x, _ in guides] == re.findall(r'<rect x="([^"]+%)" [^>]+class="eu-tl-bar', html)
     assert re.findall(r'<strong>(Pack \d+) ', html) == [n['name'] for n in notices]
 
 

@@ -240,11 +240,11 @@ test('no new text promises stock, calls a package available, or says another siz
 
 test('every line style that the timeline draws is named under it, and no other', () => {
   const keyOf = html => [...(html.match(/<ul class="tl-key">[\s\S]*?<\/ul>/) || [''])[0].matchAll(/<li>([^<]*)<\/li>/g)].map(m => m[1]);
-  assert.deepEqual(keyOf(page('fi')), ['Yhtenäinen viiva: ilmoitettu jakso tähän asti.', 'Katkoviiva: aika yrityksen arvioon asti.']);
+  assert.deepEqual(keyOf(page('fi')), ['Yhtenäinen: ilmoitettu aika.', 'Katkoviiva: arvioituun loppuun.']);
   const gap = {from: day(-8), to: day(-4), days: 4};
-  assert.deepEqual(keyOf(page('fi', {...EVENT, gaps: [gap]})), ['Katkoviiva: aika yrityksen arvioon asti.', 'Pisteviiva: tältä ajalta ei ole tietoa.']);
+  assert.deepEqual(keyOf(page('fi', {...EVENT, gaps: [gap]})), ['Katkoviiva: arvioituun loppuun.', 'Pisteviiva: tältä ajalta ei ole tietoa.']);
   assert.deepEqual(keyOf(page('en', {...EVENT, Valid: 'E', UnavailableFrom: day(5)})), ['Dashed line: reported time that the data does not confirm yet.']);
-  assert.deepEqual(keyOf(page('en', {...EVENT, EndingDate: day(-3), last_seen: day(0)})), ['Solid line: the reported period so far.', 'Dark line: time after the estimate date.']);
+  assert.deepEqual(keyOf(page('en', {...EVENT, EndingDate: day(-3), last_seen: day(0)})), ['Solid: reported time so far.', 'Dark: past the estimated end.']);
   // A notice that left the list is drawn as of its last capture, so that day counts from today, as the start does: a fixed day comes to precede the start.
   const gone = {...EVENT, last_seen: day(-1), removed_on: day(0)};
   assert.deepEqual(keyOf(page('en', gone))[0], 'Solid line: the reported period.');

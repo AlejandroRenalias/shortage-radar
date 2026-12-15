@@ -270,7 +270,7 @@ def critical_page(data):
     match_radios = radio('eu-type', '', t('filter.all')) + ''.join(radio('eu-type', k, bi(E(TYPE_NAMES[k]), E(TYPE_NAMES_FI[k]))) for k in TYPES)
     status_radios = radio('eu-status', '', t('filter.status.all')) + radio('eu-status', 'ongoing', t('status.ongoing')) + radio('eu-status', 'upcoming', t('status.upcoming'))
     chart = charts.group_bars(rows)
-    chart_fold = f'<div data-nosnippet><details class="el-chart" id="eu-charts-fold" open><summary><h2>{t("charts.fold")}</h2></summary>{chart}{charts.route_line(rows)}</details></div>' if chart else ''
+    chart_fold = f'<div data-nosnippet><details class="el-chart" id="eu-charts-fold" open><summary><h2>{t("charts.fold")}</h2></summary>{chart}{charts.route_totals(rows)}</details></div>' if chart else ''
     body = f"""<div class="el wrap"{titles(f'{EU_TITLE} | {plain("site", 0)}', f'{plain("title", 1)} | {plain("site", 1)}', plain('meta.list', 0), plain('meta.list', 1))}>
 <div class="el-head"><div><h1>{t('title')}</h1>
 <p class="el-lead">{t('lead.list')}</p>
