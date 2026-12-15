@@ -82,5 +82,29 @@
     "kind": "warning",
     "text": "Aineistosta ei löydy vaihtokelpoista pakkausta: mikään*",
     "reason": "This package has a possible match that is not verified. The sentence that said there is none is replaced by one that says none could be confirmed, with the same treatment and pharmacy advice."
+  },
+  {
+    "page": "data.html",
+    "kind": "menu link",
+    "text": "EU list alerts (RSS)",
+    "reason": "renamed with the page name EU critical medicines"
+  },
+  {
+    "page": "data.html",
+    "kind": "menu link",
+    "text": "EU list alerts (JSON Feed)",
+    "reason": "renamed with the page name EU critical medicines"
+  },
+  {
+    "page": "data.html",
+    "kind": "menu link",
+    "text": "EU-luettelon hälytykset (RSS)",
+    "reason": "renamed with the page name EU critical medicines"
+  },
+  {
+    "page": "data.html",
+    "kind": "menu link",
+    "text": "EU-luettelon hälytykset (JSON Feed)",
+    "reason": "renamed with the page name EU critical medicines"
   }
 ]
