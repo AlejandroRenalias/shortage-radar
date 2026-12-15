@@ -1,4 +1,4 @@
-"""The SEO pilot: five static Finnish medicine pages (scripts/pilot_list.py, scripts/pilot_pages.py)."""
+"""The static Finnish medicine pages of the list (scripts/pilot_list.py, scripts/pilot_pages.py), for every entry of the list."""
 import json
 import re
 import shutil
@@ -16,10 +16,10 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import pilot_pages
-from pages import PAGES, render_pages
+from pages import HOME_LINKS, PAGES, render_pages
 import assets
 from site_url import SITE_URL, page_url
-from pilot_list import PILOT, path
+from pilot_list import INDEX_FILE, PILOT, path
 from pilot_pages import SHARED, fi_date, publish_pilot
 
 DAY = '2026-12-03'
@@ -64,15 +64,15 @@ def slugify(name):
     return re.sub(r'[^a-z0-9]+', '-', plain.lower()).strip('-')
 
 
-def test_five_distinct_medicines_with_addresses_that_follow_the_rule_and_cannot_collide():
-    assert len(PILOT) == 5
-    for key in ('slug', 'name', 'atc', 'substance'):
-        assert len({m[key] for m in PILOT}) == 5, key
+def test_distinct_medicines_with_addresses_that_follow_the_rule_and_cannot_collide():
+    assert len(PILOT) >= 5
+    for key in ('slug', 'name'):
+        assert len({m[key].casefold() for m in PILOT}) == len(PILOT), key
     for m in PILOT:
         assert m['slug'] == slugify(m['name']) and re.fullmatch(r'[a-z0-9]+(-[a-z0-9]+)*', m['slug'])
 
 
-def test_five_pages_with_their_own_title_description_and_canonical(tmp_path):
+def test_a_page_for_every_entry_with_its_own_title_description_and_canonical(tmp_path):
     states, pages = build(tmp_path, fixture())
     assert set(states.values()) == {'listed'}
     assert sorted(p.name for p in (tmp_path / 'laake').iterdir()) == sorted(m['slug'] + '.html' for m in PILOT)
@@ -91,7 +91,7 @@ def test_five_pages_with_their_own_title_description_and_canonical(tmp_path):
         assert one(r'property="og:title" content="([^"]*)"', html) == title
         assert html.count('<h1') == 1
         titles.add(title), descriptions.add(description), urls.add(url)
-    assert len(titles) == len(descriptions) == len(urls) == 5
+    assert len(titles) == len(descriptions) == len(urls) == len(PILOT)
 
 
 def test_the_details_are_in_the_html(tmp_path):
@@ -125,7 +125,7 @@ def test_a_medicine_that_left_the_list_keeps_its_page_without_old_dates(tmp_path
     events += [notice(m, v, removed_on='2026-12-01', UnavailableFrom='2026-03-04', EndingDate='2026-11-28', Company='Vanha Oy') for v in m['vnrs']]
     states, pages = build(tmp_path, events)
     html, text = pages[m['slug']], visible(pages[m['slug']])
-    assert states[m['slug']] == 'absent' and list(states.values()).count('listed') == 4
+    assert states[m['slug']] == 'absent' and list(states.values()).count('listed') == len(PILOT) - 1
     assert 'Fimean 3.12.2026 päivätyllä saatavuushäiriölistalla ei ole ilmoitusta lääkkeestä Yasmin.' in text
     assert 'Tämä ei kerro, onko apteekilla sitä.' in text and 'Listalta poistuminen ei osoita' in text
     for old in ('4.3.2026', '28.11.2026', '1.12.2026', 'Vanha Oy', 'päättymispäivä', 'Ilmoitettu häiriö', 'alkamispäivä'):
@@ -173,14 +173,16 @@ def test_unsafe_data_withholds_one_page_and_makes_no_claim(tmp_path, capsys, cha
     text = visible(html)
     assert 'ei voi nyt näyttää' in text and 'Tämä ei kerro, onko apteekilla sitä.' in text
     assert 'ei ole ilmoitusta' not in text and 'on ilmoitus' not in text and not re.search(r'\d+\.\d+\.\d{4}', text)
-    assert one(r'<link rel="canonical" href="([^"]*)">', html) == page_url(path(PILOT[0]))
+    # A withheld page is not indexed: noindex, no canonical, no og:url, and no entry in the sitemap (scripts/sitemap.py).
+    head = html.split('</head>')[0]
+    assert head.count('<meta name="robots" content="noindex">') == 1 and 'rel="canonical"' not in head and 'og:url' not in head
     assert '::warning::Medicine page estradot withheld' in capsys.readouterr().out
 
 
 @pytest.mark.parametrize('events,meta', [([], META), (None, META), ([{}], META), ('fixture', {}), ('fixture', {'snapshot_date': 'x'})])
-def test_broken_input_never_raises_and_all_five_files_exist(tmp_path, events, meta):
+def test_broken_input_never_raises_and_every_file_exists(tmp_path, events, meta):
     states, pages = build(tmp_path, fixture() if events == 'fixture' else events, meta)
-    assert set(states.values()) == {'withheld'} and len(pages) == 5
+    assert set(states.values()) == {'withheld'} and len(pages) == len(PILOT)
 
 
 def test_same_input_same_output(tmp_path):
@@ -190,12 +192,12 @@ def test_same_input_same_output(tmp_path):
     assert first == second
 
 
-def test_sitemap_adds_exactly_these_five_and_each_has_a_file(tmp_path):
+def test_the_sitemap_has_the_index_page_and_every_page_that_has_a_file(tmp_path):
     build(tmp_path, fixture())
-    urls = [e.text for e in ET.parse(ROOT / 'site/sitemap.xml').getroot().iter('{http://www.sitemaps.org/schemas/sitemap/0.9}loc')]
+    urls = [e.text for e in ET.parse(tmp_path / 'sitemap.xml').getroot().iter('{http://www.sitemaps.org/schemas/sitemap/0.9}loc')]
     pilot = [u for u in urls if '/laake/' in u]
-    assert pilot == [page_url(path(m)) for m in PILOT] and len(urls) == len(set(urls))
-    for url in pilot:
+    assert pilot == [page_url(path(m)) for m in PILOT] and len(urls) == len(set(urls)) and page_url(INDEX_FILE) in urls
+    for url in pilot + [page_url(INDEX_FILE)]:
         assert (tmp_path / (url[len(SITE_URL):] + '.html')).is_file()
 
 
@@ -214,10 +216,10 @@ class Links(HTMLParser):
 def test_every_internal_link_on_the_pages_and_the_linking_page_resolves(tmp_path):
     _, pages = build(tmp_path, fixture())
     linking = render_pages(749)
-    built = set(linking) | {path(m) for m in PILOT}
+    built = set(linking) | {path(m) for m in PILOT} | {INDEX_FILE}
     # Files that build.py writes and render_pages does not.
     data = {'feed.xml', 'feed-fi.xml', 'shortages.csv', 'data.json', 'critical.html', 'data.html'}
-    for name, html in [(path(m), pages[m['slug']]) for m in PILOT] + [('shortages.html', linking['shortages.html'])]:
+    for name, html in [(path(m), pages[m['slug']]) for m in PILOT] + [(INDEX_FILE, (tmp_path / INDEX_FILE).read_text(encoding='utf-8')), ('shortages.html', linking['shortages.html'])]:
         found = Links(html)
         for ref in found.refs:
             url = urljoin(SITE_URL + name, ref)
@@ -232,7 +234,9 @@ def test_every_internal_link_on_the_pages_and_the_linking_page_resolves(tmp_path
             if fragment:
                 own = target == name
                 assert fragment in (found if own else Links(linking[target])).ids, (name, ref)
-    for m in PILOT:
+    # The page of the shortage list keeps a few links and the index page; the index page has every entry.
+    assert linking['shortages.html'].count('href="laake/') == min(len(PILOT), HOME_LINKS) and f'<a href="{INDEX_FILE}">' in linking['shortages.html']
+    for m in PILOT[:HOME_LINKS]:
         assert f'<a href="{path(m)}">' in linking['shortages.html']
     assert all('laake/' not in html for f, html in linking.items() if f != 'shortages.html')
 

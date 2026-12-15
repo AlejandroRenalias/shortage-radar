@@ -1,0 +1,32 @@
+# Addresses of the medicine pages that were published. The list in scripts/pilot_list.py must keep every one of them, and has no entry without a line here.
+# Only add lines; remove one only with a decision about the address (tests/test_medicine_list.py compares this file with the base branch).
+laake/estradot.html
+laake/rybelsus.html
+laake/elvanse.html
+laake/yasmin.html
+laake/nasonex.html
+laake/fycompa.html
+laake/briviact.html
+laake/adempas.html
+laake/lixiana.html
+laake/reagila.html
+laake/zonegran.html
+laake/arcoxia.html
+laake/minirin.html
+laake/omnic-ocas.html
+laake/celebra.html
+laake/menopur.html
+laake/zaditen.html
+laake/seroquel-prolong.html
+laake/efient.html
+laake/apolar.html
+laake/mirena.html
+laake/lyrica.html
+laake/imigran.html
+laake/zyprexa.html
+laake/losec-mups.html
+laake/ciproxin.html
+laake/atarax.html
+laake/neurontin.html
+laake/topimax.html
+laake/imovane.html

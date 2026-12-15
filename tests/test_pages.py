@@ -7,7 +7,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import assets
 import check_design
 from pages import PAGES, footer, header, render_pages
+from pilot_list import PILOT
 from site_url import SITE_URL, page_url
+from sitemap import sitemap_urls
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE_FILES = ['index.html', 'professionals.html', 'shortages.html', 'medicine.html', 'group.html', 'my.html', 'research.html', 'medicines.html', 'trends.html', 'about.html']
@@ -115,7 +117,8 @@ def test_404_page_uses_absolute_paths():
 def test_sitemap_lists_the_indexable_pages():
     root = ET.parse(ROOT / 'site/sitemap.xml').getroot()
     urls = [e.text for e in root.iter('{http://www.sitemaps.org/schemas/sitemap/0.9}loc')]
-    assert urls == [SITE_URL + n for n in ('', 'shortages', 'trends', 'critical', 'critical-methods', 'professionals', 'data', 'about')] + [SITE_URL + f'laake/{n}' for n in ('estradot', 'rybelsus', 'elvanse', 'yasmin', 'nasonex')]
+    assert urls == sitemap_urls(PILOT)  # the committed file is the generated one for a build with no withheld page (tests/test_medicine_list.py)
+    assert urls[:8] == [SITE_URL + n for n in ('', 'shortages', 'trends', 'critical', 'critical-methods', 'professionals', 'data', 'about')]
 
 
 def test_every_script_and_style_a_page_loads_exists():

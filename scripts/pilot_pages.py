@@ -1,4 +1,4 @@
-"""Static Finnish pages for the five medicines of the SEO pilot (scripts/pilot_list.py): site/laake/<slug>.html.
+"""Static Finnish pages for the medicines of the list (scripts/pilot_list.py): site/laake/<slug>.html, the A to Ö index page site/laakkeet.html and site/sitemap.xml.
 
 The whole content is in the HTML, so the pages read the same with JavaScript off, and they are Finnish only: there is no language
 switch that could leave a page half English. The output depends only on the notices, the source and build dates and the site files,
@@ -21,14 +21,17 @@ site is not deployed with links and sitemap addresses that lead nowhere.
 The Finnish text is a draft. Strings that the site already has are copied from site/i18n.js (SHARED; a test keeps them equal).
 """
 import json
+import re
+import unicodedata
 import xml.etree.ElementTree as ET
 from datetime import date, datetime
 from html import escape
 
 from packs import strength_label
 from pages import PAGES, PREVIEW, PREVIEW_ALT, asset, font_preloads, icon
-from pilot_list import FOLDER, PILOT, path
+from pilot_list import FOLDER, INDEX_FILE, PILOT, check_list, path
 from site_url import page_url
+from sitemap import sitemap_xml
 from source_age import HELSINKI, iso_day, stale_reasons
 from triage import one_per_vnr
 
@@ -84,6 +87,10 @@ STALE_TEXT = {
 # freshnessInfo in site/lib.js: the last successful source check is old after more than this many days.
 CHECK_STALE_DAYS = 3
 LEFT = 'Listalta poistuminen ei osoita, että saatavuus on palautunut.'
+INDEX_LINK = 'Kaikki lääkesivut A–Ö'
+INDEX_TITLE = f"Lääkkeiden saatavuus ja toimitushäiriöt: lääkesivut A–Ö | {T['brand']}"
+INDEX_DESCRIPTION = ('Lääkesivut A–Ö: hae lääkkeen nimellä, mitä Fimean saatavuushäiriölistan aineisto kertoo lääkkeen saatavuudesta ja toimitushäiriöistä, '
+                     'ja avaa lääkkeen sivu.')
 
 
 class Withhold(ValueError):
@@ -308,29 +315,47 @@ def withheld_body(entry):
             + unquoted(f'<p class="grp-stock">{T["histLeftNote"]}</p>'))
 
 
-def document(entry, body, meta, day=None):
-    url = page_url(path(entry))
-    t, d = escape(title(entry)), escape(description(entry))
-    nav = ''.join(f'<a href="../{m["file"]}">{icon(m["icon"])}<span>{T[m["nav"]]}</span></a>' for m in PAGES.values() if m['nav'])
-    foot_links = ''.join(f'<li><a href="../{m["file"]}">{T[m["nav"]]}</a></li>' for m in PAGES.values() if m['nav'])
-    captured = unquoted(f'<p class="data-date">Aineiston päivä (tilannekuva): {fi_date(day)}</p>') if day else ''
+def head(t, d, file, indexed, up='../', scripts=True):
+    """The head of a static Finnish page, up to and including <body>. A page that is not indexed has `noindex`, no canonical and no og:url."""
+    url = page_url(file)
+    tags = (f'<link rel="canonical" href="{url}">\n' if indexed else '<meta name="robots" content="noindex">\n')
+    og_url = f'<meta property="og:url" content="{url}">' if indexed else ''
     return ('<!doctype html>\n<html lang="fi" data-page="laake">\n<head>\n<meta charset="utf-8">\n'
             '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; img-src \'self\' data:; style-src \'self\'; script-src \'self\'; base-uri \'none\'; form-action \'none\'">\n'
             '<meta name="referrer" content="no-referrer">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-            f'<meta name="description" content="{d}">\n<meta name="theme-color" content="#f1eadc">\n<link rel="canonical" href="{url}">\n'
-            f'<meta property="og:title" content="{t}"><meta property="og:description" content="{d}"><meta property="og:type" content="website"><meta property="og:url" content="{url}">'
+            f'<meta name="description" content="{d}">\n<meta name="theme-color" content="#f1eadc">\n{tags}'
+            f'<meta property="og:title" content="{t}"><meta property="og:description" content="{d}"><meta property="og:type" content="website">{og_url}'
             f'<meta property="og:image" content="{PREVIEW}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="{PREVIEW_ALT}">'
             '<meta property="og:locale" content="fi_FI"><meta name="twitter:card" content="summary_large_image">\n'
-            '<link rel="alternate" type="application/atom+xml" title="Saatavuustutka: muutokset (suomi)" href="../feed-fi.xml">\n'
-            '<link rel="icon" href="../favicon.svg" type="image/svg+xml"><link rel="icon" href="../favicon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="../apple-touch-icon.png">\n'
-            f'{font_preloads("../")}\n'
-            f'<title>{t}</title><link rel="stylesheet" href="{asset("../", "style.css")}">'
-            + ''.join(f'<script src="{asset("../", name)}" defer></script>' for name in ('i18n.js', 'lib.js', 'laake.js'))
-            + '</head>\n<body>\n'
-            f'<a class="skip-link" href="#main">{T["skip"]}</a>\n'
-            f'<header class="site-header"><div class="wrap header-bar"><a class="brand" href="../index.html"><span>{T["brand"]}</span></a>'
-            f'<nav class="nav" aria-label="{T["navLabel"]}">{nav}</nav></div></header>\n{stale_banner(meta)}\n'
-            '<main id="main" tabindex="-1">\n<div class="wrap med-single">\n'
+            f'<link rel="alternate" type="application/atom+xml" title="Saatavuustutka: muutokset (suomi)" href="{up}feed-fi.xml">\n'
+            f'<link rel="icon" href="{up}favicon.svg" type="image/svg+xml"><link rel="icon" href="{up}favicon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="{up}apple-touch-icon.png">\n'
+            f'{font_preloads(up)}\n'
+            f'<title>{t}</title><link rel="stylesheet" href="{asset(up, "style.css")}">'
+            + (''.join(f'<script src="{asset(up, name)}" defer></script>' for name in ('i18n.js', 'lib.js', 'laake.js')) if scripts else '')
+            + '</head>\n<body>\n')
+
+
+def top(banner, up='../'):
+    nav = ''.join(f'<a href="{up}{m["file"]}">{icon(m["icon"])}<span>{T[m["nav"]]}</span></a>' for m in PAGES.values() if m['nav'])
+    return (f'<a class="skip-link" href="#main">{T["skip"]}</a>\n'
+            f'<header class="site-header"><div class="wrap header-bar"><a class="brand" href="{up}index.html"><span>{T["brand"]}</span></a>'
+            f'<nav class="nav" aria-label="{T["navLabel"]}">{nav}</nav></div></header>\n{banner}\n')
+
+
+def foot(up='../'):
+    foot_links = ''.join(f'<li><a href="{up}{m["file"]}">{T[m["nav"]]}</a></li>' for m in PAGES.values() if m['nav'])
+    foot_links += f'<li><a href="{up}{INDEX_FILE}">{INDEX_LINK}</a></li>'
+    return (f'<footer class="site-footer"><div class="wrap foot"><div class="foot-about"><p class="foot-brand"><span>{T["brand"]}</span></p><p>{T["footerTag"]}</p>'
+            f'<p>{T["footerAgency"]}, <a href="{LICENCE}">CC BY 4.0</a>. {T["footerTransform"]}</p>'
+            f'<p class="foot-feedback"><a href="{up}about.html#feedback">{T["footerFeedback"]}</a></p></div>'
+            f'<div><h2 class="foot-title">{T["footerPages"]}</h2><ul>{foot_links}</ul></div></div></footer>\n</body></html>\n')
+
+
+def document(entry, body, meta, day=None, indexed=True):
+    t, d = escape(title(entry)), escape(description(entry))
+    captured = unquoted(f'<p class="data-date">Aineiston päivä (tilannekuva): {fi_date(day)}</p>') if day else ''
+    return (head(t, d, path(entry), indexed) + top(stale_banner(meta))
+            + '<main id="main" tabindex="-1">\n<div class="wrap med-single">\n'
             f'<p><a class="back" href="../shortages.html">← {T["medBack"]}</a></p>\n'
             f'<div><h1 class="grp-title">{escape(entry["name"])} ja Fimean saatavuushäiriölista</h1>'
             f'<p>{T["substance"]}: {escape(entry["substance"])}</p>{captured}</div>\n'
@@ -338,11 +363,7 @@ def document(entry, body, meta, day=None):
             f'<section class="grp-foot"><h2>{T["whatTitle"]}</h2><p>Kysy apteekista. {T["whatTextRest"]}</p>'
             f'<p class="grp-stock">{T["noticeTitle"]} {T["ptInfoStock"]}</p>'
             f'<p class="source-note">{T["ptInfoSource"]} {T["footerTransform"]} <a href="{FIMEA_DATA}">Fimean avoin data: {T["sourceLink"].lower()}</a> · <a href="{LICENCE}">CC BY 4.0</a></p></section>\n'
-            '</div>\n</main>\n'
-            f'<footer class="site-footer"><div class="wrap foot"><div class="foot-about"><p class="foot-brand"><span>{T["brand"]}</span></p><p>{T["footerTag"]}</p>'
-            f'<p>{T["footerAgency"]}, <a href="{LICENCE}">CC BY 4.0</a>. {T["footerTransform"]}</p>'
-            f'<p class="foot-feedback"><a href="../about.html#feedback">{T["footerFeedback"]}</a></p></div>'
-            f'<div><h2 class="foot-title">{T["footerPages"]}</h2><ul>{foot_links}</ul></div></div></footer>\n</body></html>\n')
+            '</div>\n</main>\n' + foot())
 
 
 def page(entry, events, meta, records):
@@ -354,10 +375,42 @@ def page(entry, events, meta, records):
     return 'absent', document(entry, absent_body(entry, past, day), meta, day)
 
 
+def fi_key(name):
+    """The order of the Finnish alphabet: å, ä and ö after z. Other letters by their base letter."""
+    plain = ''.join(c for c in unicodedata.normalize('NFD', name.casefold()) if not unicodedata.combining(c) or c in '\u030a\u0308')
+    return ''.join({'a\u030a': '{', 'a\u0308': '|', 'o\u0308': '}'}.get(c, c) for c in re.findall(r'[a-z]\u030a|[ao]\u0308|.', plain))
+
+
+def initial(name):
+    first = fi_key(name)[:1]
+    return {'{': 'Å', '|': 'Ä', '}': 'Ö'}.get(first) or (first.upper() if first.isalpha() else '0–9')
+
+
+def index_page():
+    """site/laakkeet.html: every entry of the list, grouped by the first letter. It depends on the list only, never on the data or the
+    day, and states no status: every entry is linked whatever its page says today."""
+    groups = {}
+    for entry in sorted(PILOT, key=lambda m: (fi_key(m['name']), m['slug'])):
+        groups.setdefault(initial(entry['name']), []).append(entry)
+    letters = ''.join(f'<a href="#{"digit" if g == "0–9" else g.lower()}">{g}</a> ' for g in groups).strip()
+    lists = ''.join(f'<section id="{"digit" if g == "0–9" else g.lower()}" class="az-group"><h2>{g}</h2><ul class="links">'
+                    + ''.join(f'<li><a href="{escape(path(m))}">{escape(m["name"])}</a></li>' for m in entries)
+                    + '</ul></section>' for g, entries in groups.items())
+    body = ('<main id="main" tabindex="-1">\n<div class="wrap med-single">\n'
+            f'<p><a class="back" href="shortages.html">← {T["medBack"]}</a></p>\n'
+            '<div><h1 class="grp-title">Lääkesivut A–Ö</h1>'
+            '<p>Lääkkeen sivulla on Fimean saatavuushäiriölistan aineisto kyseisen lääkkeen nimellä. Sivu ei kerro, onko lääke apteekissa.</p>'
+            f'<nav class="az-letters" aria-label="Alkukirjaimet">{letters}</nav></div>\n{lists}\n</div>\n</main>\n')
+    return head(escape(INDEX_TITLE), escape(INDEX_DESCRIPTION), INDEX_FILE, True, up='') + top('', up='') + body + foot(up='')
+
+
 def publish_pilot(site, events, meta, records):
-    """Write site/laake/<slug>.html for every entry of the pilot. `records` is register_identities of the build's register. Returns
-    {slug: state}. A medicine whose data does not allow a page gets the withheld page and a GitHub Actions warning. An error in writing
-    a file is not caught: it fails the build."""
+    """Write site/laake/<slug>.html for every entry of the list and site/laakkeet.html. `records` is register_identities of the build's
+    register. Returns {slug: state}. A medicine whose data does not allow a page gets the withheld page (noindex) and a GitHub Actions
+    warning. An error in writing a file is not caught: it fails the build. A list that breaks its rules (check_list) fails it too."""
+    problems = check_list(PILOT)
+    if problems:
+        raise RuntimeError('The list of medicine pages is not valid: ' + '; '.join(problems))
     folder = site / FOLDER
     folder.mkdir(exist_ok=True)
     states = {}
@@ -366,19 +419,23 @@ def publish_pilot(site, events, meta, records):
             state, html = page(entry, events, meta, records)
             data = html.encode('utf-8')  # text that cannot be written as UTF-8 is a data problem, not a write failure
         except Exception as error:
-            state, data = 'withheld', document(entry, withheld_body(entry), meta).encode('utf-8')
+            state, data = 'withheld', document(entry, withheld_body(entry), meta, indexed=False).encode('utf-8')
             print(f"::warning::Medicine page {entry['slug']} withheld: {type(error).__name__}: {ascii(str(error))}")
         # Whole file or none: a half-written page must not count as built.
         temporary = folder / f".{entry['slug']}.tmp"
         temporary.write_bytes(data)
         temporary.replace(site / path(entry))
         states[entry['slug']] = state
+    temporary = site / '.laakkeet.tmp'
+    temporary.write_bytes(index_page().encode('utf-8'))
+    temporary.replace(site / INDEX_FILE)
+    (site / 'sitemap.xml').write_text(sitemap_xml(PILOT, [slug for slug, state in states.items() if state == 'withheld']), encoding='utf-8', newline='\n')
     return states
 
 
 def check_pilot(site):
     """The last step of the build: every address that the sitemap and the shortage list name must have its file. Raises, so that the
     Pages build fails and the site that is already published stays."""
-    missing = [path(entry) for entry in PILOT if not (site / path(entry)).is_file()]
+    missing = [name for name in (INDEX_FILE, *(path(entry) for entry in PILOT)) if not (site / name).is_file()]
     if missing:
         raise RuntimeError(f'Medicine pages missing from the build: {", ".join(missing)}')
