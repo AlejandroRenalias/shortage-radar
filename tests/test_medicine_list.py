@@ -36,8 +36,8 @@ def test_every_entry_has_the_fields_the_pages_read_and_a_slug_by_the_rule():
     ([entry('Zyprexa'), entry('zyprexa ', vnr='900002')], 'two entries have the name zyprexa'),
     ([entry('Zyprexa'), dict(entry('Zyprexa Velotab', vnr='900002'), slug='zyprexa')], 'two entries have the address zyprexa'),
     ([entry('Zyprexa'), dict(entry('Other', vnr='900002'), slug='wrong')], 'the address of Other is not other'),
-    ([entry('Seroquel'), entry('Seroquel Prolong', vnr='900002')], 'the name seroquel is the start of the name seroquel prolong'),
-    ([entry('Seroquel Prolong', vnr='900002'), entry('seroquel')], 'the name seroquel is the start of the name seroquel prolong'),
+    ([entry('Seroquel'), entry('Seroquel Retard', vnr='900002')], 'the name seroquel is the start of the name seroquel retard'),
+    ([entry('Seroquel Retard', vnr='900002'), entry('seroquel')], 'the name seroquel is the start of the name seroquel retard'),
     ([entry('Omnic', atc='G04CA02'), entry('Omnic Ocas', atc='G04CA02', vnr='900002')], 'the name omnic is the start of the name omnic ocas'),
     ([entry('Alfa'), entry('Beta')], 'two entries have the VNR 900001'),
 ])
@@ -82,7 +82,7 @@ def test_an_entry_removed_from_the_list_fails_the_build(tmp_path, monkeypatch):
 
 
 def test_an_entry_may_be_added_and_keeps_the_rest():
-    assert check_list([*PILOT, entry('Fycompa', atc='N03AX22', vnr='900009')]) == []
+    assert check_list([*PILOT, entry('Zzyzx', atc='N03AX22', vnr='900009')]) == []
 
 
 # The sitemap.
@@ -130,15 +130,15 @@ def pages_of(folder):
 
 # Names that are alike. The pages are by exact name and ATC code: another register name never counts for an entry.
 def test_a_name_that_starts_another_register_name_is_a_page_by_the_exact_name(tmp_path, monkeypatch):
-    prolong = entry('Seroquel Prolong', vnr='900101')
-    imigran = entry('Imigran', atc='N02CC01', vnr='900103', substance='Sumatriptan')
+    prolong = entry('Seroquel Retard', vnr='900101')
+    imigran = entry('Imitrex', atc='N02CC01', vnr='900103', substance='Sumatriptan')
     monkeypatch.setattr(pilot_pages, 'PILOT', (*PILOT, prolong, imigran))
-    # The register lists "Seroquel" and "Imigran Radis"; the list has neither. Both are identified, so neither blocks the other pages.
-    events = fixture() + [notice(entry('Seroquel'), '900199'), notice(entry('Imigran Radis', atc='N02CC01'), '900198')]
+    # The register lists "Seroquel" and "Imitrex Radis"; the list has neither. Both are identified, so neither blocks the other pages.
+    events = fixture() + [notice(entry('Seroquel'), '900199'), notice(entry('Imitrex Radis', atc='N02CC01'), '900198')]
     states, _ = build(tmp_path, events)
     pages = pages_of(tmp_path)
-    assert states['seroquel-prolong'] == states['imigran'] == 'absent'
-    for slug, name, other in (('seroquel-prolong', 'Seroquel Prolong', '900199'), ('imigran', 'Imigran', '900198')):
+    assert states['seroquel-retard'] == states['imitrex'] == 'absent'
+    for slug, name, other in (('seroquel-retard', 'Seroquel Retard', '900199'), ('imitrex', 'Imitrex', '900198')):
         text = visible(pages[slug])
         assert f'ei ole ilmoitusta lääkkeestä {name}.' in text and other not in pages[slug]
         assert 'Tämä ei kerro, onko apteekilla sitä.' in text and 'Listalta poistuminen ei osoita' in text
@@ -147,4 +147,4 @@ def test_a_name_that_starts_another_register_name_is_a_page_by_the_exact_name(tm
     (tmp_path / 'listed').mkdir()
     states, _ = build(tmp_path / 'listed', events)
     pages = pages_of(tmp_path / 'listed')
-    assert states['seroquel-prolong'] == 'listed' and '900101' in pages['seroquel-prolong'] and '900199' not in pages['seroquel-prolong']
+    assert states['seroquel-retard'] == 'listed' and '900101' in pages['seroquel-retard'] and '900199' not in pages['seroquel-retard']
