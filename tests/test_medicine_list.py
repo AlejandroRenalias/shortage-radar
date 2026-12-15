@@ -1,0 +1,150 @@
+"""The list of medicine pages (scripts/pilot_list.py) as a whole: its rules, the published addresses that it keeps, and the sitemap that follows it."""
+import re
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+import pilot_pages
+from pilot_list import INDEX_FILE, PILOT, check_list, path, published, slugify
+from site_url import page_url
+from sitemap import SITE_PAGES, sitemap_urls, sitemap_xml
+from test_pilot_pages import META, build, fixture, notice, records_of, visible
+
+NS = '{http://www.sitemaps.org/schemas/sitemap/0.9}loc'
+
+
+def entry(name, atc='N05AH04', vnr='900001', substance='Quetiapine'):
+    return {'slug': slugify(name), 'name': name, 'atc': atc, 'substance': substance, 'vnrs': (vnr,)}
+
+
+def test_the_list_is_valid():
+    assert check_list(PILOT) == []
+
+
+def test_every_entry_has_the_fields_the_pages_read_and_a_slug_by_the_rule():
+    for m in PILOT:
+        assert set(m) == {'slug', 'name', 'atc', 'substance', 'vnrs'} and m['vnrs'], m
+        assert re.fullmatch(r'[A-Z]\d\d[A-Z][A-Z]\d\d', m['atc']) and all(re.fullmatch(r'\d{6}', v) for v in m['vnrs']), m
+        assert m['slug'] == slugify(m['name']) and re.fullmatch(r'[a-z0-9]+(-[a-z0-9]+)*', m['slug'])
+
+
+@pytest.mark.parametrize('entries,problem', [
+    ([entry('Zyprexa'), entry('zyprexa ', vnr='900002')], 'two entries have the name zyprexa'),
+    ([entry('Zyprexa'), dict(entry('Zyprexa Velotab', vnr='900002'), slug='zyprexa')], 'two entries have the address zyprexa'),
+    ([entry('Zyprexa'), dict(entry('Other', vnr='900002'), slug='wrong')], 'the address of Other is not other'),
+    ([entry('Seroquel'), entry('Seroquel Prolong', vnr='900002')], 'the name seroquel is the start of the name seroquel prolong'),
+    ([entry('Seroquel Prolong', vnr='900002'), entry('seroquel')], 'the name seroquel is the start of the name seroquel prolong'),
+    ([entry('Omnic', atc='G04CA02'), entry('Omnic Ocas', atc='G04CA02', vnr='900002')], 'the name omnic is the start of the name omnic ocas'),
+    ([entry('Alfa'), entry('Beta')], 'two entries have the VNR 900001'),
+])
+def test_a_list_that_breaks_a_rule_is_refused(entries, problem):
+    assert problem in check_list(entries, [])
+
+
+def test_a_name_that_starts_another_name_is_not_a_name_that_only_looks_alike():
+    # "Imigran" and "Imigran Radis" would be a pair; "Imigran" and "Imitrex" are not, and neither are names in two words with a common first word.
+    assert check_list([entry('Imigran'), entry('Imitrex', vnr='900002'), entry('Losec MUPS', vnr='900003'), entry('Losartan', vnr='900004')], []) == []
+
+
+def test_the_build_fails_on_a_list_that_breaks_a_rule(tmp_path, monkeypatch):
+    monkeypatch.setattr(pilot_pages, 'PILOT', (*PILOT, entry('Estradot Uusi', atc='G03CA03', vnr='900005')))
+    with pytest.raises(RuntimeError, match='the name estradot is the start of the name estradot uusi'):
+        build(tmp_path, fixture())
+    assert not (tmp_path / 'laake').exists() or not any((tmp_path / 'laake').iterdir())
+
+
+def test_the_published_file_has_no_duplicates_and_follows_the_rule():
+    addresses = published()
+    assert addresses and len(addresses) == len(set(addresses))
+    for address in addresses:
+        assert re.fullmatch(r'laake/[a-z0-9]+(-[a-z0-9]+)*\.html', address), address
+
+
+def test_the_list_keeps_every_published_address():
+    assert set(published()) <= {path(m) for m in PILOT}
+    assert check_list(PILOT, published()) == []
+
+
+def test_an_entry_removed_from_the_list_fails_the_check():
+    # A list without Rybelsus, with the published file as it is committed: the check and the build refuse it.
+    shorter = [m for m in PILOT if m['slug'] != 'rybelsus']
+    assert 'the published address laake/rybelsus.html is no longer in the list' in check_list(shorter)
+
+
+def test_an_entry_removed_from_the_list_fails_the_build(tmp_path, monkeypatch):
+    monkeypatch.setattr(pilot_pages, 'PILOT', tuple(m for m in PILOT if m['slug'] != 'estradot'))
+    with pytest.raises(RuntimeError, match='the published address laake/estradot.html is no longer in the list'):
+        build(tmp_path, fixture())
+
+
+def test_an_entry_may_be_added_and_keeps_the_rest():
+    assert check_list([*PILOT, entry('Fycompa', atc='N03AX22', vnr='900009')]) == []
+
+
+# The sitemap.
+def urls_of(file):
+    return [e.text for e in ET.parse(file).getroot().iter(NS)]
+
+
+def test_the_committed_sitemap_is_the_one_the_build_writes_when_no_page_is_withheld():
+    assert urls_of(ROOT / 'site/sitemap.xml') == sitemap_urls(PILOT)
+    assert sitemap_xml(PILOT).count('<url>') == len(SITE_PAGES) + 1 + len(PILOT)
+    assert 'lastmod' not in (ROOT / 'site/sitemap.xml').read_text(encoding='utf-8')
+
+
+def test_the_sitemap_has_one_address_for_every_page_with_a_normal_page_and_none_for_a_withheld_page(tmp_path):
+    events = [dict(e, strength='') if e['name'] == PILOT[1]['name'] else e for e in fixture()]  # Rybelsus: missing strength
+    states, _ = build(tmp_path, events)
+    urls = urls_of(tmp_path / 'sitemap.xml')
+    assert states[PILOT[1]['slug']] == 'withheld'
+    expected = [page_url(path(m)) for m in PILOT if states[m['slug']] != 'withheld']
+    assert [u for u in urls if '/laake/' in u] == expected and page_url(path(PILOT[1])) not in urls
+    assert urls[:len(SITE_PAGES) + 1] == [page_url(f) for f in (*SITE_PAGES, INDEX_FILE)] and len(urls) == len(set(urls))
+    # The withheld page still has its file, the index page still links it, and its head says noindex.
+    assert (tmp_path / path(PILOT[1])).is_file() and f'href="{path(PILOT[1])}"' in (tmp_path / INDEX_FILE).read_text(encoding='utf-8')
+    assert '<meta name="robots" content="noindex">' in (tmp_path / path(PILOT[1])).read_text(encoding='utf-8')
+
+
+def test_a_listed_and_an_absent_page_are_both_in_the_sitemap(tmp_path):
+    m = PILOT[2]
+    states, _ = build(tmp_path, [e for e in fixture() if e['name'] != m['name']])
+    assert states[m['slug']] == 'absent'
+    assert urls_of(tmp_path / 'sitemap.xml') == sitemap_urls(PILOT)
+
+
+def test_the_sitemap_names_a_file_for_every_url_the_build_wrote(tmp_path):
+    build(tmp_path, fixture())
+    for url in urls_of(tmp_path / 'sitemap.xml'):
+        name = url[len(page_url('index.html')):]
+        if name.startswith('laake') or name == 'laakkeet':
+            assert (tmp_path / (name + '.html')).is_file(), url
+
+
+def pages_of(folder):
+    return {p.stem: p.read_text(encoding='utf-8') for p in (folder / 'laake').glob('*.html')}
+
+
+# Names that are alike. The pages are by exact name and ATC code: another register name never counts for an entry.
+def test_a_name_that_starts_another_register_name_is_a_page_by_the_exact_name(tmp_path, monkeypatch):
+    prolong = entry('Seroquel Prolong', vnr='900101')
+    imigran = entry('Imigran', atc='N02CC01', vnr='900103', substance='Sumatriptan')
+    monkeypatch.setattr(pilot_pages, 'PILOT', (*PILOT, prolong, imigran))
+    # The register lists "Seroquel" and "Imigran Radis"; the list has neither. Both are identified, so neither blocks the other pages.
+    events = fixture() + [notice(entry('Seroquel'), '900199'), notice(entry('Imigran Radis', atc='N02CC01'), '900198')]
+    states, _ = build(tmp_path, events)
+    pages = pages_of(tmp_path)
+    assert states['seroquel-prolong'] == states['imigran'] == 'absent'
+    for slug, name, other in (('seroquel-prolong', 'Seroquel Prolong', '900199'), ('imigran', 'Imigran', '900198')):
+        text = visible(pages[slug])
+        assert f'ei ole ilmoitusta lääkkeestä {name}.' in text and other not in pages[slug]
+        assert 'Tämä ei kerro, onko apteekilla sitä.' in text and 'Listalta poistuminen ei osoita' in text
+    # The other direction: a listed package of the entry's own name does not appear on the page of the shorter name that is not an entry.
+    events = fixture() + [notice(prolong, '900101'), notice(entry('Seroquel'), '900199')]
+    (tmp_path / 'listed').mkdir()
+    states, _ = build(tmp_path / 'listed', events)
+    pages = pages_of(tmp_path / 'listed')
+    assert states['seroquel-prolong'] == 'listed' and '900101' in pages['seroquel-prolong'] and '900199' not in pages['seroquel-prolong']
