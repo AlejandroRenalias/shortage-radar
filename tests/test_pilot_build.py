@@ -69,9 +69,9 @@ def all_pilot_vnrs(replace=None, by=None):
     return [by if v == replace else v for m in PILOT for v in m['vnrs']]
 
 
-def test_the_full_build_lists_all_five(tmp_path, monkeypatch):
+def test_the_full_build_lists_every_entry(tmp_path, monkeypatch):
     pages = run(tmp_path, monkeypatch)
-    assert len(pages) == 5
+    assert len(pages) == len(PILOT)
     for html in pages.values():
         assert 'on ilmoitus' in text(html) and 'ei voitu tunnistaa' not in text(html)
 
@@ -128,8 +128,9 @@ def test_the_build_fails_at_its_end_when_a_page_is_missing(tmp_path, monkeypatch
     real = pilot_pages.publish_pilot
 
     def lose_one(site, *args):
-        real(site, *args)
+        states = real(site, *args)
         (site / path(PILOT[2])).unlink()
+        return states
 
     monkeypatch.setattr(pilot_pages, 'publish_pilot', lose_one)
     with pytest.raises(RuntimeError, match='laake/elvanse.html'):

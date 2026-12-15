@@ -596,10 +596,12 @@ def build():
     (ROOT / 'site/removed.json').write_text(json.dumps(dict(meta, events=[dict(r, substance_fi=search_words[r['NordicArticleNumber']]) if search_words.get(r['NordicArticleNumber']) else r for r in removed_index(es)]), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     home = summary(current, meta)
     (ROOT / 'site/summary.json').write_text(json.dumps(home, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
-    # The five Finnish medicine pages of the SEO pilot (laake/<slug>.html) (pilot_pages.py). Unsafe data gives a neutral page; any other
-    # failure fails the build (also checked at the end), because the sitemap and the shortage list name these five addresses.
+    # The Finnish medicine pages of the list (laake/<slug>.html), the A to Ö index page and the sitemap (pilot_pages.py). Unsafe data gives a
+    # neutral page that is not indexed and not in the sitemap; any other failure fails the build (also checked at the end), because the
+    # sitemap and the shortage list name these addresses.
     from pilot_pages import check_pilot, publish_pilot, register_identities
-    publish_pilot(ROOT / 'site', es, meta, register_identities(register_path))
+    page_states = publish_pilot(ROOT / 'site', es, meta, register_identities(register_path))
+    print('laake_pages=' + str(len(page_states)) + ' ' + ' '.join(f'{k}={sum(v == k for v in page_states.values())}' for k in ('listed', 'absent', 'withheld')))
     week = week_file(week_summary(es, snapshots, history), metadata)
     week and week.update(generated_at=shard_meta['generated_at'])  # the same build time, for the same comparison
     (ROOT / 'site/week.json').write_text(json.dumps(week, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')

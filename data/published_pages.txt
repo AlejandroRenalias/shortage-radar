@@ -1,0 +1,7 @@
+# Addresses of the medicine pages that were published. The list in scripts/pilot_list.py must keep every one of them.
+# Only add lines; remove one only with a decision about the address (tests/test_medicine_list.py).
+laake/estradot.html
+laake/rybelsus.html
+laake/elvanse.html
+laake/yasmin.html
+laake/nasonex.html

@@ -7,7 +7,7 @@ import os
 from html import escape
 
 import assets
-from pilot_list import PILOT, path as pilot_path
+from pilot_list import INDEX_FILE, PILOT, path as pilot_path
 from site_url import SITE_URL, page_url
 
 
@@ -306,9 +306,14 @@ def list_note():
             '<p id="list-note-start" data-i18n="startPassed" hidden>The reported start date has passed. The data does not confirm that the shortage has started.</p></div>')
 
 
+HOME_LINKS = 5  # the links to medicine pages on a page of the site; the others are on the A to Ö index page
+
+
 def pilot_links():
-    """Plain links to the five Finnish medicine pages (pilot_list.py), in the HTML so that they work without JavaScript. The heading is in both languages."""
-    items = ''.join(f'<li><a href="{pilot_path(m)}">{escape(m["name"])}: saatavuushäiriötiedot</a></li>' for m in PILOT)
+    """Plain links to the first medicine pages of the list (pilot_list.py) and to the A to Ö index page of all of them, in the HTML so that they
+    work without JavaScript. The heading is in both languages. The list grows; the number of links here does not."""
+    items = ''.join(f'<li><a href="{pilot_path(m)}">{escape(m["name"])}: saatavuushäiriötiedot</a></li>' for m in PILOT[:HOME_LINKS])
+    items += f'<li><a href="{INDEX_FILE}">Kaikki lääkesivut A–Ö</a></li>'
     return ('<section class="wrap home-section" aria-labelledby="pilot-title"><h2 id="pilot-title"><span lang="fi">Lääkesivut suomeksi</span> / Medicine pages in Finnish</h2>'
             f'<ul class="links" lang="fi">{items}</ul></section>')
 
