@@ -495,7 +495,7 @@ test('the stale-file banner names the file and its date, in English and Finnish'
   assert.equal(get('stale-text').textContent, 'Fimean saatavuushäiriötiedosto on muuttunut viimeksi 6.11.2026, yli 2 päivää sitten. Lista voi olla vanhentunut. Fimean perusrekisterin päiväys on 5.11.2026, yli 2 päivää sitten. Tiedot vaihtokelpoisista valmisteista voivat olla vanhentuneita.');
 });
 
-// A direct link to an EU list page: the page's own script runs against a fake document, and source.json is what the build wrote next to it.
+// A direct link to an EU critical medicines page: the page's own script runs against a fake document, and source.json is what the build wrote next to it.
 async function directLink(script, meta) {
   const elements = {};
   const get = id => elements[id] ||= {textContent:'', innerHTML:'', hidden:true, href:'', value:'', options:[], children:[], clientWidth:400, dataset:{}, open:false, addEventListener(){}, setAttribute(){}, append(){}, replaceChildren(){}, focus(){}, scrollIntoView(){}, classList:{toggle(){}, add(){}, remove(){}}};
@@ -508,7 +508,7 @@ async function directLink(script, meta) {
   return [get, requested];
 }
 
-test('the stale warning also shows on the EU list page, a code page and the methods page, from the same build’s source.json', async () => {
+test('the stale warning also shows on the EU critical medicines page, a code page and the methods page, from the same build’s source.json', async () => {
   const meta = {snapshot_date:'2026-11-23', last_checked:'2026-11-23', generated_at:new Date().toISOString(), source_metadata:{shortages_last_modified:'Fri, 20 Nov 2026 09:00:00 GMT', register_date:'2026-11-19'}};
   // Every EU page (the list, a code page, the methods page) loads critical.js; without a filter on the page it only swaps the language-dependent attributes.
   for (const script of ['critical.js']) {
@@ -1683,7 +1683,7 @@ test('critical.js swaps the language-dependent attributes and texts of the EU pa
   assert.deepEqual(Object.keys(plain(vm.runInContext('EU_COPY.en', env))).sort(), Object.keys(plain(vm.runInContext('EU_COPY.fi', env))).sort());
 });
 
-test('the EU list search finds a row by its verified Finnish substance word, as the main list does', () => {
+test('the EU critical medicines search finds a row by its verified Finnish substance word, as the main list does', () => {
   const row = {substances: 'Desmopressin acetate desmo 0.1 mg', substance_fi: 'desmopressiini'};
   const hit = q => vm.runInContext(`searchMatches(${JSON.stringify(row)}, ${JSON.stringify(q)})`, context);
   assert.equal(hit('desmopressiini'), true); assert.equal(hit('desmopressiinia'), true); assert.equal(hit('desmo'), true);

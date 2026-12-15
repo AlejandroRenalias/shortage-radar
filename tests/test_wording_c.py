@@ -66,15 +66,32 @@ def visible_text(html, language):
     return ' '.join(' '.join(reader.out).split())
 
 
+def test_eu_page_name_and_shortage_explanation():
+    pages = eu_pages()
+    assert 'data-title-en="EU critical medicines list: shortages in Finland | Shortage Radar"' in pages['critical.html']
+    assert 'data-title-fi="EU:n kriittisten lääkkeiden luettelo: saatavuushäiriöt Suomessa | Saatavuustutka"' in pages['critical.html']
+    for lang, name, lead in (
+        ('en', 'EU critical medicines', 'The EU lists medicines it considers critical, but being on the list does not mean there is a shortage now. Fimea notices show whether a shortage has been reported in Finland.'),
+        ('fi', 'EU:n kriittiset lääkkeet', 'EU:n luettelossa ovat lääkkeet, joita EU pitää kriittisinä, mutta se ei tarkoita, että niistä olisi nyt pulaa. Fimean ilmoituksista näet, onko Suomessa ilmoitettu saatavuushäiriöstä.'),
+    ):
+        for filename, page in pages.items():
+            main = visible_text(page, lang)
+            if filename == 'critical.html':
+                assert main.startswith(f'{name} {lead}')
+                assert main.count(lead) == 1
+            else:
+                assert main.startswith(name) and lead not in main
+        assert f'navEuList: "{name}"' in JS
+
+
 def test_eu_pages_explain_critical_in_both_languages_and_show_one_at_a_time():
     out = eu_pages()
     explained = 'The EU list names medicines whose continuous supply the EU treats as a priority. It does not rate how serious a shortage is for you.'
     explained_fi = 'EU:n luettelossa ovat lääkkeet, joiden jatkuvaa saatavuutta EU pitää ensisijaisen tärkeänä.'
     for name in ('critical.html', 'critical-A02BC05.html', 'critical-methods.html'):
         page = out[name]
-        assert 'EU critical medicines list: shortages in Finland' in page and explained in page
+        assert explained in page and explained_fi in page
         assert '‘Interchangeable package found in the data’ / ‘No interchangeable package found in the data’' in page
-        assert explained_fi in page and 'EU:n kriittisten lääkkeiden luettelo: saatavuushäiriöt Suomessa' in page
     # The old Finnish block (shown in every language) and the "English only" notes are gone.
     for name, page in out.items():
         assert 'class="eu-fi"' not in page and 'Nämä sivut ovat englanniksi' not in page and 'in English only' not in page, name

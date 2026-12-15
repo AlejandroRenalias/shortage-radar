@@ -196,10 +196,21 @@ def test_tab_bar_markup_has_five_solid_icon_tabs_and_one_current_page():
     tabs = re.findall(r'<a href="([^"]+)"( aria-current="page")?>(?:<i class="nav-mark" aria-hidden="true"></i>)?(<svg.*?</svg>)<span data-i18n="(\w+)">([^<]+)</span></a>', nav)
     assert [t[0] for t in tabs] == ['index.html', 'shortages.html', 'trends.html', 'critical.html', 'about.html']
     assert [t[3] for t in tabs] == ['navHome', 'navShortages', 'navTrends', 'navEuList', 'navAbout']
+    assert tabs[3][4] == 'EU critical medicines'
+    assert '<a href="critical.html" data-i18n="navEuList">EU critical medicines</a>' in out['shortages.html']
     assert [t[1] for t in tabs] == ['', ' aria-current="page"', '', '', '']
     for _, _, svg, _, _ in tabs:
         assert 'class="uicon ic-b"' in svg and 'aria-hidden="true"' in svg and 'focusable="false"' in svg
     assert 'aria-label="Main menu"' in nav
+
+
+def test_home_eu_link_keeps_its_description_in_both_languages():
+    home = render_pages(749)['index.html']
+    link = home.split('<a class="pt-go" href="critical.html">', 1)[1].split('</a>', 1)[0]
+    assert '<strong data-i18n="navEuList">EU critical medicines</strong>' in link
+    assert '<span data-i18n="ptGoEuText">Medicines the EU lists as critical, and which of them are on Fimea’s list.</span>' in link
+    js = (ROOT / 'site/i18n.js').read_text(encoding='utf-8')
+    assert 'ptGoEuText: "EU:n kriittisiksi luokittelemat lääkkeet ja ne niistä, jotka ovat Fimean listalla."' in js
 
 
 def test_finnish_shortages_tab_can_wrap_at_a_soft_hyphen():

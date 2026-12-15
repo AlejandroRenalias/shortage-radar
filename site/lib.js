@@ -23,7 +23,7 @@ function pageToUrl(search, page) {
   const text = params.toString();
   return text ? '?' + text : '';
 }
-// The EU list state in the address: ?q=text&match=type&status=when&page=3. Defaults are left out; a value that is not allowed falls back to its default.
+// The EU critical medicines page state in the address: ?q=text&match=type&status=when&page=3. Defaults are left out; a value that is not allowed falls back to its default.
 function listFromUrl(search, allowed) {
   let p; try { p = new URLSearchParams(search); } catch (_) { p = new URLSearchParams(''); }
   const pick = (key, list) => list.includes(p.get(key)) ? p.get(key) : '';
@@ -762,7 +762,7 @@ const sameBuild = (a, b) => (a && a.generated_at) === (b && b.generated_at);
 const fetchJson = url => fetch(url, {cache: 'no-cache'}).then(r => { if (!r.ok) throw Error(url); return r.json(); });
 let currentPromise;
 const loadCurrent = () => currentPromise || (currentPromise = fetchJson('current.json'));
-// The small file with the source dates of this build, for pages that load no other data (the EU list pages).
+// The small file with the source dates of this build, for pages that load no other data (the EU critical medicines pages).
 let sourcePromise;
 const loadSource = () => sourcePromise || (sourcePromise = fetchJson('source.json'));
 let summaryPromise;

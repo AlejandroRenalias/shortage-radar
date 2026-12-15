@@ -272,7 +272,7 @@ def critical_page(data):
     chart = charts.group_bars(rows)
     chart_fold = f'<div data-nosnippet><details class="el-chart" id="eu-charts-fold" open><summary><h2>{t("charts.fold")}</h2></summary>{chart}{charts.route_line(rows)}</details></div>' if chart else ''
     body = f"""<div class="el wrap"{titles(f'{EU_TITLE} | {plain("site", 0)}', f'{plain("title", 1)} | {plain("site", 1)}', plain('meta.list', 0), plain('meta.list', 1))}>
-<div class="el-head"><div><h1>{t('title')}</h1>
+<div class="el-head"><div><h1>{t('page.name')}</h1>
 <p class="el-lead">{t('lead.list')}</p>
 <p class="el-safety">{t('safety.head')}</p></div>
 <div class="el-summary" data-nosnippet>{summary_sentence(ongoing, upcoming)}{notes}</div></div>
@@ -368,7 +368,7 @@ def code_page(code, row, data):
     title = f'{row["description"].title()} ({code})'
     title_en = f'{title} | {plain("code.titlesuffix", 0)} | {plain("site", 0)}'
     head = titles(title_en, f'{title} | {plain("code.titlesuffix", 1)} | {plain("site", 1)}', plain('meta.code', 0, code=code), plain('meta.code', 1, code=code))
-    body = f"""<div class="wrap page-head"{head}><p class="note"><a href="{FILE['critical']}">{t('back')}</a></p><h1>{E(title)}</h1>
+    body = f"""<div class="wrap page-head"{head}><p class="note"><a href="{FILE['critical']}">{t('page.name')}</a></p><h1>{E(title)}</h1>
 <p class="lead">{t('lead.code', code=code, version=meta['version'])}</p>
 <p class="note eu-advice-short">{t('advice.short')}</p></div>
 <div class="wrap eu-code-page">
@@ -396,7 +396,7 @@ def methods_page(data):
     register = (data['source_metadata'] or {}).get('register_file') or 'Perusrekisteri'
     li = lambda *keys, **f: ''.join(f'<li>{t(k, **f)}</li>' for k in keys)
     head = titles(f'{plain("methods.title", 0)} | {plain("site", 0)}', f'{plain("methods.title", 1)} | {plain("site", 1)}', plain('meta.methods', 0), plain('meta.methods', 1))
-    body = f"""<div class="wrap page-head"{head}><p class="note"><a href="{FILE['critical']}">{t('back')}</a></p><h1>{t('methods.title')}</h1>
+    body = f"""<div class="wrap page-head"{head}><p class="note"><a href="{FILE['critical']}">{t('page.name')}</a></p><h1>{t('methods.title')}</h1>
 <p class="lead">{t('lead.methods')}</p>
 <p class="note eu-advice-short">{t('advice.short')}</p></div>
 <div class="wrap about-layout"><div class="prose">

@@ -38,7 +38,7 @@ SHARED = {
     'navLabel': 'Päävalikko',
     'navHome': 'Etusivu',
     'navShortages': 'Saatavuus­häiriöt',
-    'navEuList': 'EU-lista',
+    'navEuList': 'EU:n kriittiset lääkkeet',
     'navTrends': 'Tilastot',
     'navAbout': 'Tietoa',
     'footerTag': 'Suomessa ilmoitetut lääkkeiden saatavuushäiriöt Fimean avoimen datan pohjalta. Ei lääketieteellinen neuvo.',

@@ -1,7 +1,7 @@
 """The one definition of a shortage period (notice episode), shared by every part of the build.
 
 A period belongs to one package (VNR). `build.events` makes the periods from the captures with the rules below, and every other part
-(the pages, feeds, end date changes, history cards, the EU list history and alerts) reads those events and joins nothing itself.
+(the pages, feeds, end date changes, history cards, the EU critical medicines history and alerts) reads those events and joins nothing itself.
 
 A notice in a capture continues a period of the capture before it when
 1. its VNR, reported start, notification date and company are the same (also across a long gap: the days between are then unknown,

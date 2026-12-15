@@ -1,4 +1,4 @@
-"""No search snippet of the EU list pages can quote a status, a count of notices, a date of a notice or a capture, or an old-data warning.
+"""No search snippet of the EU critical medicines pages can quote a status, a count of notices, a date of a notice or a capture, or an old-data warning.
 
 A page with no notices, no history and no source times is the reference: whatever a page quotes must be the same as that page, so every
 word that depends on the data is inside data-nosnippet. The reference itself is then checked for status words and dates.
