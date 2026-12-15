@@ -18,7 +18,7 @@ from changes import _shift, feeds, week_summary
 from gaps import MAX_GAP_DAYS, add_capture, days_between, gaps_of, is_gap
 from group_pages import discard_groups, publish_groups
 from medicine_pages import build_pages
-from pack_size import FIELDS as PACK_SIZE_FIELDS, assess as assess_pack_sizes, prices as list_prices, size_classes, unsettled_numbers
+from pack_size import FIELDS as PACK_SIZE_FIELDS, assess as assess_pack_sizes, named_prices, size_classes, unit_prices, unsettled_numbers
 from packs import pack_label
 from periods import continued, notice_key
 from pages import render_pages
@@ -232,7 +232,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
         if not (key and vnr):
             continue
         member = {'vnr': vnr, 'old': old_vnrs, 'market': market, 'short': shortage == '1', 'shortage_flag': shortage, 'entry': entry, 'exit': exit_,
-                  'name': product['name'], 'strength': product['strength'], 'pack': pack, 'pack_label': pack_label(pack, unit, product['form']), 'company': product['holder']}
+                  'name': product['name'], 'strength': product['strength'], 'pack': pack, 'unit': unit, 'form': product['form'], 'pack_label': pack_label(pack, unit, product['form']), 'company': product['holder']}
         # The same rule as the history of newly critical groups (triage.is_available_alternative); today's register reads the flags.
         if is_available_alternative(member, current_shortages, day, True):
             available.setdefault(key, set()).add(vnr)
@@ -283,7 +283,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
         public = {k: v for k, v in product.items() if k not in PRIVATE}
         public.update(current_vnr=current_vnr, pack=pack, pack_label=pack_label(pack, unit, product['form']),
                       substances=', '.join(ingredients), substance_fi=search_names(ingredients, dictionary))
-        detail = dict({k: product[k] for k in ('routes', 'eu_flag', 'form_id')}, substances=ingredients)
+        detail = dict({k: product[k] for k in ('routes', 'eu_flag', 'form_id')}, substances=ingredients, pack_unit=unit)
         return public, detail
 
     result = {}
@@ -565,9 +565,11 @@ def build():
     shard_dir.mkdir(exist_ok=True)
     market = {v: d['market'] for v, d in details.items() if d.get('market')}
     classes = size_classes(release, current_vnrs, products, members, group_key, unsettled_numbers(register_packs))
-    prices = list_prices(release, current_vnrs, products, members, group_key, unsettled_numbers(register_packs), ROOT / 'data/kanta')
+    named = named_prices(release, current_vnrs, products, members, group_key, unsettled_numbers(register_packs), ROOT / 'data/kanta')
+    prices = {v: cents for v, (_, cents) in named.items()}
+    units = unit_prices(release, named, products, members, details, ROOT / 'data/kanta')
     period = {'from': release.valid_from, 'to': release.valid_to} if prices else None
-    for name, shard in package_shards(es, meta, group_lists(current, members, current_vnrs), market, classes, prices, period).items():
+    for name, shard in package_shards(es, meta, group_lists(current, members, current_vnrs), market, classes, prices, period, units).items():
         (shard_dir / f'{name}.json').write_text(json.dumps(shard, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     # The group pages (group.html?g=<code>) (group_pages.py): built from main's notices and the p/NN.json just written; whatever happens there, the build goes on.
     try:

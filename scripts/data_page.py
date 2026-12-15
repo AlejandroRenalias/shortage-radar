@@ -169,8 +169,8 @@ def sections(info):
                     ('Saved when Kela publishes a release, usually two a month. Kela can publish a release before its period starts, so the newest file is not always the current one.',
                      'Tallennetaan, kun Kela julkaisee uuden version, yleensä kaksi kertaa kuussa. Kela voi julkaista version ennen sen voimassaolon alkua, joten uusin tiedosto ei aina ole nykyinen.'),
                     current, KELA, d.KANTA,
-                    ('The releases folder holds Kela’s original ZIP files, unchanged. Their fields are described by Kela, not here. The medicine page shows list prices of prescription packages from the release of the day.',
-                     'releases-kansiossa ovat Kelan alkuperäiset ZIP-tiedostot muuttamattomina. Niiden kentät kuvaa Kela, ei tämä sivu. Lääkesivu näyttää reseptipakkausten listahinnat päivän julkaisusta.',
+                    ('The releases folder holds Kela’s original ZIP files, unchanged. Their fields are described by Kela, not here. The medicine page shows list prices of prescription packages from the release of the day, and for tablets and capsules the price per tablet or capsule: the list price divided by the count of the pack, shown only when the register and the release give the same count.',
+                     'releases-kansiossa ovat Kelan alkuperäiset ZIP-tiedostot muuttamattomina. Niiden kentät kuvaa Kela, ei tämä sivu. Lääkesivu näyttää reseptipakkausten listahinnat päivän julkaisusta ja tableteille ja kapseleille hinnan tablettia tai kapselia kohti: listahinta jaettuna pakkauksen lukumäärällä, vain kun rekisteri ja julkaisu antavat saman lukumäärän.',
                      'https://www.kanta.fi/en/system-developers/pharmaceutical-database', ('Kanta', 'Kanta'))))
     return out
 
