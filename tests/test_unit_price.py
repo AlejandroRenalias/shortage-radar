@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build
 import kanta
 import pack_size as ps
-from packs import kanta_count, register_count, unit_kind
+from packs import is_oral, kanta_count, register_count, unit_cents, unit_kind
 from slices import package_shards
 from test_pack_size import DAY, GROUP
 
@@ -77,7 +77,15 @@ PACKS = {
     '100008': ('100', 'kpl', 'tabletti', K('100 fol', '1', '100', 'fol'), '500', '0'),
     '100009': ('30', 'kpl', 'tabletti', None, '300', '1'),
     '100010': ('180 (3 x 60)', 'kpl', 'kapseli, kova', K('180 kpl', '1', '180', 'kpl'), '1800', '1'),
+    '100011': ('30', 'kpl', 'inhalaatiojauhe, kapseli, kova', K('30 kpl', '1', '30', 'kpl'), '3000', '1'),      # inhalation
+    '100012': ('15', 'kpl', 'emätinpuikko, kapseli, pehmeä', K('15 kpl', '1', '15', 'kpl'), '1500', '1'),       # vaginal
+    '100013': ('28', 'kpl', 'resoribletti', K('28 kpl', '1', '28', 'kpl'), '2800', '1'),                         # sublingual
+    '100014': ('10', 'kpl', 'bukkaalitabletti', K('10 kpl', '1', '10', 'kpl'), '1000', '1'),                     # buccal
+    '100015': ('10', 'kpl', 'tabletti, reitti puuttuu', K('10 kpl', '1', '10', 'kpl'), '1000', '1'),             # no route
+    '100016': ('10', 'kpl', 'tabletti, kaksi reittiä', K('10 kpl', '1', '10', 'kpl'), '1000', '1'),              # oral and another route
 }
+ROUTES = {'inhalaatiojauhe, kapseli, kova': ['1020'], 'emätinpuikko, kapseli, pehmeä': ['1075'], 'resoribletti': ['1070'], 'bukkaalitabletti': ['1017'],
+          'tabletti, reitti puuttuu': [], 'tabletti, kaksi reittiä': ['1055', '1070']}
 
 
 def pack_xml(vnr, text, unit, product, extra=''):
@@ -87,8 +95,9 @@ def pack_xml(vnr, text, unit, product, extra=''):
 
 
 def product_xml(key, form):
+    routes = ''.join(f'<Antoreitti id="{r}" value="r"/>' for r in ROUTES.get(form, ['1055']))
     return (f'<Laakevalmiste id="{key}"><Kauppanimi>Testol</Kauppanimi><Vahvuus>5 mg</Vahvuus><Laakemuoto value="{form}"/>'
-            f'<ATC-koodi id="N02BE01" value="x"/><Substituutioryhma id="{GROUP}" value="{GROUP}"/><Myyntilupa><Haltija>Alfa Oy</Haltija></Myyntilupa></Laakevalmiste>')
+            f'{routes}<ATC-koodi id="N02BE01" value="x"/><Substituutioryhma id="{GROUP}" value="{GROUP}"/><Myyntilupa><Haltija>Alfa Oy</Haltija></Myyntilupa></Laakevalmiste>')
 
 
 def register_xml(packs, repeat=()):
@@ -167,7 +176,34 @@ def test_disputed_records_get_no_unit_price(tmp_path):
 def test_a_unit_price_is_computed_once_for_the_price_and_the_count(tmp_path):
     units, prices = run(tmp_path)
     for vnr, (count, milli, kind) in units.items():
-        assert milli == (prices[vnr] * 20 + count) // (2 * count)
+        assert milli == unit_cents(prices[vnr], count)
+
+
+@pytest.mark.parametrize('cents,count,milli', [
+    (11545, 100, 1150),    # 1.1545 EUR: 1,15 (rounding the thousandths first would give 1,16)
+    (11550, 100, 1160),    # 1.155 EUR: half up, 1,16
+    (11549, 100, 1150),
+    (815, 100, 82),        # 0.0815 EUR: thousandths under 1 EUR, half up
+    (814, 98, 83),
+    (9995, 100, 1000),     # 0.9995 EUR: rounds to 1.000 and is then written with hundredths
+    (9994, 100, 999),
+    (100, 1, 1000),
+])
+def test_the_unit_price_is_rounded_once_to_the_shown_precision(cents, count, milli):
+    assert unit_cents(cents, count) == milli
+
+
+def test_only_a_route_by_mouth_alone_is_oral():
+    assert is_oral(['1055']) and is_oral(('1055', '1055'))
+    for routes in ([], None, ['1020'], ['1075'], ['1070'], ['1017'], ['1055', '1070'], ['']):
+        assert not is_oral(routes), routes
+
+
+def test_other_routes_and_near_forms_get_no_unit_price_but_keep_the_price(tmp_path):
+    units, prices = run(tmp_path)
+    for vnr in ('100011', '100012', '100013', '100014', '100015', '100016'):
+        assert vnr not in units, vnr
+        assert prices[vnr]
 
 
 def test_a_release_without_pack_data_hides_the_unit_price_and_keeps_the_price(tmp_path):
@@ -204,3 +240,23 @@ def test_a_data_file_has_the_unit_prices_of_its_packages_and_their_groups():
     assert shards['01']['units'] == {'100001': [100, 82, 'tablet'], '100002': [98, 83, 'tablet'], '100006': [30, 5, 'capsule']}
     assert shards['00']['units'] == {}
     assert package_shards(events, {}, groups)['01']['units'] == {}
+
+
+# --- the real data: every unit price entry of a build --------------------------------------------------------------------------------
+
+def test_every_unit_price_of_the_built_site_is_the_true_price_rounded_once():
+    from decimal import ROUND_HALF_UP, Decimal
+    shards = sorted((Path(__file__).resolve().parents[1] / 'site/p').glob('*.json'))
+    if not shards:
+        pytest.skip('no build')
+    checked = 0
+    for path in shards:
+        shard = json.loads(path.read_text(encoding='utf-8'))
+        for vnr, (count, milli, kind) in shard.get('units', {}).items():
+            true = Decimal(shard['prices'][vnr]) / 100 / count
+            shown = true.quantize(Decimal('0.001'), ROUND_HALF_UP)
+            if shown >= 1:
+                shown = true.quantize(Decimal('0.01'), ROUND_HALF_UP)
+            assert Decimal(milli) / 1000 == shown, (vnr, shard['prices'][vnr], count, milli)
+            checked += 1
+    assert checked

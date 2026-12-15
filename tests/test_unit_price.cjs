@@ -36,7 +36,8 @@ test('Finnish: the unit price of this package and of the range, and the count li
   const html = markup(page(NOW, 'fi'));
   assert.deepEqual(units(html), ['0,083 € / tabletti', '0,086–0,569 € / tabletti']);
   assert.deepEqual(counts(html), ['Pakkauksissa 98–100 tablettia']);
-  assert.match(box(html), /Hinta \/ tabletti = listahinta ÷ tablettimäärä\./);
+  assert.match(box(html), /Hinta tabletilta tai kapselilta, ei annokselta\./);
+  assert.equal(text(box(html)).match(/ei annokselta/g).length, 1);
   assert.match(box(html), /listahinta|Listahinnat ajalle/);
   assert.equal(html.match(/price-note/g).length, 1);
 });
@@ -45,7 +46,8 @@ test('English: per tablet, with the count line', () => {
   const html = markup(page());
   assert.deepEqual(units(html), ['€0.083 / tablet', '€0.086–€0.569 / tablet']);
   assert.deepEqual(counts(html), ['Packs of 98–100 tablets']);
-  assert.match(box(html), /Price per tablet = list price ÷ number of tablets\./);
+  assert.match(box(html), /Price per tablet or capsule, not per dose\./);
+  assert.equal(text(box(html)).match(/not per dose/g).length, 1);
 });
 
 test('capsule wording, Finnish and English', () => {
@@ -53,11 +55,34 @@ test('capsule wording, Finnish and English', () => {
   const fi = markup(page(NOW, 'fi'), data(caps), {...E, pack_label: {en: '98 capsules', fi: '98 kapselia'}});
   assert.deepEqual(units(fi), ['0,083 € / kapseli', '0,086–0,569 € / kapseli']);
   assert.deepEqual(counts(fi), ['Pakkauksissa 98–100 kapselia']);
-  assert.match(box(fi), /Hinta \/ kapseli = listahinta ÷ kapselimäärä\./);
+  assert.match(box(fi), /Hinta tabletilta tai kapselilta, ei annokselta\./);
   const en = markup(page(), data(caps));
   assert.deepEqual(units(en), ['€0.083 / capsule', '€0.086–€0.569 / capsule']);
   assert.deepEqual(counts(en), ['Packs of 98–100 capsules']);
-  assert.match(box(en), /Price per capsule = list price ÷ number of capsules\./);
+  assert.match(box(en), /Price per tablet or capsule, not per dose\./);
+});
+
+test('the count line counts the other packages only: the same packages as the euro and unit ranges beside it', () => {
+  // this package has 98, the one other pack has 100 (like VNR 468028): the line must not say 98–100 under "1 other pack"
+  const groups = {'0042': {available: [pack('100002')], short: []}};
+  const env = page(NOW, 'fi');
+  env.__a = {shard: data(), e: {...E, same_size_alternatives: 1}, groups, classes: {'100002': 'same'}};
+  const html = vm.runInContext('impactMarkup(__a.e, __a.groups, {classes: __a.classes, price: priceData(__a.e, __a.shard)})', env).replace(/\u00a0/g, ' ');
+  assert.deepEqual(counts(html), []);
+  assert.deepEqual(units(html), ['0,083 € / tabletti', '0,086 € / tabletti']);
+  // the other packs differ among themselves: their counts, not this package's
+  const wide = {...UNITS, '100002': [90, 86, 'tablet'], '100003': [100, 569, 'tablet']};
+  assert.deepEqual(counts(markup(page(NOW, 'fi'), data(wide))), ['Pakkauksissa 90–100 tablettia']);
+  const inside = {...UNITS, '100001': [50, 83, 'tablet'], '100002': [90, 86, 'tablet'], '100003': [100, 569, 'tablet']};
+  assert.deepEqual(counts(markup(page(NOW, 'fi'), data(inside))), ['Pakkauksissa 90–100 tablettia']);
+});
+
+test('a unit range never prints the same value twice', () => {
+  const same = {...UNITS, '100002': [100, 1000, 'tablet'], '100003': [100, 1000, 'tablet']};
+  assert.deepEqual(units(markup(page(NOW, 'fi'), data(same)))[1], '1,00 € / tabletti');
+  assert.deepEqual(units(markup(page(), data(same)))[1], '€1.00 / tablet');
+  const one = {...UNITS, '100002': [100, 86, 'tablet'], '100003': [100, 86, 'tablet']};
+  assert.deepEqual(units(markup(page(NOW, 'fi'), data(one)))[1], '0,086 € / tabletti');
 });
 
 test('a range with one count has no count line', () => {

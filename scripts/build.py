@@ -232,7 +232,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
         if not (key and vnr):
             continue
         member = {'vnr': vnr, 'old': old_vnrs, 'market': market, 'short': shortage == '1', 'shortage_flag': shortage, 'entry': entry, 'exit': exit_,
-                  'name': product['name'], 'strength': product['strength'], 'pack': pack, 'unit': unit, 'form': product['form'], 'pack_label': pack_label(pack, unit, product['form']), 'company': product['holder']}
+                  'name': product['name'], 'strength': product['strength'], 'pack': pack, 'unit': unit, 'form': product['form'], 'routes': tuple(r[0] for r in product['routes']), 'pack_label': pack_label(pack, unit, product['form']), 'company': product['holder']}
         # The same rule as the history of newly critical groups (triage.is_available_alternative); today's register reads the flags.
         if is_available_alternative(member, current_shortages, day, True):
             available.setdefault(key, set()).add(vnr)

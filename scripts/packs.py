@@ -116,3 +116,20 @@ def unit_kind(form):
     """'tablet' or 'capsule' for a Finnish register form that is one of them (the nouns of COUNT_NOUNS); None for any other form."""
     noun = next((n for n in COUNT_NOUNS if n[0] in (form or '').lower()), None)
     return {'tabletti': 'tablet', 'bletti': 'tablet', 'kapseli': 'capsule'}.get(noun[0]) if noun else None
+
+
+ORAL_ROUTE = '1055'  # Fimea Antoreitti "Suun kautta" (data/critical/routes.json)
+
+
+def is_oral(route_ids):
+    """True only when the register gives at least one route and every route is "by mouth". A missing route, another route (inhalation, vaginal,
+    buccal, sublingual) or a mix of routes is not clearly oral."""
+    ids = [str(r) for r in route_ids or ()]
+    return bool(ids) and all(r == ORAL_ROUTE for r in ids)
+
+
+def unit_cents(cents, count):
+    """The price of one tablet or capsule in thousandths of a euro, as it is shown: the true price (cents / count) rounded half up once, to
+    thousandths under 1 EUR and to hundredths from 1 EUR on (so, in thousandths, a multiple of 10). Integer arithmetic only."""
+    milli = (cents * 20 + count) // (2 * count)
+    return milli if milli < 1000 else (cents * 2 + count) // (2 * count) * 10

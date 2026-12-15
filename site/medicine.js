@@ -365,7 +365,8 @@ function unitEuro(milli) {
 }
 function unitRange(units) {
   const low = Math.min(...units.map(u => u.milli)), high = Math.max(...units.map(u => u.milli)), t = copy[language], kind = units[0].kind;
-  const text = low === high ? unitEuro(low) : language === 'fi' ? `${unitEuro(low).replace('\u00a0€', '')}–${unitEuro(high)}` : `${unitEuro(low)}–${unitEuro(high)}`;
+  const a = unitEuro(low), b = unitEuro(high);
+  const text = a === b ? a : language === 'fi' ? `${a.replace('\u00a0€', '')}–${b}` : `${a}–${b}`;
   return `${text} ${t.unitPer(kind)}`;
 }
 function euro(cents) {
@@ -385,17 +386,17 @@ function priceMarkup(e, same, price) {
   const row = (label, value, known, below = '', note = '') => `<div><dt>${esc(label)}${note ? `<span class="price-count">${esc(note)}</span>` : ''}</dt><dd${known ? '' : ' class="price-unknown"'}>${esc(value)}${below ? `<span class="price-unit">${esc(below)}</span>` : ''}</dd></div>`;
   const mine = row([t.priceThis, packText(e)].filter(Boolean).join(', '), isPrice(own) ? euro(own) : t.priceUnknown, isPrice(own), ownUnit ? unitRange([ownUnit]) : '');
   const all = others.every(isPrice);
-  // A unit range only when every package in it has a safe count and all are of one kind; the count line when the counts differ.
+  // A unit range only when every package in it has a safe count and all are of one kind. The count line describes the same packages as the
+  // euro range and the unit range beside it (the other packages), and shows only when their counts differ.
   const unitsOk = all && otherUnits.every(Boolean) && new Set([...otherUnits, ownUnit].filter(Boolean).map(u => u.kind)).size === 1;
-  const shown = unitsOk ? [...otherUnits, ownUnit].filter(Boolean) : [];
-  const counts = shown.map(u => u.count), low = Math.min(...counts), high = Math.max(...counts);
+  const counts = unitsOk ? otherUnits.map(u => u.count) : [], low = Math.min(...counts), high = Math.max(...counts);
   const range = others.length ? row(t.priceOthers(others.length), all ? euroRange(Math.min(...others), Math.max(...others)) : t.priceNoRange, all,
-    unitsOk ? unitRange(otherUnits) : '', unitsOk && low !== high ? t.unitCounts(low, high, shown[0].kind) : '') : '';
+    unitsOk ? unitRange(otherUnits) : '', unitsOk && low !== high ? t.unitCounts(low, high, otherUnits[0].kind) : '') : '';
   const noteKind = (ownUnit || (unitsOk && otherUnits[0] || {})).kind;
   const {from, to} = price.period;
   const period = `${from.slice(0, 4) === to.slice(0, 4) ? dayMonth(from) : dateText(from)}–${dateText(to)}`;
   return `<section class="panel price-box" data-price aria-labelledby="price-title"><h2 id="price-title">${esc(others.length ? t.priceTitleSame : t.priceTitle)}</h2><dl class="price-list">${mine}${range}</dl>`
-    + `<p class="price-note">${noteKind ? `${esc(t.unitNote(noteKind))} ` : ''}${others.length ? `${esc(t.sizeSameNote)} ` : ''}${esc(t.priceNote(period))} ${esc(t.priceSource)} <a href="https://creativecommons.org/licenses/by/4.0/" ${OUTSIDE}>CC BY 4.0</a>${esc(t.priceSourceRest)}</p></section>`;
+    + `<p class="price-note">${noteKind ? `${esc(t.unitNote)} ` : ''}${others.length ? `${esc(t.sizeSameNote)} ` : ''}${esc(t.priceNote(period))} ${esc(t.priceSource)} <a href="https://creativecommons.org/licenses/by/4.0/" ${OUTSIDE}>CC BY 4.0</a>${esc(t.priceSourceRest)}</p></section>`;
 }
 // A page that stays open past the end of the period loses its prices. The deadline is the Helsinki midnight that ends the period's last day:
 // 21:00 UTC that day in summer time, else 22:00 UTC (the clocks never change at midnight).

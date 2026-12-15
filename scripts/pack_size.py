@@ -37,7 +37,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import kanta
-from packs import kanta_count, register_count, unit_kind
+from packs import is_oral, kanta_count, register_count, unit_cents, unit_kind
 from research import could_be_free, listed_numbers
 from triage import UNKNOWN, holder_count, is_available_alternative, level
 
@@ -185,7 +185,7 @@ def unit_prices(release, named, products, members, details, folder=kanta.FOLDER)
     tablets or capsules. `named` is named_prices: the same accepted release, the same identity and the same price as the list price, so the
     price per unit exists only where the list price does. The count is read only when the register's pack text and Kanta's pack give the same
     total (packs.register_count, packs.kanta_count) and the register's form is a tablet or a capsule. Anything else, such as a sum of packs,
-    another form, a disagreement or a missing field, gives no entry. The price is rounded half up once, here, and the page only shows it.
+    another form, a disagreement or a missing field, gives no entry. The register's routes must be "by mouth" only (packs.is_oral). The price is rounded half up once, here, to the precision the page shows (packs.unit_cents), and the page only shows it.
     Never raises: then there is no price per unit, and the list price and the pack-size classes are not touched."""
     if not release.ok or not named:
         return {}
@@ -195,18 +195,18 @@ def unit_prices(release, named, products, members, details, folder=kanta.FOLDER)
         if hashlib.sha256(data).hexdigest() != release.sha256:
             raise ValueError('the saved release does not match the accepted one')
         theirs = kanta.pack_sizes(data)
-        register = {p['vnr']: (p.get('pack'), p.get('unit'), p.get('form')) for packs in members.values() for p in packs}
+        register = {p['vnr']: (p.get('pack'), p.get('unit'), p.get('form'), p.get('routes')) for packs in members.values() for p in packs}
         for v, product in products.items():
             if v in named and product.get('pack') is not None:
-                register[v] = (product.get('pack'), details.get(v, {}).get('pack_unit'), product.get('form'))
+                register[v] = (product.get('pack'), details.get(v, {}).get('pack_unit'), product.get('form'), [r[0] for r in details.get(v, {}).get('routes') or ()])
         out = {}
         for v, (key, cents) in named.items():
-            text, unit, form = register.get(v, (None, None, None))
-            kind = unit_kind(form)
+            text, unit, form, routes = register.get(v, (None, None, None, None))
+            kind = unit_kind(form) if is_oral(routes) else None
             count = register_count(text, unit)
             if not (kind and count and isinstance(cents, int) and cents > 0 and count == kanta_count(*theirs.get(key, ('', '', '', '')))):
                 continue
-            out[v] = (count, (cents * 20 + count) // (2 * count), kind)
+            out[v] = (count, unit_cents(cents, count), kind)
         return out
     except Exception as error:  # never stop the shortage data: the page then shows no price per unit
         print(f'::warning::No unit prices: {type(error).__name__}: {ascii(str(error))}')
