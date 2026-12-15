@@ -113,7 +113,9 @@ def timeline_strip(notices, archive_start, snapshot_date):
     t1 = day(snapshot_date)
     span = max((t1 - t0).days, 1)
     # Only horizontal positions scale. Keep rows and text the same height at every width.
-    left, right, row, top = 44, 6, 40, 48
+    # The number column grows with the digits of the largest row number: two digits keep the original 44.
+    extra = 10 * max(0, len(str(len(notices))) - 2)
+    left, right, row, top = 44 + extra, 6, 40, 48
     width = 320
     x = lambda iso: left + (day(iso) - t0).days / span * (width - left - right)
     pct = lambda n: f'{n / width:.5%}'
@@ -126,10 +128,10 @@ def timeline_strip(notices, archive_start, snapshot_date):
         parts.append(f'<line x1="{pct(xs)}" x2="{pct(xs)}" y1="32" y2="{height}" class="eu-ax"/><text x="{pct(label_x)}" y="20" class="eu-ax-text">{year}</text>')
     for i, n in enumerate(notices):
         y = top + i * row
-        parts.append(f'<text x="22" y="{y + 11}" text-anchor="end" class="eu-ax-text">{i + 1}</text>')
+        parts.append(f'<text x="{22 + extra}" y="{y + 11}" text-anchor="end" class="eu-ax-text">{i + 1}</text>')
         end = snapshot_date if n['removed_on'] is None else n['last_seen']
         x0, x1 = x(n['first_seen']), max(x(end), x(n['first_seen']) + 3)
-        parts.append(f'<line x1="28" x2="{pct(x0)}" y1="{y + 6}" y2="{y + 6}" class="eu-ax" opacity=".5"/>')
+        parts.append(f'<line x1="{28 + extra}" x2="{pct(x0)}" y1="{y + 6}" y2="{y + 6}" class="eu-ax" opacity=".5"/>')
         unknown = n['listed_at_first_capture'] or n['start_unknown']
         cls = 'eu-tl-bar eu-tl-unknown' if unknown else 'eu-tl-bar'
         name = ' '.join(p for p in (n['name'], n['strength']) if p)
