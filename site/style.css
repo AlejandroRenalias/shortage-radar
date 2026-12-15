@@ -1075,7 +1075,7 @@ html[data-page="index"] .stale p{font-weight:700}
   .pt:not(.pt-searching) .pt-info{grid-row:4}
 }
 
-/* ---- EU list (critical.html): the counts in one sentence beside the title, filters in a narrow column, one panel for each match type with
+/* ---- EU critical medicines (critical.html): the counts in one sentence beside the title, filters in a narrow column, one panel for each match type with
    the packages grouped by substance, then the chart and the downloads. Scoped with .el, so the pages of one code keep their layout. */
 .el{--text-2:#3d372c;font-variant-numeric:tabular-nums}
 .el h1{font-size:25px;line-height:1.18;margin:0 0 var(--s1)}

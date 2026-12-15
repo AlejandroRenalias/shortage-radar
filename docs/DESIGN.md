@@ -2,7 +2,7 @@
 
 Shortage Radar is a medical information service. It reads like a well-set health booklet: warm paper, a serif for headings and names, large calm text, thin rules. It is independent: never copy the logo, brand colours or names of Fimea, Kela, THL, Suomi.fi or others, and never look official.
 
-**Layouts that follow this guide:** the shared header, footer and bottom bar, the home page, the shortage list, the medicine page, the EU list, Trends, For professionals and About. The research page follows it too. The group, My medicines and EU code and method pages take the same tokens and fonts and keep their older layouts until each is restyled. Do not copy their old layouts.
+**Layouts that follow this guide:** the shared header, footer and bottom bar, the home page, the shortage list, the medicine page, the EU critical medicines page, Trends, For professionals and About. The research page follows it too. The group, My medicines and EU code and method pages take the same tokens and fonts and keep their older layouts until each is restyled. Do not copy their old layouts.
 
 ## Banned
 
@@ -47,7 +47,7 @@ To run both locally (Playwright with Chromium, version in `.github/workflows/tes
 
 All text passes WCAG AA (4.5:1). Field borders pass 3:1.
 
-A box that warns on the professional page (no interchangeable package) uses `--soon-tint` with a `#d9c68f` border. The EU list rows use `#3d372c` (`--text-2`, about 11:1 on the panel) for company, form, route and the substance heading.
+A box that warns on the professional page (no interchangeable package) uses `--soon-tint` with a `#d9c68f` border. The rows of the EU critical medicines page use `#3d372c` (`--text-2`, about 11:1 on the panel) for company, form, route and the substance heading.
 
 - **Spacing:** `--gap-1` to `--gap-6`: 6, 12, 18, 24, 36, 60 px between blocks and sections. Inside components `--s1` to `--s8`: 4, 8, 12, 16, 24, 32, 48, 64 px.
 - **Corners:** panels `--r` 10 px, controls `--r-ctl` 6 px, status labels `--r-sign` 4 px.
@@ -61,11 +61,11 @@ Headings and medicine names: **Literata** (`--head`), weight 600, names 700. Eve
 |---|---|---|
 | Body | 18 px | 1.55 |
 | Secondary: hints, meta lines, notes, table notes | 15 to 16 px (never under 14) | 1.5 |
-| H1 | home 37 px, 58 px from 980 px; list 33 px, 44 px from 760 px; medicine name 2.35rem, 3rem from 600 px; Trends and About 32 px, 44 px from 760 px; EU list 25 px, 36 px from 760 px; For professionals 30 px | 1.1 to 1.2 |
+| H1 | home 37 px, 58 px from 980 px; list 33 px, 44 px from 760 px; medicine name 2.35rem, 3rem from 600 px; Trends and About 32 px, 44 px from 760 px; EU critical medicines 25 px, 36 px from 760 px; For professionals 30 px | 1.1 to 1.2 |
 | H2 | home 27 px; medicine sheets 1.625rem; Trends and About 24 px, 27 px from 760 px; side headings of For professionals 20 px | 1.2 |
 | H3 | medicine 1.25rem | 1.3 |
-| Names in lists | 19 to 20 px Literata bold; EU list 21 px | 1.35 |
-| EU list rows | pack size 17 px, dates 18 px, company line 16 px (no row text under 16 px) | 1.5 |
+| Names in lists | 19 to 20 px Literata bold; EU critical medicines 21 px | 1.35 |
+| EU critical medicines rows | pack size 17 px, dates 18 px, company line 16 px (no row text under 16 px) | 1.5 |
 | Today's counts | 23 px Literata; the three link boxes of For professionals 30 px | 1.5 |
 | Status heading of the medicine page; estimate line | 1.25rem; 1.5rem Literata | 1.3 |
 | Tables | 16.5 px (never under 15) | 1.4 |
@@ -96,8 +96,8 @@ The words say the status. Colour and a small dot make it visible in a row; neith
 - **Research:** a menu of questions beside one open answer (from 900 px; below that the answer is under the menu). Each menu entry is a button with the question, one number and a few words. An answer is one sentence, a note of what is counted, a list of rows (five, the rest behind "Show all") and a closed "How is this counted?". No list row is under 16 px.
 - **Alternatives tables:** a table shows at most 5 rows; the rest opens with "Show N other packages in this class". The link column is headed "Apteekki.fi".
 - **Say a date once on a narrow screen:** when the timeline shows start, today and estimate, the key facts show only VNR and ATC there.
-- **EU list:** the counts of today are one sentence beside the title, each number leading to its explanation in one closed fold; the safety sentences stand open above it. Filters are native radio buttons in a 208 px column; on a phone one button opens them. One panel for each match type (accent line on top for the exact match), so a row never repeats its match. Inside a panel the packages are grouped by the substance of the EU list. A status label shows only on a row that is not ongoing. Every row has pack size and company; details open under the row. The ATC bar chart is full width below the list and starts closed on a phone: a filled bar is ongoing, an outlined bar starts later, and a table holds the same numbers.
-- **Hyphens:** a hyphenated word in an EU list row does not break at its hyphen.
+- **EU critical medicines:** the counts of today are one sentence beside the title, each number leading to its explanation in one closed fold; the safety sentences stand open above it. Filters are native radio buttons in a 208 px column; on a phone one button opens them. One panel for each match type (accent line on top for the exact match), so a row never repeats its match. Inside a panel the packages are grouped by the substance of the EU list. A status label shows only on a row that is not ongoing. Every row has pack size and company; details open under the row. The ATC bar chart is full width below the list and starts closed on a phone: a filled bar is ongoing, an outlined bar starts later, and a table holds the same numbers.
+- **Hyphens:** a hyphenated word in a row of the EU critical medicines page does not break at its hyphen.
 - **Reading pages (Trends, For professionals, About):** `.pg`. Panels are warm sheets without borders; a section without a sheet starts with a 1 px rule. Long lists are tables with thin rules. A table that cannot fit a phone scrolls inside its own box, never the page.
 - **For professionals:** the forms and the next pages are a 280 px column from 960 px and follow the numbers on a phone. Link boxes have a 1 px `--line` border and no icon except the chevron.
 - **About:** one reading column of 36em with the contents beside it from 960 px; the three things to remember stand under the title; the limits are never folded.

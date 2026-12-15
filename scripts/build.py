@@ -38,7 +38,7 @@ CC_BY = 'https://creativecommons.org/licenses/by/4.0/'
 
 def fimea_credit(sources):
     """The credit that goes with every copy of the shortage data (CSV, JSON): Fimea, the file times, the licence and the note that the data was changed.
-    The EU list files carry their own credit (critical.credit), which names EMA as well."""
+    The EU critical medicines files carry their own credit (critical.credit), which names EMA as well."""
     modified = lambda key: f"file modification time {sources[key]} (HTTP Last-Modified)" if sources.get(key) else 'file modification time not recorded'
     return (f"Shortages: Finnish Medicines Agency Fimea, file Shortages.txt (also published as Saatavuushairiot.txt), {modified('shortages_last_modified')}. "
             f"Register: Fimea, file {sources.get('register_file') or 'Perusrekisteri (year not recorded)'}, {modified('register_last_modified')}. "
@@ -559,7 +559,7 @@ def build():
     meta = {k: output[k] for k in ('archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked')}
     # The name index of the home page: every register name, so a name that was never short is not answered with "not found".
     (ROOT / 'site/names.json').write_text(json.dumps(name_index(names, metadata.get('register_date') or ''), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
-    # The pages that load no other data (the EU list pages, 404) read this for the freshness banner and footer, from the same build.
+    # The pages that load no other data (the EU critical medicines pages, 404) read this for the freshness banner and footer, from the same build.
     (ROOT / 'site/source.json').write_text(json.dumps(meta, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     shard_dir = ROOT / 'site/p'
     shard_dir.mkdir(exist_ok=True)
