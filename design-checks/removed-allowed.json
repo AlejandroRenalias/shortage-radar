@@ -1,5 +1,29 @@
 [
   {
+    "page": "critical-*.html",
+    "kind": "warning",
+    "text": "EU critical medicines list: shortages in Finland",
+    "reason": "The note above the heading is a back link. It now uses the navigation label EU critical medicines."
+  },
+  {
+    "page": "critical-*.html",
+    "kind": "warning",
+    "text": "EU:n kriittisten lääkkeiden luettelo: saatavuushäiriöt Suomessa",
+    "reason": "The Finnish back link in the note now uses the navigation label EU:n kriittiset lääkkeet."
+  },
+  {
+    "page": "*",
+    "kind": "menu link",
+    "text": "EU list",
+    "reason": "The same header and footer links now name their destination, EU critical medicines."
+  },
+  {
+    "page": "*",
+    "kind": "menu link",
+    "text": "EU-lista",
+    "reason": "The Finnish header and footer links now name their destination, EU:n kriittiset lääkkeet."
+  },
+  {
     "page": "shortages.html*",
     "kind": "warning",
     "text": "This list is not stock information: ask your pharmacy. The number in brackets*",

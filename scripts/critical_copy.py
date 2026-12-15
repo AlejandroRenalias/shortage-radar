@@ -97,8 +97,8 @@ COPY = {
                      'Kriittisten lääkkeiden sivun lähteet, lisenssit, täsmäyssääntö ja rajoitukset.'),
 
     # --- the short line under every title (no advice, not a stock check) and the explanation of "critical" (moved into Details)
-    'lead.list': ('Medicines on the EU critical list that Fimea lists as short in Finland.',
-                  'EU:n kriittisten lääkkeiden luettelon lääkkeet, joilla Fimean listalla on saatavuushäiriö Suomessa.'),
+    'lead.list': ('The EU lists medicines it considers critical, but being on the list does not mean there is a shortage now. Fimea notices show whether a shortage has been reported in Finland.',
+                  'EU:n luettelossa ovat lääkkeet, joita EU pitää kriittisinä, mutta se ei tarkoita, että niistä olisi nyt pulaa. Fimean ilmoituksista näet, onko Suomessa ilmoitettu saatavuushäiriöstä.'),
     'lead.code': ('ATC code {code} is on the EU critical list, version {version}.', 'ATC-koodi {code} on EU:n kriittisten lääkkeiden luettelossa, versio {version}.'),
     'lead.methods': ('Which sources we use, how a shortage is matched to the EU list, and what the match cannot tell you.',
                      'Mitä lähteitä käytämme, miten saatavuushäiriö yhdistetään EU:n luetteloon ja mitä täsmäys ei kerro.'),
@@ -109,7 +109,7 @@ COPY = {
                   'eikä se ole sama asia kuin tämän sivuston merkintä ”{substitute}” / ”{no_alternative}”.'),
     'impact.substitute': ('Interchangeable package found in the data', 'Vaihtokelpoinen pakkaus löytyy aineistosta'),
     'impact.no_alternative': ('No interchangeable package found in the data', 'Aineistosta ei löydy vaihtokelpoista pakkausta'),
-    'back': ('EU critical medicines list: shortages in Finland', 'EU:n kriittisten lääkkeiden luettelo: saatavuushäiriöt Suomessa'),
+    'page.name': ('EU critical medicines', 'EU:n kriittiset lääkkeet'),
 
     # --- match types
     'type.exact': ('The ATC code is on the EU list, the active ingredient is the list substance and a route of the product fits a route of the list row.',

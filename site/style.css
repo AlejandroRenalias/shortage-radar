@@ -67,7 +67,7 @@ img,svg{max-width:100%}
 .brand{display:flex;align-items:center;color:var(--ink);font-family:var(--head);font-weight:700;font-size:21px;letter-spacing:-.008em;text-decoration:none;min-height:44px}
 .brand:hover{color:var(--link-dark)}
 /* Tab bar. Below 720px: a full-width bar fixed to the bottom edge, same surface, border and font as the header. From 720px the links sit in the header instead (see the media queries below). */
-.nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:1fr 1.5fr 1fr 1fr 1fr;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:var(--paper);border-top:1px solid var(--line)}
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:1fr 1.5fr 1fr auto 1fr;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:var(--paper);border-top:1px solid var(--line)}
 .nav a{--cut:var(--paper);position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:var(--nav-h);padding:6px 1px 5px;color:var(--muted);font-size:14px;font-weight:400;line-height:1.15;text-decoration:none;text-align:center;hyphens:manual;overflow-wrap:normal;-webkit-tap-highlight-color:transparent;transition:color .15s ease}
 .nav a:hover{background:var(--mint);--cut:var(--mint)}
 .nav a:focus-visible{outline:3px solid var(--link);outline-offset:-3px;border-radius:var(--r-sm)}
@@ -76,7 +76,14 @@ img,svg{max-width:100%}
 .ic-b{width:22px;height:22px;fill:currentColor;stroke:currentColor;stroke-width:1.2;stroke-linejoin:round;overflow:visible}
 .ic-b .c{fill:none;stroke:var(--cut,var(--paper));stroke-width:2.2;stroke-linecap:round}
 .ic-b .k{fill:var(--cut,var(--paper));stroke:none}
-@media (max-width:339px){.nav a{padding-inline:0}}
+/* Two rows keep the full EU link on one line and leave a 44px target for each link. */
+@media (max-width:519px){
+  :root{--nav-h:88px}
+  .nav{grid-template-columns:1fr 1.5fr 1fr}
+  .nav a{flex-direction:row;min-height:44px;padding:0 4px}
+  .nav a:nth-child(4){grid-column:span 2}
+  .nav .uicon{display:none}
+}
 /* Tab motion: on every page load the green mark of the active tab fades and grows in once. CSS only, no knowledge of the previous page. */
 @media (max-width:719px) and (prefers-reduced-motion:no-preference){
   .nav a[aria-current="page"] .nav-mark{animation:tab-mark .2s ease-out both}
@@ -252,6 +259,7 @@ select{font:inherit;min-height:48px;width:100%;border:2px solid var(--line-stron
 .site-footer{background:var(--foot);border-top:1px solid var(--line);padding-block:var(--gap-5);font-size:16px;line-height:1.55}
 .foot p{max-width:48ch}
 .foot{display:grid;gap:8px 24px;grid-template-columns:1fr 1fr}
+@media (max-width:419px){.foot{grid-template-columns:1fr}}
 .foot-about{grid-column:1/-1;margin-bottom:12px}
 .foot p{margin:0 0 8px;color:var(--muted)}
 .foot-brand{display:flex;align-items:center;gap:10px;font-weight:700;color:var(--ink)!important;font-size:16px}
@@ -444,7 +452,7 @@ html:not([lang="fi"]) .l-fi-only{display:none}
 .eu-notes[open]{padding-bottom:var(--s3)}.eu-notes p{margin:var(--s2) 0}
 .eu-pager{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s3);margin:var(--s4) 0 var(--s5)}
 .eu-pager[hidden]{display:none}
-.eu-pages{display:flex;align-items:center;justify-content:center;gap:4px;order:3;width:100%}
+.eu-pages{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px;order:3;width:100%}
 .eu-pages span{min-width:24px;text-align:center;color:var(--muted)}
 .eu-pager button{font:inherit;min-width:44px;min-height:44px;padding:0 var(--s3);border:1.5px solid var(--line-strong);border-radius:var(--r-sm);background:var(--white);color:var(--ink);cursor:pointer}
 .eu-pager button:hover:not(:disabled){background:var(--mint)}
@@ -1071,6 +1079,11 @@ html[data-page="index"] .stale p{font-weight:700}
    the packages grouped by substance, then the chart and the downloads. Scoped with .el, so the pages of one code keep their layout. */
 .el{--text-2:#3d372c;font-variant-numeric:tabular-nums}
 .el h1{font-size:25px;line-height:1.18;margin:0 0 var(--s1)}
+@media (max-width:349px){
+  .header-bar{gap:4px}
+  .lang button{padding-inline:6px}
+  .el h1{font-size:22px}
+}
 .el-head{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap-2);padding:var(--gap-3) 0}
 .el-head p{margin:0}
 .el-lead{color:var(--muted)}

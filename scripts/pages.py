@@ -39,7 +39,7 @@ PAGES = {
     'medicines': {'file': 'medicines.html', 'nav': None, 'icon': None, 'noindex': True, 'title': 'Medicine and its packages | Shortage Radar',
                   'description': 'One medicine on Fimea’s shortage list, with the notices and history of each package.', 'form_action': "'self'"},
 }
-NAV_LABELS = {'navHome': 'Home', 'navShortages': 'Shortages', 'navEuList': 'EU list', 'navTrends': 'Trends', 'navAbout': 'About'}
+NAV_LABELS = {'navHome': 'Home', 'navShortages': 'Shortages', 'navEuList': 'EU critical medicines', 'navTrends': 'Trends', 'navAbout': 'About'}
 NAV_ICONS = {
     'home': '<path d="M12 3.500 3 11.200h2.200V19.500a1 1 0 0 0 1 1H10v-5.500h4v5.500h3.800a1 1 0 0 0 1-1v-8.300H21z"/>',
     'list': '<rect x="3.500" y="4.500" width="3.500" height="3.500" rx="1.200"/><rect x="9" y="5" width="11.500" height="2.600" rx="1.300"/><rect x="3.500" y="10.200" width="3.500" height="3.500" rx="1.200"/><rect x="9" y="10.700" width="11.500" height="2.600" rx="1.300"/><rect x="3.500" y="15.900" width="3.500" height="3.500" rx="1.200"/><rect x="9" y="16.400" width="11.500" height="2.600" rx="1.300"/>',
@@ -196,7 +196,7 @@ def patient_home():
         + '</a></li>'
         for href, nav, label, text_key, text in (
             ('shortages.html', 'navShortages', 'Shortages', 'ptGoShortagesText', 'See every package on Fimea’s list, with its dates.'),
-            ('critical.html', 'navEuList', 'EU list', 'ptGoEuText', 'Medicines the EU lists as critical, and which of them are on Fimea’s list.'),
+            ('critical.html', 'navEuList', NAV_LABELS['navEuList'], 'ptGoEuText', 'Medicines the EU lists as critical, and which of them are on Fimea’s list.'),
             ('trends.html', 'navTrends', 'Trends', 'ptGoTrendsText', 'How the number of shortages changes over time.'),
             ('my.html', 'ptGoMy', 'My medicines', 'ptGoMyText', 'Follow packages on this device and see what changed.')))
     return f'''<section class="pt wrap" id="pt-page">

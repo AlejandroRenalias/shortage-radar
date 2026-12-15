@@ -196,6 +196,8 @@ def test_tab_bar_markup_has_five_solid_icon_tabs_and_one_current_page():
     tabs = re.findall(r'<a href="([^"]+)"( aria-current="page")?>(?:<i class="nav-mark" aria-hidden="true"></i>)?(<svg.*?</svg>)<span data-i18n="(\w+)">([^<]+)</span></a>', nav)
     assert [t[0] for t in tabs] == ['index.html', 'shortages.html', 'trends.html', 'critical.html', 'about.html']
     assert [t[3] for t in tabs] == ['navHome', 'navShortages', 'navTrends', 'navEuList', 'navAbout']
+    assert tabs[3][4] == 'EU critical medicines'
+    assert '<a href="critical.html" data-i18n="navEuList">EU critical medicines</a>' in out['shortages.html']
     assert [t[1] for t in tabs] == ['', ' aria-current="page"', '', '', '']
     for _, _, svg, _, _ in tabs:
         assert 'class="uicon ic-b"' in svg and 'aria-hidden="true"' in svg and 'focusable="false"' in svg
