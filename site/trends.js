@@ -23,20 +23,20 @@ function drawChart(history, maxGap, width = 400) {
     x0+=w;
     if(i<segments.length-1) {const days=Math.round(day(segments[i+1][0])-day(g[g.length-1])); gaps.push(numberText(days)); svg+=`<rect x="${x0}" y="${top}" width="${band}" height="${bottom-top}" fill="#e7decb"/>`; x0+=band;}
   });
-  const mid=(lo+hi)/2, tick=n=>`<text x="0" y="${y(n)+5}" font-size="14" fill="#575042">${numberText(n)}</text>`;
+  const mid=(lo+hi)/2, tick=n=>`<text x="0" y="${y(n)+5}" font-size="16" fill="#575042">${numberText(n)}</text>`;
   const grid=`<path d="M${left} ${y(hi)}H${width}M${left} ${y(mid)}H${width}M${left} ${bottom}H${width}" stroke="#d3c8b0" fill="none"/>${tick(hi)}${tick(mid)}${tick(lo)}`;
   // Reserve the right end of the first line for the last date. Stack dates only where they would collide.
-  const dateWidth=94, ends=[0];
+  const dateWidth=108, ends=[0];
   let below='';
   starts.forEach(s=>{
     const x=Math.min(s === starts[0] ? s.x-12 : s.x,width-dateWidth);
     let line=ends.findIndex((end,i)=>x>=end && (i>0 || x+dateWidth<=width-dateWidth));
     if(line<0) line=ends.length;
     ends[line]=x+dateWidth;
-    below+=`<text x="${x.toFixed(1)}" y="${bottom+30+line*24}" font-size="14" fill="#575042">${esc(dateText(s.date))}</text>`;
+    below+=`<text x="${x.toFixed(1)}" y="${bottom+30+line*24}" font-size="16" fill="#575042">${esc(dateText(s.date))}</text>`;
   });
-  below+=`<text x="${width}" y="${bottom+30}" font-size="14" fill="#575042" text-anchor="end">${esc(dateText(last.date))}</text>`;
-  const label=`<text x="${width}" y="16" font-size="15" font-weight="600" fill="#262119" text-anchor="end">${latest}</text>`;
+  below+=`<text x="${width}" y="${bottom+30}" font-size="16" fill="#575042" text-anchor="end">${esc(dateText(last.date))}</text>`;
+  const label=`<text x="${width}" y="16" font-size="16" font-weight="600" fill="#262119" text-anchor="end">${latest}</text>`;
   const notes=[...(lo>0 ? [t.axisNote(numberText(lo))] : []), ...gaps.map(g=>t.greyArea(t.noCaptures(g)))];
   $('chart').innerHTML=`<svg viewBox="0 0 ${width} ${bottom+36+(ends.length-1)*24}" role="img" aria-label="${esc(t.chartSummary(dateText(history[0].date),dateText(last.date),latest,gaps.join(', ')))}">${grid}${svg}${below}${label}</svg><p class="tr-legend"><span>${esc(t.savedLegend)}</span><span>${esc(t.importedLegend)}</span></p><p class="tr-notes">${notes.map(x=>`<span>${esc(x)}</span>`).join('')}</p>`;
 }

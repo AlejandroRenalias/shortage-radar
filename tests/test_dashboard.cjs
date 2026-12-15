@@ -638,7 +638,8 @@ test('history and end-date rendering uses translated dates and states one dated 
   assert.equal(get('end-changes-text').textContent, '37 of the 700 notices on the list changed the estimated end date in our captures from 15 Sep 2026 to 21 Nov 2026.');
   assert.match(get('end-changes-note').textContent, /at most 14 days after the capture before it\. A change across a longer gap is not counted/);
   assert.doesNotMatch(get('end-changes-text').textContent + get('end-changes-note').textContent, /%|share|past the estimate|delay/i);
-  assert.match(get('chart').innerHTML, /font-size="14"[^>]*>650<\/text>/);
+  assert.match(get('chart').innerHTML, /font-size="16"[^>]*>650<\/text>/);
+  assert.deepEqual([...new Set([...get('chart').innerHTML.matchAll(/<text [^>]*font-size="(\d+)"/g)].map(m => m[1]))], ['16']);
   assert.match(get('chart').innerHTML, /font-weight="600"[^>]*>751<\/text>/);
   assert.match(get('chart').innerHTML, /The vertical axis starts at 650\./);
   env.drawTable(history);

@@ -518,3 +518,25 @@ def test_long_words_in_headings_dates_and_group_names_wrap_inside_their_boxes():
     css = (Path(__file__).resolve().parents[1] / 'site/style.css').read_text(encoding='utf-8')
     for rule in ('.page-head h1{margin-bottom:10px;overflow-wrap:anywhere}', '.pt-dates dd{margin:0;color:var(--ink);font-weight:500;overflow-wrap:anywhere}', '.tri-text strong{display:block;overflow-wrap:anywhere;'):
         assert rule in css
+
+
+def test_strip_number_column_grows_with_the_digits_of_the_row_count():
+    import re
+    import critical_charts as charts
+    def strip(count):
+        notices = [{'name': f'Med {i}', 'strength': '', 'first_seen': '2026-01-10', 'last_seen': '2026-11-20', 'removed_on': None,
+                    'listed_at_first_capture': False, 'start_unknown': False, 'gaps': []} for i in range(count)]
+        return charts.timeline_strip(notices, '2026-01-01', '2026-11-23')
+    def numbers(svg):
+        return [(int(m[2]), float(m[1])) for m in re.finditer(r'<text x="([\d.]+)" y="\d+" text-anchor="end" class="eu-ax-text">(\d+)</text>', svg)]
+    def starts(svg):
+        return [float(m) for m in re.findall(r'<line x1="([\d.]+)" x2="[^"]+" y1="\d+" y2="\d+" class="eu-ax" opacity=".5"/>', svg)]
+    glyph = 16 * 0.6   # widest digit at the 16 px axis text size
+    short = strip(32)
+    assert numbers(short)[0] == (1, 22.0) and numbers(short)[-1] == (32, 22.0) and set(starts(short)) == {28.0}
+    long = strip(120)
+    rows = numbers(long)
+    assert [n for n, _ in rows] == list(range(1, 121))
+    assert all(x - len(str(n)) * glyph >= 0 for n, x in rows)       # no number starts left of the drawing
+    assert all(x < 28 + 10 for _, x in rows) and set(starts(long)) == {38.0}
+    assert all(x < start for (_, x), start in zip(rows, starts(long)))
