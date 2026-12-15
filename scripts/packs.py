@@ -76,3 +76,60 @@ def name_with_strength(name, strength, lang, pack=''):
     if not label or (pack.startswith(own) and not re.match(r'[^\W_]|[.,]', pack[len(own):len(own) + 1])) or own in (name or '').lower():
         return name or ''
     return f'{name} {label}' if name else label
+
+
+# The count of tablets or capsules in a package, for the price per unit (pack_size.unit_prices). One number, and only when the register and
+# Kanta give the same total; every other pack text (a sum such as "11 + 42", strengths in the text, a unit that is not a count) gives None.
+REGISTER_COUNT = re.compile(r'(\d+(?: *x *\d+)*)(?: *\((\d+(?: *x *\d+)+)\))?')
+KANTA_COUNT = re.compile(r'(\d+)(?: x (\d+))? (fol|kpl)')
+
+
+def _product(text):
+    total = 1
+    for factor in re.split(r' *x *', text):
+        total *= int(factor)
+    return total
+
+
+def register_count(text, unit):
+    """The total of the register's pack text: "100", "3 x 28" (84), "60 x 1", "3 x 60 x 1", or "180 (3 x 60)" when the total and the multipack
+    agree. The register unit is none or "kpl"."""
+    found = REGISTER_COUNT.fullmatch(' '.join((text or '').split()))
+    if not found or (unit or '').strip() not in ('', 'kpl'):
+        return None
+    total = _product(found.group(1))
+    if found.group(2) and not (found.group(1).isdigit() and total == _product(found.group(2))):
+        return None
+    return total or None
+
+
+def kanta_count(text, multiplier, size, unit):
+    """The total of Kanta's pack: its text ("100 fol", "3 x 28 fol", "180 kpl") must say the same total as multiplier x size, in a counted unit."""
+    found = KANTA_COUNT.fullmatch(' '.join((text or '').split()))
+    if not found or not re.fullmatch(r'\d+', multiplier or '') or not re.fullmatch(r'\d+', size or '') or unit != found.group(3):
+        return None
+    total = int(found.group(1)) * int(found.group(2) or 1)
+    return total if total and total == int(multiplier) * int(size) else None
+
+
+def unit_kind(form):
+    """'tablet' or 'capsule' for a Finnish register form that is one of them (the nouns of COUNT_NOUNS); None for any other form."""
+    noun = next((n for n in COUNT_NOUNS if n[0] in (form or '').lower()), None)
+    return {'tabletti': 'tablet', 'bletti': 'tablet', 'kapseli': 'capsule'}.get(noun[0]) if noun else None
+
+
+ORAL_ROUTE = '1055'  # Fimea Antoreitti "Suun kautta" (data/critical/routes.json)
+
+
+def is_oral(route_ids):
+    """True only when the register gives at least one route and every route is "by mouth". A missing route, another route (inhalation, vaginal,
+    buccal, sublingual) or a mix of routes is not clearly oral."""
+    ids = [str(r) for r in route_ids or ()]
+    return bool(ids) and all(r == ORAL_ROUTE for r in ids)
+
+
+def unit_cents(cents, count):
+    """The price of one tablet or capsule in thousandths of a euro, as it is shown: the true price (cents / count) rounded half up once, to
+    thousandths under 1 EUR and to hundredths from 1 EUR on (so, in thousandths, a multiple of 10). Integer arithmetic only."""
+    milli = (cents * 20 + count) // (2 * count)
+    return milli if milli < 1000 else (cents * 2 + count) // (2 * count) * 10

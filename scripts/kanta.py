@@ -180,6 +180,18 @@ def prescription_prices(data):
     return found
 
 
+def pack_sizes(data):
+    """{vnr: (KokoTeksti, Kokokerroin, Koko, Yksikko)} of the pack of every package with a VNR in the saved zip `data`, read from the original;
+    '' for what the file does not say. Raises on a file that is not one XML of a normal size."""
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        members = [info for info in archive.infolist() if info.filename.lower().endswith('.xml')]
+        if len(members) != 1 or members[0].file_size > MAX_XML_BYTES:
+            raise ValueError('Expected one XML file of a normal size in the zip')
+        root = ET.fromstring(archive.read(members[0]))
+    return {text(package, 'Yksilointitiedot/Yksilointitunnus'): tuple(text(package, 'Yksilointitiedot/Pakkaus/' + name) for name in ('KokoTeksti', 'Kokokerroin', 'Koko', 'Yksikko'))
+            for package in root.findall(NS + 'Laakepakkaus') if text(package, 'Yksilointitiedot/TunnuksenTyyppi') == '1'}
+
+
 def write(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name('.tmp-' + path.name)

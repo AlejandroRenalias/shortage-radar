@@ -1,6 +1,6 @@
 """Does an available alternative of a listed package have the same pack-size class? One definition for the site data, the ledger and the checks.
 
-The medicine page also shows list prices from the same accepted release (`prices`).
+The medicine page also shows list prices (`prices`) and the price per tablet or capsule (`unit_prices`) from the same accepted release.
 
 Fimea's substitution group does not look at pack sizes. Kela's Pharmaceutical Database (Kanta, scripts/kanta.py) has a substitution code
 (`Substituutiokoodi`): the substitution group and a pack-size class. For the pack size only that code and Kanta's substitution group (to check it)
@@ -37,6 +37,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import kanta
+from packs import is_oral, kanta_count, register_count, unit_cents, unit_kind
 from research import could_be_free, listed_numbers
 from triage import UNKNOWN, holder_count, is_available_alternative, level
 
@@ -135,12 +136,13 @@ def accepted(day, listed, products, group_key, folder=kanta.FOLDER):
     return first or load(day, folder)
 
 
-def prices(release, listed, products, members, group_key, unsettled=(), folder=kanta.FOLDER):
-    """For the medicine page: {vnr: list price in cents, or None} of the prescription packages among the listed ones and their group members,
-    from the original of the accepted `release` (no other release is chosen). A number is named only when its identity is one: Kanta puts it in
-    the register's substitution group, its register records agree on the group, flags, holder and label (`unsettled`, unsettled_numbers), and an
+def named_prices(release, listed, products, members, group_key, unsettled=(), folder=kanta.FOLDER):
+    """{vnr: (Kanta number, list price in cents or None)} of the prescription packages among the listed ones and their group members, from the
+    original of the accepted `release` (no other release is chosen). A number is named only when its identity is one: Kanta puts it in the
+    register's substitution group, its register records agree on the group, flags, holder and label (`unsettled`, unsettled_numbers), and an
     old listed number is the package of its current number only when build.register has checked that (`package_vnr`). A number that is not named
-    gets no price. None: a prescription package without a price. Never raises: then no price is shown."""
+    is not in the result. None: a prescription package without a price. Never raises: then nothing is named. The list price and the price per
+    unit (`unit_prices`) both start here."""
     if not release.ok:
         return {}
     try:
@@ -154,7 +156,7 @@ def prices(release, listed, products, members, group_key, unsettled=(), folder=k
             for p in packs:
                 v = p['vnr']
                 if v in found and v not in unsettled and release.packages.get(v, ('',))[0] == group:
-                    out[v] = found[v]
+                    out[v] = (v, found[v])
         for v in listed:
             product = products.get(v)
             if product is None or level(product) == 'vet':
@@ -166,10 +168,48 @@ def prices(release, listed, products, members, group_key, unsettled=(), folder=k
                 continue
             key = number if number in release.packages else v
             if key in found and release.packages.get(key, ('',))[0] == (group_key(product) or ''):
-                out[v] = found[key]
+                out[v] = (key, found[key])
         return out
     except Exception as error:  # never stop the shortage data
         print(f'::warning::No prices: {type(error).__name__}: {ascii(str(error))}')
+        return {}
+
+
+def prices(release, listed, products, members, group_key, unsettled=(), folder=kanta.FOLDER):
+    """For the medicine page: {vnr: list price in cents, or None}, the prices of `named_prices`."""
+    return {v: cents for v, (_, cents) in named_prices(release, listed, products, members, group_key, unsettled, folder).items()}
+
+
+def unit_prices(release, named, products, members, details, folder=kanta.FOLDER):
+    """For the medicine page: {vnr: (count, thousandths of a euro, 'tablet' | 'capsule')}, the list price of a package divided by its count of
+    tablets or capsules. `named` is named_prices: the same accepted release, the same identity and the same price as the list price, so the
+    price per unit exists only where the list price does. The count is read only when the register's pack text and Kanta's pack give the same
+    total (packs.register_count, packs.kanta_count) and the register's form is a tablet or a capsule. Anything else, such as a sum of packs,
+    another form, a disagreement or a missing field, gives no entry. The register's routes must be "by mouth" only (packs.is_oral). The price is rounded half up once, here, to the precision the page shows (packs.unit_cents), and the page only shows it.
+    Never raises: then there is no price per unit, and the list price and the pack-size classes are not touched."""
+    if not release.ok or not named:
+        return {}
+    try:
+        entry = kanta.manifest(folder)[release.version]
+        data = (folder / entry['file']).read_bytes()
+        if hashlib.sha256(data).hexdigest() != release.sha256:
+            raise ValueError('the saved release does not match the accepted one')
+        theirs = kanta.pack_sizes(data)
+        register = {p['vnr']: (p.get('pack'), p.get('unit'), p.get('form'), p.get('routes')) for packs in members.values() for p in packs}
+        for v, product in products.items():
+            if v in named and product.get('pack') is not None:
+                register[v] = (product.get('pack'), details.get(v, {}).get('pack_unit'), product.get('form'), [r[0] for r in details.get(v, {}).get('routes') or ()])
+        out = {}
+        for v, (key, cents) in named.items():
+            text, unit, form, routes = register.get(v, (None, None, None, None))
+            kind = unit_kind(form) if is_oral(routes) else None
+            count = register_count(text, unit)
+            if not (kind and count and isinstance(cents, int) and cents > 0 and count == kanta_count(*theirs.get(key, ('', '', '', '')))):
+                continue
+            out[v] = (count, unit_cents(cents, count), kind)
+        return out
+    except Exception as error:  # never stop the shortage data: the page then shows no price per unit
+        print(f'::warning::No unit prices: {type(error).__name__}: {ascii(str(error))}')
         return {}
 
 

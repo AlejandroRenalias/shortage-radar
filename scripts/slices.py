@@ -4,7 +4,7 @@
 It also holds, for the substitution groups of its current packages, the other packages in each group; for the medicine page,
 `market` (is the package marked as on the market in the register) and `pack_sizes` (which of those other packages share its pack-size class).
 `prices` ({vnr: cents or null}, prescription packages only, pack_size.prices) has the packages of the shard and of its groups, and
-`price_period` the days on which they hold.
+`price_period` the days on which they hold. `units` ({vnr: [count, thousandths of a euro per tablet or capsule, 'tablet' | 'capsule']}, pack_size.unit_prices) is the price per unit of the packages that have a price and a safe count.
 `summary.json` holds the counts and a few packages that the home, trends and about pages need.
 """
 from collections import Counter
@@ -22,7 +22,7 @@ def shard_name(vnr):
     return vnr[-2:]
 
 
-def package_shards(events, meta, groups=None, market=None, pack_sizes=None, prices=None, price_period=None):
+def package_shards(events, meta, groups=None, market=None, pack_sizes=None, prices=None, price_period=None, units=None):
     """Return {'00': {...meta, 'events': [...], 'groups': {...}}, ..., '99': ...}; every shard exists so the page never meets a missing file."""
     groups = groups or {}
     shards = {f'{n:02d}': dict(meta, events=[], groups={}) for n in range(100)}
@@ -52,6 +52,7 @@ def package_shards(events, meta, groups=None, market=None, pack_sizes=None, pric
         wanted = [e['NordicArticleNumber'] for e in shard['events'] + shard.get('linked_events', [])]
         wanted += [p['vnr'] for group in shard['groups'].values() for rows in (group['available'], group['short']) for p in rows]
         shard['prices'] = {v: prices[v] for v in wanted if v in prices} if prices else {}
+        shard['units'] = {v: list(units[v]) for v in wanted if v in units and v in shard['prices']} if units and prices else {}
         shard['price_period'] = price_period if prices else None
     return shards
 

@@ -349,9 +349,26 @@ const altSign = (p, short) => !short ? 'ok' : p.listed && p.upcoming_start ? 'so
 const todayIso = () => new Date(todayUTC()).toISOString().slice(0, 10);
 const periodOpen = p => !!p && realDate(p.from) && realDate(p.to) && p.from <= todayIso() && todayIso() <= p.to;
 function priceData(e, data) {
-  return !isVet(e) && periodOpen(data.price_period) && data.prices && e.NordicArticleNumber in data.prices ? {prices: data.prices, period: data.price_period} : null;
+  return !isVet(e) && periodOpen(data.price_period) && data.prices && e.NordicArticleNumber in data.prices ? {prices: data.prices, period: data.price_period, units: data.units || {}} : null;
 }
 const isPrice = c => Number.isInteger(c) && c > 0;
+// The price per tablet or capsule of a package (p/NN.json `units`: [count, thousandths of a euro, kind], made by the build from the same price):
+// only with a list price, and only a whole entry. This page divides nothing.
+function unitOf(price, vnr) {
+  const u = price.units && price.units[vnr];
+  return isPrice(price.prices[vnr]) && Array.isArray(u) && isPrice(u[0]) && isPrice(u[1]) && (u[2] === 'tablet' || u[2] === 'capsule') ? {count: u[0], milli: u[1], kind: u[2]} : null;
+}
+// Thousandths of a euro written as a unit price: three decimals under 1 EUR, else two.
+function unitEuro(milli) {
+  const places = milli < 1000 ? 3 : 2, n = new Intl.NumberFormat(language === 'fi' ? 'fi-FI' : 'en-GB', {minimumFractionDigits: places, maximumFractionDigits: places}).format(places === 3 ? milli / 1000 : Math.round(milli / 10) / 100);
+  return language === 'fi' ? `${n}\u00a0€` : `€${n}`;
+}
+function unitRange(units) {
+  const low = Math.min(...units.map(u => u.milli)), high = Math.max(...units.map(u => u.milli)), t = copy[language], kind = units[0].kind;
+  const a = unitEuro(low), b = unitEuro(high);
+  const text = a === b ? a : language === 'fi' ? `${a.replace('\u00a0€', '')}–${b}` : `${a}–${b}`;
+  return `${text} ${t.unitPer(kind)}`;
+}
 function euro(cents) {
   const n = new Intl.NumberFormat(language === 'fi' ? 'fi-FI' : 'en-GB', {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(cents / 100);
   return language === 'fi' ? `${n}\u00a0€` : `€${n}`;
@@ -365,14 +382,21 @@ function euroRange(low, high) {
 function priceMarkup(e, same, price) {
   if (!price) return '';
   const t = copy[language], own = price.prices[e.NordicArticleNumber], others = same.map(({p}) => price.prices[p.vnr]);
-  const row = (label, value, known) => `<div><dt>${esc(label)}</dt><dd${known ? '' : ' class="price-unknown"'}>${esc(value)}</dd></div>`;
-  const mine = row([t.priceThis, packText(e)].filter(Boolean).join(', '), isPrice(own) ? euro(own) : t.priceUnknown, isPrice(own));
+  const ownUnit = unitOf(price, e.NordicArticleNumber), otherUnits = same.map(({p}) => unitOf(price, p.vnr));
+  const row = (label, value, known, below = '', note = '') => `<div><dt>${esc(label)}${note ? `<span class="price-count">${esc(note)}</span>` : ''}</dt><dd${known ? '' : ' class="price-unknown"'}>${esc(value)}${below ? `<span class="price-unit">${esc(below)}</span>` : ''}</dd></div>`;
+  const mine = row([t.priceThis, packText(e)].filter(Boolean).join(', '), isPrice(own) ? euro(own) : t.priceUnknown, isPrice(own), ownUnit ? unitRange([ownUnit]) : '');
   const all = others.every(isPrice);
-  const range = others.length ? row(t.priceOthers(others.length), all ? euroRange(Math.min(...others), Math.max(...others)) : t.priceNoRange, all) : '';
+  // A unit range only when every package in it has a safe count and all are of one kind. The count line describes the same packages as the
+  // euro range and the unit range beside it (the other packages), and shows only when their counts differ.
+  const unitsOk = all && otherUnits.every(Boolean) && new Set([...otherUnits, ownUnit].filter(Boolean).map(u => u.kind)).size === 1;
+  const counts = unitsOk ? otherUnits.map(u => u.count) : [], low = Math.min(...counts), high = Math.max(...counts);
+  const range = others.length ? row(t.priceOthers(others.length), all ? euroRange(Math.min(...others), Math.max(...others)) : t.priceNoRange, all,
+    unitsOk ? unitRange(otherUnits) : '', unitsOk && low !== high ? t.unitCounts(low, high, otherUnits[0].kind) : '') : '';
+  const noteKind = (ownUnit || (unitsOk && otherUnits[0] || {})).kind;
   const {from, to} = price.period;
   const period = `${from.slice(0, 4) === to.slice(0, 4) ? dayMonth(from) : dateText(from)}–${dateText(to)}`;
   return `<section class="panel price-box" data-price aria-labelledby="price-title"><h2 id="price-title">${esc(others.length ? t.priceTitleSame : t.priceTitle)}</h2><dl class="price-list">${mine}${range}</dl>`
-    + `<p class="price-note">${others.length ? `${esc(t.sizeSameNote)} ` : ''}${esc(t.priceNote(period))} ${esc(t.priceSource)} <a href="https://creativecommons.org/licenses/by/4.0/" ${OUTSIDE}>CC BY 4.0</a>${esc(t.priceSourceRest)}</p></section>`;
+    + `<p class="price-note">${noteKind ? `${esc(t.unitNote)} ` : ''}${others.length ? `${esc(t.sizeSameNote)} ` : ''}${esc(t.priceNote(period))} ${esc(t.priceSource)} <a href="https://creativecommons.org/licenses/by/4.0/" ${OUTSIDE}>CC BY 4.0</a>${esc(t.priceSourceRest)}</p></section>`;
 }
 // A page that stays open past the end of the period loses its prices. The deadline is the Helsinki midnight that ends the period's last day:
 // 21:00 UTC that day in summer time, else 22:00 UTC (the clocks never change at midnight).
