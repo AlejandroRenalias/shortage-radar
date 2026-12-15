@@ -1,4 +1,4 @@
-"""Static Finnish pages for the five medicines of the SEO pilot (scripts/pilot_list.py): site/laake/<slug>.html.
+"""Static Finnish pages for the medicines of the list (scripts/pilot_list.py): site/laake/<slug>.html, the A to Ö index page site/laakkeet.html and site/sitemap.xml.
 
 The whole content is in the HTML, so the pages read the same with JavaScript off, and they are Finnish only: there is no language
 switch that could leave a page half English. The output depends only on the notices, the source and build dates and the site files,
@@ -401,7 +401,7 @@ def index_page():
             '<div><h1 class="grp-title">Lääkesivut A–Ö</h1>'
             '<p>Lääkkeen sivulla on Fimean saatavuushäiriölistan aineisto kyseisen lääkkeen nimellä. Sivu ei kerro, onko lääke apteekissa.</p>'
             f'<p class="az-letters" aria-label="Alkukirjaimet">{letters}</p></div>\n{lists}\n</div>\n</main>\n')
-    return head(escape(INDEX_TITLE), escape(INDEX_DESCRIPTION), INDEX_FILE, True, up='', scripts=False) + top('', up='') + body + foot(up='')
+    return head(escape(INDEX_TITLE), escape(INDEX_DESCRIPTION), INDEX_FILE, True, up='') + top('', up='') + body + foot(up='')
 
 
 def publish_pilot(site, events, meta, records):

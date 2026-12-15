@@ -479,6 +479,12 @@ html:not([lang="fi"]) .l-fi-only{display:none}
 /* Medicine page (medicines.html): what Fimea says and our reading are kept in separate blocks, one panel for each package */
 .med-single{display:grid;gap:var(--s4);padding-bottom:var(--s5);max-width:760px}
 .md-title{overflow-wrap:anywhere}
+/* The A to Ö index page of the medicine pages (laakkeet.html): the letters, then one group of names for each letter */
+.az-letters{display:flex;flex-wrap:wrap;gap:0 var(--s2);margin:var(--s3) 0 0}
+.az-letters a{display:inline-flex;min-width:44px;min-height:44px;align-items:center;justify-content:center}
+.az-group{scroll-margin-top:var(--s5)}
+.az-group .links{display:grid;grid-template-columns:minmax(0,1fr);column-gap:var(--s5);margin-top:var(--s2)}
+@media (min-width:600px){.az-group .links{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .md-sub{display:flex;flex-direction:column;margin:0;color:var(--muted)}
 .md-dl{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
 .md-src h4{margin:0 0 var(--s2);font-size:.875rem;font-weight:500;color:var(--muted)}

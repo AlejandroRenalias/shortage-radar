@@ -195,7 +195,9 @@ def test_the_index_page_names_every_entry_and_states_nothing_that_the_data_decid
         assert 'saatavuus' in value and 'toimitushäiriö' in value and not STATUS.search(value), value
     main = re.sub(r'<[^>]+>', ' ', html.split('<main', 1)[1].split('>', 1)[1].split('</main>')[0])
     assert not STATUS.search(main) and not re.search(r'\d', main.replace('0–9', '')), main
-    assert not Snippet(html).hidden and 'data-nosnippet' not in html and 'id="stale"' not in html and '<script' not in html
+    assert not Snippet(html).hidden and 'data-nosnippet' not in html and 'id="stale"' not in html
+    # The scripts of the other pages, so that the page loads like them (the page check needs them); they write nothing into this page.
+    assert re.findall(r'<script[^>]*src="assets/([a-z0-9]+)\.[0-9a-f]{10}\.js" defer></script>', html) == ['i18n', 'lib', 'laake'] and html.count('<script') == 3
     for m in PILOT:
         assert f'<a href="{path(m)}">{m["name"]}</a>' in html
     assert html.count('<a href="laake/') == len(PILOT)
