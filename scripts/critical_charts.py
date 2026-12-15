@@ -66,11 +66,12 @@ def route_counts(rows, status='ongoing'):
     return out
 
 
-def route_totals(rows):
-    """Ongoing exact matches by route, in the same order as the route names."""
+def route_line(rows):
+    """One sentence: the ongoing exact matches by the route of the product."""
     counts = route_counts(rows)
-    items = ''.join(f'<div><dt>{bi(E(ROUTE_NAMES[k]), E(ROUTE_NAMES_FI[k]))}</dt><dd>{n:,}</dd></div>' for k, n in counts.items())
-    return f'<div class="el-routes"><h3>{t("chart.routes.line")}</h3><dl>{items}</dl></div>'
+    en = ', '.join(f'{n:,} {ROUTE_NAMES[k].lower()}' for k, n in counts.items())
+    fi = ', '.join(f'{n:,} {ROUTE_NAMES_FI[k].lower()}' for k, n in counts.items())
+    return f'<p class="el-routes">{t("chart.routes.line", list=(en, fi))}</p>'
 
 
 def group_bars(rows):

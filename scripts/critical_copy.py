@@ -226,11 +226,11 @@ COPY = {
     'note.flag1': ('Fimea flags this product as EU-critical.', 'Fimea merkitsee tämän valmisteen EU-kriittiseksi.'),
 
     # --- charts
-    'chart.groups.note': ('Filled bar: ongoing. Outline: starts later.',
-                          'Täysi palkki: käynnissä. Kehys: alkaa myöhemmin.'),
+    'chart.groups.note': ('Exact matches by ATC group (first letter of the code). Filled bar: ongoing. Outlined bar: starts later.',
+                          'Täsmälliset osumat ATC-ryhmän mukaan (koodin ensimmäinen kirjain). Täysi palkki: käynnissä, kehystetty: alkaa myöhemmin.'),
     'chart.later.one': ('+{n} starts later', '+{n} alkaa myöhemmin'),
     'chart.later.many': ('+{n} start later', '+{n} alkaa myöhemmin'),
-    'chart.routes.line': ('Ongoing exact matches by route', 'Käynnissä olevat täsmälliset osumat antoreiteittäin'),
+    'chart.routes.line': ('Ongoing exact matches by route of the product: {list}.', 'Käynnissä olevat täsmälliset osumat valmisteen antoreitin mukaan: {list}.'),
     'chart.groups.table': ('Exact matches by ATC group', 'Täsmälliset osumat ATC-ryhmän mukaan'),
     'chart.group': ('ATC group', 'ATC-ryhmä'),
     'chart.ongoing': ('Ongoing', 'Käynnissä'),
@@ -290,7 +290,7 @@ COPY = {
     'hist.earlier': ('Show {n} earlier {word}', 'Näytä {n} {word}'),
     'hist.earlier.one': ('shortage', 'aiempi saatavuushäiriö'),
     'hist.earlier.many': ('shortages', 'aiempaa saatavuushäiriötä'),
-    'hist.newest': ('“Start unknown” is explained below the list.', '”Alkamisajankohta ei tiedossa” selitetään listan alla.'),
+    'hist.newest': ('Newest first. “Start unknown”: see “How to read this history” below.', 'Uusin ensin. ”Alkamisajankohta ei tiedossa”: katso alla ”Miten tämä historia luetaan”.'),
     'hist.how': ('How to read this history', 'Miten tämä historia luetaan'),
     'hist.how1': ('“Start unknown” means the notice was already listed in the first capture, or the capture before its first sighting is more than {max} days earlier.',
                   '”Alkamisajankohta ei tiedossa” tarkoittaa, että ilmoitus oli jo listalla ensimmäisessä tilannekuvassa tai sen ensimmäistä havaintoa edeltävä tilannekuva on yli {max} päivää aiemmin.'),

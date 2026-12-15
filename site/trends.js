@@ -81,7 +81,7 @@ function drawDates(d) {
   if (!sameBuild(d, historyData)) { for (const id of ['history-note', 'end-changes-note', 'new-crit-method']) $(id).textContent = copy[language].mixedBuild; return; }
   const h = historyData, t = copy[language], own = h.history.filter(x => !x.imported).length, imported = h.history.length - own;
   const gaps = h.history.filter(x => x.gap_days > h.max_gap_days).map(x => t.gapBefore(numberText(x.gap_days), dateText(x.date)));
-  $('chart-sources').textContent = t.historySummary(numberText(h.history.length), dateText(d.archive_start), numberText(imported), numberText(own), gaps.join('; '), numberText(h.first_capture_count));
+  $('history-note').textContent = t.historySummary(numberText(h.history.length), dateText(d.archive_start), numberText(imported), numberText(own), gaps.join('; '), numberText(h.first_capture_count));
   const rss = (h.rss_counts || []).filter(c => c.items);
   $('rss-note').textContent = rss.length ? t.rssSummary(rss.map(c => t.rssItem(dateText(c.date), numberText(c.items))).join('; ')) : '';
   chartWidth = Math.round($('chart').clientWidth) || 400;

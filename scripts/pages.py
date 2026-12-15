@@ -397,7 +397,7 @@ def trends():
 <div class="wrap"><a class="tr-research" href="research.html"><svg class="uicon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false"><path d="M4 20h16M7 16v-5M12 16V5M17 16V9"/></svg><span class="tr-research-text"><strong data-i18n="trendsResearchTitle">Research</strong><span data-i18n="trendsResearchText">Medicines with no other pack, estimated end dates and this week’s changes.</span></span><span class="btn"><span data-i18n="trendsResearchCta">Open research</span><span aria-hidden="true">→</span></span></a></div>
 <div class="wrap pg-cols pg-main-side">
 <section class="pg-panel pg-top" aria-labelledby="chart-title"><h2 id="chart-title" data-i18n="chartTitle">Packages on the list over time</h2><div id="chart" class="tr-chart"></div>
-<details class="data-table"><summary data-i18n="tableToggle">Show the chart data as a table</summary><div id="chart-table"></div><p id="chart-sources" class="note"></p><p id="rss-note" class="note"></p></details><p id="history-note" class="note"></p></section>
+<details class="data-table"><summary data-i18n="tableToggle">Show the chart data as a table</summary><div id="chart-table"></div></details><p id="history-note" class="note"></p><p id="rss-note" class="note"></p></section>
 <section class="pg-panel" id="week" aria-labelledby="week-title"><h2 id="week-title" data-i18n="weekTitle">This week</h2><dl class="tr-week" id="week-facts"></dl><p id="week-window" class="note"></p><p><a class="pg-tap" id="feed-link" href="feed.xml" data-feed data-i18n="feedLink">Follow changes (feed)</a></p></section>
 </div>
 <div class="wrap pg-cols pg-half">
