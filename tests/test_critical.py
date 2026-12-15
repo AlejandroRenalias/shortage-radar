@@ -487,9 +487,24 @@ def test_timeline_strip_year_labels_leave_room_for_the_larger_phone_size():
     import critical_charts as charts
     n = {'name': 'Esomep', 'strength': '', 'first_seen': '2025-09-15', 'last_seen': '2026-11-20', 'removed_on': None, 'listed_at_first_capture': False, 'start_unknown': False, 'gaps': []}
     svg = charts.timeline_strip([n], '2025-09-15', '2026-11-23')
-    assert 'y="15" class="eu-ax-text">2026<' in svg   # the baseline is low enough for the 17 px label of a phone
+    assert 'y="20" class="eu-ax-text">2026<' in svg   # leave room above the 17 px label on a phone
+    january = charts.timeline_strip([n], '2025-09-15', '2027-01-01')
+    assert 'x="276.0" y="20" class="eu-ax-text">2027<' in january
     css = (Path(__file__).resolve().parents[1] / 'site/style.css').read_text(encoding='utf-8')
     assert '@media (max-width:420px){.eu-ax-text{font-size:17px}}' in css and '@media (max-width:560px){.eu-ax-text{font-size:15px}}' in css
+
+
+def test_strip_numbers_match_the_visible_and_folded_notices_in_order():
+    from critical_pages import history_block
+    events, products, details = fixture()
+    h = C.history(events, matches_of(events, products, details), [])['A02BC05']
+    notices = [dict(h['notices'][i % 2], name=f'Pack {i}') for i in range(1, 11)]
+    html = history_block('A02BC05', dict(h, notices=notices, count=10), '2026-09-15', '2026-11-23')
+    assert re.findall(r'text-anchor="end" class="eu-ax-text">(\d+)</text>', html) == [str(i) for i in range(1, 11)]
+    assert '<ol class="eu-timeline" start="9"><li class="eu-step"><div class="eu-step-head"><strong>Pack 9' in html
+    bars = re.findall(r'<title data-en="(Pack \d+) [^"]*?first seen (\d{4}-\d\d-\d\d)', html)
+    assert bars == [(n['name'], n['first_seen']) for n in notices]
+    assert re.findall(r'<strong>(Pack \d+) ', html) == [n['name'] for n in notices]
 
 
 def test_long_words_in_headings_dates_and_group_names_wrap_inside_their_boxes():

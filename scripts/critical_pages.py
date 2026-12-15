@@ -330,7 +330,7 @@ def history_block(code, h, archive_start, snapshot_date):
     timeline = f'<ol class="eu-timeline">{"".join(shown)}</ol>'
     if rest:
         word = 'hist.earlier.one' if len(rest) == 1 else 'hist.earlier.many'
-        timeline += f'<details class="eu-fold"><summary>{t("hist.earlier", n=num(len(rest)), word=(plain(word, 0), plain(word, 1)))}</summary><ol class="eu-timeline">{"".join(rest)}</ol></details>'
+        timeline += f'<details class="eu-fold"><summary>{t("hist.earlier", n=num(len(rest)), word=(plain(word, 0), plain(word, 1)))}</summary><ol class="eu-timeline" start="{len(shown) + 1}">{"".join(rest)}</ol></details>'
     lines.append(f'<p class="note">{t("hist.newest")}</p>')
     lines.append(timeline)
     lines.append(f'<details class="eu-fold"><summary>{t("hist.how")}</summary>{measured}<p class="note">{t("hist.how1", max=MAX_GAP_DAYS)}</p><p class="note">{t("hist.how2")}</p></details>')

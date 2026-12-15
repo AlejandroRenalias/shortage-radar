@@ -417,15 +417,20 @@ html:not(.js) .needs-js{display:none}
 .eu-card strong{display:block}.eu-card .note{display:block}
 .eu-step-line{margin:var(--s1) 0 0;color:var(--text)}
 .eu-card .eu-route-tag{vertical-align:middle}
-.eu-timeline{list-style:none;margin:var(--s4) 0;padding:0 0 0 var(--s5);border-left:2px solid var(--line-strong)}
-.eu-step{position:relative;padding:0 0 var(--s4)}
-.eu-step::before{content:"";position:absolute;left:calc(-1 * var(--s5) - 8px);top:7px;width:13px;height:13px;border-radius:50%;background:var(--white);border:3px solid var(--green-ink)}
+.eu-timeline{margin:var(--s4) 0;padding-left:2em}
+.eu-step::marker{color:var(--muted);font-variant-numeric:tabular-nums}
+.eu-step{padding:0 0 var(--s4)}
+@media (max-width:759px){
+  #h-history~.eu-fold>summary,.eu-step .eu-fold>summary{min-height:44px;padding-block:var(--s2)}
+}
 .eu-step-head{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s3);align-items:center}.eu-step-head strong{color:var(--ink);font-weight:500}
+@media (max-width:420px){.eu-strip{padding-inline:var(--s2)}}
 .eu-strip-svg{display:block;width:100%;max-width:560px;height:auto}
 .eu-ax{stroke:var(--line);stroke-width:1}.eu-ax-text{fill:var(--muted);font-size:12px}
 /* The drawing is scaled to the box, so the labels are larger where it is smaller: they stay at least 14 px on the screen. */
 @media (max-width:560px){.eu-ax-text{font-size:15px}}
 @media (max-width:420px){.eu-ax-text{font-size:17px}}
+@media (max-width:330px){.eu-ax-text{font-size:18px}}
 .eu-tl-bar{fill:var(--sub)}.eu-tl-unknown{fill:var(--white);stroke:var(--sub);stroke-width:2;stroke-dasharray:4 3}
 .eu-tl-gap{fill:url(#eu-hatch);stroke:var(--muted);stroke-width:1}
 @media (min-width:720px){
@@ -1285,6 +1290,10 @@ html.js .el-table .el-detail:not(.open){display:none}
 @media (max-width:759px){
   .pg .tr-table{font-size:16px}
   .tr-table td{overflow-wrap:anywhere}
+  #chart-table :is(th,td){padding-right:8px}
+  #chart-table :is(th,td):last-child{padding-right:0;hyphens:auto}
+  #chart-table td:first-child{white-space:nowrap}
+  #chart-table :is(th,td):nth-child(2){text-align:center}
   .pg .tr-table td.pg-n{overflow-wrap:normal}
   .pg .tr-table td a.tr-name{overflow-wrap:anywhere}
   /* The five columns keep whole words and scroll inside their own box */

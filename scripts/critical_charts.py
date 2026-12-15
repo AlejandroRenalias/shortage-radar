@@ -112,16 +112,21 @@ def timeline_strip(notices, archive_start, snapshot_date):
     t0 = min(day(archive_start), min(day(n['first_seen']) for n in notices))
     t1 = day(snapshot_date)
     span = max((t1 - t0).days, 1)
-    left, right, row, top = 6, 6, 20, 24
+    left, right, row, top = 34, 6, 24, 30
     width = 320
     x = lambda iso: left + (day(iso) - t0).days / span * (width - left - right)
     height = top + row * len(notices) + 6
     parts = ['<defs><pattern id="eu-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--white)"/><path d="M0 0v6" stroke="var(--muted)" stroke-width="2"/></pattern></defs>']
     for year in range(t0.year + (t0.month > 1 or t0.day > 1), t1.year + 1):
         xs = x(f'{year}-01-01')
-        parts.append(f'<path d="M{xs:.1f} 14V{height}" class="eu-ax"/><text x="{xs + 3:.1f}" y="15" class="eu-ax-text">{year}</text>')
+        # Keep a full year inside the plot even in the first days of January.
+        label_x = min(xs + 3, width - 44)
+        parts.append(f'<path d="M{xs:.1f} 24V{height}" class="eu-ax"/><text x="{label_x:.1f}" y="20" class="eu-ax-text">{year}</text>')
     for i, n in enumerate(notices):
         y = top + i * row
+        if i:
+            parts.append(f'<path d="M0 {y - 6}H{width}" class="eu-ax" opacity=".55" vector-effect="non-scaling-stroke"/>')
+        parts.append(f'<text x="{left - 8}" y="{y + 11}" text-anchor="end" class="eu-ax-text">{i + 1}</text>')
         end = snapshot_date if n['removed_on'] is None else n['last_seen']
         x0, x1 = x(n['first_seen']), max(x(end), x(n['first_seen']) + 3)
         unknown = n['listed_at_first_capture'] or n['start_unknown']
