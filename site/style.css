@@ -483,6 +483,8 @@ html:not([lang="fi"]) .l-fi-only{display:none}
 .az-letters{display:flex;flex-wrap:wrap;gap:0 var(--s2);margin:var(--s3) 0 0}
 .az-letters a{display:inline-flex;min-width:44px;min-height:44px;align-items:center;justify-content:center}
 .az-group{scroll-margin-top:var(--s5)}
+.az-group .links a{text-decoration:none}
+.az-group .links a:hover,.az-group .links a:focus-visible{text-decoration:underline}
 .az-group .links{display:grid;grid-template-columns:minmax(0,1fr);column-gap:var(--s5);margin-top:var(--s2)}
 @media (min-width:600px){.az-group .links{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .md-sub{display:flex;flex-direction:column;margin:0;color:var(--muted)}
