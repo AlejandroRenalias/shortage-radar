@@ -400,7 +400,7 @@ def index_page():
             f'<p><a class="back" href="shortages.html">← {T["medBack"]}</a></p>\n'
             '<div><h1 class="grp-title">Lääkesivut A–Ö</h1>'
             '<p>Lääkkeen sivulla on Fimean saatavuushäiriölistan aineisto kyseisen lääkkeen nimellä. Sivu ei kerro, onko lääke apteekissa.</p>'
-            f'<p class="az-letters" aria-label="Alkukirjaimet">{letters}</p></div>\n{lists}\n</div>\n</main>\n')
+            f'<nav class="az-letters" aria-label="Alkukirjaimet">{letters}</nav></div>\n{lists}\n</div>\n</main>\n')
     return head(escape(INDEX_TITLE), escape(INDEX_DESCRIPTION), INDEX_FILE, True, up='') + top('', up='') + body + foot(up='')
 
 

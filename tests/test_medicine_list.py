@@ -1,5 +1,7 @@
 """The list of medicine pages (scripts/pilot_list.py) as a whole: its rules, the published addresses that it keeps, and the sitemap that follows it."""
+import os
 import re
+import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -9,7 +11,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import pilot_pages
-from pilot_list import INDEX_FILE, PILOT, check_list, path, published, slugify
+from pilot_list import FOLDER, INDEX_FILE, PILOT, check_list, path, published, slugify
 from site_url import page_url
 from sitemap import SITE_PAGES, sitemap_urls, sitemap_xml
 from test_pilot_pages import META, build, fixture, notice, records_of, visible
@@ -85,15 +87,79 @@ def test_an_entry_may_be_added_and_keeps_the_rest():
     assert check_list([*PILOT, entry('Zzyzx', atc='N03AX22', vnr='900009')]) == []
 
 
+# The published addresses against the base branch of the pull request, not against the files of this checkout: a line deleted from
+# data/published_pages.txt, or an entry deleted from the list, would otherwise take its own protection away. The base is `origin/main`
+# (BASE_REF changes it). The CI job fetches it (`git fetch --depth=1 origin main`, .github/workflows/test.yml). Without it these tests skip
+# locally with a message and fail in CI (the CI variable that GitHub sets).
+BASE_REF = os.environ.get('BASE_REF', 'origin/main')
+
+
+def git_show(ref, name):
+    done = subprocess.run(['git', 'show', f'{ref}:{name}'], cwd=ROOT, capture_output=True, text=True, encoding='utf-8')
+    return done.stdout if done.returncode == 0 else None
+
+
+def base_addresses():
+    """The addresses that the base branch publishes: the lines of its data/published_pages.txt (if it has the file) and the slugs of its
+    list in scripts/pilot_list.py (every entry of the list of the base is a published page)."""
+    listing = git_show(BASE_REF, 'scripts/pilot_list.py')
+    if listing is None:
+        message = f'the base {BASE_REF} is not available (git fetch origin main)'
+        if os.environ.get('CI'):
+            pytest.fail(message)
+        pytest.skip(message)
+    found = {f"{FOLDER}/{slug}.html" for slug in re.findall(r"'slug': '([a-z0-9-]+)'", listing)}
+    lines = (git_show(BASE_REF, 'data/published_pages.txt') or '').splitlines()
+    found |= {line.split('#')[0].strip() for line in lines if line.split('#')[0].strip()}
+    assert len(found) >= 5, found  # the base has at least the five published pages: a smaller set means that it was not read
+    return found
+
+
+def test_the_list_keeps_every_address_of_the_base_branch():
+    assert base_addresses() <= {path(m) for m in PILOT}
+
+
+def test_the_published_file_keeps_every_address_of_the_base_branch():
+    assert base_addresses() <= set(published())
+
+
+def test_every_entry_of_the_list_is_in_the_published_file():
+    # Merging an entry publishes its page, so the file names it too. With the test above, an address of this pull request cannot be dropped
+    # from the file either: it would be an entry without a line.
+    assert {path(m) for m in PILOT} <= set(published())
+
+
+def test_every_address_of_the_base_branch_is_checked_by_name(monkeypatch):
+    # The check names the address that is gone, for every address of the base.
+    for address in sorted(base_addresses()):
+        assert f'the published address {address} is no longer in the list' in check_list([m for m in PILOT if path(m) != address], [address])
+
+
+def test_an_entry_with_a_veterinary_atc_code_is_refused():
+    # Alfaxan Multidose (VNR 428186) is a veterinary medicine on the register, with the ATC code QN01AX05.
+    alfaxan = entry('Alfaxan Multidose', atc='QN01AX05', vnr='428186', substance='Alfaxalone')
+    assert any('QN01AX05' in p and 'starts with Q' in p for p in check_list([*PILOT, alfaxan]))
+    assert check_list([*PILOT, dict(alfaxan, atc='N01AX05')]) == []
+    assert [p for p in check_list([alfaxan], []) if 'starts with Q' in p]
+
+
 # The sitemap.
 def urls_of(file):
     return [e.text for e in ET.parse(file).getroot().iter(NS)]
 
 
+def committed_sitemap():
+    """site/sitemap.xml as committed (HEAD), not as a local build left it: a build with a withheld page writes a shorter file. Where git
+    cannot give it (no repository), the file of the checkout."""
+    text = git_show('HEAD', 'site/sitemap.xml')
+    return text if text is not None else (ROOT / 'site/sitemap.xml').read_text(encoding='utf-8')
+
+
 def test_the_committed_sitemap_is_the_one_the_build_writes_when_no_page_is_withheld():
-    assert urls_of(ROOT / 'site/sitemap.xml') == sitemap_urls(PILOT)
+    text = committed_sitemap()
+    assert [e.text for e in ET.fromstring(text).iter(NS)] == sitemap_urls(PILOT)
+    assert text == sitemap_xml(PILOT) and 'lastmod' not in text
     assert sitemap_xml(PILOT).count('<url>') == len(SITE_PAGES) + 1 + len(PILOT)
-    assert 'lastmod' not in (ROOT / 'site/sitemap.xml').read_text(encoding='utf-8')
 
 
 def test_the_sitemap_has_one_address_for_every_page_with_a_normal_page_and_none_for_a_withheld_page(tmp_path):
@@ -148,3 +214,12 @@ def test_a_name_that_starts_another_register_name_is_a_page_by_the_exact_name(tm
     states, _ = build(tmp_path / 'listed', events)
     pages = pages_of(tmp_path / 'listed')
     assert states['seroquel-retard'] == 'listed' and '900101' in pages['seroquel-retard'] and '900199' not in pages['seroquel-retard']
+
+
+def test_the_letter_links_of_the_index_page_are_a_named_navigation(tmp_path):
+    build(tmp_path, fixture())
+    html = (tmp_path / INDEX_FILE).read_text(encoding='utf-8')
+    nav = re.search(r'<nav class="az-letters" aria-label="Alkukirjaimet">(.*?)</nav>', html, re.S)
+    assert nav and html.count('aria-label="Alkukirjaimet"') == 1
+    targets = re.findall(r'<a href="#([a-z0-9]+)">', nav.group(1))
+    assert targets and all(f'<section id="{t}" ' in html for t in targets)

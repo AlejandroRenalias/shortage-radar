@@ -3,7 +3,9 @@
 The name "pilot" is from the first five entries; the list is meant to grow.
 
 The list only grows. `data/published_pages.txt` names every address that was published; check_list fails the build, and a test fails, when
-the list no longer has one of them. Add an entry by adding it here; add its address to that file when its page is published.
+the list no longer has one of them. The merge of an entry publishes its page, so an entry and its address in that file are added together
+(a test fails when an entry has no line there). Another test compares the list and that file with the base branch of the pull request
+(tests/test_medicine_list.py), so removing an address from either fails even when the file is edited with it.
 To remove the feature, delete this file, pilot_pages.py, sitemap.py, tests/test_pilot_*.py, tests/test_medicine_list.py, the pilot lines in
 pages.py and build.py and `site/laake/` and `site/laakkeet.html` in .gitignore; an address that was published should stay, so remove an entry only
 with a decision about its URL.
@@ -78,6 +80,7 @@ def check_list(entries, published_addresses=None):
     - every slug follows the rule above and is unique; the name, the ATC code with the name and the VNRs are not used twice;
     - no name is the start of another name (for example "Seroquel" and "Seroquel Prolong"): a page that says "no notice for Seroquel" next
       to a listed "Seroquel Prolong" can be read as "the family is fine", so such a pair is a decision, not a default;
+    - no ATC code starts with Q: a Q code is a veterinary medicine, and the pages are for medicines for people;
     - the list has every address that was published."""
     problems = []
     names = [m['name'].strip().casefold() for m in entries]
@@ -87,6 +90,8 @@ def check_list(entries, published_addresses=None):
             problems.append(f"the address of {m['name']} is not {slugify(m['name'])}")
     problems += [f'two entries have the address {s}' for s in sorted({s for s in slugs if slugs.count(s) > 1})]
     problems += [f'two entries have the name {n}' for n in sorted({n for n in names if names.count(n) > 1})]
+    problems += [f"the ATC code {m['atc']} of {m['name']} starts with Q (a veterinary medicine): the pages are for medicines for people"
+                 for m in entries if m['atc'].strip().upper().startswith('Q')]
     for a in sorted(set(names)):
         problems += [f'the name {a} is the start of the name {b}' for b in sorted(set(names)) if a != b and b.startswith(a)]
     vnrs = [v for m in entries for v in m['vnrs']]

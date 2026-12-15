@@ -194,7 +194,7 @@ def test_same_input_same_output(tmp_path):
 
 def test_the_sitemap_has_the_index_page_and_every_page_that_has_a_file(tmp_path):
     build(tmp_path, fixture())
-    urls = [e.text for e in ET.parse(ROOT / 'site/sitemap.xml').getroot().iter('{http://www.sitemaps.org/schemas/sitemap/0.9}loc')]
+    urls = [e.text for e in ET.parse(tmp_path / 'sitemap.xml').getroot().iter('{http://www.sitemaps.org/schemas/sitemap/0.9}loc')]
     pilot = [u for u in urls if '/laake/' in u]
     assert pilot == [page_url(path(m)) for m in PILOT] and len(urls) == len(set(urls)) and page_url(INDEX_FILE) in urls
     for url in pilot + [page_url(INDEX_FILE)]:

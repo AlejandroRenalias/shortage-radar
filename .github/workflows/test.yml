@@ -17,6 +17,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+      # The tests of the published addresses (tests/test_medicine_list.py) compare the list with origin/main, the base branch of a pull request.
+      # The checkout has one commit, so the base is fetched: the tip of main only, no history.
+      - run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
