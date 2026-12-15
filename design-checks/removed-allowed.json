@@ -1,5 +1,17 @@
 [
   {
+    "page": "index.html*",
+    "kind": "menu link",
+    "text": "EU listMedicines the EU lists as critical, and which of them are on Fimea’s list.",
+    "reason": "The home link now starts with EU critical medicines. Its description and destination stay the same."
+  },
+  {
+    "page": "index.html*",
+    "kind": "menu link",
+    "text": "EU-listaEU:n kriittisiksi luokittelemat lääkkeet ja ne niistä, jotka ovat Fimean listalla.",
+    "reason": "The Finnish home link now starts with EU:n kriittiset lääkkeet. Its description and destination stay the same."
+  },
+  {
     "page": "critical-*.html",
     "kind": "warning",
     "text": "EU critical medicines list: shortages in Finland",

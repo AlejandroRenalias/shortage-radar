@@ -204,6 +204,15 @@ def test_tab_bar_markup_has_five_solid_icon_tabs_and_one_current_page():
     assert 'aria-label="Main menu"' in nav
 
 
+def test_home_eu_link_keeps_its_description_in_both_languages():
+    home = render_pages(749)['index.html']
+    link = home.split('<a class="pt-go" href="critical.html">', 1)[1].split('</a>', 1)[0]
+    assert '<strong data-i18n="navEuList">EU critical medicines</strong>' in link
+    assert '<span data-i18n="ptGoEuText">Medicines the EU lists as critical, and which of them are on Fimea’s list.</span>' in link
+    js = (ROOT / 'site/i18n.js').read_text(encoding='utf-8')
+    assert 'ptGoEuText: "EU:n kriittisiksi luokittelemat lääkkeet ja ne niistä, jotka ovat Fimean listalla."' in js
+
+
 def test_finnish_shortages_tab_can_wrap_at_a_soft_hyphen():
     i18n = (ROOT / 'site' / 'i18n.js').read_text(encoding='utf-8')
     assert 'navShortages: "Saatavuus' + chr(92) + 'u00adhäiriöt"' in i18n
