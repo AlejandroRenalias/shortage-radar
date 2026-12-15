@@ -11,7 +11,7 @@ function drawChart(history, maxGap, width = 400) {
   if (history.length < 2) { $('chart').textContent=t.chartEmpty; return; }
   const day=h=>Date.parse(h.date)/86400000, segments=[];
   history.forEach(h=>{const g=segments[segments.length-1]; if(g && day(h)-day(g[g.length-1])<=maxGap) g.push(h); else segments.push([h]);});
-  const last=history[history.length-1], latest=numberText(last.count), left=40, right=width-6, top=30, bottom=226;
+  const last=history[history.length-1], latest=numberText(last.count), left=46, right=width-6, top=40, bottom=236;
   const counts=history.map(h=>h.count), lo=Math.max(0,Math.floor((Math.min(...counts)-20)/50)*50), hi=Math.ceil((Math.max(...counts)+20)/50)*50, y=n=>bottom-(bottom-top)*(n-lo)/(hi-lo);
   const band=Math.min(66,170/Math.max(1,segments.length-1)), room=right-left-band*(segments.length-1), spans=segments.map(g=>Math.max(day(g[g.length-1])-day(g[0]),1)), sum=spans.reduce((a,b)=>a+b,0), minimum=Math.min(18,room/segments.length/2);
   const widths=spans.map(s=>minimum+(room-minimum*segments.length)*s/sum); let x0=left, svg='', gaps=[], starts=[];
@@ -25,13 +25,20 @@ function drawChart(history, maxGap, width = 400) {
   });
   const mid=(lo+hi)/2, tick=n=>`<text x="0" y="${y(n)+5}" font-size="14" fill="#575042">${numberText(n)}</text>`;
   const grid=`<path d="M${left} ${y(hi)}H${width}M${left} ${y(mid)}H${width}M${left} ${bottom}H${width}" stroke="#d3c8b0" fill="none"/>${tick(hi)}${tick(mid)}${tick(lo)}`;
-  // Dates under the plot: a date that would run into the one before it goes on a second line. A date is about 85 px wide.
-  let end=0, below='';
-  starts.forEach(s=>{const second=s.x<end || s.x+85>width-90; below+=`<text x="${s.x.toFixed(1)}" y="${bottom+(second && s.x<end ? 38 : 20)}" font-size="14" fill="#575042">${esc(dateText(s.date))}</text>`; if(!(s.x<end)) end=s.x+90;});
-  below+=`<text x="${width}" y="${bottom+20}" font-size="14" fill="#575042" text-anchor="end">${esc(dateText(last.date))}</text>`;
+  // Reserve the right end of the first line for the last date. Stack dates only where they would collide.
+  const dateWidth=94, ends=[0];
+  let below='';
+  starts.forEach(s=>{
+    const x=Math.min(s === starts[0] ? s.x-12 : s.x,width-dateWidth);
+    let line=ends.findIndex((end,i)=>x>=end && (i>0 || x+dateWidth<=width-dateWidth));
+    if(line<0) line=ends.length;
+    ends[line]=x+dateWidth;
+    below+=`<text x="${x.toFixed(1)}" y="${bottom+30+line*24}" font-size="14" fill="#575042">${esc(dateText(s.date))}</text>`;
+  });
+  below+=`<text x="${width}" y="${bottom+30}" font-size="14" fill="#575042" text-anchor="end">${esc(dateText(last.date))}</text>`;
   const label=`<text x="${width}" y="16" font-size="15" font-weight="600" fill="#262119" text-anchor="end">${latest}</text>`;
-  const legend=[t.savedLegend, t.importedLegend, ...(lo>0 ? [t.axisNote(numberText(lo))] : []), ...gaps.map(g=>t.greyArea(t.noCaptures(g)))];
-  $('chart').innerHTML=`<svg viewBox="0 0 ${width} 268" role="img" aria-label="${esc(t.chartSummary(dateText(history[0].date),dateText(last.date),latest,gaps.join(', ')))}">${grid}${svg}${below}${label}</svg><p class="tr-legend">${legend.map(x=>`<span>${esc(x)}</span>`).join('')}</p>`;
+  const notes=[...(lo>0 ? [t.axisNote(numberText(lo))] : []), ...gaps.map(g=>t.greyArea(t.noCaptures(g)))];
+  $('chart').innerHTML=`<svg viewBox="0 0 ${width} ${bottom+36+(ends.length-1)*24}" role="img" aria-label="${esc(t.chartSummary(dateText(history[0].date),dateText(last.date),latest,gaps.join(', ')))}">${grid}${svg}${below}${label}</svg><p class="tr-legend"><span>${esc(t.savedLegend)}</span><span>${esc(t.importedLegend)}</span></p><p class="tr-notes">${notes.map(x=>`<span>${esc(x)}</span>`).join('')}</p>`;
 }
 function drawTable(history) {
   const t = copy[language];
@@ -78,7 +85,7 @@ function drawDates(d) {
   const rss = (h.rss_counts || []).filter(c => c.items);
   $('rss-note').textContent = rss.length ? t.rssSummary(rss.map(c => t.rssItem(dateText(c.date), numberText(c.items))).join('; ')) : '';
   chartWidth = Math.round($('chart').clientWidth) || 400;
-  drawChart(h.history, h.max_gap_days, Math.max(200, Math.min(chartWidth - 40, 1200))); drawTable(h.history); drawEndChanges(h.end_changes); drawCritical(h);
+  drawChart(h.history, h.max_gap_days, Math.max(200, Math.min(chartWidth - 1, 1200))); drawTable(h.history); drawEndChanges(h.end_changes); drawCritical(h);
 }
 function renderData() {
   if (!data) return;
@@ -95,6 +102,6 @@ if (typeof document !== 'undefined' && document.documentElement.dataset && docum
     fetchJson('history.json').then(h => { historyData = h; renderData(); }).catch(() => { historyFailed = true; renderData(); });
     fetchJson('week.json').then(w => { weekData = w; renderData(); }).catch(() => {});
   }); }).catch(showLoadError);
-  let resizeTimer; addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (historyData && Math.abs(($('chart').clientWidth || 0) - chartWidth) > 40) renderData(); }, 200); });
+  let resizeTimer; addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (historyData && $('chart').clientWidth !== chartWidth) renderData(); }, 200); });
   markReady();
 }

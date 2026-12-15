@@ -600,6 +600,33 @@ test('the home status strip is filled from the same data as the headline and the
   assert.equal(get('strip-soon-num').textContent, '0');
 });
 
+test('each chart point has the same date, count and source in the table on phones and desktop', () => {
+  const [env, get] = pageEnv();
+  const history = [
+    {date:'2024-11-18',count:670,imported:true},
+    {date:'2026-12-14',count:755,imported:false},
+    {date:'2026-12-15',count:753,imported:false}
+  ];
+  for (const lang of ['en', 'fi']) {
+    vm.runInContext(`language='${lang}'`, env);
+    env.drawTable(history);
+    const rows = [...get('chart-table').innerHTML.matchAll(/<td>([^<]+)<\/td><td>(\d+)<\/td><td>([^<]+)<\/td>/g)]
+      .map(m => m.slice(1)).reverse();
+    assert.deepEqual(rows.map(row => Number(row[1])), history.map(h => h.count));
+    for (const width of [245, 275, 652]) {
+      env.drawChart(history, 14, width);
+      const points = [...get('chart').innerHTML.matchAll(/<title>([^:]+): (\d+) [^(]+\(([^)]+)\)<\/title>/g)];
+      assert.deepEqual(points.map(m => m.slice(1)), rows);
+      const chart = get('chart').innerHTML;
+      const dates = [...chart.matchAll(/<text x="([\d.]+)" y="(\d+)"[^>]*>([^<]+)<\/text>/g)]
+        .filter(m => rows.some(row => row[0] === m[3]));
+      assert.deepEqual(dates.map(m => m[3]), rows.map(row => row[0]));
+      assert.ok(dates.every(m => Number(m[2]) >= 236 + 20));
+      if (width < 300) assert.notEqual(dates[1][2], dates[2][2]);
+    }
+  }
+});
+
 test('history and end-date rendering uses translated dates and states one dated fact', () => {
   const [env, get] = pageEnv();
   const history = [{date:'2024-11-18',count:670,imported:true},{date:'2026-11-21',count:751,imported:false}];
