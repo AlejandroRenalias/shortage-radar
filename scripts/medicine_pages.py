@@ -31,6 +31,13 @@ def package_number(e):
     return e.get('package_vnr', e['NordicArticleNumber'])
 
 
+def representative(notices):
+    """The notice that stands for a package that left the list: of the most recently seen notices, the one of triage.one_per_vnr.
+    Of equal notices the lowest VNR wins, as in site/lib.js, so the order of the notices does not matter."""
+    last = max(e['last_seen'] for e in notices)
+    return one_per_vnr(sorted((e for e in notices if e['last_seen'] == last), key=lambda e: e['NordicArticleNumber']), package_number)[0]
+
+
 def attach(events, verified, every_group):
     """Set `medicine_page` on notices of packages in a verified group. Returns {group id: group}."""
     ids = {g['id'] for g in verified}
@@ -60,9 +67,8 @@ def page_data(group, events, meta):
         notices = sorted(sorted(sorted(by_vnr[vnr], key=lambda e: e['first_seen']), key=lambda e: e['last_seen'], reverse=True), key=lambda e: e.get('removed_on') is not None)
         # The notice that stands for a listed package goes first (triage.one_per_vnr): the page reads the package's status from the first one.
         current = [e for e in notices if e.get('removed_on') is None]
-        if current:
-            first_notice = one_per_vnr(current, package_number)[0]
-            notices = [first_notice] + [e for e in notices if e is not first_notice]
+        first_notice = one_per_vnr(current, package_number)[0] if current else representative(notices)
+        notices = [first_notice] + [e for e in notices if e is not first_notice]
         packages.append({'vnr': vnr, 'events': notices})
     return dict({k: meta[k] for k in META_KEYS}, id=group['id'], medicine={
         'name': first.get('name', ''), 'strength': first.get('strength', ''), 'substances': [s[1] for s in inputs['substances']],

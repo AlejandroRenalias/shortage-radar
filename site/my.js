@@ -32,11 +32,12 @@ const eventOf = vnr => { const v = viewOf(vnr); return v && v.found ? v.event : 
 const nameOf = vnr => { const e = eventOf(vnr); return (e && nameWithStrength(e)) || (e && e.name) || copy[language].myPackage(vnr); };
 const endText = d => d ? dateText(d) : copy[language].myNoEstimate;
 
-// Read from the data file of this visit, so only a package that is not listed now has it.
-const leftEnd = vnr => { const v = viewOf(vnr); return v && v.found && !v.listed ? endDateText(v.event) : ''; };
+// Read from the data file of this visit, so only a package that is not listed now has it. `date` is the data date of the change or the card:
+// a change that another tab saved from newer data gets no sentence from the older notice of this visit.
+const leftEnd = (vnr, date) => { const v = viewOf(vnr); return v && v.found && !v.listed && v.date === date ? endDateText(v.event) : ''; };
 function changeText(p) {
   const t = copy[language];
-  return p.kind === 'entered' ? t.myChEntered(dateText(p.date)) : p.kind === 'left' ? [t.myChLeft(dateText(p.date)), leftEnd(p.vnr)].filter(Boolean).join(' ') : t.myChEstimate(endText(p.from), endText(p.to));
+  return p.kind === 'entered' ? t.myChEntered(dateText(p.date)) : p.kind === 'left' ? [t.myChLeft(dateText(p.date)), leftEnd(p.vnr, p.date)].filter(Boolean).join(' ') : t.myChEstimate(endText(p.from), endText(p.to));
 }
 function changesSection() {
   const t = copy[language], list = shownPending();
@@ -58,7 +59,7 @@ function cardStatus(item) {
   if (v === undefined) return ['unknown', 'my-wait', t.myLoading, ''];
   if (v === null) return ['unknown', 'my-unknown', t.myUnchecked, ''];
   if (!v.found) return ['unknown', 'my-unknown', t.myNotFound, ''];
-  return v.listed ? ['now', 'my-on', t.myOn, t.myEnd(v.end ? dateText(v.end) : t.notKnown)] : ['ended', 'my-off', t.myOff(dateText(v.date)), leftEnd(item.vnr)];
+  return v.listed ? ['now', 'my-on', t.myOn, t.myEnd(v.end ? dateText(v.end) : t.notKnown)] : ['ended', 'my-off', t.myOff(dateText(v.date)), leftEnd(item.vnr, v.date)];
 }
 function card(item) {
   const t = copy[language], e = eventOf(item.vnr), [ic, cls, line, end] = cardStatus(item);

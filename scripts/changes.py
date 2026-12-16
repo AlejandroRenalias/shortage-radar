@@ -109,7 +109,7 @@ def _entry_text(e, lang, kind):
     d = lambda value: date_text(value, lang)
     when = t['first_seen'](d(e['first_seen']), d(e['first_seen_after'])) if kind == 'new' else t['last_seen'](d(e['last_seen']), d(e['removed_on']))
     gaps = [t['unobserved'](d(g['from']), d(g['to'])) for g in e.get('gaps', [])]
-    ended = [SENTENCES[e['removed_vs_end']][lang == 'fi']] if kind == 'left' else []
+    ended = [SENTENCES[e['removed_vs_end']][lang == 'fi']] if kind == 'left' and e.get('removed_vs_end') else []
     lines = [when, *ended, *gaps, f"{t['since']}: {d(e['UnavailableFrom']) or t['none']}", f"{t['end']}: {d(e['EndingDate']) or t['none']}", f"{t['notified']}: {d(e['DateOfTheNotification']) or t['none']}", f"{t['company']}: {e['Company']}", f"VNR: {e['NordicArticleNumber']}"]
     return f"{t[kind]}: {name}" + (f', {pack}' if pack else ''), '\n'.join(lines)
 

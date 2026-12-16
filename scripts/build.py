@@ -362,7 +362,7 @@ def events(snapshots):
     apart (scripts/gaps.py) are not continuous: `spans` lists the runs of captures ({'first_seen', 'last_seen'}) and
     `gaps` the stretches between them that were not observed ({'from', 'to', 'days'}). `removed_after_gap` is true when the
     capture that no longer lists the event is more than MAX_GAP_DAYS after the last one that did, so the removal date is unknown.
-    A removed event has `removed_vs_end` (scripts/end_date.py): whether it left before or after its last estimated end date.
+    A removed event with an estimated end date has `removed_vs_end` (scripts/end_date.py): whether it was on the list on that date.
     """
     active, all_events, history = {}, [], []
     previous_day = None
@@ -399,8 +399,8 @@ def events(snapshots):
     for e in all_events:
         e['gaps'] = gaps_of(e['spans'])
         e.setdefault('removed_after_gap', False)
-        if e['removed_on']:
-            e['removed_vs_end'] = vs_end(e)
+        if e['removed_on'] and (value := vs_end(e)):
+            e['removed_vs_end'] = value
     return all_events, history
 
 

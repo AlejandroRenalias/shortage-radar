@@ -13,25 +13,28 @@ from build import events
 from changes import feeds
 from critical import history as critical_history
 from critical_pages import timeline_item
-from end_date import AFTER, BEFORE, SENTENCES, UNKNOWN, vs_end
+from end_date import OFF, ON, SENTENCES, UNKNOWN, vs_end
 from removed import removed_index
 from research import question_c
 
 
-def event(end, last, gone, gap=False):
-    return {'EndingDate': end, 'last_seen': last, 'removed_on': gone, 'removed_after_gap': gap}
+def event(end, last, gone, first='2026-11-01', spans=None):
+    return {'EndingDate': end, 'last_seen': last, 'removed_on': gone, 'spans': spans or [{'first_seen': first, 'last_seen': last}]}
 
 
 @pytest.mark.parametrize('case, expected', [
-    (event('2026-12-10', '2026-12-10', '2026-12-11'), AFTER),    # listed on the end date, gone the next day
-    (event('2026-12-05', '2026-12-10', '2026-12-11'), AFTER),
-    (event('2026-12-11', '2026-12-10', '2026-12-11'), BEFORE),   # off the list on the end date itself
-    (event('2026-12-20', '2026-12-10', '2026-12-11'), BEFORE),
-    (event('2026-12-11', '2026-12-10', '2026-12-13'), UNKNOWN),  # the end date falls between the two captures
+    (event('2026-12-10', '2026-12-10', '2026-12-11'), ON),     # listed on the end date
+    (event('2026-12-05', '2026-12-10', '2026-12-11'), ON),
+    (event('2026-12-11', '2026-12-10', '2026-12-11'), OFF),    # off the list on the end date itself
+    (event('2026-12-20', '2026-12-10', '2026-12-11'), OFF),
+    (event('2026-12-11', '2026-12-10', '2026-12-13'), UNKNOWN),  # the end date is between the two captures
     (event('2026-12-10', '2026-12-09', '2026-12-11'), UNKNOWN),
-    (event('', '2026-12-10', '2026-12-11'), UNKNOWN),
-    (event('2026-12-01', '2026-12-10', '2027-01-20', gap=True), UNKNOWN),
-    (event('2027-12-01', '2026-12-10', '2027-01-20', gap=True), UNKNOWN),
+    (event('', '2026-12-10', '2026-12-11'), None),             # no estimate, so there is nothing to say about one
+    (event('2026-12-01', '2026-12-10', '2027-01-20'), ON),     # a long gap before the removal changes nothing about the end date
+    (event('2027-12-01', '2026-12-10', '2027-01-20'), OFF),
+    (event('2027-01-10', '2026-12-10', '2027-01-05'), OFF),
+    (event('2026-10-01', '2026-12-10', '2026-12-11'), UNKNOWN),  # before the first capture that listed it
+    (event('2026-12-01', '2027-01-20', '2027-01-21', spans=[{'first_seen': '2026-11-01', 'last_seen': '2026-11-10'}, {'first_seen': '2027-01-01', 'last_seen': '2027-01-20'}]), UNKNOWN),  # in a long gap
 ])
 def test_rule(case, expected):
     assert vs_end(case) == expected
@@ -41,7 +44,7 @@ def notice(vnr, end):
     return {'NordicArticleNumber': vnr, 'Valid': 'K', 'UnavailableFrom': '2026-11-01', 'EndingDate': end, 'DateOfTheNotification': '2026-10-01', 'Updated': '2026-10-01', 'Company': 'Firma'}
 
 
-ENDS = {'000001': ('2026-12-05', AFTER), '000002': ('2027-03-01', BEFORE), '000003': ('2026-12-06', UNKNOWN)}
+ENDS = {'000001': ('2026-12-05', ON), '000002': ('2027-03-01', OFF), '000003': ('2026-12-06', UNKNOWN)}
 
 
 def archive():
@@ -76,14 +79,17 @@ def test_every_place_shows_the_value_of_the_event():
         assert SENTENCES[kind][0] in html
 
     week = question_c(es, snapshots, history, {})
-    assert week['reached'] == 1
-    assert sorted((r['vnr'], r['reached']) for r in week['left_rows']) == [(v, {AFTER: True, BEFORE: False, UNKNOWN: None}[k]) for v, k in expected.items()]
+    assert sorted((r['vnr'], r['end']) for r in week['end']['rows']) == list(expected.items())
+    assert (week['end']['on'], week['end']['off'], week['end']['unknown']) == (1, 1, 1)
+    # `reached` keeps the meaning a page loaded before a deploy reads: the estimated date had come when the package was first missing.
+    assert sorted((r['reached'], r['packs']) for r in week['left_rows']) == [(False, 1), (True, 2)]
+    assert week['reached'] == 2
 
 
 @pytest.mark.skipif(not shutil.which('node'), reason='node is not installed')
 def test_the_page_uses_the_same_sentences():
     script = ("const fs=require('fs'),vm=require('vm');const c={window:{},document:undefined};vm.createContext(c);"
               "vm.runInContext(fs.readFileSync('site/i18n.js','utf8')+';out=copy',c);"
-              "console.log(JSON.stringify(['en','fi'].map(l=>[c.out[l].leftAfterEnd,c.out[l].leftBeforeEnd,c.out[l].leftEndUnknown])))")
+              "console.log(JSON.stringify(['en','fi'].map(l=>[c.out[l].endOn,c.out[l].endOff,c.out[l].endUnknown])))")
     out = json.loads(subprocess.run(['node', '-e', script], cwd=ROOT, check=True, capture_output=True, encoding='utf-8').stdout)
-    assert out == [[SENTENCES[kind][i] for kind in (AFTER, BEFORE, UNKNOWN)] for i in (0, 1)]
+    assert out == [[SENTENCES[kind][i] for kind in (ON, OFF, UNKNOWN)] for i in (0, 1)]

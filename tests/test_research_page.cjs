@@ -17,6 +17,7 @@ class Node {
   appendChild(n) { this.kids.push(n); return n; }
   get children() { return this.kids; }
   insertBefore(n, next) { this.kids.splice(next ? this.kids.indexOf(next) : this.kids.length, 0, n); return n; }
+  replaceChild(n, old) { this.kids.splice(this.kids.indexOf(old), 1, n); return old; }
   replaceChildren() { this.kids = []; this.own = ''; }
   set textContent(v) { this.kids = []; this.own = String(v); }
   get textContent() { return this.own + this.kids.map(k => k.textContent).join(' '); }
@@ -48,7 +49,7 @@ const clone = x => JSON.parse(JSON.stringify(x));
 const nb = s => s.replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
 
 // `moves` is the answer for r/date-moves.json: its content, nothing for a file that is not there, or 'held' for no answer yet (`pending`).
-async function flow(answer, lang = 'en', moves) {
+async function flow(answer, lang = 'en', moves, end) {
   const pending = {};
   doc.root = new Node('div'); doc.root.textContent = 'LOADING';
   ctx.fetch = url => new Promise((resolve, reject) => { pending[url] = {resolve, reject}; });
@@ -57,6 +58,8 @@ async function flow(answer, lang = 'en', moves) {
   const before = doc.root.textContent;
   if (moves === 'held') {} else if (moves) pending['r/date-moves.json'].resolve({ok: true, json: () => Promise.resolve(moves)});
   else pending['r/date-moves.json'].resolve({ok: false});
+  if (end === 'held') {} else if (end) pending['r/left-end.json'].resolve({ok: true, json: () => Promise.resolve(end)});
+  else pending['r/left-end.json'].resolve({ok: false});
   if (answer === 'reject') pending['r/summary.json'].reject(new Error('network'));
   else if (answer === 'status') pending['r/summary.json'].resolve({ok: false});
   else pending['r/summary.json'].resolve({ok: true, json: () => Promise.resolve(answer)});
@@ -69,7 +72,7 @@ const state = () => [buttons().map(b => b.attrs['aria-expanded']).join(), panels
 
 test('the menu has a real button for each question, and one answer is open at a time', async () => {
   const f = await flow(sample());
-  assert.deepEqual(f.requests.sort(), ['r/date-moves.json', 'r/summary.json']);
+  assert.deepEqual(f.requests.sort(), ['r/date-moves.json', 'r/left-end.json', 'r/summary.json']);
   assert.equal(f.before, 'LOADING');
   assert.equal(buttons().length, 5);
   for (const [i, b] of buttons().entries()) {
@@ -140,7 +143,7 @@ test('the answers: first five rows, the rest behind Show all, a note of what is 
   assert.match(nb(c.textContent), /3 packages were new on the list and 2 left it/);
   assert.match(nb(c.textContent), /starts 8 Dec/);
   assert.match(nb(c.textContent), /no other pack found outside the list/);
-  assert.match(nb(c.textContent), /left after the estimated end date/);
+  assert.doesNotMatch(nb(c.textContent), /estimated end date/);
   assert.match(nb(c.textContent), /Leaving the list does not prove that supply returned/);
   assert.doesNotMatch(nb(c.textContent), /does not give their strength/);
   for (const p of panels()) assert.equal(p.byClass('rs-how').length, 1);
@@ -348,4 +351,42 @@ test('end date moves: a file that arrives late opens the question that the addre
     await new Promise(r => setTimeout(r, 5));
     assert.deepEqual(panels().filter(p => !p.hidden).map(p => p.attrs['data-q']), ['date-moves']);
   } finally { delete ctx.location; }
+});
+
+// r/left-end.json: whether the packages that left were on the list on their estimated end date.
+const endFile = (d, extra, more) => Object.assign({v: 1, generated_at: d.generated_at, end: Object.assign({on: 1, off: 0, unknown: 1,
+  rows: [item('300000', {date: '2026-12-05', end: 'on_end'}), item('300001', {date: '2026-12-05', end: 'unknown'})]}, more)}, extra);
+const week = () => panels().find(p => p.attrs['data-q'] === 'this-week');
+
+test('the week says whether each package was on the list on its estimated end date, from a file of its own', async () => {
+  for (const [lang, expected] of [['en', [/still on the list on its last seen estimated end date/, /on the list on its last seen estimated end date: cannot tell/,
+    /each of the 2 that left: still on the list 1, already off it 0, cannot tell 1\./]],
+    ['fi', [/vielä listalla viimeksi nähdyn päättymisarvion päivänä/, /ei voida päätellä/, /vielä listalla 1, jo poistunut 0, ei voida päätellä 1\./]]]) {
+    const d = sample();
+    await flow(d, lang, undefined, endFile(d));
+    for (const re of expected) assert.match(nb(week().textContent), re);
+    assert.equal(buttons().length, 5);
+  }
+  run("language='en'");
+});
+
+test('without a usable end date file of the same build the five answers stay and say nothing about the estimated end date', async () => {
+  const d = sample();
+  for (const file of [undefined, endFile(d, {generated_at: 'other'}), endFile(d, {}, {on: 2}), endFile(d, {}, {rows: []}), endFile(d, {v: 2}), endFile(d, {end: null})]) {
+    await flow(d, 'en', undefined, file);
+    assert.equal(buttons().length, 5);
+    assert.doesNotMatch(nb(week().textContent), /estimated end date/);
+  }
+});
+
+test('an end date file that arrives late redraws the week in its place and keeps what is open', async () => {
+  const d = sample();
+  const f = await flow(d, 'en', undefined, 'held');
+  buttons()[2].on.click();
+  const order = panels().map(p => p.attrs['data-q']);
+  f.pending['r/left-end.json'].resolve({ok: true, json: () => Promise.resolve(endFile(d))});
+  await new Promise(r => setTimeout(r, 5));
+  assert.deepEqual(panels().map(p => p.attrs['data-q']), order);
+  assert.deepEqual(panels().filter(p => !p.hidden).map(p => p.attrs['data-q']), ['this-week']);
+  assert.match(nb(week().textContent), /still on the list on its last seen estimated end date/);
 });

@@ -537,10 +537,10 @@ let namesPromise;
 const loadNames = () => namesPromise || (namesPromise = fetchJson('names.json').catch(error => { namesPromise = undefined; throw error; }));
 const loadRemoved = () => removedPromise || (removedPromise = fetchJson('removed.json').catch(error => { removedPromise = undefined; throw error; }));
 function pastMatches(rows, query) { return rows.filter(e => searchMatches(e, query)); }
-// Whether the notice left the list before or after its estimated end date: `removed_vs_end` of the build (scripts/end_date.py), with the same sentences.
+// Whether the notice was on the list on its last seen estimated end date: `removed_vs_end` of the build (scripts/end_date.py), with the same sentences.
 function endDateText(e) {
   const t = copy[language];
-  return e.removed_on ? {before: t.leftBeforeEnd, after: t.leftAfterEnd, unknown: t.leftEndUnknown}[e.removed_vs_end] || '' : '';
+  return e.removed_on ? {off_by_end: t.endOff, on_end: t.endOn, unknown: t.endUnknown}[e.removed_vs_end] || '' : '';
 }
 // What the captures show: the last capture that listed the package, then each stretch that was not observed (scripts/gaps.py).
 function pastNotes(e) {
@@ -807,7 +807,8 @@ function lookup(vnr, shard) {
   const current = mine.filter(e => !e.removed_on).sort(defaultCompare(todayUTC()));
   if (current.length) { const [first] = onePerVnr(current, packageNumber); return {state: statusOf(first), events: [first, ...current.filter(e => e !== first)]}; }
   const last = mine.map(e => e.last_seen || '').sort().pop();
-  const gone = onePerVnr(mine.filter(e => (e.last_seen || '') === last));
+  // One notice for the package, whatever numbers it has had; of equal notices the lowest number, as in scripts/removed.py.
+  const gone = onePerVnr(mine.filter(e => (e.last_seen || '') === last).sort((a, b) => a.NordicArticleNumber.localeCompare(b.NordicArticleNumber)), packageNumber);
   return gone.length ? {state: 'left', events: gone} : {state: 'missing', events: []};
 }
 

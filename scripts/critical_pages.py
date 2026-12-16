@@ -306,7 +306,7 @@ def timeline_item(n):
     if n['edits']:
         notes.append(t('step.edited', n=n['edits'], word=(plain('step.time' if n['edits'] == 1 else 'step.times', 0), plain('step.time' if n['edits'] == 1 else 'step.times', 1))))
     unobserved = ''.join(f'<p class="note">{t("step.unobserved", a=day(g["from"]), b=day(g["to"]))}</p>' for g in n['gaps'])
-    key = {'before': 'step.vs.before', 'after': 'step.vs.after', 'unknown': 'step.vs.unknown'}.get(n.get('removed_vs_end'))
+    key = {'off_by_end': 'step.vs.off_by_end', 'on_end': 'step.vs.on_end', 'unknown': 'step.vs.unknown'}.get(n.get('removed_vs_end'))
     ended = f'<p class="note">{t(key)}</p>' if key else ''
     between = t('unknown') if n['gaps'] else str(n['days_between_captures'])
     name = " ".join(x for x in (n["name"], n["strength"]) if x)
