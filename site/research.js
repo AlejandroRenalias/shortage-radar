@@ -234,11 +234,13 @@ function addMoves() {
   panels.insertBefore(panel, next ? panels.children[at] : null);
   show(fromAddress() === answered[at].id ? answered[at].id : open);
 }
-// Draws the week's panel again in its place, once the end date result has arrived.
+// Draws the week's panel again in its place, once the end date result has arrived. A panel that the reader is using (focus inside it, or a list
+// or the method opened) is left as it is, without the result, so that nothing closes and the focus does not move.
 function addEnd() {
   const answered = QUESTIONS.filter(q => data[q.key]), at = answered.findIndex(q => q.key === 'c');
-  const panels = document.querySelectorAll('.rs-panels')[0];
-  panels.replaceChild(question(answered[at]).panel, panels.children[at]);
+  const panels = document.querySelectorAll('.rs-panels')[0], old = panels.children[at];
+  if (old.contains(document.activeElement) || old.querySelectorAll('details[open]').length) return;
+  panels.replaceChild(question(answered[at]).panel, old);
   show(open);
 }
 function render() {

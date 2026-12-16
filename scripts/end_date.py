@@ -17,11 +17,12 @@ SENTENCES = {
 }
 
 
-def vs_end(e):
+def vs_end(e, listed_days):
     """`e` is a removed event. `EndingDate` is the estimate of the last capture that listed it; `removed_on` is the first capture without it.
 
-    off_by_end: the first capture without it is on or before the end date. on_end: the captures list it on the end date, that is,
-    the date is inside a run of captures that listed it (`spans`). unknown: the end date is between two captures that do not show it.
+    `listed_days` are the days of the captures that listed it.
+    off_by_end: the first capture without it is on or before the end date. on_end: a capture of the end date itself listed it.
+    unknown: anything else, so there is no capture of that day that shows it.
     None when the notice has no estimated end date.
     """
     end = e.get('EndingDate')
@@ -29,4 +30,4 @@ def vs_end(e):
         return None
     if e['removed_on'] <= end:
         return OFF
-    return ON if any(s['first_seen'] <= end <= s['last_seen'] for s in e['spans']) else UNKNOWN
+    return ON if end in listed_days else UNKNOWN

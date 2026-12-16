@@ -380,7 +380,7 @@ def events(snapshots):
         for key, row in seen.items():
             e = carried.get(key)
             if e is None:
-                e = carried[key] = dict(row, first_seen=day, first_seen_after=previous_day, listed_at_first_capture=previous_day is None, last_seen=day, first_estimated_end=row['EndingDate'], end_changes=[{'seen': day, 'date': row['EndingDate']}], start_changes=[{'seen': day, 'date': row['UnavailableFrom']}], removed_on=None, spans=[])
+                e = carried[key] = dict(row, first_seen=day, first_seen_after=previous_day, listed_at_first_capture=previous_day is None, last_seen=day, first_estimated_end=row['EndingDate'], end_changes=[{'seen': day, 'date': row['EndingDate']}], start_changes=[{'seen': day, 'date': row['UnavailableFrom']}], removed_on=None, spans=[], listed_days=set())
                 all_events.append(e)
                 add_capture(e['spans'], None, day)
             else:
@@ -389,6 +389,8 @@ def events(snapshots):
                         changes.append({'seen': day, 'date': row[field]})
                 e.update(row, last_seen=day)
                 add_capture(e['spans'], previous_day, day)
+        for key in seen:
+            carried[key]['listed_days'].add(day)
         listed = {key[0] for key in seen}
         for key, e in active.items():
             # A changed notification date or company shows up as a removal plus a new event.
@@ -399,7 +401,8 @@ def events(snapshots):
     for e in all_events:
         e['gaps'] = gaps_of(e['spans'])
         e.setdefault('removed_after_gap', False)
-        if e['removed_on'] and (value := vs_end(e)):
+        listed_days = e.pop('listed_days')
+        if e['removed_on'] and (value := vs_end(e, listed_days)):
             e['removed_vs_end'] = value
     return all_events, history
 

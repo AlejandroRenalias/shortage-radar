@@ -161,7 +161,7 @@ DATA_JSON = [
     F('events[].vnr_listed_at_removal', 'bool', ('true: the VNR was still listed under another notice when this one left.', 'true: sama VNR oli yhä listalla toisella ilmoituksella, kun tämä poistui.'),
       ('Only on notices that have left the list.', 'Vain listalta poistuneissa.')),
     F('events[].removed_after_gap', 'bool', ('true: the removal date is not known, because of a long gap between captures.', 'true: poistumisaikaa ei tiedetä pitkän tilannekuvavälin takia.')),
-    F('events[].removed_vs_end', 'code', ('Whether the event was on the list on its last seen estimated end date. off_by_end: not listed any more on that date or earlier. on_end: the captures list it on that date. unknown: the date is between two captures that do not show it.',
+    F('events[].removed_vs_end', 'code', ('Whether the event was on the list on its last seen estimated end date. off_by_end: not listed any more on that date or earlier. on_end: a capture of that day listed it. unknown: neither is shown by the captures.',
                                           'Oliko tapahtuma listalla viimeksi nähdyn päättymisarvion päivänä. off_by_end: poistunut siihen päivään mennessä. on_end: tilannekuvat näyttävät sen listalla sinä päivänä. unknown: päivä on kahden sellaisen tilannekuvan välissä, jotka eivät näytä sitä.'),
       ('Only on notices that have left the list and have an estimated end date.', 'Vain listalta poistuneissa, joilla on päättymisarvio.'), 'off_by_end · on_end · unknown'),
     F('events[].spans', 'list', ('Runs of captures that listed the event.', 'Yhtäjaksoiset tilannekuvajaksot, joissa tapahtuma näkyi.')),

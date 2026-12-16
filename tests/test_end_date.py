@@ -18,26 +18,30 @@ from removed import removed_index
 from research import question_c
 
 
-def event(end, last, gone, first='2026-11-01', spans=None):
-    return {'EndingDate': end, 'last_seen': last, 'removed_on': gone, 'spans': spans or [{'first_seen': first, 'last_seen': last}]}
+def event(end, gone, listed=('2026-12-01', '2026-12-05', '2026-12-10')):
+    return {'EndingDate': end, 'removed_on': gone}, set(listed)
 
 
 @pytest.mark.parametrize('case, expected', [
-    (event('2026-12-10', '2026-12-10', '2026-12-11'), ON),     # listed on the end date
-    (event('2026-12-05', '2026-12-10', '2026-12-11'), ON),
-    (event('2026-12-11', '2026-12-10', '2026-12-11'), OFF),    # off the list on the end date itself
-    (event('2026-12-20', '2026-12-10', '2026-12-11'), OFF),
-    (event('2026-12-11', '2026-12-10', '2026-12-13'), UNKNOWN),  # the end date is between the two captures
-    (event('2026-12-10', '2026-12-09', '2026-12-11'), UNKNOWN),
-    (event('', '2026-12-10', '2026-12-11'), None),             # no estimate, so there is nothing to say about one
-    (event('2026-12-01', '2026-12-10', '2027-01-20'), ON),     # a long gap before the removal changes nothing about the end date
-    (event('2027-12-01', '2026-12-10', '2027-01-20'), OFF),
-    (event('2027-01-10', '2026-12-10', '2027-01-05'), OFF),
-    (event('2026-10-01', '2026-12-10', '2026-12-11'), UNKNOWN),  # before the first capture that listed it
-    (event('2026-12-01', '2027-01-20', '2027-01-21', spans=[{'first_seen': '2026-11-01', 'last_seen': '2026-11-10'}, {'first_seen': '2027-01-01', 'last_seen': '2027-01-20'}]), UNKNOWN),  # in a long gap
+    (event('2026-12-10', '2026-12-11'), ON),       # a capture of the end date listed it
+    (event('2026-12-05', '2026-12-11'), ON),
+    (event('2026-12-11', '2026-12-11'), OFF),      # off the list on the end date itself
+    (event('2026-12-20', '2026-12-11'), OFF),
+    (event('2026-12-11', '2026-12-13'), UNKNOWN),  # no capture of the end date, between the last listing and the removal
+    (event('2026-12-07', '2026-12-11'), UNKNOWN),  # no capture of the end date, between two listings
+    (event('', '2026-12-11'), None),               # no estimate, so there is nothing to say about one
+    (event('2027-12-01', '2027-01-20'), OFF),
+    (event('2026-10-01', '2026-12-11'), UNKNOWN),  # before the first capture that listed it
 ])
 def test_rule(case, expected):
-    assert vs_end(case) == expected
+    assert vs_end(*case) == expected
+
+
+def test_a_day_without_a_capture_is_never_on_the_list():
+    # Listed on the 14th with an end date of the 15th, no capture on the 15th, the same row again on the 16th, gone on the 17th.
+    row = notice('583401', '2026-12-15')
+    es = events([('2026-12-14', [row]), ('2026-12-16', [row]), ('2026-12-17', [])])[0]
+    assert es[0]['removed_vs_end'] == UNKNOWN and 'listed_days' not in es[0]
 
 
 def notice(vnr, end):

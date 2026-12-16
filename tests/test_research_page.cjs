@@ -19,6 +19,8 @@ class Node {
   insertBefore(n, next) { this.kids.splice(next ? this.kids.indexOf(next) : this.kids.length, 0, n); return n; }
   replaceChild(n, old) { this.kids.splice(this.kids.indexOf(old), 1, n); return old; }
   replaceChildren() { this.kids = []; this.own = ''; }
+  contains(n) { return n === this || this.all().includes(n); }
+  querySelectorAll() { return this.find('details').filter(n => n.open); }   // the page asks only for details[open]
   set textContent(v) { this.kids = []; this.own = String(v); }
   get textContent() { return this.own + this.kids.map(k => k.textContent).join(' '); }
   all() { return this.kids.flatMap(k => [k, ...k.all()]); }
@@ -389,4 +391,29 @@ test('an end date file that arrives late redraws the week in its place and keeps
   assert.deepEqual(panels().map(p => p.attrs['data-q']), order);
   assert.deepEqual(panels().filter(p => !p.hidden).map(p => p.attrs['data-q']), ['this-week']);
   assert.match(nb(week().textContent), /still on the list on its last seen estimated end date/);
+});
+
+test('an end date file that arrives late closes no open list or method and moves no focus', async () => {
+  const d = sample(), many = rows(7, {date: '2026-12-05', reached: true});
+  d.c.left = d.c.reached = 7; d.c.left_rows = many;
+  const file = endFile(d, {}, {on: 7, unknown: 0, rows: many.map(({reached, ...r}) => ({...r, end: 'on_end'}))});
+  for (const lang of ['en', 'fi']) {
+    for (const use of [p => { p.byClass('rs-more')[0].open = true; }, p => { p.byClass('rs-how')[0].open = true; }, p => { doc.activeElement = p.find('summary')[0]; }]) {
+      const f = await flow(d, lang, undefined, 'held');
+      buttons()[2].on.click();
+      const panel = week();
+      use(panel);
+      f.pending['r/left-end.json'].resolve({ok: true, json: () => Promise.resolve(file)});
+      await new Promise(r => setTimeout(r, 5));
+      assert.equal(week(), panel);
+      delete doc.activeElement;
+    }
+    // A panel that is not in use gets the result.
+    const f = await flow(d, lang, undefined, 'held');
+    const panel = week();
+    f.pending['r/left-end.json'].resolve({ok: true, json: () => Promise.resolve(file)});
+    await new Promise(r => setTimeout(r, 5));
+    assert.notEqual(week(), panel);
+  }
+  run("language='en'");
 });

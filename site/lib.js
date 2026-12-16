@@ -807,9 +807,11 @@ function lookup(vnr, shard) {
   const current = mine.filter(e => !e.removed_on).sort(defaultCompare(todayUTC()));
   if (current.length) { const [first] = onePerVnr(current, packageNumber); return {state: statusOf(first), events: [first, ...current.filter(e => e !== first)]}; }
   const last = mine.map(e => e.last_seen || '').sort().pop();
-  // One notice for the package, whatever numbers it has had; of equal notices the lowest number, as in scripts/removed.py.
-  const gone = onePerVnr(mine.filter(e => (e.last_seen || '') === last).sort((a, b) => a.NordicArticleNumber.localeCompare(b.NordicArticleNumber)), packageNumber);
-  return gone.length ? {state: 'left', events: gone} : {state: 'missing', events: []};
+  const gone = onePerVnr(mine.filter(e => (e.last_seen || '') === last));
+  if (!gone.length) return {state: 'missing', events: []};
+  // The notice that stands for the package goes first; of equal notices the lowest number, as in medicine_pages.representative.
+  const [first] = onePerVnr([...gone].sort((a, b) => a.NordicArticleNumber.localeCompare(b.NordicArticleNumber)), packageNumber);
+  return {state: 'left', events: [first, ...gone.filter(e => e !== first)]};
 }
 
 // ---- Follow: exact packages (by VNR) followed on this device. One localStorage key; only VNR and state are stored, never a name or a text.
