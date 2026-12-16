@@ -106,5 +106,47 @@
     "kind": "menu link",
     "text": "EU-luettelon hälytykset (JSON Feed)",
     "reason": "renamed with the page name EU critical medicines"
+  },
+  {
+    "page": "about.html*",
+    "kind": "warning",
+    "text": "Fimea may know of suspected shortages that are not in the open data file this site uses. Fimea’s own search can mark them “epävarma saatavuus” (uncertain availability).",
+    "reason": "Reworded: the uncertain availability mark is not in the open data, so the item states that the site does not have it."
+  },
+  {
+    "page": "about.html*",
+    "kind": "warning",
+    "text": "Fimean tiedossa voi olla epäiltyjä saatavuushäiriöitä, joita ei ole tämän sivuston käyttämässä avoimen datan tiedostossa. Fimean omassa haussa niissä voi olla merkintä ”epävarma saatavuus”.",
+    "reason": "Reworded: the uncertain availability mark is not in the open data, so the item states that the site does not have it."
+  },
+  {
+    "page": "about.html*",
+    "kind": "warning",
+    "text": "We have seen that a notice can leave the list when its estimated end date passes. Leaving the list does not prove that supply came back.",
+    "reason": "Reworded: Fimea removes a notice automatically after the estimated end date. The warning that leaving the list does not prove supply is back stays in the same item."
+  },
+  {
+    "page": "about.html*",
+    "kind": "warning",
+    "text": "Olemme havainneet, että ilmoitus voi poistua listalta, kun sen arvioitu päättymispäivä menee ohi. Listalta poistuminen ei todista, että saatavuus on palannut.",
+    "reason": "Reworded: Fimea removes a notice automatically after the estimated end date. The warning that leaving the list does not prove supply is back stays in the same item."
+  },
+  {
+    "page": "about.html*",
+    "kind": "warning",
+    "text": "Listalta poistuminen ei todista, että saatavuus on palannut.",
+    "reason": "Reworded: Fimea removes a notice automatically after the estimated end date. The warning that leaving the list does not prove supply is back stays in the same item."
+  },
+  {
+    "page": "data.html",
+    "kind": "warning",
+    "text": "First capture without the event. Leaving the list does not prove that supply is back.null while still listed.",
+    "reason": "Reworded: the field meaning keeps the warning that leaving the list does not prove supply is back and adds that Fimea removes a notice automatically after the estimated end date."
+  },
+  {
+    "page": "data.html",
+    "kind": "warning",
+    "text": "Ensimmäinen tilannekuva ilman tapahtumaa. Listalta poistuminen ei todista, että lääkettä saa taas.null, kun on yhä listalla.",
+    "reason": "Reworded: the field meaning keeps the warning that leaving the list does not prove supply is back and adds that Fimea removes a notice automatically after the estimated end date."
   }
 ]
