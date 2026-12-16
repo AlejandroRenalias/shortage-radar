@@ -39,12 +39,14 @@ import math
 import re
 import statistics
 import unicodedata
+from collections import Counter
 from datetime import date, timedelta
 from fractions import Fraction
 from pathlib import Path
 
 import kanta
 from changes import week_events
+from end_date import OFF, ON, UNKNOWN
 from gaps import add_capture, days_between, is_gap
 from history_cards import counted_changes
 from triage import medicine_name, one_per_vnr
@@ -52,6 +54,9 @@ from triage import medicine_name, one_per_vnr
 # r/summary.json keeps the version and the keys that a page loaded before a deploy accepts; a later question has its own file.
 V = 2
 MOVES_V = 1
+# r/left-end.json (`end` is null without a week): whether the packages that left in the week were on the list on their estimated end date (end_date.py). It is not in summary.json,
+# whose `reached` keeps the meaning that a page loaded before a deploy reads.
+END_V = 1
 META_KEYS = ('archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked')
 QUESTIONS = ('a', 'b', 'c', 'd', 'e', 'f')
 MERGE_DAYS = 7
@@ -371,14 +376,19 @@ def question_c(events, snapshots, history, medicines, no_other=()):
     new, left = packages(new), packages(left)
     upcoming = lambda e: e.get('Valid') == 'E'
     reached = lambda e: e['EndingDate'] <= e['removed_on']
+    outcome = lambda e: e.get('removed_vs_end', UNKNOWN)
     new_rows = rows(new, lambda e: {'date': e['UnavailableFrom'], 'upcoming': upcoming(e)})
     for row in new_rows:
         row['no_other'] = (row['name']['fi'], row['strength'], row['form']) in marked
     left_rows = rows(left, lambda e: {'date': e['removed_on'], 'reached': reached(e)})
+    end_rows = rows(left, lambda e: {'date': e['removed_on'], 'end': outcome(e)})
     new_rows.sort(key=lambda r: (r['no_other'], r['date'], r['name']['fi'].casefold()), reverse=True)
-    left_rows.sort(key=lambda r: (r['date'], r['name']['fi'].casefold()), reverse=True)
+    for found_rows in (left_rows, end_rows):
+        found_rows.sort(key=lambda r: (r['date'], r['name']['fi'].casefold()), reverse=True)
+    ends = Counter(map(outcome, left))
     return {'from': base['date'], 'to': history[-1]['date'], 'days': days_between(base['date'], history[-1]['date']),
             'new': len(new), 'left': len(left), 'upcoming': sum(map(upcoming, new)), 'reached': sum(map(reached, left)),
+            'end': {'on': ends[ON], 'off': ends[OFF], 'unknown': ends[UNKNOWN], 'rows': end_rows},
             'new_rows': new_rows, 'left_rows': left_rows,
             'new_unlisted': len(new) - sum(r['packs'] for r in new_rows), 'left_unlisted': len(left) - sum(r['packs'] for r in left_rows)}
 
@@ -575,6 +585,9 @@ def differences(doc, site):
     if c and (week is None or any(c[k] != week[k] for k in ('from', 'to', 'days', 'new', 'left'))
               or any(sum(r['packs'] for r in c[f'{k}_rows']) + c[f'{k}_unlisted'] != c[k] for k in ('new', 'left'))):
         why.append('week')
+    end = c and c.get('end')
+    if end and (end['on'] + end['off'] + end['unknown'] != c['left'] or sum(r['packs'] for r in end['rows']) + c['left_unlisted'] != c['left']):
+        why.append('end')
     if d and (d['ended'] > d['periods'] or any(g['listed'] > g['periods'] for g in d['groups']) or [g['code'] for g in d['groups']] != sorted(g['code'] for g in d['groups'])):
         why.append('d')
     if e and (e['now'] > e['count'] or sum(r['packs'] for r in e['rows']) + e['unlisted'] != e['count']):
@@ -600,6 +613,8 @@ def publish_research(site, events, history, snapshots, meta, current, register_p
         if not why:
             moves = doc.pop('f')
             files = {'date-moves.json': {'v': MOVES_V, 'generated_at': doc['generated_at'], 'f': moves}} if moves else {}
+            end = doc['c'].pop('end', None) if doc['c'] else None
+            files['left-end.json'] = {'v': END_V, 'generated_at': doc['generated_at'], 'end': end}
             for name, content in {**files, 'summary.json': doc}.items():
                 temp = out / f'{name}.tmp'
                 temp.write_text(json.dumps(content, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')

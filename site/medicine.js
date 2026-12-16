@@ -98,7 +98,7 @@ function noticeHistory(found) {
   const gaps = (older ? (older.gaps || []).concat(removalGap(older)) : []).concat(e.gaps || [], removalGap(e));
   const unique = [...new Map(gaps.map(g => [`${g.from}|${g.to}`, g])).values()];
   const text = seenText(spans.map(s => ({from: s.first_seen, to: s.last_seen})), unique);
-  return `${histSection(`<p class="hist-seen">${esc(text)}</p>${first ? `<p class="hist-seen">${esc(copy[language].histFirstArchive)}</p>` : ''}`)}</section>`;
+  return `${histSection(`<p class="hist-seen">${esc(text)}</p>${first ? `<p class="hist-seen">${esc(copy[language].histFirstArchive)}</p>` : ''}${endDateText(e) ? `<p class="hist-seen">${esc(endDateText(e))}</p>` : ''}`)}</section>`;
 }
 // The card: when it was seen, three short facts (and the estimate when it has something to say), the two statements that always stay visible, and one closed disclosure with every explanation.
 function historyMarkup(c, d, notice) {
@@ -118,7 +118,7 @@ function historyMarkup(c, d, notice) {
   return histSection(`<p class="hist-seen">${esc(seenText(cardRanges(c), c.gaps.concat(removalGap(notice))))}</p><dl class="hist-facts">${facts.join('')}</dl>${estimateRow}`
     + `<p class="hist-cover">${esc(t.histCoverShort(cv.captures, short(cv.first), dt(cv.last)))}</p>`
     + `<details class="hist-more"><summary>${esc(t.histMore)}</summary><div>${more.map(x => `<p>${esc(x)}</p>`).join('')}</div></details>`)
-    + (c.left ? `<p class="hist-pharm">${esc(t.histLeftLatest(dt(d.snapshot_date)))}</p><p class="hist-pharm">${esc(t.histLeftNote)}</p>` : '') + '</section>';
+    + (c.left ? `<p class="hist-pharm">${esc(t.histLeftLatest(dt(d.snapshot_date)))}</p>${notice && endDateText(notice) ? `<p class="hist-pharm">${esc(endDateText(notice))}</p>` : ''}<p class="hist-pharm">${esc(t.histLeftNote)}</p>` : '') + '</section>';
 }
 // The card's one request. Any failure (404, not JSON, wrong shape, another package) leaves historyShard empty; only a checked answer is kept.
 function loadHistory(v) {
@@ -185,7 +185,7 @@ function labelMarkup(e, status, market = '', sizes = false) {
   const passed = !model ? '' : model.late ? lateText(e, t) : model.estimatePast ? t.estimatePassed : '';
   const estimate = left ? '' : `<p class="status-end">${end ? `${esc(t.tlEnd)}: <span>${esc(dateText(e.EndingDate))}</span>` : esc(t.tlNoEnd)}</p>${passed ? `<p class="status-passed">${esc(passed)}</p>` : ''}`;
   const line = [statusText(e, status), !left && end ? t.estCanChange : ''].filter(Boolean).join(' ');
-  return `<article class="label pkg-${left ? 'ended' : status}"><div class="status-box"><p class="pkg-tab">${tab}</p>${estimate}${left ? '' : sizeLine(e, sizes)}<p class="status-line">${esc(line)}</p>`
+  return `<article class="label pkg-${left ? 'ended' : status}"><div class="status-box"><p class="pkg-tab">${tab}</p>${estimate}${left ? '' : sizeLine(e, sizes)}<p class="status-line">${esc(line)}</p>${left && endDateText(e) ? `<p class="status-line">${esc(endDateText(e))}</p>` : ''}`
     + `<p class="status-register">${market ? `<span class="market-line">${esc(market)}</span> ` : ''}<span class="no-stock">${esc(t.noStock)}</span></p></div></article>`;
 }
 // The main action (stock at pharmacies, on Apteekki.fi) and the view to show at the counter, under the advice.

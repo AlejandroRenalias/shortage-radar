@@ -537,11 +537,17 @@ let namesPromise;
 const loadNames = () => namesPromise || (namesPromise = fetchJson('names.json').catch(error => { namesPromise = undefined; throw error; }));
 const loadRemoved = () => removedPromise || (removedPromise = fetchJson('removed.json').catch(error => { removedPromise = undefined; throw error; }));
 function pastMatches(rows, query) { return rows.filter(e => searchMatches(e, query)); }
+// Whether the notice was on the list on its last seen estimated end date: `removed_vs_end` of the build (scripts/end_date.py), with the same sentences.
+function endDateText(e) {
+  const t = copy[language];
+  return e.removed_on ? {off_by_end: t.endOff, on_end: t.endOn, unknown: t.endUnknown}[e.removed_vs_end] || '' : '';
+}
 // What the captures show: the last capture that listed the package, then each stretch that was not observed (scripts/gaps.py).
 function pastNotes(e) {
   const t = copy[language], d = dateText, notes = [t.pastLast(d(e.last_seen))];
   for (const g of e.gaps || []) notes.push(t.tlGap(d(g.from), d(g.to)));
   if (e.removed_on) notes.push(e.removed_after_gap ? t.tlGap(d(e.last_seen), d(e.removed_on)) : t.pastGone(d(e.removed_on)));
+  if (endDateText(e)) notes.push(endDateText(e));
   return notes;
 }
 // The page a search result opens: the medicine page when the build made one for the package (scripts/medicine_pages.py), else the package page.
@@ -802,7 +808,10 @@ function lookup(vnr, shard) {
   if (current.length) { const [first] = onePerVnr(current, packageNumber); return {state: statusOf(first), events: [first, ...current.filter(e => e !== first)]}; }
   const last = mine.map(e => e.last_seen || '').sort().pop();
   const gone = onePerVnr(mine.filter(e => (e.last_seen || '') === last));
-  return gone.length ? {state: 'left', events: gone} : {state: 'missing', events: []};
+  if (!gone.length) return {state: 'missing', events: []};
+  // The notice that stands for the package goes first; of equal notices the lowest number, as in medicine_pages.representative.
+  const [first] = onePerVnr([...gone].sort((a, b) => a.NordicArticleNumber.localeCompare(b.NordicArticleNumber)), packageNumber);
+  return {state: 'left', events: [first, ...gone.filter(e => e !== first)]};
 }
 
 // ---- Follow: exact packages (by VNR) followed on this device. One localStorage key; only VNR and state are stored, never a name or a text.

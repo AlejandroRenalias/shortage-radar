@@ -1,5 +1,6 @@
 // Research: a menu of questions with one answer open at a time, from r/summary.json (scripts/research.py). Read only.
 // Date moves are in a file of their own (r/date-moves.json): without it, or with one of another build, only that question is left out.
+// r/left-end.json adds the end date result to the week; without it the week says nothing about estimated end dates.
 // Each file is checked field by field (shape, types, and that its numbers agree with each other); anything else shows the one
 // neutral message. A question that the file does not answer (null) is not in the menu. Nothing is shown before the summary request has settled.
 // Every text from the data is put in with textContent, never as HTML.
@@ -156,11 +157,13 @@ const QUESTIONS = [
     const t = copy[language], n = numberText;
     const newRows = c.new_rows.map(r => row(r, [r.packs > 1 ? t.rsPacks(n(r.packs)) : '', r.no_other ? t.rsNoOther : ''],
       (r.upcoming ? t.rsStarts : t.rsStarted)(shortDate(r.date))));
-    const leftRows = c.left_rows.map(r => row(r, [r.packs > 1 ? t.rsPacks(n(r.packs)) : '', r.reached ? t.rsReached : t.rsBefore], shortDate(r.date)));
+    // The end date result comes from r/left-end.json: without it the rows and the counts say nothing about the estimated end date.
+    const ends = c.end ? {on_end: t.rsOnEnd, off_by_end: t.rsOffByEnd, unknown: t.rsEndUnknown} : null;
+    const leftRows = (c.end ? c.end.rows : c.left_rows).map(r => row(r, [r.packs > 1 ? t.rsPacks(n(r.packs)) : '', ends ? ends[r.end] : ''], shortDate(r.date)));
     return [el('p', 'rs-answer', t.rsCAnswer(n(c.new), n(c.left), shortDate(c.from), dateText(c.to))), el('p', 'rs-counts', t.rsCShort),
       el('h3', null, t.rsCNew), rowList([t.rsMedicine, t.rsCStart], newRows, t.rsShowRows(n(newRows.length))), unlisted(c.new_unlisted),
       el('h3', null, t.rsCLeft), rowList([t.rsMedicine, t.rsCGone], leftRows, t.rsShowRows(n(leftRows.length))), unlisted(c.left_unlisted),
-      method([t.rsCHow(dateText(c.from), n(c.days)), t.rsCRows(n(c.upcoming), n(c.new), n(c.reached), n(c.left))])];
+      method([t.rsCHow(dateText(c.from), n(c.days)), t.rsCNewRows(n(c.upcoming), n(c.new)), c.end ? t.rsCEndRows(n(c.end.on), n(c.end.off), n(c.end.unknown), n(c.left)) : ''].filter(Boolean))];
   }},
   {key: 'd', id: 'how-long', text: 'rsD', mark: 'rsDMark', value: d => copy[language].rsWeeks(numberText(weeks(d.median))), body(d) {
     const t = copy[language], n = numberText;
@@ -214,6 +217,14 @@ function question(q) {
 
 // The date moves of a file of the same build as the summary, else null.
 const movesOf = (m, d) => sameKeys(m, ['v', 'generated_at', 'f']) && m.v === 1 && m.generated_at === d.generated_at && m.f !== null && validF(m.f) ? m.f : null;
+// The end date result of the week (scripts/research.py) from a file of the same build as the summary, else null.
+function endOf(file, d) {
+  const c = d.c, m = file && file.end;
+  return c && sameKeys(file, ['v', 'generated_at', 'end']) && file.v === 1 && file.generated_at === d.generated_at && sameKeys(m, ['on', 'off', 'unknown', 'rows'])
+    && ['on', 'off', 'unknown'].every(k => isCount(m[k])) && m.on + m.off + m.unknown === c.left
+    && validRows(m.rows, ['date', 'end'], r => realDate(r.date) && ['on_end', 'off_by_end', 'unknown'].includes(r.end))
+    && sum(m.rows.map(r => r.packs)) + c.left_unlisted === c.left ? m : null;
+}
 // Puts the date moves into a page that is already shown. The others stay as they are: what is open and where the focus is.
 function addMoves() {
   const answered = QUESTIONS.filter(q => data[q.key]), at = answered.findIndex(q => q.key === 'f');
@@ -222,6 +233,15 @@ function addMoves() {
   menu.insertBefore(item, next ? menu.children[at] : null);
   panels.insertBefore(panel, next ? panels.children[at] : null);
   show(fromAddress() === answered[at].id ? answered[at].id : open);
+}
+// Draws the week's panel again in its place, once the end date result has arrived. A panel that the reader is using (focus inside it, or a list
+// or the method opened) is left as it is, without the result, so that nothing closes and the focus does not move.
+function addEnd() {
+  const answered = QUESTIONS.filter(q => data[q.key]), at = answered.findIndex(q => q.key === 'c');
+  const panels = document.querySelectorAll('.rs-panels')[0], old = panels.children[at];
+  if (old.contains(document.activeElement) || old.querySelectorAll('details[open]').length) return;
+  panels.replaceChild(question(answered[at]).panel, old);
+  show(open);
 }
 function render() {
   const t = copy[language], root = $('research');
@@ -242,14 +262,19 @@ function render() {
 }
 function loadResearch() {
   // The page is drawn as soon as the summary has settled. The date moves have a file of their own that never holds it back.
-  let moves = null;
+  let moves = null, end = null;
+  const withEnd = d => { const found = endOf(end, d); return found ? {...d.c, end: found} : d.c; };
+  fetchJson('r/left-end.json').then(m => {
+    end = m;
+    if (data && data.c && (data.c = withEnd(data)).end) addEnd();
+  }).catch(() => {});
   fetchJson('r/date-moves.json').then(m => {
     moves = m;
     if (data && (data.f = movesOf(m, data))) addMoves();
   }).catch(() => {});
   fetchJson('r/summary.json').then(d => {
     // The same small file carries the source dates for the page chrome, but only a file that passes every check is used at all.
-    data = validData(d) ? {...d, f: movesOf(moves, d)} : null;
+    data = validData(d) ? {...d, c: withEnd(d), f: movesOf(moves, d)} : null;
     if (data) { try { renderChrome(d); } catch (_) {} }
     ready = true; render();
   }, () => { ready = true; render(); });

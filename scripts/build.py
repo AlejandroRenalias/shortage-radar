@@ -15,6 +15,7 @@ import assets
 from audit_groups import shortage_join
 import critical as eu_list
 from changes import _shift, feeds, week_summary
+from end_date import vs_end
 from gaps import MAX_GAP_DAYS, add_capture, days_between, gaps_of, is_gap
 from group_pages import discard_groups, publish_groups
 from medicine_pages import build_pages
@@ -361,6 +362,7 @@ def events(snapshots):
     apart (scripts/gaps.py) are not continuous: `spans` lists the runs of captures ({'first_seen', 'last_seen'}) and
     `gaps` the stretches between them that were not observed ({'from', 'to', 'days'}). `removed_after_gap` is true when the
     capture that no longer lists the event is more than MAX_GAP_DAYS after the last one that did, so the removal date is unknown.
+    A removed event with an estimated end date has `removed_vs_end` (scripts/end_date.py): whether it was on the list on that date.
     """
     active, all_events, history = {}, [], []
     previous_day = None
@@ -378,7 +380,7 @@ def events(snapshots):
         for key, row in seen.items():
             e = carried.get(key)
             if e is None:
-                e = carried[key] = dict(row, first_seen=day, first_seen_after=previous_day, listed_at_first_capture=previous_day is None, last_seen=day, first_estimated_end=row['EndingDate'], end_changes=[{'seen': day, 'date': row['EndingDate']}], start_changes=[{'seen': day, 'date': row['UnavailableFrom']}], removed_on=None, spans=[])
+                e = carried[key] = dict(row, first_seen=day, first_seen_after=previous_day, listed_at_first_capture=previous_day is None, last_seen=day, first_estimated_end=row['EndingDate'], end_changes=[{'seen': day, 'date': row['EndingDate']}], start_changes=[{'seen': day, 'date': row['UnavailableFrom']}], removed_on=None, spans=[], listed_days=set())
                 all_events.append(e)
                 add_capture(e['spans'], None, day)
             else:
@@ -387,6 +389,8 @@ def events(snapshots):
                         changes.append({'seen': day, 'date': row[field]})
                 e.update(row, last_seen=day)
                 add_capture(e['spans'], previous_day, day)
+        for key in seen:
+            carried[key]['listed_days'].add(day)
         listed = {key[0] for key in seen}
         for key, e in active.items():
             # A changed notification date or company shows up as a removal plus a new event.
@@ -397,6 +401,9 @@ def events(snapshots):
     for e in all_events:
         e['gaps'] = gaps_of(e['spans'])
         e.setdefault('removed_after_gap', False)
+        listed_days = e.pop('listed_days')
+        if e['removed_on'] and (value := vs_end(e, listed_days)):
+            e['removed_vs_end'] = value
     return all_events, history
 
 

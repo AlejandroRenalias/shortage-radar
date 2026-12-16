@@ -919,3 +919,17 @@ test('the Follow button on the medicine page uses the same build binding', () =>
   loading.run("followBuildId = 'B1'; syncFollow()");
   assert.equal(loading.doc.roots['follow-btn'].disabled, false);
 });
+
+test('a change that another tab saved from newer data gets no sentence from the older departure of this visit', async () => {
+  const gone = (date, value) => ev('011326', {removed_on: date, last_seen: '2026-11-10', removed_vs_end: value});
+  const storage = withStorage([item('011326', {seen: '2026-11-01', since: '2026-11-01'})], []);
+  const page = await myPage({storage, files: {'p/26.json': shardOf([gone('2026-11-17', 'unknown')], '2026-11-17'), 'source.json': {generated_at: 'B1'}}});
+  assert.match(textOf(page), /17 Nov 2026/);
+  assert.match(textOf(page), /Cannot tell whether/);
+  // The notice came back and left again; a newer tab saved that change.
+  storage.map.set(KEY, stored([item('011326', {seen: '2026-11-01', since: '2026-11-01'})], [{vnr: '011326', kind: 'left', date: '2026-12-13', from: '2027-01-31', to: null}]));
+  page.run('saved = readFollow(); render()');
+  const changes = page.doc.roots.my.all(e => e.className === 'my-change').map(e => e.textContent).join(' ');
+  assert.match(changes, /13 Dec 2026/);
+  assert.doesNotMatch(changes, /estimated end date/);
+});
