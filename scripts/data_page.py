@@ -102,13 +102,13 @@ ROW_ALERT = ('One item for one new shortage of an exact match: first seen in the
              'Yksi kohde täsmällisen osuman uudesta häiriöstä: ensimmäinen havainto viimeisen 30 päivän tilannekuvissa, ja sitä edeltävä tilannekuva tunnetaan. Ilmoitus, joka ei ole vielä alkanut, voi kelvata. Enintään 100 kohdetta.')
 # What holds for Fimea's shortage file. How notices are matched is the rule of scripts/periods.py.
 FILE_NOTE = (d.REMOVAL[0] + ' Fimea’s “uncertain availability” mark is not in the open data, so this site does not have it. '
-             'Fimea’s open shortage file has no notice identifier. This site treats rows of two captures as one notice when the VNR, reported start date, notification date and company are the same. '
-             f'A changed start date is also the same notice when the captures are at most {MAX_GAP_DAYS} days apart and exactly one notice with that VNR, notification date and company left and one arrived. '
-             'A changed notification date or company is a new notice, and so is a notice that comes back after a capture without it.',
+             'Fimea’s open shortage file has no notice identifier. This site compares each capture with the one before it. A row continues a notice when the VNR, reported start date, notification date and company are the same. '
+             f'It also continues it when only the start date changed, the captures are at most {MAX_GAP_DAYS} days apart, and exactly one row with that VNR, notification date and company left and exactly one arrived. '
+             'A notice ends when no row of the next capture continues it. A row that continues no notice starts a new one, also when the same details were listed in an earlier capture.',
              d.REMOVAL[1] + ' Fimean merkintä ”epävarma saatavuus” ei ole avoimessa datassa, joten sitä ei ole tällä sivustolla. '
-             'Fimean avoimessa häiriötiedostossa ei ole ilmoituksen tunnistetta. Tämä sivusto pitää kahden tilannekuvan rivejä samana ilmoituksena, kun VNR, ilmoitettu alkamispäivä, ilmoituspäivä ja yritys ovat samat. '
-             f'Myös muuttunut alkamispäivä on sama ilmoitus, kun tilannekuvien väli on enintään {MAX_GAP_DAYS} päivää ja täsmälleen yksi saman VNR:n, ilmoituspäivän ja yrityksen ilmoitus poistui ja yksi tuli. '
-             'Muuttunut ilmoituspäivä tai yritys tarkoittaa uutta ilmoitusta, samoin ilmoitus, joka palaa sen jälkeen, kun se puuttui tilannekuvasta.')
+             'Fimean avoimessa häiriötiedostossa ei ole ilmoituksen tunnistetta. Tämä sivusto vertaa jokaista tilannekuvaa sitä edeltävään. Rivi jatkaa ilmoitusta, kun VNR, ilmoitettu alkamispäivä, ilmoituspäivä ja yritys ovat samat. '
+             f'Se jatkaa sitä myös, kun vain alkamispäivä muuttui, tilannekuvien väli on enintään {MAX_GAP_DAYS} päivää ja täsmälleen yksi saman VNR:n, ilmoituspäivän ja yrityksen rivi poistui ja täsmälleen yksi tuli. '
+             'Ilmoitus päättyy, kun seuraavan tilannekuvan yksikään rivi ei jatka sitä. Rivi, joka ei jatka mitään ilmoitusta, aloittaa uuden, vaikka samat tiedot olisivat olleet aiemmassa tilannekuvassa.')
 REBUILT = ('Rebuilt every day, and after each new copy of Fimea’s file.', 'Kootaan uudelleen joka päivä ja aina uuden Fimean tiedoston jälkeen.')
 
 

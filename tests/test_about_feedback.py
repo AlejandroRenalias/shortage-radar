@@ -118,8 +118,8 @@ def test_the_limits_section_states_the_three_limits_in_both_languages():
     expected = {
         'limitsUnlisted': (('do not have to be reported', 'parallel-distributed and veterinary', 'without a VNR number is not on the list'),
                            ('ei tarvitse ilmoittaa', 'Rinnakkaisjaeltujen', 'eläinlääkkeiden', 'ei ole VNR-numeroa, ei näy listalla')),
-        'limitsSuspected': (('uncertain availability', 'not in the open data', 'this site does not have it'),
-                            ('epävarma saatavuus', 'ei ole avoimessa datassa', 'ei ole tällä sivustolla')),
+        'limitsSuspected': (('A suspected shortage, one that no company has reported, can be missing from this data', 'uncertain availability', 'not in the open data', 'this site does not have it'),
+                            ('Epäilty saatavuushäiriö, josta mikään yritys ei ole ilmoittanut, voi puuttua', 'epävarma saatavuus', 'ei ole avoimessa datassa', 'ei ole tällä sivustolla')),
         'limitsEndDate': (('Fimea removes a notice', 'automatically after the estimated end date', 'does not prove that supply is back'),
                           ('Fimea poistaa ilmoituksen', 'automaattisesti arvioidun päättymispäivän jälkeen', 'ei todista, että saatavuus on palautunut')),
     }

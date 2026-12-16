@@ -134,7 +134,7 @@ test('the answers: first five rows, the rest behind Show all, a note of what is 
   assert.match(nb(a.textContent), /This does not mean that no pharmacy has it/);
   assert.match(nb(a.textContent), /19 Apr 2027/);
   assert.match(nb(b.textContent), /54% of the listings left the list within 2 weeks/);
-  assert.match(nb(b.textContent), /often only means that the date passed\. It does not prove that the medicine is available again\./);
+  assert.match(nb(b.textContent), /Fimea removes a notice automatically after its estimated end date\. Leaving the list does not prove that the medicine is available again\./);
   assert.match(nb(b.textContent), /40 of these left only after the date had passed/);
   assert.equal(b.find('a').length, 0);                                  // totals only: nothing is named
   assert.match(nb(c.textContent), /3 packages were new on the list and 2 left it/);
@@ -257,10 +257,10 @@ const WITHOUT = WITH_MOVES.filter(id => id !== 'date-moves');
 
 test('end date moves: the numbers, what was counted and its limits, in both languages', async () => {
   for (const [lang, expected] of [['en', [/On 5 Nov, 746 notices were on the list\. 271 of them \(36%\) got a new estimated end date within 30 days, by 5 Dec\./, /do not say whether the current estimate will hold/,
-    /Saved captures can miss moves: .*moved back between two captures.*leaves the list and returns counts as a new notice/, /does not show pharmacy stock/,
+    /Saved captures can miss moves: .*moved back between two captures.*a later row counts as a new notice/, /does not show pharmacy stock/,
     /15–30 days.*31–90 days.*Over 90 days/, /At least half of the moves to a later date were 31 days or less/]],
     ['fi', [/Listalla 5\.11\. oli 746 ilmoitusta\. Niistä 271 \(36 %\) sai uuden arvioidun päättymispäivän 30 päivässä, 5\.12\. mennessä\./, /eivät kerro, pitääkö nykyinen arvio/,
-      /Tallennuksista voi jäädä siirtoja näkemättä: .*poistunut ja palannut ilmoitus lasketaan uudeksi/, /ei näytä apteekkien varastotietoja/, /31–90 päivää.*Yli 90 päivää/, /Vähintään puolet siirroista myöhemmäksi/]]]) {
+      /Tallennuksista voi jäädä siirtoja näkemättä: .*myöhempi rivi lasketaan uudeksi ilmoitukseksi/, /ei näytä apteekkien varastotietoja/, /31–90 päivää.*Yli 90 päivää/, /Vähintään puolet siirroista myöhemmäksi/]]]) {
     const d = fresh();
     await flow(d, lang, movesFile(moves, d));
     assert.deepEqual(ids(), WITH_MOVES);

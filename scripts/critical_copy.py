@@ -294,13 +294,13 @@ COPY = {
     'hist.how': ('How to read this history', 'Miten tämä historia luetaan'),
     'hist.how1': ('“Start unknown” means the notice was already listed in the first capture, or the capture before its first sighting is more than {max} days earlier.',
                   '”Alkamisajankohta ei tiedossa” tarkoittaa, että ilmoitus oli jo listalla ensimmäisessä tilannekuvassa tai sen ensimmäistä havaintoa edeltävä tilannekuva on yli {max} päivää aiemmin.'),
-    'hist.how2': ('One shortage is one notice for one package (VNR). Its estimated end date can change. Its start date can change too, between captures at most 14 days apart. '
-                  'A new notification date or company is a new shortage, and so is a notice that comes back after a capture without it. '
+    'hist.how2': ('One shortage is one notice for one package (VNR). Its estimated end date can change. Its start date can change too: the change keeps the same shortage only between captures at most 14 days apart, and only when exactly one row with that VNR, notification date and company left and exactly one arrived. '
+                  'A new notification date or company is a new shortage. A shortage ends when no row of the next capture continues it, and a later row is a new shortage. '
                   'The archive is made of captures of Fimea’s file, not daily readings; before 21 Nov 2026 the captures come from the Internet Archive and have gaps. '
                   'A gap in the captures is unknown time: a gap alone is not a new start and not an end. The start of a shortage is unknown when it was already listed in the first capture, or when the capture before its first sighting is more than 14 days earlier. '
                   '“Last seen” is the last capture that listed the shortage. A shortage that is not listed any more is not proof that supply returned.',
-                  'Yksi saatavuushäiriö on yksi ilmoitus yhdestä pakkauksesta (VNR). Sen arvioitu päättymispäivä voi muuttua. Myös sen alkamispäivä voi muuttua, kun tilannekuvien väli on enintään 14 päivää. '
-                  'Uusi ilmoituspäivä tai yritys tarkoittaa uutta saatavuushäiriötä, samoin ilmoitus, joka palaa sen jälkeen, kun se puuttui tilannekuvasta. '
+                  'Yksi saatavuushäiriö on yksi ilmoitus yhdestä pakkauksesta (VNR). Sen arvioitu päättymispäivä voi muuttua. Myös sen alkamispäivä voi muuttua: saatavuushäiriö pysyy samana vain, kun tilannekuvien väli on enintään 14 päivää ja täsmälleen yksi saman VNR:n, ilmoituspäivän ja yrityksen rivi poistui ja täsmälleen yksi tuli. '
+                  'Uusi ilmoituspäivä tai yritys tarkoittaa uutta saatavuushäiriötä. Saatavuushäiriö päättyy, kun seuraavan tilannekuvan yksikään rivi ei jatka sitä, ja myöhempi rivi on uusi saatavuushäiriö. '
                   'Arkisto koostuu Fimean tiedoston tilannekuvista, ei päivittäisistä lukemista; ennen 21.11.2026 tilannekuvat ovat peräisin Internet Archivesta ja niissä on aukkoja. '
                   'Aukko tilannekuvissa on tuntematonta aikaa: pelkkä aukko ei ole uusi alku eikä loppu. Saatavuushäiriön alkamisajankohta ei ole tiedossa, kun se oli jo listalla ensimmäisessä tilannekuvassa tai kun sen ensimmäistä havaintoa edeltävä tilannekuva on yli 14 päivää aiemmin. '
                   '”Viimeksi nähty” on viimeinen tilannekuva, jossa saatavuushäiriö oli listalla. Se, ettei saatavuushäiriö ole enää listalla, ei todista, että saatavuus on palautunut.'),

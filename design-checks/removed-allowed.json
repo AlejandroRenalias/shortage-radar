@@ -111,13 +111,13 @@
     "page": "about.html*",
     "kind": "warning",
     "text": "Fimea may know of suspected shortages that are not in the open data file this site uses. Fimea’s own search can mark them “epävarma saatavuus” (uncertain availability).",
-    "reason": "Reworded: the uncertain availability mark is not in the open data, so the item states that the site does not have it."
+    "reason": "Reworded: the item still says that a suspected shortage, one no company has reported, can be missing from the data, and adds that the site does not have the uncertain availability mark."
   },
   {
     "page": "about.html*",
     "kind": "warning",
     "text": "Fimean tiedossa voi olla epäiltyjä saatavuushäiriöitä, joita ei ole tämän sivuston käyttämässä avoimen datan tiedostossa. Fimean omassa haussa niissä voi olla merkintä ”epävarma saatavuus”.",
-    "reason": "Reworded: the uncertain availability mark is not in the open data, so the item states that the site does not have it."
+    "reason": "Reworded: the item still says that a suspected shortage, one no company has reported, can be missing from the data, and adds that the site does not have the uncertain availability mark."
   },
   {
     "page": "about.html*",
