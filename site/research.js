@@ -39,7 +39,7 @@ function validC(c) {
   return sameKeys(c, ['from', 'to', 'days', 'new', 'left', 'upcoming', 'reached', 'new_rows', 'left_rows', 'new_unlisted', 'left_unlisted']) && realDate(c.from) && realDate(c.to) && c.from < c.to
     && ['days', 'new', 'left', 'upcoming', 'reached', 'new_unlisted', 'left_unlisted'].every(k => isCount(c[k])) && c.upcoming <= c.new && c.reached <= c.left
     && validRows(c.new_rows, ['date', 'upcoming', 'no_other'], r => realDate(r.date) && typeof r.upcoming === 'boolean' && typeof r.no_other === 'boolean')
-    && validRows(c.left_rows, ['date', 'reached'], r => realDate(r.date) && typeof r.reached === 'boolean')
+    && validRows(c.left_rows, ['date', 'reached'], r => realDate(r.date) && [true, false, null].includes(r.reached))
     && sum(c.new_rows.map(r => r.packs)) + c.new_unlisted === c.new && sum(c.left_rows.map(r => r.packs)) + c.left_unlisted === c.left;
 }
 const maybeDays = x => x === null || isCount(x);
@@ -156,7 +156,7 @@ const QUESTIONS = [
     const t = copy[language], n = numberText;
     const newRows = c.new_rows.map(r => row(r, [r.packs > 1 ? t.rsPacks(n(r.packs)) : '', r.no_other ? t.rsNoOther : ''],
       (r.upcoming ? t.rsStarts : t.rsStarted)(shortDate(r.date))));
-    const leftRows = c.left_rows.map(r => row(r, [r.packs > 1 ? t.rsPacks(n(r.packs)) : '', r.reached ? t.rsReached : t.rsBefore], shortDate(r.date)));
+    const leftRows = c.left_rows.map(r => row(r, [r.packs > 1 ? t.rsPacks(n(r.packs)) : '', r.reached === null ? t.rsEndUnknown : r.reached ? t.rsAfter : t.rsBefore], shortDate(r.date)));
     return [el('p', 'rs-answer', t.rsCAnswer(n(c.new), n(c.left), shortDate(c.from), dateText(c.to))), el('p', 'rs-counts', t.rsCShort),
       el('h3', null, t.rsCNew), rowList([t.rsMedicine, t.rsCStart], newRows, t.rsShowRows(n(newRows.length))), unlisted(c.new_unlisted),
       el('h3', null, t.rsCLeft), rowList([t.rsMedicine, t.rsCGone], leftRows, t.rsShowRows(n(leftRows.length))), unlisted(c.left_unlisted),

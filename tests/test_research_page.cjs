@@ -140,7 +140,7 @@ test('the answers: first five rows, the rest behind Show all, a note of what is 
   assert.match(nb(c.textContent), /3 packages were new on the list and 2 left it/);
   assert.match(nb(c.textContent), /starts 8 Dec/);
   assert.match(nb(c.textContent), /no other pack found outside the list/);
-  assert.match(nb(c.textContent), /estimated end date reached/);
+  assert.match(nb(c.textContent), /left after the estimated end date/);
   assert.match(nb(c.textContent), /Leaving the list does not prove that supply returned/);
   assert.doesNotMatch(nb(c.textContent), /does not give their strength/);
   for (const p of panels()) assert.equal(p.byClass('rs-how').length, 1);

@@ -45,6 +45,7 @@ from pathlib import Path
 
 import kanta
 from changes import week_events
+from end_date import AFTER, BEFORE
 from gaps import add_capture, days_between, is_gap
 from history_cards import counted_changes
 from triage import medicine_name, one_per_vnr
@@ -370,15 +371,14 @@ def question_c(events, snapshots, history, medicines, no_other=()):
 
     new, left = packages(new), packages(left)
     upcoming = lambda e: e.get('Valid') == 'E'
-    reached = lambda e: e['EndingDate'] <= e['removed_on']
     new_rows = rows(new, lambda e: {'date': e['UnavailableFrom'], 'upcoming': upcoming(e)})
     for row in new_rows:
         row['no_other'] = (row['name']['fi'], row['strength'], row['form']) in marked
-    left_rows = rows(left, lambda e: {'date': e['removed_on'], 'reached': reached(e)})
+    left_rows = rows(left, lambda e: {'date': e['removed_on'], 'reached': {AFTER: True, BEFORE: False}.get(e['removed_vs_end'])})
     new_rows.sort(key=lambda r: (r['no_other'], r['date'], r['name']['fi'].casefold()), reverse=True)
     left_rows.sort(key=lambda r: (r['date'], r['name']['fi'].casefold()), reverse=True)
     return {'from': base['date'], 'to': history[-1]['date'], 'days': days_between(base['date'], history[-1]['date']),
-            'new': len(new), 'left': len(left), 'upcoming': sum(map(upcoming, new)), 'reached': sum(map(reached, left)),
+            'new': len(new), 'left': len(left), 'upcoming': sum(map(upcoming, new)), 'reached': sum(e['removed_vs_end'] == AFTER for e in left),
             'new_rows': new_rows, 'left_rows': left_rows,
             'new_unlisted': len(new) - sum(r['packs'] for r in new_rows), 'left_unlisted': len(left) - sum(r['packs'] for r in left_rows)}
 

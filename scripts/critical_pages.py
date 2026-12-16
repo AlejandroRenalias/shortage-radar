@@ -306,10 +306,12 @@ def timeline_item(n):
     if n['edits']:
         notes.append(t('step.edited', n=n['edits'], word=(plain('step.time' if n['edits'] == 1 else 'step.times', 0), plain('step.time' if n['edits'] == 1 else 'step.times', 1))))
     unobserved = ''.join(f'<p class="note">{t("step.unobserved", a=day(g["from"]), b=day(g["to"]))}</p>' for g in n['gaps'])
+    key = {'before': 'step.vs.before', 'after': 'step.vs.after', 'unknown': 'step.vs.unknown'}.get(n.get('removed_vs_end'))
+    ended = f'<p class="note">{t(key)}</p>' if key else ''
     between = t('unknown') if n['gaps'] else str(n['days_between_captures'])
     name = " ".join(x for x in (n["name"], n["strength"]) if x)
     return (f'<li class="eu-step"><div class="eu-step-head"><strong>{E(name)}</strong> {chip(n["match_type"])}</div>'
-            f'<p class="eu-step-line">{first} · {seen}</p>{unobserved}'
+            f'<p class="eu-step-line">{first} · {seen}</p>{ended}{unobserved}'
             f'<details class="eu-fold"><summary>{t("row.details")}</summary><dl class="eu-facts"><dt>{t("dl.package")}</dt><dd>{t("step.package", vnr=n["NordicArticleNumber"], company=n["Company"])}</dd>'
             f'<dt>{t("row.start")}</dt><dd>{bday(n["UnavailableFrom"])}</dd><dt>{t("dl.between")}</dt><dd>{between}</dd></dl>'
             + ''.join(f'<p class="note">{x}</p>' for x in notes) + '</details></li>')

@@ -3,6 +3,7 @@ import hashlib
 from datetime import date, datetime, timedelta
 from xml.sax.saxutils import escape
 
+from end_date import SENTENCES
 from gaps import is_gap
 from packs import name_with_strength, strength_label
 from periods import first_key, notice_key
@@ -108,7 +109,8 @@ def _entry_text(e, lang, kind):
     d = lambda value: date_text(value, lang)
     when = t['first_seen'](d(e['first_seen']), d(e['first_seen_after'])) if kind == 'new' else t['last_seen'](d(e['last_seen']), d(e['removed_on']))
     gaps = [t['unobserved'](d(g['from']), d(g['to'])) for g in e.get('gaps', [])]
-    lines = [when, *gaps, f"{t['since']}: {d(e['UnavailableFrom']) or t['none']}", f"{t['end']}: {d(e['EndingDate']) or t['none']}", f"{t['notified']}: {d(e['DateOfTheNotification']) or t['none']}", f"{t['company']}: {e['Company']}", f"VNR: {e['NordicArticleNumber']}"]
+    ended = [SENTENCES[e['removed_vs_end']][lang == 'fi']] if kind == 'left' else []
+    lines = [when, *ended, *gaps, f"{t['since']}: {d(e['UnavailableFrom']) or t['none']}", f"{t['end']}: {d(e['EndingDate']) or t['none']}", f"{t['notified']}: {d(e['DateOfTheNotification']) or t['none']}", f"{t['company']}: {e['Company']}", f"VNR: {e['NordicArticleNumber']}"]
     return f"{t[kind]}: {name}" + (f', {pack}' if pack else ''), '\n'.join(lines)
 
 

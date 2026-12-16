@@ -16,7 +16,7 @@ from docs_only import changed_files
 
 # The checkers, what they and the test import (also imports inside a function), and the two classifiers.
 SCRIPTS = ('assets', 'changes', 'check_elements', 'check_layout', 'check_pages', 'critical', 'critical_charts', 'critical_copy',
-           'critical_copy_methods', 'critical_pages', 'docs_only', 'gaps', 'packs', 'page_tests', 'pages', 'periods',
+           'critical_copy_methods', 'critical_pages', 'docs_only', 'end_date', 'gaps', 'packs', 'page_tests', 'pages', 'periods',
            'pilot_list', 'site_url', 'triage')
 
 # `*` also matches `/`: site/*.js is every script file under site/.

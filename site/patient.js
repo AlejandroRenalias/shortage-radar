@@ -117,7 +117,7 @@ const NOT_LISTED = ['notlisted', 'registered'];
 function notListedRow(item, i) {
   const t = copy[language], e = item.e, id = `pt-card-${i}`, past = item.state === 'notlisted', href = past ? medicineHref(e) : '';
   const body = `<div class="pt-row-body">${past ? packageHead(e, id) : `<h2 class="pt-name" id="${id}">${esc(e.name)}</h2>`}<p class="pt-tag">${esc(t.ptNotListed)}</p>`
-    + (past ? `<p class="pt-earlier">${esc(t.ptEarlier(dateText(e.last_seen)))}</p>` : '') + '</div>';
+    + (past ? `<p class="pt-earlier">${esc(t.ptEarlier(dateText(e.last_seen)))}</p>${endDateText(e) ? `<p class="pt-earlier">${esc(endDateText(e))}</p>` : ''}` : '') + '</div>';
   return `<li class="pt-row">${href ? `<a class="pt-row-link" href="${href}">${body}</a>` : body}</li>`;
 }
 // Names that are not on the list now: the sentences they share once, above a compact list.

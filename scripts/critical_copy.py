@@ -8,6 +8,7 @@ COPY maps a key to (English, Finnish). The English text is what the pages said b
 it uses the terms of site/i18n.js (saatavuushäiriö, vaihtokelpoinen pakkaus, tilannekuva, Antoreitti) and keeps EU-source names (EMA, ATC, VNR) as they are.
 A template may hold markup; its fields are escaped unless they are `Raw`. A field is one value, or a pair (English, Finnish).
 """
+from end_date import SENTENCES
 from html import escape
 
 from changes import date_text
@@ -309,6 +310,7 @@ COPY = {
     'step.first.capture': ('Listed in the first capture ({date}). Start unknown.', 'Listalla ensimmäisessä tilannekuvassa ({date}). Alkamisajankohta ei tiedossa.'),
     'step.first.gap': ('First seen {date}. Start unknown: no capture for {n} days before it.', 'Ensimmäisen kerran nähty {date}. Alkamisajankohta ei tiedossa: tilannekuvaa ei ole {n} päivältä ennen sitä.'),
     'step.first': ('First seen {date}', 'Ensimmäisen kerran nähty {date}'),
+    **{f'step.vs.{key}': text for key, text in SENTENCES.items()},
     'step.package': ('VNR {vnr}, {company}', 'VNR {vnr}, {company}'),
     'step.edited': ('Reported start date edited {n} {word}; counted as one shortage.', 'Ilmoitettua alkamispäivää muutettu {n} {word}; lasketaan yhdeksi saatavuushäiriöksi.'),
     'step.time': ('time', 'kerran'),

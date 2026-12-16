@@ -537,11 +537,17 @@ let namesPromise;
 const loadNames = () => namesPromise || (namesPromise = fetchJson('names.json').catch(error => { namesPromise = undefined; throw error; }));
 const loadRemoved = () => removedPromise || (removedPromise = fetchJson('removed.json').catch(error => { removedPromise = undefined; throw error; }));
 function pastMatches(rows, query) { return rows.filter(e => searchMatches(e, query)); }
+// Whether the notice left the list before or after its estimated end date: `removed_vs_end` of the build (scripts/end_date.py), with the same sentences.
+function endDateText(e) {
+  const t = copy[language];
+  return e.removed_on ? {before: t.leftBeforeEnd, after: t.leftAfterEnd, unknown: t.leftEndUnknown}[e.removed_vs_end] || '' : '';
+}
 // What the captures show: the last capture that listed the package, then each stretch that was not observed (scripts/gaps.py).
 function pastNotes(e) {
   const t = copy[language], d = dateText, notes = [t.pastLast(d(e.last_seen))];
   for (const g of e.gaps || []) notes.push(t.tlGap(d(g.from), d(g.to)));
   if (e.removed_on) notes.push(e.removed_after_gap ? t.tlGap(d(e.last_seen), d(e.removed_on)) : t.pastGone(d(e.removed_on)));
+  if (endDateText(e)) notes.push(endDateText(e));
   return notes;
 }
 // The page a search result opens: the medicine page when the build made one for the package (scripts/medicine_pages.py), else the package page.

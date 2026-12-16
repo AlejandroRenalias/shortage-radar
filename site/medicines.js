@@ -27,7 +27,8 @@ function noticeSource(e) {
 function readingMarkup(e, tab = false) {
   const t = copy[language], status = noticeStatus(e), source = noticeSource(e);
   const line = tab && (status === 'now' || status === 'soon') ? '' : {now: t.medNow, soon: t.medSoon, unknown: t.medUnknown, left: t.mdLeftText(dateText(e.last_seen))}[status];
-  return `${line ? `<p class="status-line">${esc(line)}</p>` : ''}${timelineMarkup(e, status === 'left', {bare: true, level: 5, notice: true})}${source ? `<p class="note md-notice-source">${esc(source)}</p>` : ''}`;
+  const ended = endDateText(e);
+  return `${line ? `<p class="status-line">${esc(line)}</p>` : ''}${ended ? `<p class="status-line">${esc(ended)}</p>` : ''}${timelineMarkup(e, status === 'left', {bare: true, level: 5, notice: true})}${source ? `<p class="note md-notice-source">${esc(source)}</p>` : ''}`;
 }
 // What more than one notice would repeat, once above the packages.
 function sharedNotes(packages) {

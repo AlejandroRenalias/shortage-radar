@@ -251,6 +251,8 @@ def shortages(events, capture_days=()):
     days = sorted(capture_days)
     for e in sorted(events, key=lambda e: (e['first_seen'], e['UnavailableFrom'])):
         n = {k: e[k] for k in EVENT_KEYS}
+        if e.get('removed_vs_end'):
+            n['removed_vs_end'] = e['removed_vs_end']
         origin = first_key(e)
         if origin in origins:
             origin = (*origin, e['first_seen'])

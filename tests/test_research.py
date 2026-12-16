@@ -536,7 +536,8 @@ def test_the_week_is_the_week_of_the_site():
     site, found = week_summary(es, snapshots, history), question_c(es, snapshots, history, {})
     assert (site['new'], site['left']) == (4, 3)       # new: 3 (back), 4, 5, 6; left: 2, 3, 4
     assert {k: found[k] for k in ('from', 'to', 'days', 'new', 'left')} == {k: site[k] for k in ('from', 'to', 'days', 'new', 'left')}
-    assert (found['upcoming'], found['reached']) == (2, 2)      # 5 and 6; of those that left, the estimate of 2 and of 4 had come
+    assert (found['upcoming'], found['reached']) == (2, 0)      # 5 and 6; the estimate of 2 and of 4 fell between two captures, so 'after' cannot be told
+    assert sorted((r['vnr'], r['reached']) for r in found['left_rows']) == [('2', None), ('3', False), ('4', None)]
     assert sum(r['packs'] for r in found['new_rows']) == 4 and sum(r['packs'] for r in found['left_rows']) == 3
     assert [(r['packs'], r['upcoming']) for r in found['new_rows'] if r['date'] == '2026-12-20'] == [(2, True)]   # one row for one medicine
 
