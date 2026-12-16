@@ -125,3 +125,19 @@ def test_real_captures_have_no_replacement_that_differs_only_in_the_start_date()
     # Every period counted on a capture is one that lists the package, so the packages per capture are as the files say.
     for (day, rows), h in zip(snapshots, history):
         assert h['count'] == len({r['NordicArticleNumber'] for r in rows}) == len({e['NordicArticleNumber'] for e in es if e['first_seen'] <= day <= e['last_seen']})
+
+
+def test_a_start_date_that_returns_stays_in_the_same_event():
+    """VNR 524198: the start of 30 November was not listed for some captures and returned on 1 December."""
+    found, _ = run(('2026-11-17', row('2026-11-30')), ('2026-11-21', row('2026-12-03')),
+                   ('2026-11-25', row('2026-12-02')), ('2026-12-01', row('2026-11-30')))
+    assert len(found) == 1 and [c['date'] for c in found[0]['start_changes']] == ['2026-11-30', '2026-12-03', '2026-12-02', '2026-11-30']
+
+
+def test_the_texts_about_matching_state_the_limit_and_the_one_to_one_rule():
+    root = Path(__file__).resolve().parents[1]
+    for name in ('scripts/data_page.py', 'scripts/critical_copy.py', 'scripts/critical_copy_methods.py', 'site/i18n.js'):
+        text = (root / name).read_text(encoding='utf-8')
+        assert 'exactly one arrived' in text and 'täsmälleen yksi tuli' in text, name
+        for blurred in ('comes back after a capture without it', 'samoin ilmoitus, joka palaa', 'leaves the list and returns counts'):
+            assert blurred not in text, (name, blurred)

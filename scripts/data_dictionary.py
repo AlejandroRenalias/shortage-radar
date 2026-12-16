@@ -80,8 +80,10 @@ VNR = ('Nordic article number of the package: six digits. Keep the leading zeros
 VALID = ('K: the shortage has started. E: it has not started yet.', 'K: häiriö on alkanut. E: häiriö ei ole vielä alkanut.')
 START = ('Start of the shortage, as the company reported it.', 'Häiriön alkamispäivä yrityksen ilmoituksen mukaan.')
 END = ('The company’s estimated end. It is an estimate and it can change.', 'Yrityksen arvio päättymispäivästä. Se on arvio ja voi muuttua.')
-NOTIFIED = ('Date of the notification to Fimea.', 'Päivä, jona ilmoitus tehtiin Fimealle.')
-UPDATED = ('Date in Fimea’s file for the last change of the row.', 'Fimean tiedoston päivämäärä rivin viimeisimmälle muutokselle.')
+NOTIFIED = ('The day the company notified Fimea of the shortage.', 'Päivä, jona yritys ilmoitti häiriöstä Fimealle.')
+UPDATED = ('Date of the last change to the notice.', 'Päivä, jona ilmoitusta viimeksi muutettiin.')
+REMOVAL = ('Fimea removes a notice from its website and open data automatically after the estimated end date. Leaving the list does not prove that supply is back.',
+           'Fimea poistaa ilmoituksen verkkosivuiltaan ja avoimesta datastaan automaattisesti arvioidun päättymispäivän jälkeen. Listalta poistuminen ei todista, että saatavuus on palautunut.')
 COMPANY = ('Company that reported the shortage.', 'Häiriöstä ilmoittanut yritys.')
 SOURCE_CREDIT = ('Credit and licence text. Keep it with the data.', 'Lähde- ja lisenssiteksti. Säilytä se aineiston mukana.')
 GROUP = ('Fimea’s substitution group code. The same active substance alone does not make packages interchangeable.',
@@ -154,7 +156,7 @@ DATA_JSON = [
     F('events[].start_changes', 'list', ('Each reported start the event has had, in the order the captures showed them.', 'Tapahtuman kaikki ilmoitetut alkamispäivät siinä järjestyksessä, jossa tilannekuvat ne näyttivät.')),
     F('events[].start_changes[].seen', 'date', DAY_SEEN),
     F('events[].start_changes[].date', 'date', START),
-    F('events[].removed_on', 'date', ('First capture without the event. Leaving the list does not prove that supply is back.', 'Ensimmäinen tilannekuva ilman tapahtumaa. Listalta poistuminen ei todista, että lääkettä saa taas.'),
+    F('events[].removed_on', 'date', ('First capture without the event. ' + REMOVAL[0], 'Ensimmäinen tilannekuva ilman tapahtumaa. ' + REMOVAL[1]),
       ('null while still listed.', 'null, kun on yhä listalla.')),
     F('events[].vnr_listed_at_removal', 'bool', ('true: the VNR was still listed under another notice when this one left.', 'true: sama VNR oli yhä listalla toisella ilmoituksella, kun tämä poistui.'),
       ('Only on notices that have left the list.', 'Vain listalta poistuneissa.')),
