@@ -528,3 +528,14 @@ def test_the_texts_say_what_the_data_does():
         if f.name in ('matches', 'description', 'rss/channel/description'):
             assert all(w in f.meaning[0] for w in (('candidate', 'unmatched') if f.name == 'matches' else ('30 days', 'exact', '100')))
     assert 'ingredient check passed' in flat and 'byte-order mark' in flat
+
+
+def test_the_page_states_the_facts_about_fimeas_file_in_both_languages():
+    html = render({'snapshot': '2026-12-01', 'start': '2026-11-01', 'continuous': '2026-11-21', 'ledger': None, 'counts': None, 'kanta': None})
+    section = html[html.index('id="captures"'):]
+    for phrase in ('automatically after the estimated end date', 'Leaving the list does not prove that supply is back', 'not in the open data',
+                   'no notice identifier', 'at most 14 days apart',
+                   'automaattisesti arvioidun päättymispäivän jälkeen', 'ei ole ilmoituksen tunnistetta', 'ei ole avoimessa datassa', 'enintään 14 päivää',
+                   'The day the company notified Fimea of the shortage.', 'Päivä, jona yritys ilmoitti häiriöstä Fimealle.',
+                   'Date of the last change to the notice.', 'Päivä, jona ilmoitusta viimeksi muutettiin.'):
+        assert phrase in section, phrase

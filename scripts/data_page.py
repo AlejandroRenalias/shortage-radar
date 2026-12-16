@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 
 import data_dictionary as d
 import kanta
+from gaps import MAX_GAP_DAYS
 from changes import date_text
 from critical_copy import bi
 from pages import document
@@ -99,6 +100,15 @@ ROW_EU = ('One listed package that has a candidate match to the EU list (exact; 
           'Yksi listalla oleva pakkaus, jolla on ehdokastäsmäys EU-luetteloon (exact; route-mismatch, jossa ATC-koodi on luettelossa ja vaikuttavan aineen tarkistus meni läpi mutta antoreitin ei; tai ingredient-mismatch), jonka Fimea on merkinnyt (flag-only) tai jota ei ole rekisterissä (unmatched). Vain exact on täysi täsmäys, eikä täsmäys vahvista, että pakkaus on luettelossa.')
 ROW_ALERT = ('One item for one new shortage of an exact match: first seen in the last 30 days of captures, with a known capture before it. A notice that has not started yet can qualify. At most 100 items.',
              'Yksi kohde täsmällisen osuman uudesta häiriöstä: ensimmäinen havainto viimeisen 30 päivän tilannekuvissa, ja sitä edeltävä tilannekuva tunnetaan. Ilmoitus, joka ei ole vielä alkanut, voi kelvata. Enintään 100 kohdetta.')
+# What holds for Fimea's shortage file. How notices are matched is the rule of scripts/periods.py.
+FILE_NOTE = (d.REMOVAL[0] + ' Fimea’s “uncertain availability” mark is not in the open data, so this site does not have it. '
+             'Fimea’s open shortage file has no notice identifier. This site treats rows of two captures as one notice when the VNR, reported start date, notification date and company are the same. '
+             f'A changed start date is also the same notice when the captures are at most {MAX_GAP_DAYS} days apart and exactly one notice with that VNR, notification date and company left and one arrived. '
+             'A changed notification date or company is a new notice, and so is a notice that comes back after a capture without it.',
+             d.REMOVAL[1] + ' Fimean merkintä ”epävarma saatavuus” ei ole avoimessa datassa, joten sitä ei ole tällä sivustolla. '
+             'Fimean avoimessa häiriötiedostossa ei ole ilmoituksen tunnistetta. Tämä sivusto pitää kahden tilannekuvan rivejä samana ilmoituksena, kun VNR, ilmoitettu alkamispäivä, ilmoituspäivä ja yritys ovat samat. '
+             f'Myös muuttunut alkamispäivä on sama ilmoitus, kun tilannekuvien väli on enintään {MAX_GAP_DAYS} päivää ja täsmälleen yksi saman VNR:n, ilmoituspäivän ja yrityksen ilmoitus poistui ja yksi tuli. '
+             'Muuttunut ilmoituspäivä tai yritys tarkoittaa uutta ilmoitusta, samoin ilmoitus, joka palaa sen jälkeen, kun se puuttui tilannekuvasta.')
 REBUILT = ('Rebuilt every day, and after each new copy of Fimea’s file.', 'Kootaan uudelleen joka päivä ja aina uuden Fimean tiedoston jälkeen.')
 
 
@@ -132,7 +142,7 @@ def sections(info):
           'Older captures from the Internet Archive are in the imported folder: the import replaces their header line with the current one and removes a byte-order mark, so they are not byte copies of the Archive’s files.',
           'Arkisto tarkistaa Fimean tiedoston neljä kertaa päivässä ja kirjoittaa tiedoston vain, kun sisältö on muuttunut, joten päivältä, jolloin muutosta ei ollut, voi puuttua tiedosto. Saman päivän myöhempi tarkistus voi korvata päivän tiedoston. '
           'Internet Archiven vanhemmat kuvat ovat imported-kansiossa: tuonti korvaa niiden otsikkorivin nykyisellä ja poistaa tavujärjestysmerkin, joten ne eivät ole täsmälleen Archiven tiedostoja.'),
-         capture(), FIMEA_RAW, d.CAPTURE, None),
+         capture(), FIMEA_RAW, d.CAPTURE, FILE_NOTE),
     ]
     if info['ledger']:
         month = info['ledger'][:7] + '.jsonl'
@@ -180,7 +190,8 @@ def _link(href, label):
 
 
 def _section(anchor, title, links, row, updates, current, licence, fields, note):
-    note_html = f'<p>{tx(note[0], note[1])} <a href="{note[2]}">{tx(*note[3])}</a></p>' if note else ''
+    # A note is (en, fi), or (en, fi, address, (label en, label fi)) with a link after it.
+    note_html = f'<p>{tx(*note[:2])}' + (f' <a href="{note[2]}">{tx(*note[3])}</a>' if len(note) > 2 else '') + '</p>' if note else ''
     return (f'<section class="dd-file" id="{anchor}" aria-labelledby="h-{anchor}"><h2 id="h-{anchor}">{tx(*title)}</h2>'
             f'<ul class="links dd-links">{"".join(f"<li>{_link(*x)}</li>" for x in links)}</ul>'
             f'<dl class="dd-facts"><div><dt>{tx("One row", "Yksi rivi")}</dt><dd>{tx(*row)}</dd></div>'

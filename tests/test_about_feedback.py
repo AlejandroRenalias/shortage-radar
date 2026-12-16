@@ -118,11 +118,10 @@ def test_the_limits_section_states_the_three_limits_in_both_languages():
     expected = {
         'limitsUnlisted': (('do not have to be reported', 'parallel-distributed and veterinary', 'without a VNR number is not on the list'),
                            ('ei tarvitse ilmoittaa', 'Rinnakkaisjaeltujen', 'eläinlääkkeiden', 'ei ole VNR-numeroa, ei näy listalla')),
-        'limitsSuspected': (('suspected shortages that are not in the open data file', 'uncertain availability'),
-                            ('epäiltyjä saatavuushäiriöitä', 'epävarma saatavuus')),
-        # Our observation, not a rule of Fimea.
-        'limitsEndDate': (('We have seen', 'can leave the list', 'does not prove that supply came back'),
-                          ('Olemme havainneet', 'voi poistua listalta', 'ei todista, että saatavuus on palannut')),
+        'limitsSuspected': (('uncertain availability', 'not in the open data', 'this site does not have it'),
+                            ('epävarma saatavuus', 'ei ole avoimessa datassa', 'ei ole tällä sivustolla')),
+        'limitsEndDate': (('Fimea removes a notice', 'automatically after the estimated end date', 'does not prove that supply is back'),
+                          ('Fimea poistaa ilmoituksen', 'automaattisesti arvioidun päättymispäivän jälkeen', 'ei todista, että saatavuus on palautunut')),
     }
     for key, phrases in expected.items():
         texts = about_strings(key)
@@ -130,7 +129,6 @@ def test_the_limits_section_states_the_three_limits_in_both_languages():
         for text, wanted in zip(texts, phrases):
             for phrase in wanted:
                 assert phrase in text, (key, phrase)
-    assert 'Fimea' not in about_strings('limitsEndDate')[0]
     # The paragraph below the list is the same in the page and in the English copy, and does not repeat the third item.
     paragraph = about_strings('aboutLimits')[0]
     assert f'data-i18n="aboutLimits">{paragraph}</p>' in section and 'leaves the list is not proof' not in paragraph
