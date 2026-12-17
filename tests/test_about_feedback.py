@@ -118,10 +118,10 @@ def test_the_privacy_text_says_that_cloudflare_counts_visits_on_the_main_address
     en, fi = about_strings('privacyText')
     assert en in about
     assert 'On the main address, Cloudflare also adds a visit counter, Cloudflare Web Analytics. It counts visits, for example the pages viewed. ' in en
-    assert 'Cloudflare states that this counter uses no cookies or browser storage and collects no personal data of visitors. ' in en
+    assert 'Cloudflare states that it uses no cookies or other browser storage to count visits and collects no personal data of visitors. ' in en
     assert 'The copy on GitHub Pages has no such counter. ' in en
-    assert 'Pääosoitteella Cloudflare lisää sivuille myös kävijälaskurin, Cloudflare Web Analyticsin. Se laskee käyntejä, esimerkiksi katsotut sivut. ' in fi
-    assert 'Cloudflare ilmoittaa, ettei laskuri käytä evästeitä eikä selaimen tallennustilaa eikä kerää kävijöiden henkilötietoja. ' in fi
+    assert 'Pääosoitteella Cloudflare lisää sivuille myös kävijälaskurin, Cloudflare Web Analyticsin. Se laskee käyntejä, esimerkiksi katsottuja sivuja. ' in fi
+    assert 'Cloudflare ilmoittaa, ettei se käytä evästeitä eikä muuta selaimen tallennustilaa käyntien laskemiseen eikä kerää kävijöiden henkilötietoja. ' in fi
     assert 'GitHub Pagesin kopiossa ei ole tällaista laskuria. ' in fi
 
 
