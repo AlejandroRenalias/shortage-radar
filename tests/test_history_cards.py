@@ -279,7 +279,7 @@ def test_build_removes_old_shards_before_the_module_is_imported_and_still_comple
 def test_build_calls_the_module_only_in_a_try_block_and_only_adds_lines():
     text = (ROOT / 'scripts/build.py').read_text(encoding='utf-8')
     i = text.index('from history_cards import publish_cards')
-    assert 'try:' in text[i - 80:i] and text.index("/ 'site/h').glob") < i and 'except Exception' in text[i:i + 200] and 'publish_cards(ROOT / \'site\', es, history, meta, end_date_changes)' in text[i:i + 200]
+    assert 'try:' in text[i - 80:i] and text.index("/ 'site/h').iterdir") < i and 'except Exception' in text[i:i + 200] and 'publish_cards(ROOT / \'site\', es, history, meta, end_date_changes)' in text[i:i + 200]
 
 
 # ---- the real archive: every package has a card, and it equals a plain re-count from the raw rows (the rules of the phase 0 data check)
@@ -434,39 +434,61 @@ def test_a_capture_list_that_differs_from_history_json_publishes_nothing(tmp_pat
         assert not list((site / 'h').glob('*.json')), name
 
 
-def test_build_survives_a_folder_that_cannot_be_read_at_all(tmp_path, monkeypatch, capsys):
+def deny(monkeypatch, folder, calls=('stat', 'listdir', 'scandir')):
+    """`folder` cannot be read: these os calls raise PermissionError for it. pathlib reaches them on every Python version
+    (3.12 lists a folder with os.listdir, 3.13 with os.scandir; Path.stat and Path.is_dir go through os.stat), so the test does not depend on
+    which pathlib method calls which. Only `listdir` and `scandir` is the usual real case: the folder exists and cannot be listed."""
     import errno
-    import build
-    (tmp_path / 'site' / 'h').mkdir(parents=True)
-    (tmp_path / 'site' / 'h' / '00.json').write_text('{"old": true}', encoding='utf-8')
+    import os
+    target = os.fspath(folder)
+    def denied(real):
+        def call(path='.', *args, **kwargs):
+            if not isinstance(path, int) and os.fspath(path) == target:
+                raise PermissionError(errno.EACCES, 'zugriff verweigert ä')
+            return real(path, *args, **kwargs)
+        return call
+    for name in calls:
+        monkeypatch.setattr(os, name, denied(getattr(os, name)))
+
+
+def build_into(tmp_path, monkeypatch):
     monkeypatch.setattr(build, 'ROOT', tmp_path)
     monkeypatch.setattr(build, 'load_snapshots', lambda: ([('2026-11-01', [row('012345')])], set()))
     monkeypatch.setattr(build, 'read_rss_counts', lambda: [])
     monkeypatch.setattr(build, 'register', lambda *args: {'012345': {'name': 'Example', 'current_vnr': '012345', 'atc': 'N02'}})
     monkeypatch.setenv('LAST_CHECKED', '2026-11-02')
-    real_stat = Path.stat
-    def denied(self, *args, **kwargs):
-        if self.parts[-2:] == ('site', 'h'):
-            raise PermissionError(errno.EACCES, 'zugriff verweigert ä')
-        return real_stat(self, *args, **kwargs)
-    monkeypatch.setattr(Path, 'stat', denied)
-    build.build()                                        # completes through the summary
-    monkeypatch.setattr(Path, 'stat', real_stat)
+
+
+def test_build_survives_a_folder_that_cannot_be_read_at_all(tmp_path, monkeypatch, capsys):
+    (tmp_path / 'site' / 'h').mkdir(parents=True)
+    (tmp_path / 'site' / 'h' / '00.json').write_text('{"old": true}', encoding='utf-8')
+    build_into(tmp_path, monkeypatch)
+    with monkeypatch.context() as m:
+        deny(m, tmp_path / 'site' / 'h')
+        build.build()                                    # completes through the summary
     assert (tmp_path / 'site/summary.json').exists() and (tmp_path / 'site/week.json').exists()
     out = capsys.readouterr().out
-    assert '::warning::History cards' in out and out.isascii()
+    assert '::warning::History cards: files not removed' in out and out.isascii()
     # Whatever stayed in the folder is an old shard: it carries another build time, so the page refuses it (node tests); no new card was written.
     assert [p.name for p in (tmp_path / 'site' / 'h').glob('*')] == ['00.json']
 
 
-def test_clear_folder_never_raises_when_the_folder_cannot_be_listed(tmp_path, monkeypatch):
-    import errno
-    real_stat = Path.stat
-    def denied(self, *args, **kwargs):
-        if self.name == 'h':
-            raise PermissionError(errno.EACCES, 'no ä')
-        return real_stat(self, *args, **kwargs)
+def test_a_fresh_build_without_the_folder_gives_no_warning_about_old_files(tmp_path, monkeypatch, capsys):
+    (tmp_path / 'site').mkdir()                          # a fresh checkout: site/ is in git, site/h is not
+    build_into(tmp_path, monkeypatch)
+    build.build()
+    assert 'files not removed' not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('calls', [('listdir', 'scandir'), ('stat', 'listdir', 'scandir')], ids=['cannot-be-listed', 'cannot-be-read-at-all'])
+def test_clear_folder_never_raises_when_the_folder_cannot_be_listed(tmp_path, monkeypatch, calls):
     (tmp_path / 'h').mkdir()
-    monkeypatch.setattr(Path, 'stat', denied)
-    errors = H.clear_folder(tmp_path / 'h')
+    (tmp_path / 'h' / '00.json').write_text('{"old": true}', encoding='utf-8')
+    with monkeypatch.context() as m:
+        deny(m, tmp_path / 'h', calls)
+        errors = H.clear_folder(tmp_path / 'h')
     assert len(errors) == 1 and errors[0].isascii() and 'PermissionError' in errors[0]
+
+
+def test_clear_folder_of_a_folder_that_does_not_exist_reports_nothing(tmp_path):
+    assert H.clear_folder(tmp_path / 'h') == []

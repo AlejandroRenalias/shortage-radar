@@ -216,7 +216,10 @@ def clear_folder(folder):
     others are still tried."""
     errors = []
     try:
-        found = list(Path(folder).glob('*'))
+        # `iterdir`, not `glob`: glob returns nothing for a folder that cannot be listed, so the failure would go unreported.
+        found = list(Path(folder).iterdir())
+    except FileNotFoundError:
+        return errors
     except OSError as error:
         return [f'{type(error).__name__}: {ascii(str(error))}']
     for old in found:
