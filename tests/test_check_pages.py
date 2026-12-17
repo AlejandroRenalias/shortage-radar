@@ -1046,3 +1046,19 @@ def test_a_link_that_only_points_inside_the_page_does_not_name_a_row(browser):
     assert len(base) == 1 and base[0]['row'] == ''
     assert check_layout.compare(layout_faults(browser, f'<ul>{row_with("")}{row_with(DETAIL)}</ul>'), base) == []
     assert check_layout.compare(layout_faults(browser, f'<ul>{row_with(DETAIL)}{row_with(DETAIL)}</ul>'), base)
+
+
+def test_a_staged_checkout_builds_with_its_own_list_of_published_pages(tmp_path):
+    """The list of published pages is read with the page list of the code, so the base branch is not built with the head's longer list."""
+    code, data = tmp_path / 'code', tmp_path / 'data'
+    for root, text in ((code, 'laake/old.html\n'), (data, 'laake/old.html\nlaake/new.html\n')):
+        (root / 'data').mkdir(parents=True)
+        (root / 'data/published_pages.txt').write_text(text, encoding='utf-8')
+        (root / 'data/other.json').write_text(root.name, encoding='utf-8')
+        (root / 'script.py').write_text(root.name, encoding='utf-8')
+    subprocess.run(['git', 'init', '-q'], cwd=code, check=True)
+    subprocess.run(['git', 'init', '-q'], cwd=data, check=True)
+    out = check_pages.stage(code, data, tmp_path / 'out')
+    assert (out / 'data/published_pages.txt').read_text(encoding='utf-8') == 'laake/old.html\n'
+    assert (out / 'data/other.json').read_text(encoding='utf-8') == 'data'
+    assert (out / 'script.py').read_text(encoding='utf-8') == 'code'
