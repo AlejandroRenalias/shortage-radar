@@ -214,5 +214,143 @@
     "kind": "warning",
     "text": "Sivuston oma koodi ei lisää seurantaa, analytiikkaa, mainoksia tai evästeitä. Pääosoite shortage-radar.pages.dev toimii Cloudflare Pages -palvelussa, ja sivustosta on kopio GitHub Pages -palvelussa. Siksi Cloudflare (pääosoite) tai GitHub (kopio) saa jokaisesta sivupyynnöstä tavanomaiset tekniset tiedot, kuten IP-osoitteesi. Kun käytät pääosoitetta, selaimesi voi lähettää Cloudflarelle teknisiä raportteja epäonnistuneista verkkopyynnöistä. Kielivalintasi ja seuraamiesi pakkausten lista tallennetaan selaimeesi. Jos seuraat pakkauksia, selaimesi pyytää sivuston palvelimelta julkisia pakkaustietotiedostoja listan perusteella. Avaamasi tai uudelleen lataamasi hakulinkki sisältää hakutekstin, joten palvelin saa sen.",
     "reason": "The Finnish privacy text now also says that Cloudflare counts visits on the main address. Its other statements stay."
+  },
+  {
+    "page": "data.html*",
+    "kind": "menu link",
+    "text": "Päiväkirja (JSON Lines)",
+    "reason": "The Finnish text now uses the Finnish site name Saatavuustutka and the name Päivittäinen kirjanpito for the daily ledger, as the other Finnish pages do. The statements stay."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "warning",
+    "text": "Apteekki ei voi vaihtaa",
+    "reason": "A package with no substitution group in the data was labelled as one that the pharmacy cannot switch. The label now says what the data shows: no substitution group in the data, with the advice to ask the pharmacist or prescriber next to it."
+  },
+  {
+    "page": "research.html*",
+    "kind": "warning",
+    "text": "Arkisto kattaa 93 päivää (15.9.2026–17.12.2026), joten luku voi vain kasvaa. Arkiston alussa tallennuksia on päivien tai viikkojen välein, ja lyhyt poissaolo voi jäädä huomaamatta.",
+    "reason": "The Finnish text now uses the one word tilannekuva for a capture, as the rest of the site does. The statement stays the same."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "warning",
+    "text": "Days between captures are unknown time.",
+    "reason": "Reworded as: The days between captures are not known. The statement that days between captures are unknown stays."
+  },
+  {
+    "page": "group.html*",
+    "kind": "warning",
+    "text": "Fimean saatavuushäiriölistalla 17.12.2026: ryhmästä 1 pakkaus. Aineistosta löytyy 6 muuta vaihtokelpoista pakkausta (rekisteri 11.12.2026), 5 yritykseltä.",
+    "reason": "The date now stands as in the other Finnish group sentence: on the shortage list dated that day. The counts and the statement stay."
+  },
+  {
+    "page": "group.html*",
+    "kind": "warning",
+    "text": "Fimean saatavuushäiriölistalla 17.12.2026: ryhmästä 2 pakkausta. Aineistosta löytyy 0 muuta vaihtokelpoista pakkausta (rekisteri 11.12.2026).",
+    "reason": "The date now stands as in the other Finnish group sentence: on the shortage list dated that day. The counts and the statement stay."
+  },
+  {
+    "page": "professionals.html*",
+    "kind": "warning",
+    "text": "Includes shortages that have started and ones expected within two weeks. A listing does not tell you whether a medicine is available at your pharmacy.",
+    "reason": "The sentence now says that the count also includes shortages that start after two weeks, as the other notes of the page do. The statement that a listing does not show whether a pharmacy has the medicine stays."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "warning",
+    "text": "Jo listalla arkiston ensimmäisessä kaappauksessa. Listauksen alkamisajankohta ei ole tiedossa.",
+    "reason": "The Finnish text now uses the one word tilannekuva for a capture, as the rest of the site does. The statement stays the same."
+  },
+  {
+    "page": "about.html*",
+    "kind": "warning",
+    "text": "Lista tulee Fimealta, eli Lääkealan turvallisuus- ja kehittämiskeskukselta, joka julkaisee sen avoimena datana. Arkisto tarkistaa Fimean tiedoston joka päivä. Päivittäinen arkisto alkaen 21.11.2026, aiemmat tallenteet Internet Archivesta.",
+    "reason": "The Finnish text now uses the one word tilannekuva for a capture, as the rest of the site does. The statement stays the same."
+  },
+  {
+    "page": "data.html*",
+    "kind": "warning",
+    "text": "Lähde: Lääketietokanta, Kela (Kanta-palvelut), CC BY 4.0; Shortage Radarin valitsema ja muuntama. Kela ei ole hyväksynyt tulosta.",
+    "reason": "The Finnish text now uses the Finnish site name Saatavuustutka and the name Päivittäinen kirjanpito for the daily ledger, as the other Finnish pages do. The statements stay."
+  },
+  {
+    "page": "professionals.html*",
+    "kind": "warning",
+    "text": "Mukana ovat alkaneet häiriöt ja kahden viikon kuluessa alkavat häiriöt. Listalla oleminen ei kerro, onko lääkettä saatavilla omassa apteekissasi.",
+    "reason": "The sentence now says that the count also includes shortages that start after two weeks, as the other notes of the page do. The statement that a listing does not show whether a pharmacy has the medicine stays."
+  },
+  {
+    "page": "professionals.html*",
+    "kind": "warning",
+    "text": "Oma tulkintamme Fimean rekisteristä, ei varastotarkistus. Mukana ovat alkaneet häiriöt ja kahden viikon kuluessa alkavat häiriöt. Listalla oleminen ei kerro, onko lääkettä saatavilla omassa apteekissasi.",
+    "reason": "The sentence now says that the count also includes shortages that start after two weeks, as the other notes of the page do. The statement that a listing does not show whether a pharmacy has the medicine stays."
+  },
+  {
+    "page": "professionals.html*",
+    "kind": "warning",
+    "text": "Our reading of Fimea’s register, not a stock check. Includes shortages that have started and ones expected within two weeks. A listing does not tell you whether a medicine is available at your pharmacy.",
+    "reason": "The sentence now says that the count also includes shortages that start after two weeks, as the other notes of the page do. The statement that a listing does not show whether a pharmacy has the medicine stays."
+  },
+  {
+    "page": "data.html*",
+    "kind": "warning",
+    "text": "Päiväkirjan saman päivän ryhmän rivien arvo: muut saman vaihtokelpoisuusryhmän pakkaukset, jotka rekisterin mukaan ovat kaupan eivätkä ole puutteessa eivätkä saatavuushäiriölistalla. Ei kerro apteekin varastosta.Vain group-riveillä.",
+    "reason": "The Finnish text now uses the Finnish site name Saatavuustutka and the name Päivittäinen kirjanpito for the daily ledger, as the other Finnish pages do. The statements stay."
+  },
+  {
+    "page": "data.html*",
+    "kind": "warning",
+    "text": "Shortage Radarin oma luokitus, ei Fimean kenttä. substitute: aineistosta löytyy vaihtokelpoinen pakkaus. no_alternative: ei löydy. nogroup: ei vaihtokelpoisuusryhmää. vet: eläinlääke. unknown: rekisterissä ei ole pakkausta tai sen tietueet ovat ryhmästä eri mieltä. Se ei kerro apteekin varastosta.",
+    "reason": "The Finnish text now uses the Finnish site name Saatavuustutka and the name Päivittäinen kirjanpito for the daily ledger, as the other Finnish pages do. The statements stay."
+  },
+  {
+    "page": "data.html*",
+    "kind": "warning",
+    "text": "Shortage Radarin oma luokitus, ei Fimean kenttä. substitute: aineistosta löytyy vaihtokelpoinen pakkaus. no_alternative: ei löydy. nogroup: ei vaihtokelpoisuusryhmää. vet: eläinlääke. unknown: rekisterissä ei ole pakkausta tai sen tietueet ovat ryhmästä eri mieltä. Se ei kerro apteekin varastosta. Vanhoilla riveillä critical tarkoittaa no_alternative.",
+    "reason": "The Finnish text now uses the Finnish site name Saatavuustutka and the name Päivittäinen kirjanpito for the daily ledger, as the other Finnish pages do. The statements stay."
+  },
+  {
+    "page": "data.html*",
+    "kind": "warning",
+    "text": "Shortage Radarin oma luokitus, ei Fimean kenttä. substitute: aineistosta löytyy vaihtokelpoinen pakkaus. no_alternative: ei löydy. nogroup: ei vaihtokelpoisuusryhmää. vet: eläinlääke. unknown: rekisterissä ei ole pakkausta tai sen tietueet ovat ryhmästä eri mieltä. Se ei kerro apteekin varastosta.Vain listalla vielä olevissa ilmoituksissa. Puuttuu listalta poistuneista.",
+    "reason": "The Finnish text now uses the Finnish site name Saatavuustutka and the name Päivittäinen kirjanpito for the daily ledger, as the other Finnish pages do. The statements stay."
+  },
+  {
+    "page": "research.html*",
+    "kind": "warning",
+    "text": "Tallennuksista voi jäädä siirtoja näkemättä: kahden tallennuksen välissä siirrettyä ja palautettua päivää ei nähdä. Ilmoitus päättyy, kun seuraavan tallennuksen yksikään rivi ei jatka sitä, ja myöhempi rivi lasketaan uudeksi ilmoitukseksi.",
+    "reason": "The Finnish text now uses the one word tilannekuva for a capture, as the rest of the site does. The statement stays the same."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "warning",
+    "text": "Tallenteiden välinen aika on tuntematonta aikaa.",
+    "reason": "Reworded in Finnish with the word tilannekuva: the days between captures are not known. The statement stays."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "warning",
+    "text": "The pharmacy cannot switch",
+    "reason": "A package with no substitution group in the data was labelled as one that the pharmacy cannot switch. The label now says what the data shows: no substitution group in the data, with the advice to ask the pharmacist or prescriber next to it."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "warning",
+    "text": "Tämä on tauon jälkeinen ensimmäinen tallenne, joten pakkaus on voinut olla listalla jo aiemmin.",
+    "reason": "The Finnish text now uses the one word tilannekuva for a capture, as the rest of the site does. The statement stays the same."
+  },
+  {
+    "page": "about.html*",
+    "kind": "warning",
+    "text": "Vanhemmassa historiassa on aukkoja. Päivät ovat tallennuspäiviä.",
+    "reason": "The Finnish text now uses the one word tilannekuva for a capture, as the rest of the site does. The statement stays the same."
+  },
+  {
+    "page": "about.html*",
+    "kind": "warning",
+    "text": "Vanhempi historia perustuu Internet Archiven tallenteisiin.",
+    "reason": "The Finnish text now uses the one word tilannekuva for a capture, as the rest of the site does. The statement stays the same."
   }
 ]

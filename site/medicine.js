@@ -136,7 +136,7 @@ function fillHistory() {
 function detailsMarkup(e) {
   const t = copy[language];
   const rows = [[t.substance, e.substances], [t.strength, strengthText(e)], [t.pack, packText(e)], [t.form, formText(e.form)], [t.formRaw, e.form], [t.group, groupName(e.atc)], ['ATC', e.atc], [t.company, e.Company], [t.vnr, e.NordicArticleNumber], [t.reported, e.DateOfTheNotification ? dateText(e.DateOfTheNotification) : '']];
-  return `<section class="panel det"><details class="hist-fold"><summary><h2>${esc(t.detailsTitle)}</h2>${uiIcon('chevron', 20)}</summary><dl class="details">${rows.filter(([, v]) => v).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></details></section>`;
+  return `<section class="panel det"><details class="hist-fold"><summary><h2>${esc(t.detailsTitle)}</h2>${uiIcon('chevron', 20)}</summary><dl class="details">${rows.filter(([, v]) => v).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>${language === 'fi' && e.substances ? `<p class="note">${esc(t.substanceNote)}</p>` : ''}</details></section>`;
 }
 // The one wording of a package's status: the label on the page and the pharmacy view show the same sentence.
 function statusText(e, status) {

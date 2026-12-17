@@ -594,7 +594,9 @@ test('home badge: "N changes" only when something is followed and has changes', 
 
 const BANNED_EN = [String.raw`\bavailab\w*`, String.raw`\bin stock\b`, String.raw`\bsuppl(y|ied|ies|ier)\w*`, String.raw`\bshortage ended\b`, String.raw`\bresolved\b`, String.raw`\bback on the market\b`, String.raw`\bsafe\w*`, String.raw`\bsubstitut\w*`, String.raw`\bended\b`, String.raw`\bfragile\b`].map(p => new RegExp(p, 'i'));
 const BANNED_FI = [String.raw`\bsaatavilla\b`, String.raw`\bsaatavuus\b`, String.raw`\bvarastossa\b`, String.raw`\bvarasto\w*`, String.raw`\btoimitu\w*`, String.raw`\bturvall\w*`, String.raw`\bkorva\w*`, String.raw`\bratkenn\w*`, String.raw`\bloppu\w*`, String.raw`\btakaisin markkinoilla\b`].map(p => new RegExp(p, 'i'));
-const violates = (text, list) => list.some(r => r.test(text));
+// The one sentence of a package that left the list (copy.myOff, copy.myChLeft) may name supply, because it says that leaving the list does not show it.
+const LEFT_LINE = /This does not show that supply has returned\.|Tämä ei osoita, että saatavuus on palautunut\./g;
+const violates = (text, list) => list.some(r => r.test(text.replace(LEFT_LINE, '')));
 const NEW_KEY = /^(follow[A-Z]|my[A-Z]|ptGoMy|title_my$|desc_my$)/;
 const SAMPLES = [['1 Dec 2026'], ['31 Oct 2026', '31 Dec 2026'], ['no estimate', '1 Mar 2027'], [1], [2], [7], ['Alpha 10 mg'], ['111111']];
 function newTexts(page, lang) {
@@ -636,6 +638,13 @@ test('the banned word scan fails on "available" and the other banned words, and 
   assert.equal(violates('unavailable', BANNED_EN), false);
 });
 
+test('every text that says a followed package is off the list also says that this does not show that supply returned', () => {
+  const page = makePage({page: 'x', storage: storageOf()});
+  load(page, ['i18n.js', 'lib.js']);
+  const line = {en: 'This does not show that supply has returned.', fi: 'Tämä ei osoita, että saatavuus on palautunut.'};
+  for (const lang of ['en', 'fi']) for (const key of ['myOff', 'myChLeft']) assert.ok(page.run(`copy.${lang}.${key}('1 Dec 2026')`).endsWith(line[lang]), `${lang} ${key}`);
+});
+
 test('everything the page prints, in both languages and every state, passes the scan', async () => {
   for (const lang of ['en', 'fi']) {
     const list = lang === 'en' ? BANNED_EN : BANNED_FI;
@@ -646,7 +655,7 @@ test('everything the page prints, in both languages and every state, passes the 
       page.doc.roots.my.all(e => e.tagName === 'BUTTON' && e.attrs.id === 'my-remove-all').forEach(b => b.click());
       const text = textOf(page).replace(/Alpha|Beta|Gamma|Delta/g, '');
       assert.equal(violates(text, list), false, `${lang}: ${text}`);
-      assert.ok(!/\bavailab|\bstock\b|\bsupply\b/i.test(text), text);
+      assert.ok(!/\bavailab|\bstock\b|\bsupply\b/i.test(text.replace(LEFT_LINE, '')), text);
     }
   }
 });

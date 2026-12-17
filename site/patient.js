@@ -123,7 +123,8 @@ function notListedRow(item, i) {
 // Names that are not on the list now: the sentences they share once, above a compact list.
 function notListedMarkup(items, first = 0) {
   const t = copy[language], shared = [t.ptNotListedNote, items.some(item => item.state === 'notlisted') ? t.pastNote : ''].filter(Boolean).join(' ');
-  return `<section class="pt-card pt-notlisted"><p class="pt-once">${esc(shared)}</p><ul class="pt-rows">${items.map((item, i) => notListedRow(item, first + i)).join('')}</ul></section>`;
+  const left = items.some(item => item.state === 'notlisted') ? `<p class="pt-once">${esc(t.mdLeftNote)}</p>` : '';
+  return `<section class="pt-card pt-notlisted"><p class="pt-once">${esc(shared)}</p>${left}<ul class="pt-rows">${items.map((item, i) => notListedRow(item, first + i)).join('')}</ul></section>`;
 }
 // The whole answer. What every card would repeat is written once: the ask (and the passed-start sentence) before the shortage cards, the source after all.
 function resultsMarkup(items) {

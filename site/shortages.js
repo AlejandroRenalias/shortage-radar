@@ -105,7 +105,7 @@ function draw() {
   const limited = Boolean(filters.q) && activeFilters() > 0;
   const none = limited ? `<p class="state">${esc(t.emptyFilteredSearch)} <button type="button" class="btn-quiet" id="clear-inline">${esc(t.clearFilters)}</button></p>`
     : `<p class="state">${esc(filters.q ? t.empty : t.emptyFiltered)}</p>` + status;
-  $('list').innerHTML = earlier.length ? `<p class="state past-note">${esc(t.pastNote)}</p>` + earlier.slice(0, visible).map(e => pastRow(e, 2)).join('')
+  $('list').innerHTML = earlier.length ? `<p class="state past-note">${esc(t.pastNote)}</p><p class="state past-note">${esc(t.mdLeftNote)}</p>` + earlier.slice(0, visible).map(e => pastRow(e, 2)).join('')
     : !items.length ? none : grouped ? items.slice(0, visible).map(x => critRow(x, now)).join('') : listTable(items.slice(0, visible), now, filters.sort ? null : statusTotals(items, now), true, sizes);
   $('more').hidden = visible >= items.length;
   $('more').parentElement.hidden = items.length <= PAGE_SIZE;

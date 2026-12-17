@@ -9,7 +9,7 @@ a question whose data cannot be used is null in r/summary.json, a `::warning::` 
     listed packs be so. Only human medicines. Whenever the data does not tell, the medicine does not count: a pack of a strength written in
     another way, a pack without a form, a pack the register does not know, the same ATC code under another substance number. A false
     "no other pack" is worse than a missed one.
-`b` Do the estimated end dates hold? Totals only: no company, medicine or group.
+`b` How long after the estimated end date do notices leave the list? Totals only: no company, medicine or group.
     One listing period for each package (an absence of MERGE_DAYS days or less does not split it) in the captures after the last long gap.
     The estimate is the first end date the archive shows for the period; periods count when that date is not before the first sight and at
     least WINDOW_DAYS days before the latest capture. The outcome compares the estimate with the first capture without the package; a package

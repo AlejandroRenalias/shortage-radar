@@ -136,7 +136,7 @@ const QUESTIONS = [
       el('span', 'rs-val', t.rsBValue(percent(k, b.n), n(k))));
     const rows = add(el('ul', 'rs-rows'), outcome(t.rsBWithin, b.within, t.rsBWithinFact(n(b.within_after))),
       outcome(t.rsBLater, b.later, b.later ? t.rsBLaterFact(n(b.later_listed), n(b.median_late)) : ''), outcome(t.rsBEarlier, b.earlier, ''));
-    return [el('p', 'rs-answer', t.rsBAnswer(percent(b.within, b.n))), el('p', 'rs-warn', t.rsBNotProof),
+    return [el('p', 'rs-warn', t.rsBNotProof), el('p', 'rs-answer', t.rsBAnswer(percent(b.within, b.n))),
       el('p', 'rs-counts', t.rsBShort(n(b.n), shortDate(b.from, year), dateText(b.to))), rows,
       method([t.rsBHow, t.rsBWindow(dateText(b.first_capture), dateText(b.last_capture))])];
   }},

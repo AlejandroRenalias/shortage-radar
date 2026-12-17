@@ -19,7 +19,7 @@ MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 
 
 TEXT = {
     'en': {
-        'lang': 'en', 'file': 'feed.xml', 'title': 'Shortage Radar — Finland: changes',
+        'lang': 'en', 'file': 'feed.xml', 'author': 'Shortage Radar', 'title': 'Shortage Radar — Finland: changes',
         'rights': 'Data: Finnish Medicines Agency Fimea, CC BY 4.0. Selected, joined and transformed.',
         'subtitle': 'Up to 200 observed changes: medicine shortages that appeared on or left the Fimea list in the last 14 days, and medicines that newly have no interchangeable package found in the data. Changes across a gap of more than 14 days between captures are left out.',
         'new': 'New on the list', 'left': 'Left the list', 'unknown': 'Unnamed package', 'company': 'Company',
@@ -33,15 +33,15 @@ TEXT = {
         'unobserved': lambda a, b: f'Not observed between {a} and {b}.',
     },
     'fi': {
-        'lang': 'fi', 'file': 'feed-fi.xml', 'title': 'Saatavuustutka — Suomi: muutokset',
-        'rights': 'Aineisto: Lääkealan turvallisuus- ja kehittämiskeskus Fimea, CC BY 4.0. Aineistoa on valittu, yhdistetty ja muokattu.',
+        'lang': 'fi', 'file': 'feed-fi.xml', 'author': 'Saatavuustutka', 'title': 'Saatavuustutka — Suomi: muutokset',
+        'rights': 'Aineisto: Lääkealan turvallisuus- ja kehittämiskeskus Fimea, CC BY 4.0. Aineistoa on valikoitu, yhdistetty ja muokattu.',
         'subtitle': 'Enintään 200 havaittua muutosta: Fimean listalle tulleet ja siltä poistuneet lääkkeiden saatavuushäiriöt viimeisen 14 päivän aikana sekä lääkkeet, joille aineistosta ei enää löydy vaihtokelpoista pakkausta. Muutoksia, joiden kohdalla tilannekuvien väli on yli 14 päivää, ei ole mukana.',
         'new': 'Uusi listalla', 'left': 'Poistui listalta', 'unknown': 'Nimetön pakkaus', 'company': 'Yritys',
         'since': 'Ilmoitettu alkamispäivä', 'end': 'Arvioitu päättymispäivä', 'notified': 'Ilmoituspäivä', 'none': 'ei ilmoitettu',
         'first_seen': lambda day, after: f'Havaittu ensimmäisen kerran tilannekuvassa {day}' + (f' (ei ollut tilannekuvassa {after})' if after else '') + '.',
         'last_seen': lambda last, day: f'Viimeksi listalla tilannekuvassa {last}; ei enää tilannekuvassa {day}. Listalta poistuminen ei todista, että lääkettä on taas saatavilla.',
         'critical': 'Aineistosta ei löydy vaihtokelpoista pakkausta',
-        'critical_when': lambda day, after: f'Tilannekuvassa {day} (ei vielä tilannekuvassa {after}) tarkistus ei löytänyt tämän vaihtokelpoisuusryhmän muuta tarkistuksen täyttävää pakkausta. Pakkaus täyttää tarkistuksen, kun se on kaupan kaupanolopäivien mukaan eikä ole tuon tilannekuvan saatavuushäiriölistalla; rekisterin omat merkinnät otetaan huomioon vain rekisterin omana päivänä.',
+        'critical_when': lambda day, after: f'Tilannekuvassa {day} (ei vielä tilannekuvassa {after}) tarkistus ei löytänyt tämän vaihtokelpoisuusryhmän muuta tarkistuksen täyttävää pakkausta. Pakkaus täyttää tarkistuksen, kun se on kaupan olon päivämäärien mukaan eikä ole tuon tilannekuvan saatavuushäiriölistalla; rekisterin omat merkinnät otetaan huomioon vain rekisterin omana päivänä.',
         'critical_advice': 'Kysy apteekista tai lääkäriltä, ennen kuin lääkkeesi loppuu. Tieto kaupan olosta tulee lääkerekisteristä, eikä se kerro apteekin varastosta.',
         'listed': 'Saatavuushäiriölistalla olevat pakkaukset',
         'unobserved': lambda a, b: f'Ei havaintoja välillä {a}–{b}.',
@@ -148,7 +148,7 @@ def feeds(es, snapshots, history, critical=()):
         parts = ['<?xml version="1.0" encoding="utf-8"?>', f'<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="{lang}">',
                  f'<id>{FEED_ID_URL}{t["file"]}</id>', f'<title>{escape(t["title"])}</title>', f'<subtitle>{escape(t["subtitle"])}</subtitle>',
                  f'<updated>{latest}T00:00:00Z</updated>', f'<link rel="self" type="application/atom+xml" href="{SITE_URL}{t["file"]}"/>', f'<link rel="alternate" type="text/html" href="{SITE_URL}"/>',
-                 '<author><name>Shortage Radar</name>' + f'<uri>{SITE_URL}</uri></author>', '<rights>' + t['rights'] + '</rights>']
+                 f'<author><name>{t["author"]}</name>' + f'<uri>{SITE_URL}</uri></author>', '<rights>' + t['rights'] + '</rights>']
         for day, kind, e in entries:
             if kind == 'critical':
                 title, body = _critical_text(e, lang)

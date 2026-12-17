@@ -77,13 +77,13 @@ def test_each_page_has_one_h1_a_skip_link_main_and_its_own_canonical_and_csp():
 
 def test_home_headline_carries_the_count_and_search_goes_to_the_list():
     html = render_pages(749)['professionals.html']
-    assert 'Fimea’s list: 749 packages in shortage now.' in html
+    assert 'Fimea’s list: 749 packages with a reported shortage now.' in html
     assert 'data-count="749"' in html
     assert 'action="shortages.html" method="get"' in html and 'name="q"' in html
-    assert 'Fimea’s list: 1 package in shortage now.' in render_pages(1)['professionals.html']
+    assert 'Fimea’s list: 1 package with a reported shortage now.' in render_pages(1)['professionals.html']
     # Packages expected within two weeks are named apart from the ones short now.
     html = render_pages(714, soon=43)['professionals.html']
-    assert '>Fimea’s list: 714 packages in shortage now, 43 more expected to start within 2 weeks.</h1>' in html and 'data-soon="43"' in html
+    assert '>Fimea’s list: 714 packages with a reported shortage now, 43 more expected to start within 2 weeks.</h1>' in html and 'data-soon="43"' in html
     assert html.index('id="hero-label"') < html.index('id="hero-answer"')
     assert 'Our reading of Fimea’s register, not a stock check.' in html
 
@@ -352,7 +352,7 @@ def test_static_home_carries_no_status_count_and_no_digits_in_the_card():
     html = render_pages(736, None, None, 36, '2026-11-30')['index.html']
     assert '<p class="pt-count" id="pt-count"></p>' in html
     extra = html[html.index('id="pt-extra"'):html.index('<details')]
-    assert 'in shortage now' not in html and 'expected to start' not in html and 'data-count' not in extra
+    assert 'reported shortage now' not in html and 'expected to start' not in html and 'data-count' not in extra
     # The card and the shortcuts have no digits in their text, so no build number can appear before JavaScript fills the card.
     assert re.search(r'\d', re.sub(r'<[^>]+>', '', extra)) is None
     # The card starts hidden, so no empty box shows while the data loads, without JavaScript, or when summary.json fails.

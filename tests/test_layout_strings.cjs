@@ -95,7 +95,7 @@ test('the medicine page keeps every sentence for a listed, upcoming and left pac
 
 const GROUP_LINES = {
   en: ['On Fimea’s shortage list of 25 Nov 2026', '(register of 24 Nov 2026)', 'This is not a stock check. Ask your pharmacy.', 'Fimea shortage list of 25 Nov 2026. Register of 24 Nov 2026.', 'On Fimea’s shortage list', 'Not on Fimea’s shortage list'],
-  fi: ['Fimean saatavuushäiriölistalla 25.11.2026', '(rekisteri 24.11.2026)', 'Sivu ei näytä apteekkien varastotietoja. Kysy apteekista.', 'Fimean saatavuushäiriölista 25.11.2026. Rekisteri 24.11.2026.', 'Fimean saatavuushäiriölistalla', 'Ei Fimean saatavuushäiriölistalla']
+  fi: ['Fimean 25.11.2026 päivätyllä saatavuushäiriölistalla', '(rekisteri 24.11.2026)', 'Sivu ei näytä apteekkien varastotietoja. Kysy apteekista.', 'Fimean saatavuushäiriölista 25.11.2026. Rekisteri 24.11.2026.', 'Fimean saatavuushäiriölistalla', 'Ei Fimean saatavuushäiriölistalla']
 };
 
 test('the group page keeps its dates, its one stock line and the narrow-group warnings, with neutral marks', () => {

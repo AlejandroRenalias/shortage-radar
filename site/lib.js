@@ -468,7 +468,7 @@ function sizeTexts(c) {
   const t = copy[language];
   const unsure = c.atLeast ? t.sizeAtLeast(c.confirmed || 1) : c.open ? t.sizeNoneConfirmed : t.sizeUnsure;
   const main = {noswitch: t.sizeNoSwitch, none: t.sizeNone, unsure, one: t.sizeOne, many: t.sizeMany}[c.key];
-  const note = c.open ? t.sizePossible : c.key === 'none' ? (c.other ? t.sizeElsewhere(c.other) : '') : c.company === 'one' ? t.sizeOneCompany : c.company === 'several' ? t.sizeSeveral : '';
+  const note = c.key === 'noswitch' ? t.sizeNoGroupNote : c.open ? t.sizePossible : c.key === 'none' ? (c.other ? t.sizeElsewhere(c.other) : '') : c.company === 'one' ? t.sizeOneCompany : c.company === 'several' ? t.sizeSeveral : '';
   return {main, note};
 }
 // Strengths of one medicine side by side: "10/20/30 mg" when they share a unit, else listed in order.

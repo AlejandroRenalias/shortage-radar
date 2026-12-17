@@ -60,6 +60,7 @@ SHARED = {
     'estimatePassed': 'Arviopäivä on ohi',
     'company': 'Yritys',
     'substance': 'Vaikuttava aine',
+    'substanceNote': 'Vaikuttavan aineen nimi on rekisterin englanninkielinen nimi.',
     'strength': 'Vahvuus',
     'form': 'Lääkemuoto',
     'pack': 'Pakkauskoko',
@@ -219,6 +220,13 @@ def spec(e):
     return values
 
 
+def pack_name(s):
+    """The strength and the pack of a package for a heading or a link. A pack text equal to the strength (a vial of 10 mg whose pack size is
+    "10 mg") is not repeated: it does not give the number of units, and the Pakkauskoko row still shows it as the register has it."""
+    same = lambda text: ' '.join(text.replace('\u00a0', ' ').lower().split())
+    return s['strength'] if same(s['pack']) == same(s['strength']) else f"{s['strength']}, {s['pack']}"
+
+
 def unquoted(html):
     """A block that search results must not quote. Each block of .med-single gets its own, so the grid's gaps stay as they are."""
     return f'<div data-nosnippet>{html}</div>'
@@ -254,11 +262,11 @@ def package_html(vnr, notices, day):
     first = one_per_vnr(notices)[0]
     others = sorted((e for e in notices if e is not first), key=lambda e: (e.get('Valid') != 'K', e.get('UnavailableFrom', ''), e.get('Company', '')))
     s = spec(first)
-    body = (f'<h2>{escape(first["name"])} {escape(s["strength"])}, {escape(s["pack"])}</h2>'
+    body = (f'<h2>{escape(first["name"])} {escape(pack_name(s))}</h2>'
             '<dl class="pt-dates">' + row(T['strength'], s['strength']) + row(T['form'], s['form']) + row(T['pack'], s['pack'])
             + row(T['substance'], s['substances']) + row(T['vnr'], s['vnr']) + '</dl>' + notice_html(first, day))
     body += ''.join(f'<h3>{T["otherNotice"]}</h3>{notice_html(e, day)}' for e in others)
-    link_text = f'{T["mdPackagePage"]}: {first["name"]} {s["strength"]}, {s["pack"]} (VNR {vnr})'
+    link_text = f'{T["mdPackagePage"]}: {first["name"]} {pack_name(s)} (VNR {vnr})'
     return f'<section class="panel" data-nosnippet>{body}<p class="group-link"><a href="../medicine.html?vnr={s["vnr"]}">{escape(link_text)}</a></p></section>'
 
 
@@ -289,6 +297,7 @@ def listed_body(entry, mine, day, unknown=False):
     passed = any(e.get('Valid') == 'E' and e.get('UnavailableFrom', '') < day for e in mine)
     return (unquoted(f'<p class="grp-summary">{escape(lead)}</p>') + unquoted(f'<p class="grp-stock">{T["histLeftNote"]}</p>')
             + unquoted(f'<p class="note">{shown} Päättymispäivä on yrityksen arvio.</p>')
+            + unquoted(f'<p class="note">{T["substanceNote"]}</p>')
             + (unquoted(f'<p class="note">{T["startPassed"]}</p>') if passed else '')
             + ''.join(package_html(v, by_vnr[v], day) for v in sorted(by_vnr, key=order)))
 
@@ -298,7 +307,8 @@ def archive_links(past):
     items = []
     for e in past:
         vnr = e['NordicArticleNumber']
-        parts = [x for x in (strength_label(e.get('strength', ''), 'fi'), (e.get('pack_label') or {}).get('fi', '')) if x]
+        strength, pack = strength_label(e.get('strength', ''), 'fi'), (e.get('pack_label') or {}).get('fi', '')
+        parts = [x for x in (strength, '' if ' '.join(pack.lower().split()) == ' '.join(strength.lower().split()) else pack) if x]
         text = f"{T['pastOpen']}: {e['name']} {', '.join(parts)} (VNR {vnr})"
         items.append(f'<li><a href="../medicine.html?vnr={escape(vnr)}">{escape(text)}</a></li>')
     return f'<section class="panel" data-nosnippet><h2>Aiemmin listalla olleet pakkaukset</h2><ul class="links">{"".join(items)}</ul></section>' if items else ''

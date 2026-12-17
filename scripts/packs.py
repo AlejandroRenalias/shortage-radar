@@ -73,7 +73,9 @@ def name_with_strength(name, strength, lang, pack=''):
     """The medicine name followed by its strength, unless the name or the pack label already starts with it."""
     label = strength_label(strength, lang)
     pack, own = (pack or '').lower(), label.lower()
-    if not label or (pack.startswith(own) and not re.match(r'[^\W_]|[.,]', pack[len(own):len(own) + 1])) or own in (name or '').lower():
+    # A name that holds the strength with a decimal point ("4.25 %") already has it as the label's decimal comma ("4,25 %").
+    point = lambda text: re.sub(r'(?<=\d),(?=\d)', '.', text)
+    if not label or (pack.startswith(own) and not re.match(r'[^\W_]|[.,]', pack[len(own):len(own) + 1])) or point(own) in point((name or '').lower()):
         return name or ''
     return f'{name} {label}' if name else label
 
