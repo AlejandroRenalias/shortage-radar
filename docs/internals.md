@@ -168,7 +168,7 @@ The site is static and has five pages in the main menu (the medicine and group p
 | Trends (Tilastot) | `trends.html` | Count over time, this week, groups, earliest reported starts, groups newly without an interchangeable package in the data, the recorded impact counts, the end dates that changed and a citation. |
 | About (Tietoa) | `about.html` | What a shortage is, what to do, substitution groups, what the impact label means and its limits, how the data works, limits, downloads, privacy and licence. |
 
-The pages are built by `scripts/pages.py`, which writes the shared header and footer once into every page, and `scripts/build.py` runs it with the data. The generated pages are not committed. Browser code is in `site/`: `i18n.js` holds all text, `lib.js` the shared code (search, dates, the package card, filters, the timeline model, page set-up) and one script for each page. Form pictograms are drawn in `lib.js`. The font is Atkinson Hyperlegible Next, hosted in `site/fonts`; its digits are replaced by Public Sans digits (a 3 KB subset under the same family name) because Atkinson's zero is slashed and reads as a letter in dates and doses.
+The pages are built by `scripts/pages.py`, which writes the shared header and footer once into every page, and `scripts/build.py` runs it with the data. The generated pages are not committed. Browser code is in `site/`: `i18n.js` holds all text, `lib.js` the shared code (search, dates, the package card, filters, the timeline model, page set-up) and one script for each page. Form pictograms are drawn in `lib.js`. The fonts are Figtree (text) and Literata (headings and medicine names), hosted in `site/fonts`; `docs/DESIGN.md` says where each is used.
 
 ## Hosting
 

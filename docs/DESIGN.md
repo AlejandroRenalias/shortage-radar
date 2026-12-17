@@ -55,7 +55,7 @@ A box that warns on the professional page (no interchangeable package) uses `--s
 
 ## Type
 
-Headings and medicine names: **Literata** (`--head`), weight 600, names 700. Everything else: **Figtree** (`--font`). Both are self-hosted (`site/fonts`, SIL Open Font License), latin and latin-ext, `font-display:swap`, each address versioned with `?v=`.
+Headings and medicine names: **Literata** (`--head`), weight 600, names 700. Everything else: **Figtree** (`--font`). Both are self-hosted (`site/fonts`, SIL Open Font License), latin and latin-ext, `font-display:swap`; the published style sheet names each font file by the hash of its content (`figtree-latin.<hash>.woff2`, `scripts/assets.py`).
 
 | Text | Size | Line height |
 |---|---|---|
