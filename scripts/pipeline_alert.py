@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 
+from site_url import SITE_URL
 
 MEANING = {
     'check-date': 'the date of the successful check could not be stored in data/source/last-check.json, so Cloudflare Pages keeps the old date (see the run log)',
@@ -14,6 +15,7 @@ MEANING = {
     'data-validation': 'a daily check of the ledger failed (scripts/validate_daily.py); the run log names the check and the rows; no data was changed or deleted',
     'vnr-check': 'a number on the shortage list is in a register case that the package matching can get wrong, or the check failed (scripts/vnr_check.py; the run log names the VNR and the case); publication is not affected',
     'source-stale': 'a Fimea source file is more than 2 days old: the shortage file (Last-Modified) or the basic register (Ajopvm); the site shows a banner',
+    'live-site': f'the published site ({SITE_URL}) is older than main or cannot be read (scripts/live_site.py; the run log says which date). Cloudflare Pages builds outside GitHub Actions, so a failed build shows only here; look at the deployments of the Cloudflare Pages project',
 }
 
 

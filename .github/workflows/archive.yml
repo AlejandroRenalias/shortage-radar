@@ -41,6 +41,7 @@ jobs:
       vnr_check: ${{ steps.vnr_check.outcome == 'failure' && 'error' || steps.vnr_check.outputs.status }}
       kanta_check: ${{ steps.kanta_check.outputs.status }}
       check_date: ${{ steps.record_date.outcome }}
+      live_site: ${{ steps.live_site.outcome == 'failure' && 'error' || steps.live_site.outputs.status }}
     steps:
       # The tip of the branch, not the commit that started the run: a queued run or a rerun must build on the data that earlier
       # runs pushed. Without `ref`, checkout takes the triggering commit.
@@ -50,6 +51,13 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
+      - name: Check that the published site carries the data of main
+        # Cloudflare Pages builds outside GitHub Actions, so no run fails when its build fails (scripts/live_site.py). This step reads the checkout
+        # before the run changes anything, so it compares the site with data pushed by earlier runs. It stops nothing; the alert job opens or closes the live-site entry.
+        id: live_site
+        continue-on-error: true
+        timeout-minutes: 3
+        run: python scripts/live_site.py
       - name: Check and archive source
         id: check
         env:
@@ -295,6 +303,12 @@ jobs:
           RESULT: ${{ needs.archive.result == 'success' && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') && 'success' || 'failure' }}
         run: |
           python scripts/pipeline_alert.py
+          # The published site: older than main, unreadable or a step that failed opens the live-site entry; current closes it; unknown (main changed
+          # within the hour) or a step that did not run leaves it as it is. Not tied to the archive result: the step runs before the archive.
+          case '${{ needs.archive.outputs.live_site }}' in
+            behind|down|error) PIPELINE=live-site RESULT=failure python scripts/pipeline_alert.py ;;
+            current) PIPELINE=live-site RESULT=success python scripts/pipeline_alert.py ;;
+          esac
           # The Kanta job has an entry of its own; a time-out reads as cancelled, so everything but success and skipped is a failure.
           if [ '${{ needs.kanta.result }}' != skipped ]; then PIPELINE=kanta RESULT=${{ needs.kanta.result == 'success' && needs.kanta.outputs.saved == 'success' && 'success' || 'failure' }} python scripts/pipeline_alert.py; fi
           if [ '${{ needs.archive.result }}' = success ]; then

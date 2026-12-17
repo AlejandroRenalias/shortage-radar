@@ -423,13 +423,19 @@ def end_date_changes(all_events, history):
     return {'current': len(current), 'changed': changed, 'from': days[0], 'to': days[-1], 'max_gap_days': MAX_GAP_DAYS}
 
 
-def load_snapshots():
-    """Own daily snapshots, plus imported captures for dates they do not cover."""
-    folder = ROOT / 'data/snapshots'
+def snapshot_paths(root=None):
+    """{day: path} of the captures a build reads (own daily snapshots, plus imported captures for dates they do not cover), and the imported days.
+    The newest day is the `snapshot_date` of the build; scripts/live_site.py reads it here."""
+    folder = (root or ROOT) / 'data/snapshots'
     own = {p.stem: p for p in folder.glob('????-??-??.txt')}
     earlier = {p.stem: p for p in (folder / 'imported').glob('????-??-??.txt') if p.stem not in own}
-    paths = {**earlier, **own}
-    return [(day, read_snapshot(paths[day])) for day in sorted(paths)], set(earlier)
+    return {**earlier, **own}, set(earlier)
+
+
+def load_snapshots():
+    """Own daily snapshots, plus imported captures for dates they do not cover."""
+    paths, earlier = snapshot_paths()
+    return [(day, read_snapshot(paths[day])) for day in sorted(paths)], earlier
 
 
 def read_triage_counts():
