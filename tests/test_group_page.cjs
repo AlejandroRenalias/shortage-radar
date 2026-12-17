@@ -38,7 +38,7 @@ test('the group page has the same text keys in English and Finnish, and the fixe
   assert.equal(run('copy.fi.grpAlt1'), 'Suppea ryhmä. Aineistosta löytyy yksi muu vaihtokelpoinen pakkaus.');
   assert.equal(run('copy.en.grpOnList'), 'On Fimea’s shortage list');
   assert.equal(run('copy.en.grpOffList'), 'Not on Fimea’s shortage list');
-  assert.equal(run('copy.en.grpUnknown')('25 Nov 2026'), 'In Fimea’s shortage list of 25 Nov 2026 no package of this group is listed. This does not show if the pharmacy has it.');
+  assert.equal(run('copy.en.grpUnknown')('25 Nov 2026'), 'Fimea’s shortage list of 25 Nov 2026 has no package of this group. This does not show if the pharmacy has it.');
   assert.equal(run('copy.en.grpInvalid'), 'This link does not hold a valid group code. Check the link, or search the shortage list.');
   assert.equal(run('copy.en.grpCoverage')('25 Nov 2026', '24 Nov 2026'), 'Fimea shortage list of 25 Nov 2026. Register of 24 Nov 2026.');
   // No word that makes a dated list read as today's: "Today only", "now".
@@ -97,7 +97,7 @@ test('0 alternatives, exactly 1, many, and all from one company each get their o
   assert.match(text(many), /On Fimea’s shortage list of 25 Nov 2026: 1 package of this group\. 4 other interchangeable packages found in the data \(register of 24 Nov 2026\), from 2 companies\./);
   assert.doesNotMatch(text(many), /on the market/);
   assert.equal(run('copy.en.grpSummary')(2, 0, 0, '25 Nov 2026', '24 Nov 2026'), 'On Fimea’s shortage list of 25 Nov 2026: 2 packages of this group. 0 other interchangeable packages found in the data (register of 24 Nov 2026).');
-  assert.equal(run('copy.fi.grpSummary')(2, 5, 3, '25.11.2026', '24.11.2026'), 'Fimean saatavuushäiriölistalla 25.11.2026: ryhmästä 2 pakkausta. Aineistosta löytyy 5 muuta vaihtokelpoista pakkausta (rekisteri 24.11.2026), 3 yritykseltä.');
+  assert.equal(run('copy.fi.grpSummary')(2, 5, 3, '25.11.2026', '24.11.2026'), 'Fimean 25.11.2026 päivätyllä saatavuushäiriölistalla: ryhmästä 2 pakkausta. Aineistosta löytyy 5 muuta vaihtokelpoista pakkausta (rekisteri 24.11.2026), 3 yritykseltä.');
 });
 
 test('rows: name, strength, pack, company, VNR, a plain mark, listed first; only a package with a page links to it', () => {
@@ -146,7 +146,7 @@ test('a long group shows every listed package and the first others, the rest ope
 
 test('a well-formed code that is not in the data gets a dated answer; an invalid address gets a check-the-link message and no shortage claim', () => {
   const absent = page(null, 'en', '9999').html;
-  assert.match(text(absent), /In Fimea’s shortage list of 25 Nov 2026 no package of this group is listed\. This does not show if the pharmacy has it\./);
+  assert.match(text(absent), /Fimea’s shortage list of 25 Nov 2026 has no package of this group\. This does not show if the pharmacy has it\./);
   assert.match(absent, /<h1 class="grp-title">Group 9999<\/h1>/);
   assert.match(text(page(null, 'fi', '9999').html), /Fimean 25\.11\.2026 päivätyllä saatavuushäiriölistalla ei ole yhtään tämän ryhmän pakkausta\./);
   const long = '0052' + '1'.repeat(500);
@@ -181,7 +181,7 @@ function flow({shardAnswer, lang = 'en', g = '0733', during}) {
     return text(root.innerHTML);
   }};
 }
-const ABSENT_EN = /no package of this group is listed/, WITHHELD_EN = /We cannot show this group page now\./;
+const ABSENT_EN = /has no package of this group/, WITHHELD_EN = /We cannot show this group page now\./;
 
 test('nothing is rendered until the group file has arrived; a language switch meanwhile shows no result', async () => {
   const seen = [];

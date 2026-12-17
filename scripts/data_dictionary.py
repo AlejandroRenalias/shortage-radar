@@ -67,7 +67,7 @@ IMPACT = 'substitute · no_alternative · nogroup · vet · unknown'
 SIZE_VALUES = 'same_size · other_size_only · none · unknown'
 IMPACT_MEANING = ('Shortage Radar’s own label, not a Fimea field. substitute: an interchangeable package is found in the data. no_alternative: none is found. '
                   'nogroup: no substitution group. vet: veterinary medicine. unknown: the register does not have the package, or its records for it disagree on the group. It does not tell pharmacy stock.',
-                  'Shortage Radarin oma luokitus, ei Fimean kenttä. substitute: aineistosta löytyy vaihtokelpoinen pakkaus. no_alternative: ei löydy. '
+                  'Saatavuustutkan oma luokitus, ei Fimean kenttä. substitute: aineistosta löytyy vaihtokelpoinen pakkaus. no_alternative: ei löydy. '
                   'nogroup: ei vaihtokelpoisuusryhmää. vet: eläinlääke. unknown: rekisterissä ei ole pakkausta tai sen tietueet ovat ryhmästä eri mieltä. Se ei kerro apteekin varastosta.')
 SIZE_MEANING = ('Whether an alternative of the same pack size is found (Kela’s substitution codes). other_size_only does not mean that the package cannot be substituted. unknown: it cannot be told.',
                 'Löytyykö samankokoinen vaihtopakkaus (Kelan substituutiokoodit). other_size_only ei tarkoita, ettei pakkausta voi vaihtaa. unknown: ei voida päätellä.')
@@ -478,7 +478,7 @@ COUNTS = [
     F('on_market_human', 'int', ('On the market, for people.', 'Kaupan olevat ihmislääkepakkaukset.'), _ONLY_COMPANY),
     F('on_market_vet', 'int', ('On the market, veterinary.', 'Kaupan olevat eläinlääkepakkaukset.'), _ONLY_COMPANY),
     F('group', 'code', GROUP, _ONLY_GROUP),
-    F('alternatives', 'int', ('The value of the ledger rows of the day for the group: ' + OTHERS[0][0].lower() + OTHERS[0][1:], 'Päiväkirjan saman päivän ryhmän rivien arvo: ' + OTHERS[1][0].lower() + OTHERS[1][1:]), _ONLY_GROUP),
+    F('alternatives', 'int', ('The value of the ledger rows of the day for the group: ' + OTHERS[0][0].lower() + OTHERS[0][1:], 'Päivittäisen kirjanpidon saman päivän ryhmän rivien arvo: ' + OTHERS[1][0].lower() + OTHERS[1][1:]), _ONLY_GROUP),
     F('holders_on_market', 'int', ('Different holders with a package of the group on the market, counted as in on_market. A package without a named holder adds none.', 'Eri haltijat, joilla on ryhmän pakkaus kaupan, laskettuna kuten on_market. Pakkaus ilman nimettyä haltijaa ei lisää haltijoita.'), ('Only in group rows. Missing in earlier days: not recorded.', 'Vain group-riveillä. Puuttuu aiemmilta päiviltä: ei tallennettu.')),
     F('holders_not_in_shortage', 'int', ('Different holders with a package of the group that meets the rule of alternatives: on the market, not flagged short in the register and not on the shortage list. A package without a named holder adds none.', 'Eri haltijat, joilla on ryhmän pakkaus, joka täyttää vaihtoehtojen ehdon: kaupan, ei rekisterissä puutteeksi merkitty eikä saatavuushäiriölistalla. Pakkaus ilman nimettyä haltijaa ei lisää haltijoita.'), ('Only in group rows. Missing in earlier days: not recorded.', 'Vain group-riveillä. Puuttuu aiemmilta päiviltä: ei tallennettu.')),
     F('vnr', 'vnr', VNR, ('Only in unknown rows.', 'Vain unknown-riveillä.'), optional=True),

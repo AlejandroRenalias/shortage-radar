@@ -58,7 +58,7 @@ test('each row states the same-size count, and the company only when it is certa
   assert.deepEqual(page.cell('100003'), ['Same size: 1 interchangeable pack', 'From one company']);
   assert.deepEqual(page.cell('100004'), ['Same size: 2 or more', 'From one company']);
   assert.deepEqual(page.cell('100005'), ['Same size: 2 or more', 'From several companies']);
-  assert.deepEqual(page.cell('100006'), ['The pharmacy cannot switch']);
+  assert.deepEqual(page.cell('100006'), ['No substitution group in the data', 'Ask your pharmacist or prescriber what options are possible.']);
   assert.deepEqual(page.cell('100007'), ['Pack size cannot be compared']);
   assert.deepEqual(page.cell('100008'), ['Same size: at least 1 interchangeable pack']);
   assert.deepEqual(page.cell('100012'), ['Same size: 1 interchangeable pack']);   // a confirmed single one, no company count
@@ -76,7 +76,7 @@ test('each row states the same-size count, and the company only when it is certa
 test('the filter counts ongoing human medicines, keeps the other filters in its links and lists what it counted', async () => {
   const page = await listPage(EVENTS, {search: '?status=now'});
   assert.equal(page.get('size-filter').hidden, false);
-  assert.deepEqual(page.links.map(a => a.textContent), ['All', 'None (2)', 'One (2)', 'Two or more (2)', 'Cannot switch (1)']);
+  assert.deepEqual(page.links.map(a => a.textContent), ['All', 'None (2)', 'One (2)', 'Two or more (2)', 'No group (1)']);
   assert.equal(page.links[0].attrs['aria-current'], 'true');
   assert.equal(page.links[1].attrs.href, 'shortages.html?status=now&size=none');
   page.choose('none');
@@ -118,8 +118,8 @@ test('the card of the medicine page says the same, and nothing when the data is 
   const text = (e, status = 'now', known = true) => ctx.card(e, status, '', known).replace(/<[^>]+>/g, '').replace(/ /g, ' ');
   assert.match(text(EVENTS[1]), /Samassa koossa: ei vaihtopakkausta · Muussa koossa: 3/);
   assert.match(text(EVENTS[2]), /Samassa koossa: 1 vaihtopakkaus · Yhdeltä yritykseltä/);
-  assert.match(text(EVENTS[5]), /Apteekki ei voi vaihtaa/);
-  for (const html of [text(EVENTS[1], 'now', false), text(EVENTS[1], 'left'), text(EVENTS[9]), text(EVENTS[10])]) assert.doesNotMatch(html, /Samassa koossa|Apteekki ei voi/);
+  assert.match(text(EVENTS[5]), /Ei vaihtokelpoisuusryhmää aineistossa · Kysy apteekista tai lääkkeen määrääjältä, mitkä vaihtoehdot ovat mahdollisia\./);
+  for (const html of [text(EVENTS[1], 'now', false), text(EVENTS[1], 'left'), text(EVENTS[9]), text(EVENTS[10])]) assert.doesNotMatch(html, /Samassa koossa|Ei vaihtokelpoisuusryhmää/);
 });
 
 // The whole medicine page: the card, the panel and its folded text make one claim.

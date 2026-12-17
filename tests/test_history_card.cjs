@@ -85,13 +85,13 @@ test('the fixed sentences say what they must', () => {
   const en = run(ctx, 'copy.en');
   assert.equal(en.histTitle, 'History on Fimea’s list');
   assert.equal(en.histLeftNote, 'This does not show if the pharmacy has it.');
-  assert.equal(en.histUnknown, 'Days between captures are unknown time.');
+  assert.equal(en.histUnknown, 'The days between captures are not known.');
   assert.equal(en.histTimes(1), 'At least 1');
   assert.equal(en.histTimes(3), 'At least 3');
   assert.equal(en.histEarlier1('18 Nov 2024'), 'Earlier: one capture on 18 Nov 2024.');
   assert.equal(en.histCover(32, '15 Sep 2026', '30 Nov 2026'), 'Archive: 32 captures from 15 Sep 2026 to 30 Nov 2026.');
   assert.equal(en.histCoverShort(32, '15 Sep', '30 Nov 2026'), '32 captures, 15 Sep to 30 Nov 2026');
-  assert.equal(run(ctx, "copy.fi.histCoverShort(32, '15.9.', '30.11.2026')"), '32 tallennetta, 15.9.–30.11.2026');
+  assert.equal(run(ctx, "copy.fi.histCoverShort(32, '15.9.', '30.11.2026')"), '32 tilannekuvaa, 15.9.–30.11.2026');
   assert.equal(en.histEndShort(3, 2, 1), 'Changed 3 times (2 later, 1 earlier)');
   assert.equal(en.histEndNoneShort, 'No change seen');
   assert.equal(en.histMore, 'About these numbers');
@@ -235,7 +235,7 @@ test('a whole answer shows the card once, in the page language; a language chang
   assert.doesNotMatch(more, /<details[^>]* open/, 'closed by default');
   for (const part of ['Already on the list in the first capture of the archive. When that listing began is unknown.', 'A new period is counted only when the package is listed again after a capture without it. This is not a count of company reports.',
     'The company’s estimate changed 3 times in the same notice: 2 later, 1 earlier. Largest move to a later date: 31 days. Only changes between captures at most 14 days apart are counted. Between those captures, a changed start date is the same notice only if exactly one row with the same package, notification date and company left and exactly one arrived. A new notification date or company is a new notice.',
-    'Archive: 32 captures from 15 Sep 2026 to 30 Nov 2026. Earlier: one capture on 18 Nov 2024. Days between captures are unknown time.']) assert.ok(more.includes(part), part);
+    'Archive: 32 captures from 15 Sep 2026 to 30 Nov 2026. Earlier: one capture on 18 Nov 2024. The days between captures are not known.']) assert.ok(more.includes(part), part);
   assert.equal((html.match(/<h[1-6]/g) || []).length, 1, 'one heading, level 2');
   assert.equal((html.match(/<summary/g) || []).length, 2, 'the folded card and one disclosure of explanations');
   assert.match(html, /<details class="hist-fold"><summary><h2 id="hist-title">/);
@@ -244,8 +244,8 @@ test('a whole answer shows the card once, in the page language; a language chang
   run(ctx, "language = 'fi'; fillHistory()");
   html = get('history-slot').innerHTML;
   assert.match(html, /<h2 id="hist-title">Historia Fimean listalla<\/h2>/);
-  assert.match(visible(html), /Havaitut listausjaksot<\/dt><dd class="hist-v">Vähintään 2</); assert.match(visible(html), /32 tallennetta, 15\.9\.–30\.11\.2026/); assert.match(html, /<summary>Tietoa luvuista<\/summary>/);
-  assert.match(disclosure(html), /Arkisto: 32 tallennetta ajalta 15\.9\.2026–30\.11\.2026\. Aiemmin: yksi tallenne 18\.11\.2024\./);
+  assert.match(visible(html), /Havaitut listausjaksot<\/dt><dd class="hist-v">Vähintään 2</); assert.match(visible(html), /32 tilannekuvaa, 15\.9\.–30\.11\.2026/); assert.match(html, /<summary>Tietoa luvuista<\/summary>/);
+  assert.match(disclosure(html), /Arkisto: 32 tilannekuvaa ajalta 15\.9\.2026–30\.11\.2026\. Aiemmin: yksi tilannekuva 18\.11\.2024\./);
   assert.doesNotMatch(html, /undefined|NaN|\[object/);
 });
 
@@ -291,7 +291,7 @@ test('one capture, no end date change and no gap: short lines, no invented numbe
 
 test('a package that left the list says so, with the date of the latest capture, without opening the history; once, in both languages', async () => {
   const left = {...CARD, left: {last_seen: '2026-11-30'}, end: {...CARD.end, current: false}};
-  for (const [lang, sentence] of [['en', 'Not on the list in the latest capture (1 Dec 2026).'], ['fi', 'Ei listalla viimeisimmässä kaappauksessa (1.12.2026).']]) {
+  for (const [lang, sentence] of [['en', 'Not on the list in the latest capture (1 Dec 2026).'], ['fi', 'Ei listalla viimeisimmässä tilannekuvassa (1.12.2026).']]) {
     const [ctx, get] = env(() => Promise.resolve({ok: true, json: () => Promise.resolve(shardOf(left, '437717', '2026-12-01'))}));
     ready(ctx, {shard: pageOf([events[0], {...events[1], removed_on: '2026-12-01'}], '2026-12-01')});
     run(ctx, `language='${lang}'`);
@@ -355,14 +355,14 @@ test('the card has no stretch line, no removal day and no first-absence wording 
     for (const [key, text] of histTexts(ctx, lang)) assert.doesNotMatch(text, /\bup to\b|spanning|kattamana|First capture without|Ensimmäinen kaappaus ilman|Left the list|Poistui|days since then|jälkeisistä/i, `${lang} ${key}: ${text}`);
   }
   for (const lang of ['en', 'fi']) assert.equal('histLeft' in run(ctx, `copy.${lang}`), false, `${lang}: the sentence that the Last listing row replaces`);
-  assert.equal(run(ctx, "copy.fi.histLeftLatest('30.11.2026')"), 'Ei listalla viimeisimmässä kaappauksessa (30.11.2026).');
-  const note = 'Between those captures, a changed start date is the same notice only if exactly one row with the same package, notification date and company left and exactly one arrived. A new notification date or company is a new notice.', noteFi = 'Näiden tallenteiden välillä muutettu alkamispäivä on sama ilmoitus vain, jos täsmälleen yksi saman pakkauksen, ilmoituspäivän ja yrityksen rivi jäi pois ja täsmälleen yksi tuli tilalle. Uusi ilmoituspäivä tai yritys tarkoittaa uutta ilmoitusta.';
+  assert.equal(run(ctx, "copy.fi.histLeftLatest('30.11.2026')"), 'Ei listalla viimeisimmässä tilannekuvassa (30.11.2026).');
+  const note = 'Between those captures, a changed start date is the same notice only if exactly one row with the same package, notification date and company left and exactly one arrived. A new notification date or company is a new notice.', noteFi = 'Näiden tilannekuvien välillä muutettu alkamispäivä on sama ilmoitus vain, jos täsmälleen yksi saman pakkauksen, ilmoituspäivän ja yrityksen rivi jäi pois ja täsmälleen yksi tuli tilalle. Uusi ilmoituspäivä tai yritys tarkoittaa uutta ilmoitusta.';
   assert.equal(run(ctx, "copy.en.histEndNone('14')"), `No change seen in the same notice between captures at most 14 days apart. ${note}`);
-  assert.equal(run(ctx, "copy.fi.histEndNone('14')"), `Samassa ilmoituksessa ei havaittu muutosta enintään 14 päivän välein otettujen tallenteiden välillä. ${noteFi}`);
-  assert.equal(run(ctx, "copy.fi.histEndChanged(3, 2, 1, 31, '14')"), `Yrityksen arvio muuttui 3 kertaa samassa ilmoituksessa: 2 myöhemmäksi, 1 aikaisemmaksi. Suurin siirto myöhempään päivään: 31 päivää. Vain enintään 14 päivän välein otettujen tallenteiden väliset muutokset lasketaan. ${noteFi}`);
+  assert.equal(run(ctx, "copy.fi.histEndNone('14')"), `Samassa ilmoituksessa ei havaittu muutosta enintään 14 päivän välein otettujen tilannekuvien välillä. ${noteFi}`);
+  assert.equal(run(ctx, "copy.fi.histEndChanged(3, 2, 1, 31, '14')"), `Yrityksen arvio muuttui 3 kertaa samassa ilmoituksessa: 2 myöhemmäksi, 1 aikaisemmaksi. Suurin siirto myöhempään päivään: 31 päivää. Vain enintään 14 päivän välein otettujen tilannekuvien väliset muutokset lasketaan. ${noteFi}`);
   assert.ok(run(ctx, "copy.en.histEndChanged(1, 1, 0, 5, '14')").endsWith(note) && run(ctx, "copy.en.histEndChanged(2, 0, 2, 0, '14')").endsWith(note));
   assert.equal(run(ctx, 'copy.en.histFirstArchive'), 'Already on the list in the first capture of the archive. When that listing began is unknown.');
-  assert.equal(run(ctx, 'copy.fi.histFirstArchive'), 'Jo listalla arkiston ensimmäisessä kaappauksessa. Listauksen alkamisajankohta ei ole tiedossa.');
+  assert.equal(run(ctx, 'copy.fi.histFirstArchive'), 'Jo listalla arkiston ensimmäisessä tilannekuvassa. Listauksen alkamisajankohta ei ole tiedossa.');
 });
 
 test('without a usable card, a notice with a gap or one that left still says when it was seen, inside "History"', async () => {
@@ -386,7 +386,7 @@ test('without a usable card, a notice with a gap or one that left still says whe
 
 test('a failed history file keeps the first-capture caveat: the listing may have begun before the first capture', async () => {
   const fail = () => Promise.resolve({ok: false, status: 503, json: () => Promise.reject(Error('503'))});
-  const caveat = {en: 'Already on the list in the first capture of the archive. When that listing began is unknown.', fi: 'Jo listalla arkiston ensimmäisessä kaappauksessa. Listauksen alkamisajankohta ei ole tiedossa.'};
+  const caveat = {en: 'Already on the list in the first capture of the archive. When that listing began is unknown.', fi: 'Jo listalla arkiston ensimmäisessä tilannekuvassa. Listauksen alkamisajankohta ei ole tiedossa.'};
   const shownFor = async (events, lang) => {
     const [ctx, get] = env(fail);
     ready(ctx, {shard: pageOf(events)});

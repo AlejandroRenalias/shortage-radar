@@ -88,13 +88,13 @@ def _fields(fields):
 FIMEA_RAW = ('Finnish Medicines Agency Fimea, CC BY 4.0. Name Fimea and link the licence. The files of the daily archive are saved as Fimea published them; imported older captures have a normalised header.',
              'Lääkealan turvallisuus- ja kehittämiskeskus Fimea, CC BY 4.0. Mainitse Fimea ja linkitä lisenssi. Päivittäisen arkiston tiedostot on tallennettu sellaisina kuin Fimea ne julkaisi; tuoduilla vanhemmilla tilannekuvilla on yhtenäistetty otsikkorivi.')
 FIMEA = ('Finnish Medicines Agency Fimea, CC BY 4.0. Name Fimea, link the licence and say what you changed. Shortage Radar selected, joined and changed the data; Fimea does not endorse the result.',
-         'Lääkealan turvallisuus- ja kehittämiskeskus Fimea, CC BY 4.0. Mainitse Fimea, linkitä lisenssi ja kerro, mitä muutit. Shortage Radar on valinnut, yhdistänyt ja muuttanut aineistoa; Fimea ei ole hyväksynyt tulosta.')
+         'Lääkealan turvallisuus- ja kehittämiskeskus Fimea, CC BY 4.0. Mainitse Fimea, linkitä lisenssi ja kerro, mitä muutit. Saatavuustutka on valinnut, yhdistänyt ja muuttanut aineistoa; Fimea ei ole hyväksynyt tulosta.')
 FIMEA_KELA = ('Fimea, CC BY 4.0. Pack-size fields also: Kela (Kanta Services), CC BY 4.0. Shortage Radar selected, converted, joined and changed the data; neither Fimea nor Kela endorses the result.',
-              'Fimea, CC BY 4.0. Pakkauskokokentissä lisäksi Kela (Kanta-palvelut), CC BY 4.0. Shortage Radar on valinnut, muuntanut, yhdistänyt ja muuttanut aineistoa; Fimea tai Kela eivät ole hyväksyneet tulosta.')
+              'Fimea, CC BY 4.0. Pakkauskokokentissä lisäksi Kela (Kanta-palvelut), CC BY 4.0. Saatavuustutka on valinnut, muuntanut, yhdistänyt ja muuttanut aineistoa; Fimea tai Kela eivät ole hyväksyneet tulosta.')
 EMA_FIMEA = ('EU list: European Medicines Agency (EMA). EMA is the source of the list and is named as such. Shortages and register: Fimea, CC BY 4.0. Shortage Radar selected, joined and changed the data; neither EMA nor Fimea endorses the result.',
-             'EU-luettelo: Euroopan lääkevirasto (EMA). EMA on luettelon lähde, ja se mainitaan lähteenä. Häiriöt ja rekisteri: Fimea, CC BY 4.0. Shortage Radar on valinnut, yhdistänyt ja muuttanut aineistoa; EMA tai Fimea eivät ole hyväksyneet tulosta.')
+             'EU-luettelo: Euroopan lääkevirasto (EMA). EMA on luettelon lähde, ja se mainitaan lähteenä. Häiriöt ja rekisteri: Fimea, CC BY 4.0. Saatavuustutka on valinnut, yhdistänyt ja muuttanut aineistoa; EMA tai Fimea eivät ole hyväksyneet tulosta.')
 KELA = ('Source: Pharmaceutical Database, Kela (Kanta Services), CC BY 4.0; selected and converted by Shortage Radar. Kela does not endorse the result.',
-        'Lähde: Lääketietokanta, Kela (Kanta-palvelut), CC BY 4.0; Shortage Radarin valitsema ja muuntama. Kela ei ole hyväksynyt tulosta.')
+        'Lähde: Lääketietokanta, Kela (Kanta-palvelut), CC BY 4.0; Saatavuustutkan valitsema ja muuntama. Kela ei ole hyväksynyt tulosta.')
 EMA_NOTICE = ('Terms of use of the EU list:', 'EU-luettelon käyttöehdot:', 'https://www.ema.europa.eu/en/about-us/about-website/legal-notice', ('EMA legal notice', 'EMA:n oikeudellinen huomautus'))
 ROW_EU = ('One listed package that has a candidate match to the EU list (exact; route-mismatch, where the ATC code is on the list and the ingredient check passed but the route check did not; or ingredient-mismatch), is flagged by Fimea (flag-only), or is not in the register (unmatched). Only exact is a full match, and a match is not a confirmation that the package is on the list.',
           'Yksi listalla oleva pakkaus, jolla on ehdokastäsmäys EU-luetteloon (exact; route-mismatch, jossa ATC-koodi on luettelossa ja vaikuttavan aineen tarkistus meni läpi mutta antoreitin ei; tai ingredient-mismatch), jonka Fimea on merkinnyt (flag-only) tai jota ei ole rekisterissä (unmatched). Vain exact on täysi täsmäys, eikä täsmäys vahvista, että pakkaus on luettelossa.')
@@ -146,7 +146,7 @@ def sections(info):
     ]
     if info['ledger']:
         month = info['ledger'][:7] + '.jsonl'
-        out.append(('ledger', ('Daily ledger (JSON Lines)', 'Päiväkirja (JSON Lines)'),
+        out.append(('ledger', ('Daily ledger (JSON Lines)', 'Päivittäinen kirjanpito (JSON Lines)'),
                     [(RAW + 'ledger/' + month, month), (REPO + '/tree/main/data/ledger', ('All months on GitHub', 'Kaikki kuukaudet GitHubissa'))],
                     ('One package on the list on one day.', 'Yksi listalla ollut pakkaus yhtenä päivänä.'),
                     ('Rows are added once a day and never changed. A day without rows was not recorded.', 'Rivejä lisätään kerran päivässä, eikä niitä muuteta. Päivää ilman rivejä ei tallennettu.'),

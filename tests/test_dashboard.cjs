@@ -269,7 +269,12 @@ test('cards have exactly three states with the agreed sentences, the data date a
   for (const html of [never, neverFi]) assert.doesNotMatch(html, /did not find|Emme löytäneet|Earlier on the list|Oli aiemmin/);
   vm.runInContext("snapshotDate='2026-01-02'", env);
   assert.ok(text(card('xqzvt', 'en')).includes('updated 2 Jan 2026'));
-  for (const html of [short, shortFi, past, pastFi, none, noneFi, never, neverFi]) assert.doesNotMatch(html, /interchangeable|vaihtokelp|other package|toinen pakkaus|in stock|supply returned|stop taking|lopeta|change your medicine/i);
+  // A name that left the list carries the one line that leaving the list does not show that supply returned; it is the only allowed use of the word.
+  assert.ok(past.includes('Leaving the list does not show that supply returned.'));
+  assert.ok(pastFi.includes('Listalta poistuminen ei osoita, että saatavuus on palautunut.'));
+  for (const html of [short, shortFi, none, noneFi, never, neverFi]) assert.ok(!/supply returned|saatavuus on palautunut/.test(html), 'only a name that left the list says it');
+  const withoutLeftLine = html => html.replace('Leaving the list does not show that supply returned.', '').replace('Listalta poistuminen ei osoita, että saatavuus on palautunut.', '');
+  for (const html of [short, shortFi, past, pastFi, none, noneFi, never, neverFi].map(withoutLeftLine)) assert.doesNotMatch(html, /interchangeable|vaihtokelp|other package|toinen pakkaus|in stock|supply returned|stop taking|lopeta|change your medicine/i);
 });
 
 test('translations have matching keys and nonempty Finnish values', () => {
@@ -296,8 +301,8 @@ test('the built pages carry the same English text as the copy file, so a string 
   }
   assert.ok(checked > 80);
   assert.match(pages['professionals.html'], new RegExp(en.heroLine(749, 0).replace('.', '\\.')));
-  assert.equal(en.heroLine(714, 43), 'Fimea’s list: 714 packages in shortage now, 43 more expected to start within 2 weeks.');
-  assert.equal(en.heroLine(1, 0), 'Fimea’s list: 1 package in shortage now.');
+  assert.equal(en.heroLine(714, 43), 'Fimea’s list: 714 packages with a reported shortage now, 43 more expected to start within 2 weeks.');
+  assert.equal(en.heroLine(1, 0), 'Fimea’s list: 1 package with a reported shortage now.');
   assert.equal(copy_fi().heroLine(714, 43), 'Fimean listalla: 714 pakkauksella saatavuushäiriö nyt, 43 lisää alkamassa 2 viikon kuluessa.');
   assert.equal(en.sourceNoteEnded('1 Nov 2026', '2 Nov 2026'), 'Source: Fimea shortage file. From our captures: last seen in the capture of 1 Nov 2026, absent on 2 Nov 2026. From the company: the start and end dates.');
   assert.doesNotMatch(copy_fi().listIntro + copy_fi().trendsIntro, /puutteelli|listaa/);
@@ -1288,6 +1293,9 @@ test('the earlier packages are read only when the current list has no match', as
   assert.deepEqual(miss.requested, ['current.json', 'removed.json']);
   assert.match(miss.list, /Elvanse[\s\S]*Earlier on the list: last seen 15 Sep 2026 \(capture\)/);
   assert.equal(miss.count, 'Not on the list now. 1 package was on it earlier.');
+  // Packages that left the list carry the line that leaving the list does not show that supply returned; a current match does not need it.
+  assert.match(miss.list, /Leaving the list does not show that supply returned\./);
+  assert.doesNotMatch(hit.list, /Leaving the list does not show/);
   assert.equal(miss.root.dataset.searching, 'true');
   const none = await listPage('?q=');
   assert.deepEqual(none.requested, ['current.json']);
@@ -1297,6 +1305,7 @@ test('the earlier packages are read only when the current list has no match', as
 test('Finnish names fall back to earlier packages in Finnish', async () => {
   const page = await listPage('?q=parasetamoli', {lang:'fi'});
   assert.match(page.list, /Paramax Comp/);
+  assert.match(page.list, /Listalta poistuminen ei osoita, että saatavuus on palautunut\./);
   assert.equal(page.count, 'Ei listalla nyt. 1 pakkaus oli listalla aiemmin.');
   const ibu = await listPage('?q=ibuprofeeni', {lang:'fi'});
   assert.match(ibu.list, /Buranagel/);
@@ -1824,7 +1833,7 @@ test('home status line and week facts show the numbers of summary.json and week.
   const [env, get] = pageEnv(['patient.js']);
   const week = {from: '2026-11-23', to: '2026-11-30', new: 56, left: 41};
   vm.runInContext(`summary=${JSON.stringify({short_now: 736, expected_soon: 36})}; week=${JSON.stringify(week)}; renderExtra();`, env);
-  assert.equal(withoutTags(get('pt-count').innerHTML), 'Fimea’s list: 736 packages in shortage now, 36 more expected to start within 2 weeks.');
+  assert.equal(withoutTags(get('pt-count').innerHTML), 'Fimea’s list: 736 packages with a reported shortage now, 36 more expected to start within 2 weeks.');
   // The two numbers are marked in the sentence, each with the word after it; the words are those of the string.
   assert.deepEqual([...get('pt-count').innerHTML.matchAll(/<b class="(\w+)">([^<]+)<\/b>/g)].map(m => [m[1], m[2]]), [['short', '736 packages'], ['soon', '36 more']]);
   assert.equal(get('pt-week').hidden, false);
@@ -1867,7 +1876,7 @@ test('the home status card is filled from summary.json, and the numbers equal th
   assert.equal(get('pt-status').hidden, true, 'the card is hidden before the data loads');
   await settle();
   const s = JSON.parse(fs.readFileSync('site/summary.json', 'utf8'));
-  const expected = `Fimea’s list: ${numberOf(s.short_now)} ${s.short_now === 1 ? 'package' : 'packages'} in shortage now${s.expected_soon ? `, ${numberOf(s.expected_soon)} more expected to start within 2 weeks` : ''}.`;
+  const expected = `Fimea’s list: ${numberOf(s.short_now)} ${s.short_now === 1 ? 'package' : 'packages'} with a reported shortage now${s.expected_soon ? `, ${numberOf(s.expected_soon)} more expected to start within 2 weeks` : ''}.`;
   assert.equal(withoutTags(get('pt-count').innerHTML), expected);
   assert.equal(get('pt-status').hidden, false);
 });

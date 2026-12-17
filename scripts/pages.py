@@ -241,7 +241,7 @@ def patient_home():
 
 def home(count, impact=None, soon=0, as_of=''):
     """`count` packages are short now, and `soon` more are expected within two weeks, both counted as of the data date `as_of`."""
-    line = f'Fimea’s list: {count:,} {"package" if count == 1 else "packages"} in shortage now{f", {soon:,} more expected to start within 2 weeks" if soon else ""}.'
+    line = f'Fimea’s list: {count:,} {"package" if count == 1 else "packages"} with a reported shortage now{f", {soon:,} more expected to start within 2 weeks" if soon else ""}.'
     impact = impact or {}
     sub, vet = impact.get('substitute', 0), impact.get('vet', 0)
     answer = f'<p class="hero-answer" id="hero-answer" data-count="{sub}">Of all packages on Fimea’s list, including any that start after 2 weeks: for {sub:,}, the check found another package of the group that the register marks as on the market and not short, and that is not on the shortage list.</p>' if impact else '<p class="hero-answer" id="hero-answer"></p>'
@@ -267,7 +267,7 @@ def home(count, impact=None, soon=0, as_of=''):
 <div class="searchrow"><input id="q" name="q" type="search" autocomplete="off" maxlength="100" placeholder="e.g. Burana or ibuprofen" data-i18n-attr="placeholder=placeholder"><button type="submit" class="btn" data-i18n="searchButton">Search</button></div>
 <p class="note" data-i18n="hint">Search by medicine, active substance, ATC, company or VNR.</p>
 </form>
-<p class="pro-safety"><span id="hero-label" data-i18n="heroReading">Our reading of Fimea’s register, not a stock check.</span> <span id="hero-sub" data-i18n="heroSub">Includes shortages that have started and ones expected within two weeks. A listing does not tell you whether a medicine is available at your pharmacy.</span></p>
+<p class="pro-safety"><span id="hero-label" data-i18n="heroReading">Our reading of Fimea’s register, not a stock check.</span> <span id="hero-sub" data-i18n="heroSub">Includes shortages that have started and ones expected to start later, also after two weeks. A listing does not tell you whether a medicine is available at your pharmacy.</span></p>
 <details class="pro-notes home-notes"><summary data-i18n="homeNotes">How to read these numbers</summary>
 {answer}
 <p id="strip-asof" data-asof="{as_of}">{asof_text}</p>
@@ -358,7 +358,7 @@ def shortages():
 <a href="shortages.html?size=none" data-size="none">None</a>
 <a href="shortages.html?size=one" data-size="one">One</a>
 <a href="shortages.html?size=many" data-size="many">Two or more</a>
-<a href="shortages.html?size=noswitch" data-size="noswitch">Cannot switch</a></div>
+<a href="shortages.html?size=noswitch" data-size="noswitch">No group</a></div>
 <p class="note size-note" id="size-note" data-i18n="sizeFilterNote" hidden>Counts: ongoing shortages of human medicines. Same size means the same pack-size class, for example 98 and 100 tablets. This site does not show pharmacy stock. Ask your pharmacy.</p>
 <div class="list-meta"><p id="result-count" aria-live="polite" aria-atomic="true"></p><button type="button" class="btn-quiet" id="copy-link" data-i18n="copyLink">Copy search link</button><span id="copy-status" role="status"></span></div>
 <div id="list" class="pkg-list"><p class="state" id="loading">Loading…</p></div>

@@ -138,7 +138,11 @@ test('the answers: first five rows, the rest behind Show all, a note of what is 
   assert.match(nb(a.textContent), /For 7 of the 40 medicines with an ongoing shortage/);
   assert.match(nb(a.textContent), /This does not mean that no pharmacy has it/);
   assert.match(nb(a.textContent), /19 Apr 2027/);
-  assert.match(nb(b.textContent), /54% of the listings left the list within 2 weeks/);
+  assert.match(nb(b.textContent), /Of the listings counted, 54% left the list within 2 weeks of the first estimated end date that the archive shows, before or after it\./);
+  // The rule comes before the figure, and the title does not promise to measure whether the dates hold.
+  assert.ok(nb(b.textContent).indexOf('Fimea removes a notice automatically after its estimated end date') < nb(b.textContent).indexOf('54%'));
+  assert.match(nb(b.textContent), /How long after the estimated end date do notices leave the list\?/);
+  assert.doesNotMatch(nb(b.textContent), /hold\?/);
   assert.match(nb(b.textContent), /Fimea removes a notice automatically after its estimated end date\. Leaving the list does not prove that the medicine is available again\./);
   assert.match(nb(b.textContent), /40 of these left only after the date had passed/);
   assert.equal(b.find('a').length, 0);                                  // totals only: nothing is named
@@ -213,7 +217,7 @@ test('the age of the shortages on the list now and an open range of a group: day
       if (Number(days) > d.d.groups[2].median) d.d.groups[2].median = Number(days);
       await flow(d, lang);
       const text = nb(panels()[3].textContent);
-      assert.ok(text.includes(lang === 'en' ? `have lasted at least ${age[lang][days]} and are still going` : `on kestänyt vähintään ${age[lang][days]} ja jatkuu yhä`), `${lang} age ${days}: ${text.slice(0, 400)}`);
+      assert.ok(text.includes(lang === 'en' ? `have lasted at least ${age[lang][days]} and are still going` : `on kestänyt jo vähintään ${age[lang][days]}, eivätkä ne ole päättyneet`), `${lang} age ${days}: ${text.slice(0, 400)}`);
       if (meta[lang][days]) assert.ok(nb(panels()[3].byClass('rs-meta')[2].textContent).endsWith((lang === 'en' ? 'range ' : 'vaihteluväli ') + meta[lang][days]), `${lang} range ${days}`);
       assert.doesNotMatch(text, /shorter|longer|lyhyempi, koska|\(pidempi\)/);
     }
@@ -224,7 +228,7 @@ test('the age of the shortages on the list now and an open range of a group: day
   assert.match(nb(panels()[3].byClass('rs-meta')[0].textContent), /range 5–8 wk$/);
   await flow(sample(), 'fi');
   assert.match(nb(panels()[3].textContent), /\(95 %:n vaihteluväli: 6–8 viikkoa\)/);
-  assert.match(nb(panels()[4].textContent), /pisimmän poissaolon mediaani, mitattuna tallennusten välillä: 28 päivää/);
+  assert.match(nb(panels()[4].textContent), /pisimmän poissaolon mediaani, mitattuna tilannekuvien välillä: 28 päivää/);
 });
 
 test('packages of unknown strength have no row and are said in a line under the list', async () => {
@@ -265,7 +269,7 @@ test('end date moves: the numbers, what was counted and its limits, in both lang
     /Saved captures can miss moves: .*moved back between two captures.*a later row counts as a new notice/, /does not show pharmacy stock/,
     /15–30 days.*31–90 days.*Over 90 days/, /At least half of the moves to a later date were 31 days or less/]],
     ['fi', [/Listalla 5\.11\. oli 746 ilmoitusta\. Niistä 271 \(36 %\) sai uuden arvioidun päättymispäivän 30 päivässä, 5\.12\. mennessä\./, /eivät kerro, pitääkö nykyinen arvio/,
-      /Tallennuksista voi jäädä siirtoja näkemättä: .*myöhempi rivi lasketaan uudeksi ilmoitukseksi/, /ei näytä apteekkien varastotietoja/, /31–90 päivää.*Yli 90 päivää/, /Vähintään puolet siirroista myöhemmäksi/]]]) {
+      /Tilannekuvista voi jäädä siirtoja näkemättä: .*myöhempi rivi lasketaan uudeksi ilmoitukseksi/, /ei näytä apteekkien varastotietoja/, /31–90 päivää.*Yli 90 päivää/, /Vähintään puolet siirroista myöhemmäksi/]]]) {
     const d = fresh();
     await flow(d, lang, movesFile(moves, d));
     assert.deepEqual(ids(), WITH_MOVES);
@@ -286,7 +290,7 @@ test('end date moves: without figures the question stays and says why, in both l
   const old = new Date(Date.now() - 4 * 86400000).toUTCString();
   const cases = [
     [fresh(), {reason: 'history'}, /do not yet cover about 30 days/, /eivät vielä kata noin 30 päivää/],
-    [fresh(), {reason: 'gap'}, /gap of more than 14 days between saved captures/, /tallennusten väli on yli 14 päivää/],
+    [fresh(), {reason: 'gap'}, /gap of more than 14 days between saved captures/, /tilannekuvien väli on yli 14 päivää/],
     [fresh(), {reason: 'start'}, /close enough to the start of the comparison/, /vertailun alun läheltä/],
     [fresh(), {reason: 'few'}, /fewer than 50 notices/, /vertailun alussa listalla oli alle 50 ilmoitusta/],
     [fresh({source_metadata: {shortages_last_modified: old}}), moves, /not up to date/, /eivät ole ajan tasalla/],
