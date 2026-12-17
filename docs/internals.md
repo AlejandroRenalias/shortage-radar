@@ -155,6 +155,8 @@ Before the file is written it is compared with `current.json` and `week.json` re
 
 **Followed packages and requests.** The followed list stays in the browser's storage, but to check it the browser requests the `p/NN.json` files of the followed VNRs, and a search address (`?q=`) carries the search text to the host. The follow note, the My medicines empty state and the About privacy text say so.
 
+**Visit counter.** The site code loads no analytics script. Cloudflare Pages adds the Cloudflare Web Analytics beacon (`static.cloudflareinsights.com`) to the main address only; the GitHub Pages copy has none. The About privacy text says so and repeats what Cloudflare's documentation states: no cookies or browser storage, no personal data of visitors. Check the live pages again before changing this text.
+
 ## Pages and structure
 
 The site is static and has five pages in the main menu (the medicine and group pages are opened from links), at the root of https://shortage-radar.pages.dev/ (Cloudflare Pages) and, as a second copy, under `/shortage-radar/` on GitHub Pages. Text is in Finnish and English; the language follows the browser and the choice is remembered on the device.

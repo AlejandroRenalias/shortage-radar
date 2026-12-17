@@ -103,12 +103,34 @@ def test_the_privacy_text_claims_only_what_the_site_code_does_and_names_the_fail
     assert en in about
     assert en.startswith('The site code adds no tracking, analytics, ads or cookies. ')
     assert fi.startswith('Sivuston oma koodi ei lisää seurantaa, analytiikkaa, mainoksia tai evästeitä. ')
-    assert 'such as your IP address. On the main address, your browser may send Cloudflare technical reports about failed requests. ' in en
-    assert 'kuten IP-osoitteesi. Kun käytät pääosoitetta, selaimesi voi lähettää Cloudflarelle teknisiä raportteja epäonnistuneista verkkopyynnöistä. ' in fi
+    assert 'On the main address, your browser may send Cloudflare technical reports about failed requests. ' in en
+    assert 'Kun käytät pääosoitetta, selaimesi voi lähettää Cloudflarelle teknisiä raportteja epäonnistuneista verkkopyynnöistä. ' in fi
     for blanket in ('This site has no tracking', 'no other service'):
         assert blanket not in en + about, blanket
     for blanket in ('Sivustolla ei ole seurantaa', 'muihin palveluihin'):
         assert blanket not in fi, blanket
+
+
+def test_the_privacy_text_says_that_cloudflare_counts_visits_on_the_main_address():
+    # Cloudflare Pages adds the Web Analytics beacon (static.cloudflareinsights.com) to the main address; the repository has no such script.
+    # What the counter does and does not use follows developers.cloudflare.com/web-analytics/ (About; Core Web Vitals, Information collected).
+    about = render_pages(749)['about.html']
+    en, fi = about_strings('privacyText')
+    assert en in about
+    assert 'On the main address, Cloudflare also adds a visit counter, Cloudflare Web Analytics. It counts visits, for example the pages viewed. ' in en
+    assert 'Cloudflare states that it uses no cookies or other browser storage to count visits and collects no personal data of visitors. ' in en
+    assert 'The copy on GitHub Pages has no such counter. ' in en
+    assert 'Pääosoitteella Cloudflare lisää sivuille myös kävijälaskurin, Cloudflare Web Analyticsin. Se laskee käyntejä, esimerkiksi katsottuja sivuja. ' in fi
+    assert 'Cloudflare ilmoittaa, ettei se käytä evästeitä eikä muuta selaimen tallennustilaa käyntien laskemiseen eikä kerää kävijöiden henkilötietoja. ' in fi
+    assert 'GitHub Pagesin kopiossa ei ole tällaista laskuria. ' in fi
+
+
+def test_no_source_file_loads_an_analytics_script_so_the_text_names_only_the_cloudflare_counter():
+    # The counter comes from Cloudflare Pages, so the repository does not contain its script. If a file starts to load one, the privacy text must say it.
+    for name, html in render_pages(749).items():
+        assert 'cloudflareinsights' not in html, name
+    for path in sorted((ROOT / 'site').glob('*.js')):
+        assert 'cloudflareinsights' not in path.read_text(encoding='utf-8'), path.name
 
 
 def test_the_limits_section_states_the_three_limits_in_both_languages():
