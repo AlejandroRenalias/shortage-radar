@@ -1039,7 +1039,7 @@ html[data-page="index"] .stale p{font-weight:700}
 .pt .pt-fresh{display:flex;flex-wrap:wrap;gap:0 .35em;margin-top:var(--gap-3);font-size:15.5px;color:var(--muted)}
 .pt .pt-fresh[hidden]{display:none}
 .pt-fresh span:empty{display:none}
-.pt-fresh:has(#hero-checked:not(:empty)) #hero-file::after{content:" \00b7"}
+.pt-fresh:has(#hero-checked:not(:empty)) #hero-file::after{content:"\00a0\00b7"}
 .pt-latest,.pt-week{border-top:1px solid var(--line);padding-top:var(--gap-5)}
 .pt-latest ul{list-style:none;padding:0}
 .pt-latest li{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:2px var(--gap-3);padding:14px 0;border-top:1px solid var(--line);line-height:1.4}
