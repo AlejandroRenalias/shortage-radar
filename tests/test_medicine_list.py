@@ -216,6 +216,27 @@ def test_a_name_that_starts_another_register_name_is_a_page_by_the_exact_name(tm
     assert states['seroquel-retard'] == 'listed' and '900101' in pages['seroquel-retard'] and '900199' not in pages['seroquel-retard']
 
 
+@pytest.mark.parametrize('name, related', [
+    ('Imigran', 'Imigran Radis'), ('Zyprexa', 'Zyprexa Velotab'),
+    ('Losatrix', 'Losatrix Comp'), ('Candemox', 'Candemox Comp'), ('Atrovent Eco', 'Atrovent'),
+    ('Estrogel', 'Lenzetto'), ('Biquetan', 'Ketipinor'),
+])
+def test_only_a_related_name_listed_leaves_the_exact_page_absent(tmp_path, name, related):
+    medicine = next(m for m in PILOT if m['name'] == name)
+    other = entry(related, atc=medicine['atc'], substance=medicine['substance'])
+    states, pages = build(tmp_path, [notice(other, '900198')])
+    slug = medicine['slug']
+    assert states[slug] == 'absent' and '900198' not in pages[slug]
+    assert page_url(path(medicine)) in urls_of(tmp_path / 'sitemap.xml')
+
+
+def test_another_atc_for_a_listed_name_withholds_its_page(tmp_path):
+    medicine = next(m for m in PILOT if m['name'] == 'Losatrix')
+    states, pages = build(tmp_path, fixture() + [notice(medicine, '900198', atc='C09DA01')])
+    assert states['losatrix'] == 'withheld' and 'noindex' in pages['losatrix']
+    assert page_url(path(medicine)) not in urls_of(tmp_path / 'sitemap.xml')
+
+
 def test_the_letter_links_of_the_index_page_are_a_named_navigation(tmp_path):
     build(tmp_path, fixture())
     html = (tmp_path / INDEX_FILE).read_text(encoding='utf-8')
