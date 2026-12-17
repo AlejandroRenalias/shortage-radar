@@ -60,6 +60,9 @@ runpy.run_path('scripts/build.py', run_name='__main__')
 """
 
 
+PUBLISHED = 'data/published_pages.txt'
+
+
 def files_of(checkout, *paths):
     """The files of a git checkout that are its own: tracked or not yet added, never the ignored build output."""
     out = subprocess.run(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', *paths], cwd=checkout, capture_output=True, check=True)
@@ -67,8 +70,10 @@ def files_of(checkout, *paths):
 
 
 def stage(code_root, data_root, destination):
-    """A copy to build in: the code of `code_root` with the data/ folder of `data_root`."""
-    for source, names in ((code_root, [n for n in files_of(code_root) if not n.startswith('data/')]), (data_root, files_of(data_root, 'data'))):
+    """A copy to build in: the code of `code_root` with the data/ folder of `data_root`. The list of published pages belongs to the code: it
+    is read with the page list in scripts/pilot_list.py, so a checkout builds with its own."""
+    for source, names in ((code_root, [n for n in files_of(code_root) if not n.startswith('data/') or n == PUBLISHED]),
+                          (data_root, [n for n in files_of(data_root, 'data') if n != PUBLISHED])):
         for name in names:
             (destination / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source / name, destination / name)
