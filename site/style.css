@@ -829,6 +829,8 @@ html[data-page="medicine"]{font-size:18px;line-height:1.55}
 /* The head, like a label: name, strength and pack, form and group, the data date */
 .med-head{display:grid;grid-template-columns:minmax(0,1fr);margin-top:var(--gap-1);padding:var(--gap-3);background:var(--surface);border:1px solid var(--line-strong);border-top:8px solid var(--link);border-radius:var(--r)}
 .med-head h1{font-size:2.35rem;line-height:1.15;margin:0 0 var(--gap-1);overflow-wrap:anywhere}
+/* On a phone the name scales with the width, so the longest single word of a real name (Hydrochlorothiazide) fits one line at 320 px and above; a name breaks at spaces and after a slash, inside a word only when even that does not fit. */
+@media (max-width:640px){.med-head h1{font-size:clamp(1.4rem,7vw,2.35rem)}}
 .med-head .pkg-spec,.med-head .pkg-kind{display:block;margin:0}
 .med-head .pkg-spec{font-size:1.25rem;color:var(--ink);line-height:1.4}
 .med-head .pkg-spec>span+span{margin-left:var(--gap-3)}
