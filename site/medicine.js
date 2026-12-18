@@ -164,7 +164,7 @@ function marketText(state, registerDate, snapshotDate) {
 // The name, strength and pack size, form and medicine group, and the date of the data used.
 function headMarkup(e, snapshotDate) {
   const t = copy[language], spec = [strengthShown(e), packText(e)].filter(Boolean);
-  return `<div class="med-head"><h1 class="pkg-name">${esc(e.name || t.unavailable)}</h1>`
+  return `<div class="med-head"><h1 class="pkg-name">${nameHtml(e.name || t.unavailable)}</h1>`
     + (spec.length ? `<p class="form pkg-spec">${spec.map(x => `<span>${esc(x)}</span>`).join(' ')}</p>` : '')
     + `<p class="pkg-kind">${[formText(e.form), groupName(e.atc)].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join(' ')}</p>`
     + (snapshotDate ? `<p class="data-dated"><span>${esc(t.dataDate(dateText(snapshotDate)))}</span></p>` : '') + '</div>';
