@@ -273,13 +273,13 @@
   },
   {
    "date": "2026-12-19",
-   "register_date": "2026-12-18",
+   "register_date": "2026-12-19",
    "total": 766,
-   "substitute": 548,
-   "no_alternative": 76,
+   "substitute": 549,
+   "no_alternative": 75,
    "nogroup": 107,
    "vet": 35,
-   "critical": 76
+   "critical": 75
   }
  ]
 }
