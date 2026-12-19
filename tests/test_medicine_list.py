@@ -220,6 +220,10 @@ def test_a_name_that_starts_another_register_name_is_a_page_by_the_exact_name(tm
     ('Imigran', 'Imigran Radis'), ('Zyprexa', 'Zyprexa Velotab'),
     ('Losatrix', 'Losatrix Comp'), ('Candemox', 'Candemox Comp'), ('Atrovent Eco', 'Atrovent'),
     ('Estrogel', 'Lenzetto'), ('Biquetan', 'Ketipinor'),
+    ('Galantamin Orion', 'Galantamin Stada'), ('Quetiapin Hexal', 'Quetiapine Accord'), ('Duloxetin Stada', 'Duloxetine Accord'),
+    ('Bupropion Sandoz', 'Bupropion Accord'), ('Isotretinoin Actavis', 'Isotretinoin Orifarm'), ('Rybelsus', 'Wegovy FlexTouch'),
+    ('Duloxetine Accord', 'Duloxetine Accordpharma'),
+    ('Wegovy FlexTouch', 'Wegovy'), ('Risperidon ratiopharm', 'Risperidon Ratio'),
 ])
 def test_only_a_related_name_listed_leaves_the_exact_page_absent(tmp_path, name, related):
     medicine = next(m for m in PILOT if m['name'] == name)
@@ -228,6 +232,16 @@ def test_only_a_related_name_listed_leaves_the_exact_page_absent(tmp_path, name,
     slug = medicine['slug']
     assert states[slug] == 'absent' and '900198' not in pages[slug]
     assert page_url(path(medicine)) in urls_of(tmp_path / 'sitemap.xml')
+
+
+def test_an_absent_page_says_it_covers_only_its_own_trade_name(tmp_path):
+    # A substance-and-company name ("Galantamin Orion") with no notice must not read as "galantamine has no notice".
+    medicine = next(m for m in PILOT if m['name'] == 'Galantamin Orion')
+    other = entry('Galantamin Stada', atc=medicine['atc'], substance=medicine['substance'])
+    states, pages = build(tmp_path, [notice(other, '900198')])
+    assert states['galantamin-orion'] == 'absent'
+    assert ('Sivu koskee vain kauppanimeä Galantamin Orion. Muiden kauppanimien mahdolliset saatavuushäiriöilmoitukset eivät näy tällä sivulla.'
+            in visible(pages['galantamin-orion']))
 
 
 def test_another_atc_for_a_listed_name_withholds_its_page(tmp_path):
@@ -244,3 +258,16 @@ def test_the_letter_links_of_the_index_page_are_a_named_navigation(tmp_path):
     assert nav and html.count('aria-label="Alkukirjaimet"') == 1
     targets = re.findall(r'<a href="#([a-z0-9]+)">', nav.group(1))
     assert targets and all(f'<section id="{t}" ' in html for t in targets)
+
+
+
+@pytest.mark.parametrize('name', ['Sitagliptin/Metformin STADA', 'Oxycodone/Naloxone Krka'])
+def test_a_name_with_a_slash_may_break_after_it_on_a_phone(tmp_path, name):
+    # As nameHtml in site/lib.js: the heading may break after each slash (not inside "Metformin"); the text is unchanged.
+    medicine = next(m for m in PILOT if m['name'] == name)
+    states, pages = build(tmp_path, fixture())
+    assert states[medicine['slug']] == 'listed'
+    heading = pages[medicine['slug']].split('<h1 class="grp-title">', 1)[1].split('</h1>', 1)[0]
+    assert heading.count('<wbr>') == name.count('/') and heading.count('<span class="sb"><wbr></span>') == name.count('/')
+    assert all(part.endswith('/') for part in heading.split('<span class="sb"><wbr></span>')[:-1])
+    assert re.sub(r'<[^>]+>', '', heading) == f'{name} ja Fimean saatavuushäiriölista'
