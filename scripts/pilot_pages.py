@@ -316,8 +316,10 @@ def archive_links(past):
 
 def absent_body(entry, past, day):
     lead = f'Fimean {fi_date(day)} päivätyllä saatavuushäiriölistalla ei ole ilmoitusta lääkkeestä {entry["name"]}.'
+    # Many names on the list are a substance and a company ("Galantamin Orion"): the page says nothing about the same substance under other names.
+    scope = f'Sivu koskee vain kauppanimeä {entry["name"]}. Saman vaikuttavan aineen muiden valmisteiden ilmoitukset eivät näy tällä sivulla.'
     return (unquoted(f'<p class="grp-summary">{escape(lead)}</p>') + unquoted(f'<p class="grp-stock">{T["histLeftNote"]}</p>')
-            + unquoted(f'<p class="note">{LEFT}</p>') + archive_links(past))
+            + unquoted(f'<p class="note">{escape(scope)}</p>') + unquoted(f'<p class="note">{LEFT}</p>') + archive_links(past))
 
 
 def withheld_body(entry):
