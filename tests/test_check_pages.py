@@ -197,6 +197,24 @@ def collected(browser, html):
     return out
 
 
+@pytest.mark.parametrize('width', [360, 390])
+@pytest.mark.parametrize('break_after_slash', [False, True])
+def test_medicine_heading_may_wrap_after_a_slash_but_not_inside_metformin(browser, width, break_after_slash):
+    # 16 columns fit "Sitagliptin/Metf". A break opportunity at the slash keeps both words whole.
+    separator = '<span class="sb"><wbr></span>' if break_after_slash else ''
+    heading = f'<h1 style="font:24px monospace;width:16ch;overflow-wrap:anywhere">Sitagliptin/{separator}Metformin STADA</h1>'
+    view = opened(browser, GOOD.replace('<h1>Title</h1>', heading), width)
+    measured = view.evaluate(check_layout.probe_script())
+    view.close()
+    faults = check_layout.judge(measured, 'laake/example.html', 'fi', width)
+    if break_after_slash:
+        assert not faults
+    else:
+        report = check_layout.report(check_layout.compare(faults, faults))
+        assert len(report) == 1 and f'laake/example.html [fi {width} px] heading-word-break' in report[0] and 'Metf | ormin' in report[0]
+        assert not check_layout.judge(measured, 'other.html', 'fi', width)
+
+
 def test_a_sound_page_has_no_layout_fault(browser):
     assert rules(browser, GOOD) == set()
     assert rules(browser, GOOD, 1440) == set()

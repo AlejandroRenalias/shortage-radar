@@ -393,7 +393,7 @@ async def check(root, base_root, shard=(1, 1)):
         for f in broken:
             print(f"research question {f['element']} ({f['lang']}, {f['width']} px): {f['text']}")
         new = check_layout.compare(faults, base_faults)
-        print(f'\nLayout: {len(new)} fault counts above the base; {len(faults)} faults here, {len(base_faults)} on the base')
+        print(f'\nLayout: {len(new)} fault counts above the base or broken medicine headings; {len(faults)} faults here, {len(base_faults)} on the base')
         for line in check_layout.report(new):
             print('  ' + line)
         failed = bool(new) or bool(broken)

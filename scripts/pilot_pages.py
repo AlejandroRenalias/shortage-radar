@@ -152,9 +152,10 @@ def named(entry, e):
     return (e.get('name') or '').casefold() == entry['name'].casefold()
 
 
-def register_identities(path):
+def register_identities(path, *, names=None):
     """{VNR: set of what the register says the package is} for every VNR and old VNR: (name, ATC, strength, form, pack, unit), or None
-    for a record whose product the register does not resolve. Returns None when the register cannot be read."""
+    for a record whose product the register does not resolve. Returns None when the register cannot be read.
+    When supplied, names collects (trade name, ATC) pairs even for products without a VNR."""
     try:
         packs, products = [], {}
         for _, el in ET.iterparse(path, events=('end',)):
@@ -168,6 +169,8 @@ def register_identities(path):
                 products[el.get('id')] = (el.findtext('Kauppanimi', '').strip(), atc.get('id', '') if atc is not None else '',
                                           el.findtext('Vahvuus', '').strip(), form.get('value', '') if form is not None else '')
                 el.clear()
+        if names is not None:
+            names.update((name, atc) for name, atc, _, _ in products.values() if name)
         found = {}
         for vnrs, ref, pack in packs:
             product = products.get(ref)
