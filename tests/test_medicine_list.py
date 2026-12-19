@@ -223,6 +223,7 @@ def test_a_name_that_starts_another_register_name_is_a_page_by_the_exact_name(tm
     ('Galantamin Orion', 'Galantamin Stada'), ('Quetiapin Hexal', 'Quetiapine Accord'), ('Duloxetin Stada', 'Duloxetine Accord'),
     ('Bupropion Sandoz', 'Bupropion Accord'), ('Isotretinoin Actavis', 'Isotretinoin Orifarm'), ('Rybelsus', 'Wegovy FlexTouch'),
     ('Duloxetine Accord', 'Duloxetine Accordpharma'),
+    ('Wegovy FlexTouch', 'Wegovy'), ('Risperidon ratiopharm', 'Risperidon Ratio'),
 ])
 def test_only_a_related_name_listed_leaves_the_exact_page_absent(tmp_path, name, related):
     medicine = next(m for m in PILOT if m['name'] == name)
@@ -239,7 +240,7 @@ def test_an_absent_page_says_it_covers_only_its_own_trade_name(tmp_path):
     other = entry('Galantamin Stada', atc=medicine['atc'], substance=medicine['substance'])
     states, pages = build(tmp_path, [notice(other, '900198')])
     assert states['galantamin-orion'] == 'absent'
-    assert ('Sivu koskee vain kauppanimeä Galantamin Orion. Saman vaikuttavan aineen muiden valmisteiden ilmoitukset eivät näy tällä sivulla.'
+    assert ('Sivu koskee vain kauppanimeä Galantamin Orion. Muiden kauppanimien mahdolliset saatavuushäiriöilmoitukset eivät näy tällä sivulla.'
             in visible(pages['galantamin-orion']))
 
 
@@ -259,11 +260,14 @@ def test_the_letter_links_of_the_index_page_are_a_named_navigation(tmp_path):
     assert targets and all(f'<section id="{t}" ' in html for t in targets)
 
 
-def test_a_name_with_a_slash_may_break_after_it_on_a_phone(tmp_path):
-    # As nameHtml in site/lib.js: the heading breaks after the slash, not inside "Metformin"; the text is unchanged.
-    medicine = next(m for m in PILOT if '/' in m['name'])
-    _, pages = build(tmp_path, fixture())
-    broken = pilot_pages.escape(medicine['name']).replace('/', '/<span class="sb"><wbr></span>')
-    assert f'<h1 class="grp-title">{broken} ja Fimean' in pages[medicine['slug']]
+
+@pytest.mark.parametrize('name', ['Sitagliptin/Metformin STADA', 'Oxycodone/Naloxone Krka'])
+def test_a_name_with_a_slash_may_break_after_it_on_a_phone(tmp_path, name):
+    # As nameHtml in site/lib.js: the heading may break after each slash (not inside "Metformin"); the text is unchanged.
+    medicine = next(m for m in PILOT if m['name'] == name)
+    states, pages = build(tmp_path, fixture())
+    assert states[medicine['slug']] == 'listed'
     heading = pages[medicine['slug']].split('<h1 class="grp-title">', 1)[1].split('</h1>', 1)[0]
-    assert re.sub(r'<[^>]+>', '', heading) == f'{medicine["name"]} ja Fimean saatavuushäiriölista'
+    assert heading.count('<wbr>') == name.count('/') and heading.count('<span class="sb"><wbr></span>') == name.count('/')
+    assert all(part.endswith('/') for part in heading.split('<span class="sb"><wbr></span>')[:-1])
+    assert re.sub(r'<[^>]+>', '', heading) == f'{name} ja Fimean saatavuushäiriölista'
