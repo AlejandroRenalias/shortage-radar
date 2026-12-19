@@ -98,6 +98,12 @@ class Withhold(ValueError):
     """The data does not allow a safe page for one medicine."""
 
 
+def name_html(name):
+    """A medicine name for the page heading, escaped: on a phone (under 641 px) a line may break after a slash, as nameHtml in site/lib.js
+    ("Sitagliptin/Metformin STADA"), so a long name breaks at its parts, not inside a word. <wbr> adds no character."""
+    return escape(name).replace('/', '/<span class="sb"><wbr></span>')
+
+
 def fi_date(iso):
     d = date.fromisoformat(iso)
     return f'{d.day}.{d.month}.{d.year}'
@@ -369,7 +375,7 @@ def document(entry, body, meta, day=None, indexed=True):
     return (head(t, d, path(entry), indexed) + top(stale_banner(meta))
             + '<main id="main" tabindex="-1">\n<div class="wrap med-single">\n'
             f'<p><a class="back" href="../shortages.html">← {T["medBack"]}</a></p>\n'
-            f'<div><h1 class="grp-title">{escape(entry["name"])} ja Fimean saatavuushäiriölista</h1>'
+            f'<div><h1 class="grp-title">{name_html(entry["name"])} ja Fimean saatavuushäiriölista</h1>'
             f'<p>{T["substance"]}: {escape(entry["substance"])}</p>{captured}</div>\n'
             f'{body}\n'
             f'<section class="grp-foot"><h2>{T["whatTitle"]}</h2><p>Kysy apteekista. {T["whatTextRest"]}</p>'

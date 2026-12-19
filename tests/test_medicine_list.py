@@ -257,3 +257,13 @@ def test_the_letter_links_of_the_index_page_are_a_named_navigation(tmp_path):
     assert nav and html.count('aria-label="Alkukirjaimet"') == 1
     targets = re.findall(r'<a href="#([a-z0-9]+)">', nav.group(1))
     assert targets and all(f'<section id="{t}" ' in html for t in targets)
+
+
+def test_a_name_with_a_slash_may_break_after_it_on_a_phone(tmp_path):
+    # As nameHtml in site/lib.js: the heading breaks after the slash, not inside "Metformin"; the text is unchanged.
+    medicine = next(m for m in PILOT if '/' in m['name'])
+    _, pages = build(tmp_path, fixture())
+    broken = pilot_pages.escape(medicine['name']).replace('/', '/<span class="sb"><wbr></span>')
+    assert f'<h1 class="grp-title">{broken} ja Fimean' in pages[medicine['slug']]
+    heading = pages[medicine['slug']].split('<h1 class="grp-title">', 1)[1].split('</h1>', 1)[0]
+    assert re.sub(r'<[^>]+>', '', heading) == f'{medicine["name"]} ja Fimean saatavuushäiriölista'
