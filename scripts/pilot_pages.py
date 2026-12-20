@@ -99,7 +99,7 @@ class Withhold(ValueError):
 
 
 def name_html(name):
-    """A medicine name for the page heading, escaped: on a phone (under 641 px) a line may break after a slash, as nameHtml in site/lib.js
+    """A medicine name in the page's own HTML (heading, sentences, package headings and links), escaped: on a phone (under 641 px) a line may break after a slash, as nameHtml in site/lib.js
     ("Sitagliptin/Metformin STADA"), so a long name breaks at its parts, not inside a word. <wbr> adds no character."""
     return escape(name).replace('/', '/<span class="sb"><wbr></span>')
 
@@ -271,12 +271,13 @@ def package_html(vnr, notices, day):
     first = one_per_vnr(notices)[0]
     others = sorted((e for e in notices if e is not first), key=lambda e: (e.get('Valid') != 'K', e.get('UnavailableFrom', ''), e.get('Company', '')))
     s = spec(first)
-    body = (f'<h2>{escape(first["name"])} {escape(pack_name(s))}</h2>'
+    body = (f'<h2>{name_html(first["name"])} {escape(pack_name(s))}</h2>'
             '<dl class="pt-dates">' + row(T['strength'], s['strength']) + row(T['form'], s['form']) + row(T['pack'], s['pack'])
             + row(T['substance'], s['substances']) + row(T['vnr'], s['vnr']) + '</dl>' + notice_html(first, day))
     body += ''.join(f'<h3>{T["otherNotice"]}</h3>{notice_html(e, day)}' for e in others)
-    link_text = f'{T["mdPackagePage"]}: {first["name"]} {pack_name(s)} (VNR {vnr})'
-    return f'<section class="panel" data-nosnippet>{body}<p class="group-link"><a href="../medicine.html?vnr={s["vnr"]}">{escape(link_text)}</a></p></section>'
+    # One span in the link: it is inline-flex, and each break span of the name would be a flex item of its own.
+    link_html = f'{escape(T["mdPackagePage"])}: {name_html(first["name"])} {escape(pack_name(s))} (VNR {escape(vnr)})'
+    return f'<section class="panel" data-nosnippet>{body}<p class="group-link"><a href="../medicine.html?vnr={s["vnr"]}"><span>{link_html}</span></a></p></section>'
 
 
 def number(text):
@@ -298,13 +299,13 @@ def listed_body(entry, mine, day, unknown=False):
     n = len(by_vnr)
     # With an unidentified notice on the list this page claims less: no count, and nothing about all of the medicine's notices being upcoming.
     upcoming = not unknown and all(e.get('Valid') == 'E' or e.get('UnavailableFrom', '') > day for e in mine)
-    lead = (f'Fimean {fi_date(day)} päivätyllä saatavuushäiriölistalla on ilmoitus lääkkeen {entry["name"]} '
+    lead = (f'Fimean {escape(fi_date(day))} päivätyllä saatavuushäiriölistalla on ilmoitus lääkkeen {name_html(entry["name"])} '
             f'{"tulevasta " if upcoming else ""}saatavuushäiriöstä' + ('.' if unknown else f': {n} {"pakkaus" if n == 1 else "pakkausta"}.'))
     shown = ('Joitakin listan pakkauksia ei voitu tunnistaa, joten tältä sivulta voi puuttua pakkauksia.' if unknown
              else 'Sivulla näkyvät vain ne pakkaukset, joista listalla on ilmoitus.')
     # The same case as the label in notice_html: only a notice that is marked as not started can have a start date behind it.
     passed = any(e.get('Valid') == 'E' and e.get('UnavailableFrom', '') < day for e in mine)
-    return (unquoted(f'<p class="grp-summary">{escape(lead)}</p>') + unquoted(f'<p class="grp-stock">{T["histLeftNote"]}</p>')
+    return (unquoted(f'<p class="grp-summary">{lead}</p>') + unquoted(f'<p class="grp-stock">{T["histLeftNote"]}</p>')
             + unquoted(f'<p class="note">{shown} Päättymispäivä on yrityksen arvio.</p>')
             + unquoted(f'<p class="note">{T["substanceNote"]}</p>')
             + (unquoted(f'<p class="note">{T["startPassed"]}</p>') if passed else '')
@@ -318,17 +319,18 @@ def archive_links(past):
         vnr = e['NordicArticleNumber']
         strength, pack = strength_label(e.get('strength', ''), 'fi'), (e.get('pack_label') or {}).get('fi', '')
         parts = [x for x in (strength, '' if ' '.join(pack.lower().split()) == ' '.join(strength.lower().split()) else pack) if x]
-        text = f"{T['pastOpen']}: {e['name']} {', '.join(parts)} (VNR {vnr})"
-        items.append(f'<li><a href="../medicine.html?vnr={escape(vnr)}">{escape(text)}</a></li>')
+        text = f"{escape(T['pastOpen'])}: {name_html(e['name'])} {escape(', '.join(parts))} (VNR {escape(vnr)})"
+        # One span: the link is inline-flex, and each break span of the name would be a flex item of its own.
+        items.append(f'<li><a href="../medicine.html?vnr={escape(vnr)}"><span>{text}</span></a></li>')
     return f'<section class="panel" data-nosnippet><h2>Aiemmin listalla olleet pakkaukset</h2><ul class="links">{"".join(items)}</ul></section>' if items else ''
 
 
 def absent_body(entry, past, day):
-    lead = f'Fimean {fi_date(day)} päivätyllä saatavuushäiriölistalla ei ole ilmoitusta lääkkeestä {entry["name"]}.'
+    lead = f'Fimean {escape(fi_date(day))} päivätyllä saatavuushäiriölistalla ei ole ilmoitusta lääkkeestä {name_html(entry["name"])}.'
     # Many names on the list are a substance and a company ("Galantamin Orion"): the page says nothing about other trade names, and does not say that one exists.
-    scope = f'Sivu koskee vain kauppanimeä {entry["name"]}. Muiden kauppanimien mahdolliset saatavuushäiriöilmoitukset eivät näy tällä sivulla.'
-    return (unquoted(f'<p class="grp-summary">{escape(lead)}</p>') + unquoted(f'<p class="grp-stock">{T["histLeftNote"]}</p>')
-            + unquoted(f'<p class="note">{escape(scope)}</p>') + unquoted(f'<p class="note">{LEFT}</p>') + archive_links(past))
+    scope = f'Sivu koskee vain kauppanimeä {name_html(entry["name"])}. Muiden kauppanimien mahdolliset saatavuushäiriöilmoitukset eivät näy tällä sivulla.'
+    return (unquoted(f'<p class="grp-summary">{lead}</p>') + unquoted(f'<p class="grp-stock">{T["histLeftNote"]}</p>')
+            + unquoted(f'<p class="note">{scope}</p>') + unquoted(f'<p class="note">{LEFT}</p>') + archive_links(past))
 
 
 def withheld_body(entry):
