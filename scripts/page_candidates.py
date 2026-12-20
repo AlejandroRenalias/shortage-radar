@@ -73,6 +73,8 @@ def rejection(entry, notices, records, codes, prices, chosen):
     packages = [prices[v] for v in vnrs if v in prices]
     if not any(price > 0 for price, _ in packages):
         return 'no current Kanta retail-price record'
+    if any(not (e.get('form') or '').strip() for e in notices):
+        return 'dosage form unknown'
     reimbursed = any(code.strip() not in ('', 'EK') for _, classes in packages for code in classes.split(';'))
     if not reimbursed and all(injection(e.get('form', '')) for e in notices):
         return 'hospital-only injection or infusion'

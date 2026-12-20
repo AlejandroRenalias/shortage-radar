@@ -3,7 +3,7 @@ this reads what the browser draws.
 
 At each width a page must not scroll sideways, no text or box may stick out of its container or of the window, `body` text is at least
 BODY_PX, no text is under SMALL_PX, text in the rows of a list or table is at least ROW_PX, and at 1440 px text that can be seen in the main
-content starts in the upper half of the first screen. At 360 and 390 px a medicine page heading wraps only at spaces and after slashes.
+content starts in the upper half of the first screen. At 360 and 390 px a medicine page heading wraps only at spaces, slashes or soft hyphens.
 Closed folds are opened before the widths are measured. The sizes are those of
 docs/DESIGN.md. A box may reach outside its container by as much as its own negative margin says, and inside a box that scrolls sideways.
 
@@ -177,9 +177,11 @@ if (W === 360 || W === 390) for (const heading of document.querySelectorAll('h1'
     for (let i = 0; i < node.length; i++) {
       range.setStart(node, i);
       range.setEnd(node, i + 1);
-      const rect = range.getClientRects()[0];
+      // Chromium may include the preceding line's visible hyphen before the letter's own rectangle.
+      const rects = range.getClientRects();
+      const rect = rects[rects.length - 1];
       if (!rect) continue;
-      if (last && rect.top - last.top > last.height / 2 && !/[\s/]$/.test(text) && !/\s/.test(node.data[i])) cuts.push(text.length);
+      if (last && rect.top - last.top > last.height / 2 && !/[\s/\u00ad]$/.test(text) && !/\s/.test(node.data[i])) cuts.push(text.length);
       text += node.data[i];
       last = rect;
     }
@@ -187,7 +189,7 @@ if (W === 360 || W === 390) for (const heading of document.querySelectorAll('h1'
   for (const cut of cuts) {
     const left = text.slice(0, cut).split(/[\s/]/).pop();
     const right = text[cut] === '/' ? '/' : text.slice(cut).split(/[\s/]/)[0];
-    headingBreaks.push(left + ' | ' + right);
+    headingBreaks.push((left + ' | ' + right).replace(/\u00ad/g, '-'));
   }
 }
 return {found: [...found.values()].flatMap(rules => [...rules.values()]), firstContent: first.y, headingBreaks};

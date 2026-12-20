@@ -378,7 +378,7 @@ def document(entry, body, meta, day=None, indexed=True):
     return (head(t, d, path(entry), indexed) + top(stale_banner(meta))
             + '<main id="main" tabindex="-1">\n<div class="wrap med-single">\n'
             f'<p><a class="back" href="../shortages.html">← {T["medBack"]}</a></p>\n'
-            f'<div><h1 class="grp-title">{name_html(entry["name"])} ja Fimean saatavuushäiriölista</h1>'
+            f'<div><h1 class="grp-title">{name_html(entry["name"])} ja Fimean saatavuus\u00adhäiriölista</h1>'
             f'<p>{T["substance"]}: {escape(entry["substance"])}</p>{captured}</div>\n'
             f'{body}\n'
             f'<section class="grp-foot"><h2>{T["whatTitle"]}</h2><p>Kysy apteekista. {T["whatTextRest"]}</p>'

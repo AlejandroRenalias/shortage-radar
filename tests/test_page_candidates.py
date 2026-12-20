@@ -181,3 +181,11 @@ def test_unconfirmed_identity_is_rejected():
 
 def test_different_name_with_live_address_is_rejected():
     assert 'address already' in report(event('Alpha/Plus'), live=[live_entry('Alpha Plus')])[0]['reason']
+
+
+@pytest.mark.parametrize('form', [None, '', '  '])
+def test_one_unknown_dosage_form_rejects_the_name_even_with_a_tablet(form):
+    unknown = event(vnr='100002', form=form)
+    if form is None:
+        del unknown['form']
+    assert report(event(), unknown)[0]['reason'] == 'dosage form unknown'
