@@ -833,6 +833,8 @@ html[data-page="medicine"]{font-size:18px;line-height:1.55}
 .sb{display:none}
 @media (max-width:640px){.sb{display:inline}}
 @media (max-width:640px){.med-head h1{font-size:clamp(1.4rem,7vw,2.35rem)}}
+/* The same for the heading of a static medicine page (laake/<slug>.html): never larger than the h1 rule above it, smaller only on a narrow phone. */
+@media (max-width:640px){.med-name{font-size:clamp(1.4rem,min(7vw,1.25rem + 2.4vw),3rem)}}
 .med-head .pkg-spec,.med-head .pkg-kind{display:block;margin:0}
 .med-head .pkg-spec{font-size:1.25rem;color:var(--ink);line-height:1.4}
 .med-head .pkg-spec>span+span{margin-left:var(--gap-3)}

@@ -224,6 +224,9 @@ def test_a_name_that_starts_another_register_name_is_a_page_by_the_exact_name(tm
     ('Bupropion Sandoz', 'Bupropion Accord'), ('Isotretinoin Actavis', 'Isotretinoin Orifarm'), ('Rybelsus', 'Wegovy FlexTouch'),
     ('Duloxetine Accord', 'Duloxetine Accordpharma'),
     ('Wegovy FlexTouch', 'Wegovy'), ('Risperidon ratiopharm', 'Risperidon Ratio'),
+    ('Carvedilol Orion', 'Carvedilol Orion Pharma'), ('Buranagel', 'Burana'), ('Palladon', 'Palladon Unotard'),
+    ('Dabigatran etexilate STADA Nordic', 'Dabigatran etexilate STADA'), ('Dimethyl fumarate STADA', 'Dimethyl fumarate STADA Nordic'),
+    ('Enalapril Orion', 'Enalapril Comp Orion'),
 ])
 def test_only_a_related_name_listed_leaves_the_exact_page_absent(tmp_path, name, related):
     medicine = next(m for m in PILOT if m['name'] == name)
@@ -267,8 +270,22 @@ def test_a_name_with_a_slash_may_break_after_it_on_a_phone(tmp_path, name):
     medicine = next(m for m in PILOT if m['name'] == name)
     states, pages = build(tmp_path, fixture())
     assert states[medicine['slug']] == 'listed'
-    heading = pages[medicine['slug']].split('<h1 class="grp-title">', 1)[1].split('</h1>', 1)[0]
+    heading = pages[medicine['slug']].split('<h1 class="grp-title med-name">', 1)[1].split('</h1>', 1)[0]
     assert heading.count('<wbr>') == name.count('/') and heading.count('<span class="sb"><wbr></span>') == name.count('/')
     assert all(part.endswith('/') for part in heading.split('<span class="sb"><wbr></span>')[:-1])
     assert heading.endswith(' ja Fimean saatavuus\u00adhäiriölista')
     assert re.sub(r'<[^>]+>', '', heading).replace('\u00ad', '') == f'{name} ja Fimean saatavuushäiriölista'
+
+
+def test_a_name_with_slashes_may_break_after_them_in_the_body_and_its_links_wrap(tmp_path):
+    # "Amlodipin/Valsartan/Hydrochlorothiazide Orion" in a sentence or a link is one word without break points: the page scrolls sideways
+    # on a phone. The links are inline-flex, so the name and its break spans are inside one span (one flex item that wraps).
+    medicine = next(m for m in PILOT if m['name'].count('/') == 2)
+    states, pages = build(tmp_path, fixture())
+    html = pages[medicine['slug']]
+    assert states[medicine['slug']] == 'listed'
+    lead = html.split('<p class="grp-summary">', 1)[1].split('</p>', 1)[0]
+    assert lead.count('<span class="sb"><wbr></span>') == 2 and medicine['name'] in re.sub(r'<[^>]+>', '', lead)
+    for link in re.findall(r'<a href="\.\./medicine\.html\?vnr=\d+">(.*?)</a>', html):
+        assert link.startswith('<span>') and link.endswith('</span>') and link.count('<span class="sb"><wbr></span>') == 2, link
+        assert medicine['name'] in re.sub(r'<[^>]+>', '', link)

@@ -56,7 +56,9 @@ def one(pattern, html):
 
 
 def visible(html):
-    return unescape(re.sub(r'<[^>]+>', ' ', html.split('<main', 1)[1].split('</main>')[0]))
+    # A break point after a slash (<span class="sb"><wbr></span>) adds no character, as in the browser; every other tag reads as a space.
+    main = html.split('<main', 1)[1].split('</main>')[0].replace('<span class="sb"><wbr></span>', '')
+    return unescape(re.sub(r'<[^>]+>', ' ', main))
 
 
 def slugify(name):
