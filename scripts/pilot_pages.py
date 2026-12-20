@@ -427,6 +427,18 @@ def index_page():
     return head(escape(INDEX_TITLE), escape(INDEX_DESCRIPTION), INDEX_FILE, True, up='') + top('', up='') + body + foot(up='')
 
 
+def medicine_page(entry, events, meta, records):
+    """(state, UTF-8 bytes) of the page of one entry, as publish_pilot writes it: the withheld page, with a GitHub Actions warning, when
+    the data does not allow a safe page. A page depends on its own entry only, never on the other entries of the list."""
+    try:
+        state, html = page(entry, events, meta, records)
+        return state, html.encode('utf-8')  # text that cannot be written as UTF-8 is a data problem, not a write failure
+    except Exception as error:
+        data = document(entry, withheld_body(entry), meta, indexed=False).encode('utf-8')
+        print(f"::warning::Medicine page {entry['slug']} withheld: {type(error).__name__}: {ascii(str(error))}")
+        return 'withheld', data
+
+
 def publish_pilot(site, events, meta, records):
     """Write site/laake/<slug>.html for every entry of the list and site/laakkeet.html. `records` is register_identities of the build's
     register. Returns {slug: state}. A medicine whose data does not allow a page gets the withheld page (noindex) and a GitHub Actions
@@ -438,12 +450,7 @@ def publish_pilot(site, events, meta, records):
     folder.mkdir(exist_ok=True)
     states = {}
     for entry in PILOT:
-        try:
-            state, html = page(entry, events, meta, records)
-            data = html.encode('utf-8')  # text that cannot be written as UTF-8 is a data problem, not a write failure
-        except Exception as error:
-            state, data = 'withheld', document(entry, withheld_body(entry), meta, indexed=False).encode('utf-8')
-            print(f"::warning::Medicine page {entry['slug']} withheld: {type(error).__name__}: {ascii(str(error))}")
+        state, data = medicine_page(entry, events, meta, records)
         # Whole file or none: a half-written page must not count as built.
         temporary = folder / f".{entry['slug']}.tmp"
         temporary.write_bytes(data)

@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from pages import render_pages
 from pilot_list import INDEX_FILE, PILOT, path
-from pilot_pages import INDEX_DESCRIPTION, INDEX_TITLE, SHARED, index_page, name_html, publish_pilot
+from pilot_pages import INDEX_DESCRIPTION, INDEX_TITLE, SHARED, index_page, medicine_page, name_html, publish_pilot
 from site_url import SITE_URL, page_url
 from test_pilot_pages import META, fixture, meta_for, notice, records_of
 
@@ -66,6 +66,12 @@ def build(folder, events, meta=META, records=None):
     return states, {m['slug']: (folder / path(m)).read_text(encoding='utf-8') for m in PILOT}
 
 
+def one(medicine, events, meta=META, records=None):
+    """(state, html) of the page of one medicine, as the whole build writes it (test_the_build_writes_each_page_as_built_alone)."""
+    state, data = medicine_page(medicine, events, meta, records_of(events) if records is None else records)
+    return state, data.decode('utf-8')
+
+
 NAMES = [m['name'] for m in PILOT]
 M = PILOT[1]
 
@@ -89,16 +95,23 @@ def cases(M):
 
 
 @pytest.mark.parametrize('case', list(cases(PILOT[0])))
+def test_the_build_writes_each_page_as_built_alone(tmp_path, case):
+    """The tests by name read the page of one medicine alone (one()); the build writes the same bytes for every entry, in every case."""
+    events, meta, records, _, _ = cases(M)[case]
+    states, pages = build(tmp_path, events, meta, records)
+    for m in PILOT:
+        assert (states[m['slug']], pages[m['slug']]) == one(m, events, meta, records), m['name']
+
+
+@pytest.mark.parametrize('case', list(cases(PILOT[0])))
 @pytest.mark.parametrize('name', NAMES)
-def test_no_status_or_date_in_the_head_or_in_snippet_text(tmp_path, name, case):
+def test_no_status_or_date_in_the_head_or_in_snippet_text(name, case):
     M = next(m for m in PILOT if m['name'] == name)
     events, meta, records, state, said = cases(M)[case]
-    states, pages = build(tmp_path / 'case', events, meta, records)
-    _, plain = build(tmp_path / 'plain', fixture())
-    html = pages[M['slug']]
-    assert states[M['slug']] == state
+    built, html = one(M, events, meta, records)
+    assert built == state
     # The head is the same in every state, so a change after the build cannot leave a wrong title or description behind.
-    assert head_values(html) == head_values(plain[M['slug']])
+    assert head_values(html) == head_values(one(M, fixture())[1])
     indexed = state != 'withheld'  # a withheld page is not indexed: noindex, and no canonical or og:url
     head = html.split('</head>')[0]
     assert (f'<link rel="canonical" href="{page_url(path(M))}">' in head) == indexed == ('og:url' in head) == ('noindex' not in head)
@@ -175,13 +188,12 @@ def test_the_finnish_home_description_names_both_words():
 
 
 @pytest.mark.parametrize('name', NAMES)
-def test_the_quotable_text_is_the_same_with_and_without_data(tmp_path, name):
+def test_the_quotable_text_is_the_same_with_and_without_data(name):
     """What a search engine may quote of a page is the same text whatever the data says, apart from the name and the substance."""
     M = next(m for m in PILOT if m['name'] == name)
     quotable = {}
     for case, (events, meta, records, state, _) in cases(M).items():
-        _, pages = build(tmp_path / case.replace(' ', '-').replace(',', ''), events, meta, records)
-        quotable[case] = ' '.join(' '.join(Snippet(pages[M['slug']]).text).split())
+        quotable[case] = ' '.join(' '.join(Snippet(one(M, events, meta, records)[1]).text).split())
     assert len(set(quotable.values())) == 1, {k: v for k, v in quotable.items()}
 
 
