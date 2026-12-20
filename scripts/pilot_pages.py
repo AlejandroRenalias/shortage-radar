@@ -152,9 +152,10 @@ def named(entry, e):
     return (e.get('name') or '').casefold() == entry['name'].casefold()
 
 
-def register_identities(path):
+def register_identities(path, *, names=None):
     """{VNR: set of what the register says the package is} for every VNR and old VNR: (name, ATC, strength, form, pack, unit), or None
-    for a record whose product the register does not resolve. Returns None when the register cannot be read."""
+    for a record whose product the register does not resolve. Returns None when the register cannot be read.
+    When supplied, names collects (trade name, ATC) pairs even for products without a VNR."""
     try:
         packs, products = [], {}
         for _, el in ET.iterparse(path, events=('end',)):
@@ -168,6 +169,8 @@ def register_identities(path):
                 products[el.get('id')] = (el.findtext('Kauppanimi', '').strip(), atc.get('id', '') if atc is not None else '',
                                           el.findtext('Vahvuus', '').strip(), form.get('value', '') if form is not None else '')
                 el.clear()
+        if names is not None:
+            names.update((name, atc) for name, atc, _, _ in products.values() if name)
         found = {}
         for vnrs, ref, pack in packs:
             product = products.get(ref)
@@ -375,7 +378,7 @@ def document(entry, body, meta, day=None, indexed=True):
     return (head(t, d, path(entry), indexed) + top(stale_banner(meta))
             + '<main id="main" tabindex="-1">\n<div class="wrap med-single">\n'
             f'<p><a class="back" href="../shortages.html">← {T["medBack"]}</a></p>\n'
-            f'<div><h1 class="grp-title">{name_html(entry["name"])} ja Fimean saatavuushäiriölista</h1>'
+            f'<div><h1 class="grp-title">{name_html(entry["name"])} ja Fimean saatavuus\u00adhäiriölista</h1>'
             f'<p>{T["substance"]}: {escape(entry["substance"])}</p>{captured}</div>\n'
             f'{body}\n'
             f'<section class="grp-foot"><h2>{T["whatTitle"]}</h2><p>Kysy apteekista. {T["whatTextRest"]}</p>'

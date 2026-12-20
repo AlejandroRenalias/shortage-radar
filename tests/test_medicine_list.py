@@ -270,4 +270,5 @@ def test_a_name_with_a_slash_may_break_after_it_on_a_phone(tmp_path, name):
     heading = pages[medicine['slug']].split('<h1 class="grp-title">', 1)[1].split('</h1>', 1)[0]
     assert heading.count('<wbr>') == name.count('/') and heading.count('<span class="sb"><wbr></span>') == name.count('/')
     assert all(part.endswith('/') for part in heading.split('<span class="sb"><wbr></span>')[:-1])
-    assert re.sub(r'<[^>]+>', '', heading) == f'{name} ja Fimean saatavuushäiriölista'
+    assert heading.endswith(' ja Fimean saatavuus\u00adhäiriölista')
+    assert re.sub(r'<[^>]+>', '', heading).replace('\u00ad', '') == f'{name} ja Fimean saatavuushäiriölista'

@@ -3,10 +3,11 @@ this reads what the browser draws.
 
 At each width a page must not scroll sideways, no text or box may stick out of its container or of the window, `body` text is at least
 BODY_PX, no text is under SMALL_PX, text in the rows of a list or table is at least ROW_PX, and at 1440 px text that can be seen in the main
-content starts in the upper half of the first screen. Closed folds are opened before the widths are measured. The sizes are those of
+content starts in the upper half of the first screen. At 360 and 390 px a medicine page heading wraps only at spaces, slashes or soft hyphens.
+Closed folds are opened before the widths are measured. The sizes are those of
 docs/DESIGN.md. A box may reach outside its container by as much as its own negative margin says, and inside a box that scrolls sideways.
 
-The base branch's pages are measured in the same way, from the same data. A fault is new when the head has more of its kind than the base:
+The base branch's pages are measured in the same way, from the same data. A broken medicine heading always fails. For other faults, the head fails when it has more of its kind than the base:
 - A fault in a list row that has a package number (VNR) or a link is counted for that key (the VNR, else the link with no ./ and no fragment and
   its query parameters sorted), per page, language, width and rule. The same key in several rows counts together, never by order.
 - Every other fault is counted per page, language, width and rule. No section, heading, label, class, order or text is part of a count.
@@ -165,7 +166,33 @@ for (const e of document.body.querySelectorAll('*')) {
   if (over > 1) add('overflows-container', e, over);
 }
 if (bodySize < BODY_PX - 0.05) add('body-text', document.body, bodySize, 'body');
-return {found: [...found.values()].flatMap(rules => [...rules.values()]), firstContent: first.y};
+// A slash may be followed by <span><wbr></span>. Keep the previous character across text nodes.
+const headingBreaks = [];
+if (W === 360 || W === 390) for (const heading of document.querySelectorAll('h1')) {
+  const nodes = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT), range = document.createRange();
+  let text = '', last = null;
+  const cuts = [];
+  while (nodes.nextNode()) {
+    const node = nodes.currentNode;
+    for (let i = 0; i < node.length; i++) {
+      range.setStart(node, i);
+      range.setEnd(node, i + 1);
+      // Chromium may include the preceding line's visible hyphen before the letter's own rectangle.
+      const rects = range.getClientRects();
+      const rect = rects[rects.length - 1];
+      if (!rect) continue;
+      if (last && rect.top - last.top > last.height / 2 && !/[\s/\u00ad]$/.test(text) && !/\s/.test(node.data[i])) cuts.push(text.length);
+      text += node.data[i];
+      last = rect;
+    }
+  }
+  for (const cut of cuts) {
+    const left = text.slice(0, cut).split(/[\s/]/).pop();
+    const right = text[cut] === '/' ? '/' : text.slice(cut).split(/[\s/]/)[0];
+    headingBreaks.push((left + ' | ' + right).replace(/\u00ad/g, '-'));
+  }
+}
+return {found: [...found.values()].flatMap(rules => [...rules.values()]), firstContent: first.y, headingBreaks};
 }'''
 
 
@@ -177,6 +204,9 @@ def probe_script():
 def judge(measured, address, lang, width):
     """The faults of one page at one width, as dicts. `measured` is what the probe returned."""
     faults = [dict(f, address=address, lang=lang, width=width) for f in measured['found']]
+    if address.startswith('laake/') and width in (360, 390):
+        for split in measured['headingBreaks']:
+            faults.append({'rule': 'heading-word-break', 'element': 'h1', 'value': 1, 'address': address, 'lang': lang, 'width': width, 'text': split})
     if width == max(WIDTHS):
         top = measured['firstContent']
         if top is None or top > FIRST_SCREEN:
@@ -186,7 +216,7 @@ def judge(measured, address, lang, width):
 
 
 def compare(head, base):
-    """The faults of `head` that `base` does not account for, as one entry for each count that went up.
+    """Report every broken medicine heading and each other fault count that went up.
 
     A fault in a list row that has a package number or a link (its `row` key) is counted for that key: per page, language, width, key and
     rule. Every other fault (a row without a key, an element outside a row) is counted per page, language, width and rule. A count that is
@@ -201,11 +231,12 @@ def compare(head, base):
 
     before = count(base)
     return [{'rule': rule, 'address': address, 'lang': lang, 'width': width, 'row': row, 'base': len(before.get(place, [])), 'head': len(found), 'faults': found}
-            for place, found in sorted(count(head).items()) for rule, address, lang, width, row in [place] if len(found) > len(before.get(place, []))]
+            for place, found in sorted(count(head).items()) for rule, address, lang, width, row in [place]
+            if rule == 'heading-word-break' or len(found) > len(before.get(place, []))]
 
 
 def report(new, limit=60):
-    """One line for each count that went up: page, language, width, rule, the counts and the head's elements of that kind."""
+    """One line for each failing count: page, language, width, rule, the counts and the head's elements of that kind."""
     lines = []
     for n in new:
         where = f" in the row {n['row']}" if n['row'] else ''
