@@ -84,13 +84,12 @@ These extend the active analytics roadmap rather than replace it. Some basic ver
 
 ## Discoverability
 
-**Status:** Investigate.
+**Status:** Partly done.
 
-Help people find the service through search engines:
-- Page titles and descriptions for each medicine page.
-- Structured data where appropriate.
-- A sitemap and Google Search Console.
-- Plain-language Finnish page text.
+Medicine pages have titles and descriptions, a sitemap and structured data. The A to Ö index also has structured data.
+
+- Google Search Console remains open for the site owner to set up.
+- Keep reviewing the Finnish page text for plain language.
 
 No paid ads.
 

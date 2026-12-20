@@ -83,8 +83,9 @@ def test_a_page_for_every_entry_with_its_own_title_description_and_canonical(tmp
         html = pages[m['slug']]
         url = page_url(path(m))
         assert url.isascii() and '<html lang="fi"' in html and 'noindex' not in html
-        # Only the old-data script and what it needs: no language.js, no inline script, nothing that translates the page.
-        assert re.findall(r'<script[^>]*src="\.\./assets/([a-z0-9]+)\.[0-9a-f]{10}\.js" defer></script>', html) == ['i18n', 'lib', 'laake'] and html.count('<script') == 3
+        # Only the old-data script and what it needs: no language.js, no inline executable script, nothing that translates the page.
+        assert re.findall(r'<script[^>]*src="\.\./assets/([a-z0-9]+)\.[0-9a-f]{10}\.js" defer></script>', html) == ['i18n', 'lib', 'laake'] and html.count('<script') == 4
+        assert html.count('<script type="application/ld+json">') == 1
         title = one(r'<title>(.*?)</title>', html)
         description = one(r'<meta name="description" content="([^"]*)">', html)
         assert m['name'] in title and m['name'] in description

@@ -30,7 +30,7 @@ from html import escape
 from packs import strength_label
 from pages import PAGES, PREVIEW, PREVIEW_ALT, asset, font_preloads, icon
 from pilot_list import FOLDER, INDEX_FILE, PILOT, check_list, path
-from site_url import page_url
+from site_url import SITE_URL, page_url
 from sitemap import sitemap_xml
 from source_age import HELSINKI, iso_day, stale_reasons
 from triage import one_per_vnr
@@ -338,9 +338,33 @@ def withheld_body(entry):
             + unquoted(f'<p class="grp-stock">{T["histLeftNote"]}</p>'))
 
 
-def head(t, d, file, indexed, up='../', scripts=True):
-    """The head of a static Finnish page, up to and including <body>. A page that is not indexed has `noindex`, no canonical and no og:url."""
+def structured_data(name, description, url, *, entry=None, parts=None):
+    """Only permanent page facts belong here. Search results can outlive the notices."""
+    brand = T['brand']
+    data = {
+        '@context': 'https://schema.org',
+        '@type': 'MedicalWebPage' if entry else 'CollectionPage',
+        'name': name, 'description': description, 'inLanguage': 'fi', 'url': url,
+        'isPartOf': {'@type': 'WebSite', 'name': brand, 'url': SITE_URL},
+        'publisher': {'@type': 'Organization', 'name': brand, 'url': SITE_URL},
+    }
+    if entry:
+        data['about'] = {'@type': 'Drug', 'name': entry['name'], 'activeIngredient': entry['substance']}
+    else:
+        data['hasPart'] = [{'@type': 'MedicalWebPage', 'name': m['name'], 'url': page_url(path(m))} for m in parts]
+    # Script data is raw text in HTML. A JSON escape keeps even a closing script tag inside the string.
+    payload = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
+    return payload.replace('<', r'\u003c').replace('\u2028', r'\u2028').replace('\u2029', r'\u2029')
+
+
+def head(name, description, file, indexed, up='../', *, entry=None, parts=None):
+    """A withheld page has no canonical, og:url or structured data."""
+    t, d = escape(name), escape(description)
     url = page_url(file)
+    markup = ''
+    if indexed:
+        payload = structured_data(name, description, url, entry=entry, parts=parts)
+        markup = f'<script type="application/ld+json">{payload}</script>\n'
     tags = (f'<link rel="canonical" href="{url}">\n' if indexed else '<meta name="robots" content="noindex">\n')
     og_url = f'<meta property="og:url" content="{url}">' if indexed else ''
     return ('<!doctype html>\n<html lang="fi" data-page="laake">\n<head>\n<meta charset="utf-8">\n'
@@ -354,7 +378,7 @@ def head(t, d, file, indexed, up='../', scripts=True):
             f'<link rel="icon" href="{up}favicon.svg" type="image/svg+xml"><link rel="icon" href="{up}favicon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="{up}apple-touch-icon.png">\n'
             f'{font_preloads(up)}\n'
             f'<title>{t}</title><link rel="stylesheet" href="{asset(up, "style.css")}">'
-            + (''.join(f'<script src="{asset(up, name)}" defer></script>' for name in ('i18n.js', 'lib.js', 'laake.js')) if scripts else '')
+            + markup + ''.join(f'<script src="{asset(up, name)}" defer></script>' for name in ('i18n.js', 'lib.js', 'laake.js'))
             + '</head>\n<body>\n')
 
 
@@ -375,9 +399,8 @@ def foot(up='../'):
 
 
 def document(entry, body, meta, day=None, indexed=True):
-    t, d = escape(title(entry)), escape(description(entry))
     captured = unquoted(f'<p class="data-date">Aineiston päivä (tilannekuva): {fi_date(day)}</p>') if day else ''
-    return (head(t, d, path(entry), indexed) + top(stale_banner(meta))
+    return (head(title(entry), description(entry), path(entry), indexed, entry=entry) + top(stale_banner(meta))
             + '<main id="main" tabindex="-1">\n<div class="wrap med-single">\n'
             f'<p><a class="back" href="../shortages.html">← {T["medBack"]}</a></p>\n'
             f'<div><h1 class="grp-title med-name">{name_html(entry["name"])} ja Fimean saatavuus\u00adhäiriölista</h1>'
@@ -424,7 +447,8 @@ def index_page():
             '<div><h1 class="grp-title">Lääkesivut A–Ö</h1>'
             '<p>Lääkkeen sivulla on Fimean saatavuushäiriölistan aineisto kyseisen lääkkeen nimellä. Sivu ei kerro, onko lääke apteekissa.</p>'
             f'<nav class="az-letters" aria-label="Alkukirjaimet">{letters}</nav></div>\n{lists}\n</div>\n</main>\n')
-    return head(escape(INDEX_TITLE), escape(INDEX_DESCRIPTION), INDEX_FILE, True, up='') + top('', up='') + body + foot(up='')
+    parts = [m for entries in groups.values() for m in entries]
+    return head(INDEX_TITLE, INDEX_DESCRIPTION, INDEX_FILE, True, up='', parts=parts) + top('', up='') + body + foot(up='')
 
 
 def medicine_page(entry, events, meta, records):
