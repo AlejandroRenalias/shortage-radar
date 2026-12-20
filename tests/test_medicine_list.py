@@ -224,6 +224,9 @@ def test_a_name_that_starts_another_register_name_is_a_page_by_the_exact_name(tm
     ('Bupropion Sandoz', 'Bupropion Accord'), ('Isotretinoin Actavis', 'Isotretinoin Orifarm'), ('Rybelsus', 'Wegovy FlexTouch'),
     ('Duloxetine Accord', 'Duloxetine Accordpharma'),
     ('Wegovy FlexTouch', 'Wegovy'), ('Risperidon ratiopharm', 'Risperidon Ratio'),
+    ('Carvedilol Orion', 'Carvedilol Orion Pharma'), ('Buranagel', 'Burana'), ('Palladon', 'Palladon Unotard'),
+    ('Dabigatran etexilate STADA Nordic', 'Dabigatran etexilate STADA'), ('Dimethyl fumarate STADA', 'Dimethyl fumarate STADA Nordic'),
+    ('Enalapril Orion', 'Enalapril Comp Orion'),
 ])
 def test_only_a_related_name_listed_leaves_the_exact_page_absent(tmp_path, name, related):
     medicine = next(m for m in PILOT if m['name'] == name)
