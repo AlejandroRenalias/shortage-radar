@@ -380,7 +380,7 @@ def document(entry, body, meta, day=None, indexed=True):
     return (head(t, d, path(entry), indexed) + top(stale_banner(meta))
             + '<main id="main" tabindex="-1">\n<div class="wrap med-single">\n'
             f'<p><a class="back" href="../shortages.html">← {T["medBack"]}</a></p>\n'
-            f'<div><h1 class="grp-title">{name_html(entry["name"])} ja Fimean saatavuus\u00adhäiriölista</h1>'
+            f'<div><h1 class="grp-title med-name">{name_html(entry["name"])} ja Fimean saatavuus\u00adhäiriölista</h1>'
             f'<p>{T["substance"]}: {escape(entry["substance"])}</p>{captured}</div>\n'
             f'{body}\n'
             f'<section class="grp-foot"><h2>{T["whatTitle"]}</h2><p>Kysy apteekista. {T["whatTextRest"]}</p>'
@@ -417,7 +417,7 @@ def index_page():
         groups.setdefault(initial(entry['name']), []).append(entry)
     letters = ''.join(f'<a href="#{"digit" if g == "0–9" else g.lower()}">{g}</a> ' for g in groups).strip()
     lists = ''.join(f'<section id="{"digit" if g == "0–9" else g.lower()}" class="az-group"><h2>{g}</h2><ul class="links">'
-                    + ''.join(f'<li><a href="{escape(path(m))}">{escape(m["name"])}</a></li>' for m in entries)
+                    + ''.join(f'<li><a href="{escape(path(m))}"><span>{name_html(m["name"])}</span></a></li>' for m in entries)
                     + '</ul></section>' for g, entries in groups.items())
     body = ('<main id="main" tabindex="-1">\n<div class="wrap med-single">\n'
             f'<p><a class="back" href="shortages.html">← {T["medBack"]}</a></p>\n'

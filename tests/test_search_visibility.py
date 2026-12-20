@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from pages import render_pages
 from pilot_list import INDEX_FILE, PILOT, path
-from pilot_pages import INDEX_DESCRIPTION, INDEX_TITLE, SHARED, index_page, publish_pilot
+from pilot_pages import INDEX_DESCRIPTION, INDEX_TITLE, SHARED, index_page, name_html, publish_pilot
 from site_url import SITE_URL, page_url
 from test_pilot_pages import META, fixture, meta_for, notice, records_of
 
@@ -199,7 +199,8 @@ def test_the_index_page_names_every_entry_and_states_nothing_that_the_data_decid
     # The scripts of the other pages, so that the page loads like them (the page check needs them); they write nothing into this page.
     assert re.findall(r'<script[^>]*src="assets/([a-z0-9]+)\.[0-9a-f]{10}\.js" defer></script>', html) == ['i18n', 'lib', 'laake'] and html.count('<script') == 3
     for m in PILOT:
-        assert f'<a href="{path(m)}">{m["name"]}</a>' in html
+        # The name may break after a slash on a phone (pilot_pages.name_html); the link is inline-flex, so its text is one span.
+        assert f'<a href="{path(m)}"><span>{name_html(m["name"])}</span></a>' in html
     assert html.count('<a href="laake/') == len(PILOT)
 
 

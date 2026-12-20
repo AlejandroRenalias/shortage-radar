@@ -270,7 +270,7 @@ def test_a_name_with_a_slash_may_break_after_it_on_a_phone(tmp_path, name):
     medicine = next(m for m in PILOT if m['name'] == name)
     states, pages = build(tmp_path, fixture())
     assert states[medicine['slug']] == 'listed'
-    heading = pages[medicine['slug']].split('<h1 class="grp-title">', 1)[1].split('</h1>', 1)[0]
+    heading = pages[medicine['slug']].split('<h1 class="grp-title med-name">', 1)[1].split('</h1>', 1)[0]
     assert heading.count('<wbr>') == name.count('/') and heading.count('<span class="sb"><wbr></span>') == name.count('/')
     assert all(part.endswith('/') for part in heading.split('<span class="sb"><wbr></span>')[:-1])
     assert heading.endswith(' ja Fimean saatavuus\u00adhäiriölista')

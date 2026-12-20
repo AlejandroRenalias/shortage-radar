@@ -61,7 +61,7 @@ Headings and medicine names: **Literata** (`--head`), weight 600, names 700. Eve
 |---|---|---|
 | Body | 18 px | 1.55 |
 | Secondary: hints, meta lines, notes, table notes | 15 to 16 px (never under 14) | 1.5 |
-| H1 | home 37 px, 58 px from 980 px; list 33 px, 44 px from 760 px; medicine name 2.35rem, 3rem from 600 px; Trends and About 32 px, 44 px from 760 px; EU critical medicines 25 px, 36 px from 760 px; For professionals 30 px | 1.1 to 1.2 |
+| H1 | home 37 px, 58 px from 980 px; list 33 px, 44 px from 760 px; medicine name 2.35rem, 3rem from 600 px; under 641 px a medicine name scales with the width (7vw, never under 1.4rem) so its longest word fits one line, on the medicine page and on the static medicine pages (`laake/`); Trends and About 32 px, 44 px from 760 px; EU critical medicines 25 px, 36 px from 760 px; For professionals 30 px | 1.1 to 1.2 |
 | H2 | home 27 px; medicine sheets 1.625rem; Trends and About 24 px, 27 px from 760 px; side headings of For professionals 20 px | 1.2 |
 | H3 | medicine 1.25rem | 1.3 |
 | Names in lists | 19 to 20 px Literata bold; EU critical medicines 21 px | 1.35 |
