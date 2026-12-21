@@ -16,6 +16,7 @@ import pilot_list
 import pilot_pages
 
 ROOT = Path(__file__).resolve().parents[1]
+DECLINED = ROOT / 'data/declined_pages.json'
 
 
 def retail_prices(day, folder=kanta.FOLDER):
@@ -28,6 +29,21 @@ def retail_prices(day, folder=kanta.FOLDER):
         raise ValueError('Kanta release changed after verification')
     _, _, rows = kanta.read_release(data, release.version)
     return {vnr: (int(price or 0), classes) for vnr, _, _, price, _, classes, _ in rows}
+
+
+def declined_names(path=DECLINED):
+    """{(trade name casefolded, ATC): reason} of data/declined_pages.json: names reviewed and left out of the list, so that a later batch
+    does not propose them again. Each entry needs name, atc and reason; a broken file stops the report instead of proposing them."""
+    entries = json.loads(path.read_text(encoding='utf-8'))
+    found = {}
+    for e in entries:
+        if not all(isinstance(e.get(k), str) and e[k].strip() for k in ('name', 'atc', 'reason')):
+            raise ValueError(f'{path.name}: every entry needs name, atc and reason: {e!r}')
+        key = (e['name'].strip().casefold(), e['atc'].strip())
+        if key in found:
+            raise ValueError(f'{path.name}: {e["name"]} {e["atc"]} is declined twice')
+        found[key] = e['reason'].strip()
+    return found
 
 
 def listed_days(notices):
@@ -81,7 +97,7 @@ def rejection(entry, notices, records, codes, prices, chosen):
     return ''
 
 
-def candidates(events, meta, records, prices, live=pilot_list.PILOT, count=50, per_atc=2, register_names=()):
+def candidates(events, meta, records, prices, live=pilot_list.PILOT, count=50, per_atc=2, register_names=(), declined=None):
     names = set(register_names)
     names.update((r[0], r[1]) for identities in records.values() for r in identities if r)
     codes = defaultdict(set)
@@ -108,7 +124,7 @@ def candidates(events, meta, records, prices, live=pilot_list.PILOT, count=50, p
         entry = row['entry']
         name, atc = entry['name'].casefold(), entry['atc']
         notices = grouped[name, atc]
-        reason = rejection(entry, notices, records, codes, prices, chosen)
+        reason = f'declined: {declined[name, atc]}' if declined and (name, atc) in declined else rejection(entry, notices, records, codes, prices, chosen)
         if not reason:
             try:
                 state, _ = pilot_pages.page(entry, events, meta, records)
@@ -159,7 +175,7 @@ def main():
     records = pilot_pages.register_identities(ROOT / 'data/source/register.xml', names=names)
     if not records:
         parser.error('cannot read register identities')
-    rows = candidates(events, meta, records, prices, count=args.count, per_atc=args.per_atc, register_names=names)
+    rows = candidates(events, meta, records, prices, count=args.count, per_atc=args.per_atc, register_names=names, declined=declined_names())
     print('| Trade name | ATC | Days | VNRs | Decision | Related register names |')
     print('|---|---|---:|---:|---|---|')
     for row in rows:

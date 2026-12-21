@@ -189,3 +189,32 @@ def test_one_unknown_dosage_form_rejects_the_name_even_with_a_tablet(form):
     if form is None:
         del unknown['form']
     assert report(event(), unknown)[0]['reason'] == 'dosage form unknown'
+
+
+def test_a_declined_name_is_reported_with_its_reason_and_the_next_name_takes_its_place():
+    rows = report(event('Alpha'), event('Beta', '100002'), declined={('alpha', ATC): 'reviewed: hospital product'}, count=1)
+    assert [(r['entry']['name'], r['reason']) for r in rows] == [('Alpha', 'declined: reviewed: hospital product'), ('Beta', '')]
+
+
+def test_a_declined_name_is_matched_by_name_and_atc_only():
+    rows = report(event('Alpha'), declined={('alpha', 'A10BA01'): 'another ATC code'})
+    assert rows[0]['reason'] == ''
+
+
+@pytest.mark.parametrize('entries, problem', [
+    ([{'name': 'Alpha', 'atc': ATC}], 'needs name, atc and reason'),
+    ([{'name': 'Alpha', 'atc': ATC, 'reason': ' '}], 'needs name, atc and reason'),
+    ([{'name': 'Alpha', 'atc': ATC, 'reason': 'x'}, {'name': 'ALPHA ', 'atc': ATC, 'reason': 'y'}], 'declined twice'),
+])
+def test_a_broken_declined_file_stops_the_report(tmp_path, entries, problem):
+    path = tmp_path / 'declined.json'
+    path.write_text(json.dumps(entries), encoding='utf-8')
+    with pytest.raises(ValueError, match=problem):
+        page_candidates.declined_names(path)
+
+
+def test_the_committed_declined_file_is_valid_and_names_no_live_page():
+    declined = page_candidates.declined_names()
+    assert declined and all(reason for reason in declined.values())
+    live = {(m['name'].casefold(), m['atc']) for m in page_candidates.pilot_list.PILOT}
+    assert not set(declined) & live

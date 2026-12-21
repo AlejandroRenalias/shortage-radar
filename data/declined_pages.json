@@ -1,0 +1,11 @@
+[
+  {"name": "Memantine ratiopharm GmbH", "atc": "N06DX01", "decided": "2026-12-20", "reason": "the register also has Memantine ratiopharm; a holder of that package would read a page about another trade name"},
+  {"name": "Omvoh", "atc": "L04AC24", "decided": "2026-12-20", "reason": "both packages are unreimbursed (EK) and one is an infusion concentrate; not a community pharmacy product"},
+  {"name": "Miochol-E", "atc": "S01EB09", "decided": "2026-12-20", "reason": "powder and solvent for intraocular instillation, used in eye surgery; not reimbursed (EK)"},
+  {"name": "Wilfactin", "atc": "B02BD10", "decided": "2026-12-20", "reason": "von Willebrand factor concentrate, normally supplied through haemophilia centres"},
+  {"name": "Targretin", "atc": "L01XF03", "decided": "2026-12-20", "reason": "specialist cancer medicine, not reimbursed (EK)"},
+  {"name": "Ritonavir Viatris", "atc": "J05AE03", "decided": "2026-12-20", "reason": "HIV medicine, not reimbursed (EK): supplied by the treating hospital"},
+  {"name": "Tenofovir disoproxil Sandoz", "atc": "J05AF07", "decided": "2026-12-20", "reason": "HIV and hepatitis B medicine, not reimbursed (EK): supplied by the treating hospital"},
+  {"name": "Tenofovir disoproxil Viatris", "atc": "J05AF07", "decided": "2026-12-20", "reason": "HIV and hepatitis B medicine, not reimbursed (EK): supplied by the treating hospital"},
+  {"name": "Locacorten-Vioform", "atc": "S02CA02", "decided": "2026-12-20", "reason": "the register also has Locacorten Vioform (D07BB01, a skin product) with the same address; a holder of that product would read the ear drops page"}
+]
