@@ -182,6 +182,14 @@ test('a name with an extra word or a missing space gets "Did you mean", never "w
   assert.deepEqual(ask('tyroksiini').map(i => i.e.name), ['Levothyroxine sodium']);
 });
 
+test('vitamin D is found under both spellings of the register, whichever one is typed', () => {
+  const [env] = patientEnv();
+  const list = ['Calcium carbonate, Cholecalciferol concentrate (powder form)', 'Colecalciferol'].map((substances, i) => ({NordicArticleNumber: '00000' + (i + 1), name: 'Example ' + i, strength: '', substances}));
+  const idx = {names: [], substances: ['Cholecalciferol', 'Colecalciferol']};
+  for (const q of ['colecalciferol', 'cholecalciferol', 'kolekalsiferoli', 'kolekalsiferolia', 'd-vitamiini', 'D-vitamiinia'])
+    assert.deepEqual(plain(vm.runInContext(`answerFor(${JSON.stringify(q)}, ${JSON.stringify(list)}, [], ${JSON.stringify(idx)})`, env)).map(i => i.state), ['shortage', 'shortage'], q);
+});
+
 test('a label that is in the register is never called absent: "Panadol 500 mg" has its card, a strength it lacks gets "Did you mean"', () => {
   const [env] = patientEnv();
   assert.equal(rshow(rans(env, 'Panadol 500 mg')), 'registered:Panadol 500 mg');
