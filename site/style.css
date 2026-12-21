@@ -987,7 +987,8 @@ html[data-page="index"] main{font-variant-numeric:tabular-nums}
 html[data-page="index"] .stale,html[data-page="index"] .noscript{background:var(--surface);color:var(--ink);border-bottom:1px solid var(--line);font-weight:700}
 html[data-page="index"] .stale p{font-weight:700}
 .pt{padding-block:28px var(--gap-6);overflow-wrap:break-word}
-.pt h1{font-size:37px;line-height:1.1;margin:0;max-width:12em}
+/* From 380 to 397px wide the size follows the width, so that the "?" of the long Finnish word stays on its line. */
+.pt h1{font-size:min(37px,9.3vw);line-height:1.1;margin:0;max-width:12em}
 .pt h2{font-size:27px;line-height:1.25;margin:0 0 var(--gap-3)}
 .pt p,.pt dl,.pt dd,.pt ul{margin:0}
 .pt .state{margin:0;padding:var(--gap-2) 0;background:none;border-block:1px solid var(--line);border-radius:0}
