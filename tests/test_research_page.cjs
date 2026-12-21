@@ -371,9 +371,9 @@ const ALL = ['no-other-pack', 'other-packs-next', ...WITH_MOVES.slice(1)];
 test('other packs next: the numbers, what they are not, and what was counted, in both languages', async () => {
   for (const [lang, values, expected] of [
     ['en', ['79% (249)', '20% (64)', '1% (4)'], [/After 249 of 317 new listings \(79%\), none of the other packs of the same Fimea substitution group went on the list within 30 days\./,
-      /A pack that is not on the list is not necessarily available\..*It is not a forecast.*does not show pharmacy stock/, /87 of 1,870 \(5%\) went on the list/, /19 new listings whose group had no other pack/,
+      /A pack that is not on the list is not necessarily available\..*It is not a forecast/, /87 of 1,870 \(5%\) went on the list/, /19 new listings whose group had no other pack/,
       /Captures from 15 Sep to 5 Dec 2026, new listings from 23 Sep to 5 Nov 2026/]],
-    ['fi', ['79 % (249)', '20 % (64)', '1 % (4)'], [/Laskettuja uusia häiriöitä on 317\. Niistä 249 \(79 %\)/, /ei välttämättä ole saatavilla\..*eivät ole ennuste.*ei näytä apteekkien varastotietoja/, /87\/1 870 \(5 %\)/, /Luvuista puuttuu 19 uutta häiriötä/]]]) {
+    ['fi', ['79 % (249)', '20 % (64)', '1 % (4)'], [/Laskettuja uusia häiriöitä on 317\. Niistä 249 \(79 %\)/, /ei välttämättä ole saatavilla\..*eivät ole ennuste/, /87\/1 870 \(5 %\)/, /Luvuista puuttuu 19 uutta häiriötä/]]]) {
     const d = fresh();
     await flow(d, lang, movesFile(moves, d), undefined, nextFile(following, d));
     assert.deepEqual(ids(), ALL);

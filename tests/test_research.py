@@ -874,6 +874,7 @@ def test_g_without_an_answer_still_has_its_file(tmp_path, monkeypatch):
 
 
 def test_g_says_what_it_is_not():
+    # The sentence on pharmacy stock stands once, above all questions (rsStock).
     en, fi = strings('en'), strings('fi')
-    assert 'is not necessarily available' in en['rsGWarn'] and 'not a forecast' in en['rsGWarn'] and 'does not show pharmacy stock' in en['rsGWarn']
-    assert 'ei välttämättä ole saatavilla' in fi['rsGWarn'] and 'eivät ole ennuste' in fi['rsGWarn'] and 'ei näytä apteekkien varastotietoja' in fi['rsGWarn']
+    assert 'is not necessarily available' in en['rsGWarn'] and 'not a forecast' in en['rsGWarn'] and 'does not show pharmacy stock' in en['rsStock']
+    assert 'ei välttämättä ole saatavilla' in fi['rsGWarn'] and 'eivät ole ennuste' in fi['rsGWarn'] and 'ei näytä apteekkien varastoja' in fi['rsStock']
