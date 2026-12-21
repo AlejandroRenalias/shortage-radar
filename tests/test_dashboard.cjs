@@ -190,6 +190,16 @@ test('vitamin D is found under both spellings of the register, whichever one is 
     assert.deepEqual(plain(vm.runInContext(`answerFor(${JSON.stringify(q)}, ${JSON.stringify(list)}, [], ${JSON.stringify(idx)})`, env)).map(i => i.state), ['shortage', 'shortage'], q);
 });
 
+test('the list search takes the form of the package beside the name', () => {
+  const [env] = patientEnv();
+  const row = {name: 'Quetiapine Teva', strength: '25 mg', substances: 'Quetiapine fumarate', substance_fi: 'ketiapiini', form: 'tabletti, kalvopäällysteinen', pack_label: {en: '100 tablets', fi: '100 tablettia'}};
+  const hit = (q, e = row) => vm.runInContext(`searchMatches(${JSON.stringify(e)}, ${JSON.stringify(q)})`, env);
+  for (const q of ['ketiapiini 25 mg tabletti', 'ketiapiini tabletit', 'quetiapine 25 mg tablets', 'Quetiapine Teva 25mg tabletteja']) assert.equal(hit(q), true, q);
+  assert.equal(hit('quetiapine depottabletti'), false, 'another form of the same medicine');
+  assert.equal(hit('ketiapiini tabletti', {...row, form: 'depottabletti', pack_label: null}), true, 'a compound word for the form');
+  for (const q of ['ketiapiini kapseli', 'ketiapiini 50 mg tabletti', 'tabletti', 'tabletti kalvopäällysteinen', 'oksikodoni tabletti']) assert.equal(hit(q), false, q);
+});
+
 test('a label that is in the register is never called absent: "Panadol 500 mg" has its card, a strength it lacks gets "Did you mean"', () => {
   const [env] = patientEnv();
   assert.equal(rshow(rans(env, 'Panadol 500 mg')), 'registered:Panadol 500 mg');

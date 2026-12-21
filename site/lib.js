@@ -124,7 +124,11 @@ function searchMatches(e, query) {
   const heads=foldNumbers(fold(e.strength)).match(/(?<![\d.]|\d\s)\d{1,3}(?=\s\d{3}(?!\d))/g) || [];
   const text=[...fields, ...heads].join('\n');
   // A number matches whole numbers only, so "5" does not match "2.5" or "50"; a trailing point allows "2," while typing.
-  return words.every(word=>NUMBER.test(word) ? new RegExp(String.raw`(?<![\d.])` + word.replace('.', String.raw`\.`) + (word.endsWith('.') ? '' : String.raw`(?!\d|\.\d)`)).test(text) : fiStem(word) || termsFor(word).some(term=>textHas(text,term)));
+  const own=word=>NUMBER.test(word) ? new RegExp(String.raw`(?<![\d.])` + word.replace('.', String.raw`\.`) + (word.endsWith('.') ? '' : String.raw`(?!\d|\.\d)`)).test(text) : fiStem(word) || termsFor(word).some(term=>textHas(text,term));
+  // A word for the form ("ketiapiini 25 mg tabletit", "quetiapine capsules") matches the form or the pack text the row shows by its first six letters, so the ending does not matter.
+  // It counts only beside a word or a number of the medicine itself, and the package must have that form.
+  const form=fold([e.form, e.pack_label?.fi, e.pack_label?.en].join(' ')), isForm=word=>word.length>=5 && /^\p{L}+$/u.test(word) && form.includes(word.slice(0,6));
+  return words.every(word=>own(word) || isForm(word)) && words.some(own);
 }
 // The phone's language setting: the first language of the list that the site has (Finnish or English); English when it has none. A saved choice wins over it.
 function detectLanguage(nav) {
