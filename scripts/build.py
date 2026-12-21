@@ -174,7 +174,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     'strengths': {trade name: set of the strengths the register writes for it}} for the name index (`name_index`).
     When `packs` is a dict, it is filled for every package record with {vnr: {'market': triage.market_state, 'old': set of old VNRs,
     'agreed': False, only when the records that apply on `day` disagree on group,
-    market flag, shortage flag or holder, 'one_label': False, only when they disagree on name, strength or pack label (pack_size.unsettled_numbers reads both), 'products': [{'substances', 'atc', 'form', 'form_id', 'strength', 'human', 'group'}]}} for the research page (research.py). A record without a VNR gets a key
+    market flag, shortage flag or holder, 'one_label': False, only when they disagree on name, strength or pack label (pack_size.unsettled_numbers reads both), 'products': [{'substances', 'atc', 'form', 'form_id', 'strength', 'human', 'group', 'name', 'atc_name', 'label'}]}} for the research page (research.py) and the medicine map (medicine_map.py). A record without a VNR gets a key
     of its own that starts with `#`.
     `day` (default: today in Helsinki) is the day the register is read for; see triage.is_available_alternative.
     """
@@ -265,7 +265,8 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
             product = products.get(ref, {})
             record['products'].append({'substances': [s for r in refs for s in substances.get(r, []) if s], 'atc': product.get('atc', ''),
                                        'form': product.get('form', ''), 'form_id': product.get('form_id', ''), 'strength': product.get('strength', ''), 'human': human.get(ref),
-                                       'group': group_key(product) or ''})
+                                       'group': group_key(product) or '', 'name': product.get('name', ''), 'atc_name': product.get('atc_name', ''),
+                                       'label': pack_label(c[7], c[8], product.get('form', ''))})
     # Give lookup and actions an alias only when both the old number and its assigned current number identify one register record.
     identities = [{'product': c[0], 'vnr': c[1], 'old': c[2]} for c in candidates]
     relevant = {old for p in identities if p['vnr'] in wanted or p['old'] & wanted for old in p['old']}
@@ -620,6 +621,12 @@ def build():
                          register_date=register_day, group_key=group_key)
     except Exception as error:
         print(f'::warning::Research page not built: {type(error).__name__}: {ascii(str(error))}')
+    # The medicine map (map.json) (medicine_map.py): checked against current.json just written; whatever happens there, the build goes on.
+    try:
+        from medicine_map import publish_map
+        publish_map(ROOT / 'site', snapshots, meta, register_packs)
+    except Exception as error:
+        print(f'::warning::Medicine map not built: {type(error).__name__}: {ascii(str(error))}')
     for name, text in feeds(es, snapshots, history, critical).items():
         (ROOT / 'site' / name).write_text(text, encoding='utf-8', newline='\n')
     eu = eu_list.load_eu_list()
