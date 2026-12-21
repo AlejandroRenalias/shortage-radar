@@ -29,6 +29,10 @@ a question whose data cannot be used is null in r/summary.json, a `::warning::` 
     and returns is a new one. Without figures the file gives the reason: the captures are too short, more than gaps.MAX_GAP_DAYS lie between two
     of them, none is near enough to the start, or there are fewer than MIN_CASES notices. The page withholds them too when its data is stale.
     This is not the count of the Trends page, which is the notices on the list now that have changed at any time in the captures.
+`g` Do the other packs of the group go on the list next? Totals only. A case is one Fimea substitution group in one capture that newly lists a human
+    package of it (the listing periods of e). Its other packs are the available alternatives of that capture (triage.is_available_alternative). They
+    are followed for FOLLOW_DAYS days, and a case counts only when the captures reach that far. It says what the list did, not why, and not that a
+    pack off the list was available. The groups and market dates are today's, so a pack that has left the register since is missing.
 
 The file is checked against the published current.json and week.json, read back from disk; any difference withholds it. The build never
 fails because of this module.
@@ -49,7 +53,7 @@ from changes import week_events
 from end_date import OFF, ON, UNKNOWN
 from gaps import add_capture, days_between, is_gap
 from history_cards import counted_changes
-from triage import medicine_name, one_per_vnr
+from triage import is_available_alternative, medicine_name, one_per_vnr
 
 # r/summary.json keeps the version and the keys that a page loaded before a deploy accepts; a later question has its own file.
 V = 2
@@ -57,8 +61,10 @@ MOVES_V = 1
 # r/left-end.json (`end` is null without a week): whether the packages that left in the week were on the list on their estimated end date (end_date.py). It is not in summary.json,
 # whose `reached` keeps the meaning that a page loaded before a deploy reads.
 END_V = 1
+# r/next-listed.json: question g.
+NEXT_V = 1
 META_KEYS = ('archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked')
-QUESTIONS = ('a', 'b', 'c', 'd', 'e', 'f')
+QUESTIONS = ('a', 'b', 'c', 'd', 'e', 'f', 'g')
 MERGE_DAYS = 7
 MIN_ATC_AGREEMENT = 0.95
 WINDOW_DAYS = 14
@@ -75,6 +81,8 @@ MOVE_DAYS = 30
 MOVE_SLACK = 5
 # The upper limits of the bands of a later move, in days; the last band has none.
 MOVE_BANDS = (14, 30, 90)
+# Question g: how long the other packs are followed.
+FOLLOW_DAYS = 30
 
 # ---- Strength: the free text of Kanta, e.g. "50 mg", "50mg", "0,5 mg/ml", "20/12,5 mg", "100 000 IU".
 _MASS = {'g': 1000, 'mg': 1, 'mikrog': Fraction(1, 1000), 'mcg': Fraction(1, 1000), 'µg': Fraction(1, 1000), 'μg': Fraction(1, 1000)}
@@ -525,6 +533,41 @@ def question_f(events, snapshots, history, end_date_changes):
             'median_later': statistics.median_low(later) if later else None, 'median_earlier': statistics.median_low(earlier) if earlier else None}
 
 
+def question_g(events, snapshots, members, group_key, register_date=None):
+    """Totals of what the list did with the other packs of a substitution group in the FOLLOW_DAYS days after a new listing in it; None with too few
+    cases. `members` is {group: [package]} of build.register, `group_key` its key for a group, `register_date` the register's own day (triage.is_available_alternative)."""
+    captures = recent_run(snapshots)
+    days = [d for d, _ in captures]
+    listed = [{r['NordicArticleNumber'] for r in rows} for _, rows in captures]
+    # The group the build gave the package. None (the register disagrees with itself) and no group are left out.
+    group = {e['NordicArticleNumber']: group_key(e) for e in events if e.get('substitution_group') and not (e.get('atc') or '').startswith('Q')}
+    # The first capture lists what was there before it: nothing in it is new.
+    cases = {(period[0], group[vnr]) for vnr, period in listing_periods(captures, observed=True) if period[0] and vnr in group}
+    found = {'none': 0, 'some': 0, 'all': 0}
+    no_other, packs, packs_listed, used = 0, 0, 0, []
+    for i, g in sorted(cases):
+        if days_between(days[i], days[-1]) < FOLLOW_DAYS:
+            continue
+        others = {}
+        for p in members.get(g, ()):
+            if is_available_alternative(p, listed[i], days[i], days[i] == register_date):
+                others.setdefault(p['vnr'], set()).update({p['vnr']} | p['old'])
+        if not others:
+            no_other += 1
+            continue
+        later = [listed[k] for k in range(i + 1, len(days)) if days_between(days[i], days[k]) <= FOLLOW_DAYS]
+        came = sum(any(numbers & capture for capture in later) for numbers in others.values())
+        together = any(all(numbers & capture for numbers in others.values()) for capture in later)
+        found['all' if together else 'some' if came else 'none'] += 1
+        packs += len(others)
+        packs_listed += came
+        used.append(days[i])
+    if len(used) < MIN_CASES:
+        return None
+    return {'cases': len(used), **found, 'no_other': no_other, 'packs': packs, 'packs_listed': packs_listed, 'days': FOLLOW_DAYS,
+            'from': used[0], 'to': used[-1], 'first_capture': days[0], 'last_capture': days[-1]}
+
+
 # ---- publishing
 def kanta_medicines(release, folder=kanta.FOLDER):
     """The medicine fields of the release that pack_size.verify accepted; raises when it accepted none, or the fields are not there."""
@@ -547,7 +590,7 @@ def _attempt(name, make):
         return None
 
 
-def build_research(events, history, snapshots, meta, current, register_packs, members, release, folder=kanta.FOLDER, end_date_changes=None):
+def build_research(events, history, snapshots, meta, current, register_packs, members, release, folder=kanta.FOLDER, end_date_changes=None, register_date=None, group_key=None):
     """The document of site/r/summary.json. `events` are all events, `history` the capture list, `current` the notices on the list now."""
     try:
         medicines, why = kanta_medicines(release, folder), None
@@ -564,7 +607,8 @@ def build_research(events, history, snapshots, meta, current, register_packs, me
              'c': _attempt('c', lambda: question_c(events, snapshots, history, medicines, found_a['rows'] if found_a else ())),
              'd': _attempt('d', lambda: question_d(snapshots, events)),
              'e': _attempt('e', lambda: question_e(snapshots, events, medicines)),
-             'f': _attempt('f', lambda: question_f(events, snapshots, history, end_date_changes))}
+             'f': _attempt('f', lambda: question_f(events, snapshots, history, end_date_changes)),
+             'g': _attempt('g', lambda: question_g(events, snapshots, members, group_key, register_date))}
     return dict({'v': V}, **{k: meta[k] for k in META_KEYS}, kanta={'version': release.version} if found_a else None, **found)
 
 
@@ -577,7 +621,7 @@ def differences(doc, site):
     if any(doc[k] != current[k] for k in META_KEYS):
         why.append('meta')
     ongoing = {e['NordicArticleNumber'] for e in current['events'] if e.get('Valid') == 'K'}
-    a, b, c, d, e, f = (doc.get(q) for q in QUESTIONS)   # f is in a file of its own
+    a, b, c, d, e, f, g = (doc.get(q) for q in QUESTIONS)   # f and g are in files of their own
     if a and (a['count'] != len(a['rows']) or a['count'] > a['total'] or any(r['vnr'] not in ongoing or not r['strength'] for r in a['rows'])):
         why.append('a')
     if b and (b['within'] + b['later'] + b['earlier'] != b['n'] or b['within_after'] > b['within'] or b['later_listed'] > b['later']):
@@ -594,11 +638,14 @@ def differences(doc, site):
         why.append('e')
     if f and 'reason' not in f and (f['later'] + f['earlier'] + f['both'] != f['moved'] or f['moved'] > f['listed'] or sum(f['bands']) != f['moves_later'] or f['to'] != current['snapshot_date']):
         why.append('f')
+    if g and (g['none'] + g['some'] + g['all'] != g['cases'] or g['packs_listed'] < g['some'] + g['all'] or g['packs'] < g['cases'] or g['packs_listed'] > g['packs']
+              or g['last_capture'] != current['snapshot_date']):
+        why.append('g')
     return why
 
 
-def publish_research(site, events, history, snapshots, meta, current, register_packs, members, release, folder=kanta.FOLDER, end_date_changes=None):
-    """Write site/r/summary.json and, for question f, site/r/date-moves.json, or nothing when no question can be answered or the document differs from the published files (reason codes
+def publish_research(site, events, history, snapshots, meta, current, register_packs, members, release, folder=kanta.FOLDER, end_date_changes=None, register_date=None, group_key=None):
+    """Write site/r/summary.json and, for questions f and g, site/r/date-moves.json and site/r/next-listed.json, or nothing when no question can be answered or the document differs from the published files (reason codes
     returned, a warning printed). Never raises; an old file is removed first."""
     out = Path(site) / 'r'
     try:
@@ -608,11 +655,13 @@ def publish_research(site, events, history, snapshots, meta, current, register_p
     except Exception as error:
         print(f'::warning::Research page: old file not removed: {type(error).__name__}: {ascii(str(error))}')
     try:
-        doc = json.loads(json.dumps(build_research(events, history, snapshots, meta, current, register_packs, members, release, folder, end_date_changes)))
+        doc = json.loads(json.dumps(build_research(events, history, snapshots, meta, current, register_packs, members, release, folder, end_date_changes, register_date, group_key)))
         why = differences(doc, site) if any(doc[q] for q in QUESTIONS) else ['empty']
         if not why:
-            moves = doc.pop('f')
+            moves, following = doc.pop('f'), doc.pop('g')
             files = {'date-moves.json': {'v': MOVES_V, 'generated_at': doc['generated_at'], 'f': moves}} if moves else {}
+            if following:
+                files['next-listed.json'] = {'v': NEXT_V, 'generated_at': doc['generated_at'], 'g': following}
             end = doc['c'].pop('end', None) if doc['c'] else None
             files['left-end.json'] = {'v': END_V, 'generated_at': doc['generated_at'], 'end': end}
             for name, content in {**files, 'summary.json': doc}.items():

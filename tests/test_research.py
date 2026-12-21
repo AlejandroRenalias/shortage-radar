@@ -13,11 +13,11 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import kanta
 import research
-from build import end_date_changes, events
+from build import end_date_changes, events, group_key
 from changes import week_summary
 from history_cards import counted_changes
 from pages import PAGES, render_pages
-from research import differences, kaplan_meier, listing_periods, publish_research, question_a, question_b, question_c, question_d, question_e, question_f, strength_signature, strengths_differ
+from research import differences, kaplan_meier, listing_periods, publish_research, question_a, question_b, question_c, question_d, question_e, question_f, question_g, strength_signature, strengths_differ
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -753,3 +753,119 @@ def test_f_leaves_a_change_across_a_long_gap_to_the_build_rule():
     change = [{'removed_on': None, 'end_changes': [{'seen': '2026-10-01', 'date': '2027-01-01'}, {'seen': '2026-10-17', 'date': '2027-02-01'}]}]
     assert end_date_changes(change, far)['changed'] == 0
     assert counted_changes(change[0], far, end_date_changes) == []
+
+
+# ---- g
+def pack(vnr, old=(), **more):
+    return dict({'vnr': vnr, 'old': set(old), 'market': '1', 'shortage_flag': '0', 'entry': '2020-01-01', 'exit': ''}, **more)
+
+
+def after(spells, members, *, groups=50, days=None, products=None, register_date=None):
+    """question_g of `groups` quiet groups (N0, N1, ...), each with one new listing on offset 1 and one other pack never listed, plus the packages of
+    `spells` {vnr: offsets that list it}. `members` {group: [pack]} are the groups under test; every listed package gets the group that has it."""
+    days = days or days_from('2026-10-01', 61)
+    spells = dict({f'q{i}': range(1, 61) for i in range(groups)}, **spells)
+    members = dict({f'N{i}': [pack(f'q{i}'), pack(f'o{i}')] for i in range(groups)}, **members)
+    snapshots = [(d, [row('steady')] + [row(v) for v, on in spells.items() if i in on]) for i, d in enumerate(days)]
+    es, _ = events(snapshots)
+    of = {n: g for g, ps in members.items() for p in ps for n in {p['vnr']} | p['old']}
+    for e in es:
+        vnr = e['NordicArticleNumber']
+        e.update({'substitution_group': of.get(vnr, ''), 'atc': 'N02'}, **(products or {}).get(vnr, {}))
+    return question_g(es, snapshots, members, group_key, register_date)
+
+
+def outcome(*args, **more):
+    """(none, some, all, no_other, packs, packs_listed) without the 50 quiet groups."""
+    found = after(*args, **more)
+    assert found['none'] + found['some'] + found['all'] == found['cases']
+    return found['none'] - 50, found['some'], found['all'], found['no_other'], found['packs'] - 50, found['packs_listed']
+
+
+ABC = {'G': [pack('a'), pack('b'), pack('c')]}
+
+
+def test_g_none_some_and_all():
+    assert outcome({'a': range(5, 61)}, ABC) == (1, 0, 0, 0, 2, 0)
+    # b follows; b's own listing is a case with only c left to follow, and too late to count when 30 days do not follow it.
+    assert outcome({'a': range(5, 61), 'b': range(33, 61)}, ABC) == (0, 1, 0, 0, 2, 1)
+    assert outcome({'a': range(5, 61), 'b': range(33, 61), 'c': range(34, 61)}, ABC) == (0, 0, 1, 0, 2, 2)
+
+
+def test_g_all_means_at_the_same_time():
+    assert outcome({'a': range(5, 61), 'b': range(31, 33), 'c': range(34, 61)}, ABC) == (0, 1, 0, 0, 2, 2)
+
+
+@pytest.mark.parametrize('offset, listed', [(35, 1), (36, 0)])
+def test_g_follows_a_new_listing_for_30_days(offset, listed):
+    assert outcome({'a': range(5, 61), 'b': range(offset, 61)}, ABC)[-1] == listed
+
+
+@pytest.mark.parametrize('offset, cases', [(30, 1), (31, 0)])
+def test_g_counts_a_new_listing_only_when_30_days_follow_it(offset, cases):
+    assert sum(outcome({'a': range(offset, 61)}, ABC)[:3]) == cases
+
+
+def test_g_the_first_capture_and_a_short_absence_are_no_new_listing():
+    assert outcome({'a': range(0, 61)}, ABC) == (0, 0, 0, 0, 0, 0)
+    assert outcome({'a': [i for i in range(0, 61) if not 5 <= i < 12]}, ABC)[0] == 0      # seven days without it
+    assert outcome({'a': [i for i in range(0, 61) if not 5 <= i < 13]}, ABC)[0] == 1      # eight
+
+
+def test_g_packs_of_one_group_in_one_capture_are_one_new_listing():
+    assert outcome({'a': range(5, 61), 'b': range(5, 61)}, ABC) == (1, 0, 0, 0, 1, 0)
+
+
+def test_g_follows_only_the_available_alternatives_of_the_day():
+    listed = {'a': range(5, 61), 'b': range(0, 61)}
+    # b is on the list already, c has left the market: nothing to follow.
+    assert outcome(listed, {'G': [pack('a'), pack('b'), pack('c', exit='2026-10-03')]}) == (0, 0, 0, 1, 0, 0)
+    # Not on the market until later, and no entry date with a market flag 0.
+    assert outcome({'a': range(5, 61)}, {'G': [pack('a'), pack('b', entry='2026-10-20'), pack('c', entry='', market='0')]})[3] == 1
+
+
+def test_g_an_old_number_is_the_same_pack():
+    # c is on the list under its old number: listed from the start, so not followed; listed later, so it followed.
+    group = {'G': [pack('a'), pack('b'), pack('c', old=['c0'])]}
+    assert outcome({'a': range(5, 61), 'c0': range(0, 61)}, group) == (1, 0, 0, 0, 1, 0)
+    assert outcome({'a': range(5, 61), 'c0': range(33, 61)}, group) == (0, 1, 0, 0, 2, 1)
+    # Two register records of one number are one pack.
+    assert outcome({'a': range(5, 61)}, {'G': [pack('a'), pack('b'), pack('b')]}) == (1, 0, 0, 0, 1, 0)
+
+
+@pytest.mark.parametrize('product', [{'substitution_group': None}, {'substitution_group': ''}, {'atc': 'QN02'}])
+def test_g_leaves_out_an_unknown_group_no_group_and_veterinary_medicines(product):
+    assert outcome({'a': range(5, 61)}, ABC, products={'a': product}) == (0, 0, 0, 0, 0, 0)
+
+
+def test_g_starts_after_the_last_long_gap():
+    # Offsets 0-9, then 16 days without a capture: the packages of the first capture after the gap are not new.
+    days = days_from('2026-08-01', 1) + days_from('2026-08-17', 60)
+    assert after({}, {}, days=days) is None
+    assert after({'a': range(5, 61)}, ABC, days=days, groups=0) is None
+
+
+def test_g_needs_enough_new_listings():
+    assert after({}, {}, groups=49) is None
+    assert after({}, {}) == {'cases': 50, 'none': 50, 'some': 0, 'all': 0, 'no_other': 0, 'packs': 50, 'packs_listed': 0, 'days': 30,
+                             'from': '2026-10-02', 'to': '2026-10-02', 'first_capture': '2026-10-01', 'last_capture': '2026-11-30'}
+
+
+def test_g_has_its_own_file_and_is_checked(tmp_path, monkeypatch):
+    site, args = site_of(tmp_path)
+    good = dict(after({}, {}), last_capture=args[3]['snapshot_date'])
+    monkeypatch.setattr(research, 'question_g', lambda *a: good)
+    assert publish_research(site, *args, release=None, end_date_changes=end_date_changes, group_key=group_key) == []
+    summary = json.loads((site / 'r/summary.json').read_text(encoding='utf-8'))
+    assert 'g' not in summary
+    assert json.loads((site / 'r/next-listed.json').read_text(encoding='utf-8')) == {'v': 1, 'generated_at': summary['generated_at'], 'g': good}
+    for change in ({'none': 49}, {'packs': 49}, {'packs_listed': 51}, {'none': 49, 'some': 1}, {'last_capture': '2026-01-01'}):
+        monkeypatch.setattr(research, 'question_g', lambda *a: dict(good, **change))
+        assert publish_research(site, *args, release=None, end_date_changes=end_date_changes, group_key=group_key) == ['g']
+        assert not (site / 'r/next-listed.json').exists() and not (site / 'r/summary.json').exists()
+
+
+def test_g_says_what_it_is_not():
+    en, fi = strings('en'), strings('fi')
+    assert 'is not necessarily available' in en['rsGWarn'] and 'not a forecast' in en['rsGWarn'] and 'does not show pharmacy stock' in en['rsGWarn']
+    assert 'ei välttämättä ole saatavilla' in fi['rsGWarn'] and 'eivät ole ennuste' in fi['rsGWarn'] and 'ei näytä apteekkien varastotietoja' in fi['rsGWarn']

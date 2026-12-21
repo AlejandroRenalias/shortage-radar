@@ -51,7 +51,8 @@ const clone = x => JSON.parse(JSON.stringify(x));
 const nb = s => s.replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
 
 // `moves` is the answer for r/date-moves.json: its content, nothing for a file that is not there, or 'held' for no answer yet (`pending`).
-async function flow(answer, lang = 'en', moves, end) {
+// `next` is the same for r/next-listed.json.
+async function flow(answer, lang = 'en', moves, end, next) {
   const pending = {};
   doc.root = new Node('div'); doc.root.textContent = 'LOADING';
   ctx.fetch = url => new Promise((resolve, reject) => { pending[url] = {resolve, reject}; });
@@ -62,6 +63,8 @@ async function flow(answer, lang = 'en', moves, end) {
   else pending['r/date-moves.json'].resolve({ok: false});
   if (end === 'held') {} else if (end) pending['r/left-end.json'].resolve({ok: true, json: () => Promise.resolve(end)});
   else pending['r/left-end.json'].resolve({ok: false});
+  if (next === 'held') {} else if (next) pending['r/next-listed.json'].resolve({ok: true, json: () => Promise.resolve(next)});
+  else pending['r/next-listed.json'].resolve({ok: false});
   if (answer === 'reject') pending['r/summary.json'].reject(new Error('network'));
   else if (answer === 'status') pending['r/summary.json'].resolve({ok: false});
   else pending['r/summary.json'].resolve({ok: true, json: () => Promise.resolve(answer)});
@@ -74,7 +77,7 @@ const state = () => [buttons().map(b => b.attrs['aria-expanded']).join(), panels
 
 test('the menu has a real button for each question, and one answer is open at a time', async () => {
   const f = await flow(sample());
-  assert.deepEqual(f.requests.sort(), ['r/date-moves.json', 'r/left-end.json', 'r/summary.json']);
+  assert.deepEqual(f.requests.sort(), ['r/date-moves.json', 'r/left-end.json', 'r/next-listed.json', 'r/summary.json']);
   assert.equal(f.before, 'LOADING');
   assert.equal(buttons().length, 5);
   for (const [i, b] of buttons().entries()) {
@@ -357,6 +360,55 @@ test('end date moves: a file that arrives late opens the question that the addre
     await new Promise(r => setTimeout(r, 5));
     assert.deepEqual(panels().filter(p => !p.hidden).map(p => p.attrs['data-q']), ['date-moves']);
   } finally { delete ctx.location; }
+});
+
+// r/next-listed.json: what the list did with the other packs after a new listing.
+const following = {cases: 317, none: 249, some: 64, all: 4, no_other: 19, packs: 1870, packs_listed: 87, days: 30,
+  from: '2026-09-23', to: '2026-11-05', first_capture: '2026-09-15', last_capture: '2026-12-05'};
+const nextFile = (g, d) => ({v: 1, generated_at: d.generated_at, g});
+const ALL = ['no-other-pack', 'other-packs-next', ...WITH_MOVES.slice(1)];
+
+test('other packs next: the numbers, what they are not, and what was counted, in both languages', async () => {
+  for (const [lang, values, expected] of [
+    ['en', ['79% (249)', '20% (64)', '1% (4)'], [/After 249 of 317 new listings \(79%\), none of the other packs of the same Fimea substitution group went on the list within 30 days\./,
+      /A pack that is not on the list is not necessarily available\..*It is not a forecast.*does not show pharmacy stock/, /87 of 1,870 \(5%\) went on the list/, /19 new listings whose group had no other pack/,
+      /Captures from 15 Sep to 5 Dec 2026, new listings from 23 Sep to 5 Nov 2026/]],
+    ['fi', ['79 % (249)', '20 % (64)', '1 % (4)'], [/Laskettuja uusia häiriöitä on 317\. Niistä 249 \(79 %\)/, /ei välttämättä ole saatavilla\..*eivät ole ennuste.*ei näytä apteekkien varastotietoja/, /87\/1 870 \(5 %\)/, /Luvuista puuttuu 19 uutta häiriötä/]]]) {
+    const d = fresh();
+    await flow(d, lang, movesFile(moves, d), undefined, nextFile(following, d));
+    assert.deepEqual(ids(), ALL);
+    const panel = panels()[1], text = nb(panel.textContent);
+    for (const re of expected) assert.match(text, re);
+    assert.deepEqual(panel.byClass('rs-val').map(n => nb(n.textContent)), values);
+    assert.equal(panel.byClass('rs-warn').length, 1);
+  }
+  const d = fresh();
+  await flow(d, 'en', undefined, undefined, nextFile({...following, no_other: 0}, d));
+  assert.doesNotMatch(nb(panels()[1].textContent), /no other pack to follow/);
+});
+
+test('other packs next: without a usable file of the same build the other questions are shown', async () => {
+  const d = fresh();
+  for (const file of [undefined, {...nextFile(following, d), generated_at: 'other'}, {...nextFile(following, d), v: 2}, nextFile(null, d),
+    ...[{cases: 318}, {packs: 316}, {packs_listed: 67}, {packs_listed: 1871}, {days: 31}, {to: '2026-11-06'}, {from: '2026-09-15'}, {last_capture: '2026-12-06'}, {extra: 1}]
+      .map(change => nextFile({...following, ...change}, d))]) {
+    await flow(d, 'en', movesFile(moves, d), undefined, file);
+    assert.deepEqual(ids(), WITH_MOVES, JSON.stringify(file));
+  }
+});
+
+test('other packs next and end date moves: late files in either order take their place and close nothing', async () => {
+  const settle = () => new Promise(r => setTimeout(r, 5));
+  for (const order of [['r/next-listed.json', 'r/date-moves.json'], ['r/date-moves.json', 'r/next-listed.json']]) {
+    const d = fresh(), files = {'r/next-listed.json': nextFile(following, d), 'r/date-moves.json': movesFile(moves, d)};
+    const f = await flow(d, 'en', 'held', undefined, 'held');
+    assert.deepEqual(ids(), WITHOUT);
+    buttons()[2].on.click();
+    for (const name of order) { f.pending[name].resolve({ok: true, json: () => Promise.resolve(files[name])}); await settle(); }
+    assert.deepEqual(ids(), ALL);
+    assert.deepEqual(panels().map(p => p.attrs['data-q']), ALL);
+    assert.deepEqual(panels().filter(p => !p.hidden).map(p => p.attrs['data-q']), ['this-week']);
+  }
 });
 
 // r/left-end.json: whether the packages that left were on the list on their estimated end date.

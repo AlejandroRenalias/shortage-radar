@@ -1,5 +1,6 @@
 // Research: a menu of questions with one answer open at a time, from r/summary.json (scripts/research.py). Read only.
 // Date moves are in a file of their own (r/date-moves.json): without it, or with one of another build, only that question is left out.
+// So are the other packs after a new listing (r/next-listed.json).
 // r/left-end.json adds the end date result to the week; without it the week says nothing about estimated end dates.
 // Each file is checked field by field (shape, types, and that its numbers agree with each other); anything else shows the one
 // neutral message. A question that the file does not answer (null) is not in the menu. Nothing is shown before the summary request has settled.
@@ -68,6 +69,12 @@ function validF(f) {
     && Array.isArray(f.bands) && f.bands.length === 4 && f.bands.every(isCount) && sum(f.bands) === f.moves_later
     && (f.moves_later ? isCount(f.median_later) : f.median_later === null) && (f.moves_earlier ? isCount(f.median_earlier) : f.median_earlier === null);
 }
+function validG(g) {
+  const counts = ['cases', 'none', 'some', 'all', 'no_other', 'packs', 'packs_listed', 'days'], days = ['first_capture', 'from', 'to', 'last_capture'];
+  return sameKeys(g, [...counts, ...days]) && counts.every(k => isCount(g[k])) && days.every(k => realDate(g[k])) && g.cases > 0 && g.days === 30
+    && g.none + g.some + g.all === g.cases && g.packs >= g.cases && g.packs_listed >= g.some + g.all && g.packs_listed <= g.packs
+    && g.first_capture < g.from && g.from <= g.to && Date.parse(g.last_capture) - Date.parse(g.to) >= g.days * 86400000;
+}
 function validData(d) {
   if (!sameKeys(d, ['v', 'archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked', 'kanta', 'a', 'b', 'c', 'd', 'e'])) return false;
   if (d.v !== 2 || !realDate(d.archive_start) || !realDate(d.snapshot_date) || !isObject(d.source_metadata) || !isString(d.generated_at) || !(d.last_checked === null || realDate(d.last_checked))) return false;
@@ -129,6 +136,17 @@ const QUESTIONS = [
     const rows = a.rows.map(r => row(r, [t.rsPacksListed(numberText(r.packs))], shortDate(r.end)));
     return [el('p', 'rs-answer', t.rsAAnswer(numberText(a.count), numberText(a.total))), el('p', 'rs-counts', t.rsAShort),
       rowList([t.rsMedicine, t.rsAEnd], rows, t.rsShowAll(numberText(rows.length))), method([t.rsAHow, t.rsAOrder])];
+  }},
+  {key: 'g', id: 'other-packs-next', text: 'rsG', value: g => percent(g.none, g.cases), menuText: g => copy[language].rsGMenu(numberText(g.days)), body(g) {
+    const t = copy[language], n = numberText, year = g.last_capture.slice(0, 4);
+    const outcome = (label, k, fact) => add(el('li'), add(el('div', 'rs-what'), el('span', 'rs-label', label), fact ? el('span', 'rs-meta', fact) : null),
+      el('span', 'rs-val', t.rsBValue(percent(k, g.cases), n(k))));
+    return [el('p', 'rs-answer', t.rsGAnswer(n(g.cases), n(g.none), percent(g.none, g.cases), n(g.days))), el('p', 'rs-warn', t.rsGWarn), el('p', 'rs-counts', t.rsGShort),
+      add(el('div'), add(el('p', 'rs-lh'), el('span', null, t.rsGWhat), el('span', null, t.rsGCases)),
+        add(el('ul', 'rs-rows'), outcome(t.rsGNone, g.none), outcome(t.rsGSome, g.some, t.rsGSomeFact), outcome(t.rsGAll, g.all))),
+      el('p', 'rs-counts rs-after', t.rsGPacks(n(g.packs_listed), n(g.packs), percent(g.packs_listed, g.packs))),
+      g.no_other ? el('p', 'rs-counts', t.rsGNoOther(n(g.no_other))) : null,
+      method([t.rsGHow, t.rsGWindow(shortDate(g.first_capture, year), dateText(g.last_capture), shortDate(g.from, year), dateText(g.to))])];
   }},
   {key: 'b', id: 'end-dates', text: 'rsB', mark: 'rsBMark', value: b => percent(b.within, b.n), body(b) {
     const t = copy[language], n = numberText, year = b.last_capture.slice(0, 4);
@@ -217,6 +235,8 @@ function question(q) {
 
 // The date moves of a file of the same build as the summary, else null.
 const movesOf = (m, d) => sameKeys(m, ['v', 'generated_at', 'f']) && m.v === 1 && m.generated_at === d.generated_at && m.f !== null && validF(m.f) ? m.f : null;
+// The other packs after a new listing, of a file of the same build as the summary, else null.
+const nextOf = (m, d) => sameKeys(m, ['v', 'generated_at', 'g']) && m.v === 1 && m.generated_at === d.generated_at && validG(m.g) && m.g.last_capture === d.snapshot_date ? m.g : null;
 // The end date result of the week (scripts/research.py) from a file of the same build as the summary, else null.
 function endOf(file, d) {
   const c = d.c, m = file && file.end;
@@ -225,9 +245,9 @@ function endOf(file, d) {
     && validRows(m.rows, ['date', 'end'], r => realDate(r.date) && ['on_end', 'off_by_end', 'unknown'].includes(r.end))
     && sum(m.rows.map(r => r.packs)) + c.left_unlisted === c.left ? m : null;
 }
-// Puts the date moves into a page that is already shown. The others stay as they are: what is open and where the focus is.
-function addMoves() {
-  const answered = QUESTIONS.filter(q => data[q.key]), at = answered.findIndex(q => q.key === 'f');
+// Puts a question whose file came late into a page that is already shown. The others stay as they are: what is open and where the focus is.
+function addLate(key) {
+  const answered = QUESTIONS.filter(q => data[q.key]), at = answered.findIndex(q => q.key === key);
   const next = answered[at + 1], {item, panel} = question(answered[at]);
   const menu = document.querySelectorAll('.rs-menu')[0], panels = document.querySelectorAll('.rs-panels')[0];
   menu.insertBefore(item, next ? menu.children[at] : null);
@@ -261,8 +281,8 @@ function render() {
   show(open);
 }
 function loadResearch() {
-  // The page is drawn as soon as the summary has settled. The date moves have a file of their own that never holds it back.
-  let moves = null, end = null;
+  // The page is drawn as soon as the summary has settled. The questions with a file of their own never hold it back.
+  let moves = null, next = null, end = null;
   const withEnd = d => { const found = endOf(end, d); return found ? {...d.c, end: found} : d.c; };
   fetchJson('r/left-end.json').then(m => {
     end = m;
@@ -270,11 +290,15 @@ function loadResearch() {
   }).catch(() => {});
   fetchJson('r/date-moves.json').then(m => {
     moves = m;
-    if (data && (data.f = movesOf(m, data))) addMoves();
+    if (data && (data.f = movesOf(m, data))) addLate('f');
+  }).catch(() => {});
+  fetchJson('r/next-listed.json').then(m => {
+    next = m;
+    if (data && (data.g = nextOf(m, data))) addLate('g');
   }).catch(() => {});
   fetchJson('r/summary.json').then(d => {
     // The same small file carries the source dates for the page chrome, but only a file that passes every check is used at all.
-    data = validData(d) ? {...d, c: withEnd(d), f: movesOf(moves, d)} : null;
+    data = validData(d) ? {...d, c: withEnd(d), f: movesOf(moves, d), g: nextOf(next, d)} : null;
     if (data) { try { renderChrome(d); } catch (_) {} }
     ready = true; render();
   }, () => { ready = true; render(); });
