@@ -19,6 +19,7 @@ from periods import first_key, notice_key
 from pilot_list import PILOT, INDEX_FILE, path
 from pilot_pages import fi_key, medicine_notices, register_identities, Withhold
 from removed import removed_index
+from research import substance_words
 from site_url import SITE_URL, page_url
 from source_age import HELSINKI, stale_reasons
 
@@ -231,6 +232,13 @@ def check_page(audit, entry, html, current, removed, identities, day, warnings):
     return set(packages) | {e[VNR] for e in archive}
 
 
+def substances(names):
+    """The substances of a register text without salt and water of crystallisation (research.substance_words). The page's heading names the substance of
+    the trade name, and packs of one name can hold different salts of it (Imigran tablets "Sumatriptan", injection "Sumatriptan succinate"). The
+    exact text of each pack is checked in the pack's own row."""
+    return sorted(substance_words((names or '').split(',')))
+
+
 def audit_site(site):
     audit = Audit()
     current, removed, data = [json.loads((site / f'{key}.json').read_text(encoding='utf-8')) for key in ('current', 'removed', 'data')]
@@ -254,12 +262,14 @@ def audit_site(site):
     identities = register_identities(register)
     products = build.register(register, {e[VNR] for e in data['events']}, day=built.isoformat())
     release = pack_size.load(built.isoformat())
-    if not release.ok:
-        raise ValueError(release.reason)
-    audit.check('data.json', 'Kanta version', data['source_metadata']['kanta']['version'], release.version, 'source')
-    with (build.ROOT / f'data/kanta/extract/{release.version}.csv').open(encoding='utf-8') as f:
-        extract = {r['vnr']: (r['substitution_group'], r['substitution_code']) for r in csv.DictReader(f)}
-    extracted = release._replace(packages=extract)
+    # Between two price periods no saved release may cover the day. The build then uses none and says so; with nothing to compare, the audit checks that.
+    audit.check('data.json', 'Kanta version', data['source_metadata']['kanta']['version'], release.version if release.ok else None, 'source')
+    if release.ok:
+        with (build.ROOT / f'data/kanta/extract/{release.version}.csv').open(encoding='utf-8') as f:
+            extract = {r['vnr']: (r['substitution_group'], r['substitution_code']) for r in csv.DictReader(f)}
+        extracted = release._replace(packages=extract)
+    else:
+        print(f'Kanta rows not compared: {release.reason}')
     audit.check('laake/', 'page files', {p.name for p in (site / 'laake').glob('*.html')},
                 {m['slug'] + '.html' for m in PILOT}, 'structure')
     pages = {}
@@ -272,7 +282,9 @@ def audit_site(site):
                 product = products.get(v, {})
                 for field in ('name', 'atc'):
                     audit.check(file, f'{v} register {field}', product.get(field), entry[field], 'source')
-                audit.check(file, f'{v} register substance', product.get('substances'), entry['substance'], 'source')
+                audit.check(file, f'{v} register substance', *map(substances, (product.get('substances'), entry['substance'])), 'source')
+                if not release.ok:
+                    continue
                 code = pack_size._entry(extracted, product, v)
                 audit.check(file, f'{v} Kanta extract', code, pack_size._entry(release, product, v), 'source')
                 audit.counts['Kanta matched' if code else 'Kanta missing'] += 1
