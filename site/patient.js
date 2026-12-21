@@ -71,6 +71,31 @@ function suggestionsFor(parsed, rows, entries) {
   for (const [, e] of found) add(labelOf(e, parsed));
   return [...out.values()].slice(0, SUGGESTED);
 }
+// Near names for a text with more in it than a name and a strength. A word after the strength ("burana 400 mg tabletti") is left out first, because the rest is a label the
+// register has. When nothing is near the whole text, a number written on to the name gets its space ("burana600"), and then the last words are left out one at a time
+// ("ventoline inhalaatiosumute"). So "we did not find this name" is never said of a text that starts with a name of the register.
+function suggestionsForText(text, rows, entries) {
+  const tokens = text.split(/\s+/);
+  const exact = list => {
+    const parsed = parseLabel(list.join(' ')), labels = new Map(), typed = parsed.words.join(' ');
+    // The name exactly as typed comes first, then the names on or from the shortage list.
+    const found = [...rows, ...candidates(entries.trade, parsed), ...candidates(entries.substances, parsed)].filter(e => labelMatches(e, parsed));
+    for (const e of [...found.filter(e => fold(e.name) === typed), ...found]) { const label = labelOf(e, parsed); if (!labels.has(fold(label))) labels.set(fold(label), label); }
+    return [...labels.values()].slice(0, SUGGESTED);
+  };
+  const longestExact = (list, least) => { for (let k = list.length - 1; k >= least && list.slice(0, k).join(' ').length >= 4; k--) { const labels = exact(list.slice(0, k)); if (labels.length) return labels; } return []; };
+  const at = tokens.findIndex((t, i) => i > 0 && /^\d/.test(t));
+  const label = at > 0 ? longestExact(tokens, at + 1) : [];
+  if (label.length) return label;
+  const near = suggestionsFor(parseLabel(text), rows, [...entries.trade.all, ...entries.substances.all]);
+  if (near.length) return near;
+  const spaced = tokens.flatMap(t => t.replace(/^(\p{L}{4,})(\d)/u, '$1 $2').split(' '));
+  if (spaced.length > tokens.length) {
+    const labels = exact(spaced);
+    return labels.length ? labels : suggestionsForText(spaced.join(' '), rows, entries);
+  }
+  return longestExact(tokens, 1);
+}
 // What to show for a typed name: the packages on the list now, then the packages that left it, then the register names that were never on the list.
 // A typed label is exact when each word starts a word of a name or substance and the strength, if typed, is exactly one the entry has (normalizeStrength in lib.js).
 // When it is not (a typing mistake, a word from the middle of another name, a strength that does not exist), the answer is "Did you mean" with near names, and no statement about the typed text.
@@ -98,7 +123,7 @@ function answerFor(text, now, past, names, pastFailed = false) {
   // A package number is looked up in the list and the earlier lists only. The name index has no numbers, so a miss says nothing about the register.
   if (!items.length && vnr) return [{state: pastFailed ? 'vnrunchecked' : 'vnrnotfound'}];
   if (!items.length) {
-    const labels = suggestionsFor(parsed, [...now, ...ended], [...entries.trade.all, ...entries.substances.all]);
+    const labels = suggestionsForText(q, [...now, ...ended], entries);
     if (labels.length) items.push({state: 'suggest', labels});
   }
   return items.length ? items : [{state: names ? 'notfound' : 'unchecked'}];

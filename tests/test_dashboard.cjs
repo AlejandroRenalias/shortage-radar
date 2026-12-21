@@ -163,6 +163,25 @@ test('a strength matches exactly or not at all: "Burannagel 5 mg" never shows 50
   assert.equal(vm.runInContext("fuzzyMatches({name:'Buranagel', strength:'50 mg/g'}, 'burannagel 50 mg/g')", env), true);
 });
 
+test('a name with an extra word or a missing space gets "Did you mean", never "we did not find this name"', () => {
+  const [env] = patientEnv();
+  const idx = {names: ['Burana|400 mg|600 mg', 'Burana sitruuna|400 mg', 'Ventoline|0.1 mg/annos', 'Ventoline Evohaler|0.1 mg/annos', 'Thyroxin|100 mikrog', 'B12-Vitamiini|1 mg'], substances: ['Levothyroxine sodium']};
+  const ask = q => plain(vm.runInContext(`answerFor(${JSON.stringify(q)}, [], [], ${JSON.stringify(idx)})`, env));
+  const labels = q => { const items = ask(q); assert.deepEqual(items.map(i => i.state), ['suggest'], q); return items[0].labels.map(x => x.replace(/\u00a0/g, ' ')); };
+  // The name exactly as typed comes first.
+  assert.deepEqual(labels('burana 400mg tabletti'), ['Burana 400 mg', 'Burana sitruuna 400 mg']);
+  assert.deepEqual(labels('Burana 400 mg depot tabletit'), ['Burana 400 mg', 'Burana sitruuna 400 mg']);
+  assert.deepEqual(labels('burana600'), ['Burana 600 mg']);
+  assert.deepEqual(labels('burana600mg'), ['Burana 600 mg']);
+  assert.deepEqual(labels('Ventoline inhalaatiosumute'), ['Ventoline', 'Ventoline Evohaler']);
+  assert.equal(labels('thyroxin 100 mikrogrammaa tabletti').length, 1);
+  // A strength that the name does not have is never offered, and a text that starts with no name of the register is still not found.
+  assert.ok(!labels('burana800').some(x => x.includes('800')));
+  for (const q of ['tabletti burana', 'xyzzy foo', 'abc 12']) assert.deepEqual(ask(q).map(i => i.state), ['notfound'], q);
+  // The everyday name of levothyroxine finds it.
+  assert.deepEqual(ask('tyroksiini').map(i => i.e.name), ['Levothyroxine sodium']);
+});
+
 test('a label that is in the register is never called absent: "Panadol 500 mg" has its card, a strength it lacks gets "Did you mean"', () => {
   const [env] = patientEnv();
   assert.equal(rshow(rans(env, 'Panadol 500 mg')), 'registered:Panadol 500 mg');
