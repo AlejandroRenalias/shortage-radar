@@ -865,6 +865,14 @@ def test_g_has_its_own_file_and_is_checked(tmp_path, monkeypatch):
         assert not (site / 'r/next-listed.json').exists() and not (site / 'r/summary.json').exists()
 
 
+def test_g_without_an_answer_still_has_its_file(tmp_path, monkeypatch):
+    site, args = site_of(tmp_path)
+    monkeypatch.setattr(research, 'question_g', lambda *a: None)
+    assert publish_research(site, *args, release=None, end_date_changes=end_date_changes, group_key=group_key) == []
+    summary = json.loads((site / 'r/summary.json').read_text(encoding='utf-8'))
+    assert json.loads((site / 'r/next-listed.json').read_text(encoding='utf-8')) == {'v': 1, 'generated_at': summary['generated_at'], 'g': None}
+
+
 def test_g_says_what_it_is_not():
     en, fi = strings('en'), strings('fi')
     assert 'is not necessarily available' in en['rsGWarn'] and 'not a forecast' in en['rsGWarn'] and 'does not show pharmacy stock' in en['rsGWarn']

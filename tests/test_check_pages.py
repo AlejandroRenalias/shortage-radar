@@ -423,7 +423,9 @@ def research_view(browser, folder, lang, question, note=None):
     try:
         view.add_init_script(f"localStorage.setItem('language', '{lang}')")
         view.goto(f'http://127.0.0.1:{server.server_port}/research.html#{question}')
-        view.wait_for_selector(f'#rs-panel-{question}', state='attached', timeout=15000)
+        # Some questions come from files of their own, after the page is drawn: all of them are there before anything is collected.
+        for each in RESEARCH_QUESTIONS:
+            view.wait_for_selector(f'#rs-panel-{each}', state='attached', timeout=15000)
         if note:
             view.evaluate(REMOVE_NOTE, list(note))
         return view.evaluate(check_elements.COLLECT, check_elements.arguments())

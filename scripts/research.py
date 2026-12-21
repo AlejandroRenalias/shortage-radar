@@ -61,7 +61,7 @@ MOVES_V = 1
 # r/left-end.json (`end` is null without a week): whether the packages that left in the week were on the list on their estimated end date (end_date.py). It is not in summary.json,
 # whose `reached` keeps the meaning that a page loaded before a deploy reads.
 END_V = 1
-# r/next-listed.json: question g.
+# r/next-listed.json: question g (null without an answer).
 NEXT_V = 1
 META_KEYS = ('archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked')
 QUESTIONS = ('a', 'b', 'c', 'd', 'e', 'f', 'g')
@@ -660,8 +660,8 @@ def publish_research(site, events, history, snapshots, meta, current, register_p
         if not why:
             moves, following = doc.pop('f'), doc.pop('g')
             files = {'date-moves.json': {'v': MOVES_V, 'generated_at': doc['generated_at'], 'f': moves}} if moves else {}
-            if following:
-                files['next-listed.json'] = {'v': NEXT_V, 'generated_at': doc['generated_at'], 'g': following}
+            # Written without an answer too (null), so that the page never asks for a file that is missing.
+            files['next-listed.json'] = {'v': NEXT_V, 'generated_at': doc['generated_at'], 'g': following}
             end = doc['c'].pop('end', None) if doc['c'] else None
             files['left-end.json'] = {'v': END_V, 'generated_at': doc['generated_at'], 'end': end}
             for name, content in {**files, 'summary.json': doc}.items():
