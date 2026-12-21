@@ -9,6 +9,8 @@ from datetime import date
 import hashlib
 import json
 from pathlib import Path
+import re
+import xml.etree.ElementTree as ET
 
 import kanta
 import pack_size
@@ -29,6 +31,26 @@ def retail_prices(day, folder=kanta.FOLDER):
         raise ValueError('Kanta release changed after verification')
     _, _, rows = kanta.read_release(data, release.version)
     return {vnr: (int(price or 0), classes) for vnr, _, _, price, _, classes, _ in rows}
+
+
+# Conditions of supply (Maaraamisehto) under which a patient does not collect the product from a community pharmacy: hospital use only,
+# or supply from a pharmacy to the patient forbidden (opioid substitution treatment).
+NO_PHARMACY = re.compile(r'^(vain|ainoastaan) sairaalakäyttöön\.|tarkoitettu ainoastaan sairaalakäyttöön|'
+                         r'ei saa (määrätä )?toimittaa(vaksi)? apteekista potilaalle|määrätä apteekista potilaalle toimitettavaksi', re.I)
+
+
+def no_pharmacy_vnrs(path):
+    """VNRs and old VNRs of packages whose product has a condition of supply in NO_PHARMACY. Raises when the register cannot be read."""
+    refs, packs = set(), []
+    for _, el in ET.iterparse(path, events=('end',)):
+        if el.tag == 'Laakevalmiste':
+            if any(NO_PHARMACY.search(c.get('value', '').strip()) for c in el.iter('Maaraamisehto')):
+                refs.add(el.get('id'))
+            el.clear()
+        elif el.tag == 'Pakkaus':
+            packs.append((el.get('Laakevalmiste-ref'), {(x.text or '').strip() for x in [*el.findall('VNR-numero'), *el.findall('VanhaVNR')]} - {''}))
+            el.clear()
+    return {vnr for ref, vnrs in packs if ref in refs for vnr in vnrs}
 
 
 def declined_names(path=DECLINED):
@@ -65,7 +87,7 @@ def overlap(a, b):
     return a.startswith(b) or b.startswith(a)
 
 
-def rejection(entry, notices, records, codes, prices, chosen):
+def rejection(entry, notices, records, codes, prices, chosen, addresses=None, no_pharmacy=frozenset()):
     atc, name, vnrs = entry['atc'], entry['name'].casefold(), entry['vnrs']
     if atc.startswith('Q'):
         return 'veterinary'
@@ -84,8 +106,15 @@ def rejection(entry, notices, records, codes, prices, chosen):
             return f'name overlap with {other["name"]}'
         if entry['slug'] == other['slug']:
             return f'address already used by {other["name"]}'
+    # Another trade name of the register with the same address ("Paracetamol-ratiopharm" for "Paracetamol ratiopharm"): someone who
+    # holds that product would land on a page about another name.
+    shared = sorted(n for n in (addresses or {}).get(entry['slug'], ()) if n.casefold() != name)
+    if shared:
+        return f'address shared with {shared[0]}'
     if atc.startswith(('N01', 'V08')):
         return 'hospital-only ATC'
+    if all(v in no_pharmacy for v in vnrs):
+        return 'register: not supplied from a pharmacy to the patient'
     packages = [prices[v] for v in vnrs if v in prices]
     if not any(price > 0 for price, _ in packages):
         return 'no current Kanta retail-price record'
@@ -97,13 +126,16 @@ def rejection(entry, notices, records, codes, prices, chosen):
     return ''
 
 
-def candidates(events, meta, records, prices, live=pilot_list.PILOT, count=50, per_atc=2, register_names=(), declined=None):
+def candidates(events, meta, records, prices, live=pilot_list.PILOT, count=50, per_atc=2, register_names=(), declined=None,
+               no_pharmacy=frozenset()):
     names = set(register_names)
     names.update((r[0], r[1]) for identities in records.values() for r in identities if r)
-    codes = defaultdict(set)
+    codes, addresses = defaultdict(set), defaultdict(set)
     for name, atc in names:
         if atc:
             codes[name.casefold()].add(atc)
+        if name:
+            addresses[pilot_list.slugify(name)].add(name)
     published = {(m['name'].casefold(), m['atc']) for m in live}
     grouped = defaultdict(list)
     for e in events:
@@ -124,7 +156,7 @@ def candidates(events, meta, records, prices, live=pilot_list.PILOT, count=50, p
         entry = row['entry']
         name, atc = entry['name'].casefold(), entry['atc']
         notices = grouped[name, atc]
-        reason = f'declined: {declined[name, atc]}' if declined and (name, atc) in declined else rejection(entry, notices, records, codes, prices, chosen)
+        reason = f'declined: {declined[name, atc]}' if declined and (name, atc) in declined else rejection(entry, notices, records, codes, prices, chosen, addresses, no_pharmacy)
         if not reason:
             try:
                 state, _ = pilot_pages.page(entry, events, meta, records)
@@ -175,7 +207,8 @@ def main():
     records = pilot_pages.register_identities(ROOT / 'data/source/register.xml', names=names)
     if not records:
         parser.error('cannot read register identities')
-    rows = candidates(events, meta, records, prices, count=args.count, per_atc=args.per_atc, register_names=names, declined=declined_names())
+    rows = candidates(events, meta, records, prices, count=args.count, per_atc=args.per_atc, register_names=names, declined=declined_names(),
+                      no_pharmacy=no_pharmacy_vnrs(ROOT / 'data/source/register.xml'))
     print('| Trade name | ATC | Days | VNRs | Decision | Related register names |')
     print('|---|---|---:|---:|---|---|')
     for row in rows:

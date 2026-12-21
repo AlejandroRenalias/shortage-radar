@@ -165,6 +165,7 @@ def test_cli_includes_earlier_removed_notices_even_for_a_vnr_listed_again(tmp_pa
     monkeypatch.setattr(page_candidates, 'ROOT', tmp_path)
     monkeypatch.setattr(page_candidates, 'retail_prices', prices)
     monkeypatch.setattr(page_candidates.pilot_pages, 'register_identities', lambda path, **kw: records_of([listed, last]))
+    monkeypatch.setattr(page_candidates, 'no_pharmacy_vnrs', lambda path: set())
     monkeypatch.setattr(sys, 'argv', ['page_candidates.py', '--count', '2', '--json', str(output)])
     page_candidates.main()
     markdown = capsys.readouterr().out
@@ -181,6 +182,44 @@ def test_unconfirmed_identity_is_rejected():
 
 def test_different_name_with_live_address_is_rejected():
     assert 'address already' in report(event('Alpha/Plus'), live=[live_entry('Alpha Plus')])[0]['reason']
+
+
+@pytest.mark.parametrize('other', ['Alpha-Plus', 'Alpha/plus'])
+def test_another_register_name_with_the_same_address_is_rejected(other):
+    """"Paracetamol-ratiopharm" in the register has the address of "Paracetamol ratiopharm": its holder would land on the other page."""
+    rows = report(event('Alpha Plus'), register_names=[(other, 'A10BA01')])
+    assert rows[0]['reason'] == f'address shared with {other}'
+
+
+def test_the_conditions_of_supply_that_keep_a_product_out_of_community_pharmacies(tmp_path):
+    def product(ref, condition):
+        return f'<Laakevalmiste id="{ref}"><Kauppanimi>{ref}</Kauppanimi><Maaraamisehto id="E" value="{condition}"/></Laakevalmiste>'
+    path = tmp_path / 'register.xml'
+    path.write_text('<Perusrekisteri>'
+                    + product('a', 'Vain sairaalakäyttöön.')
+                    + product('b', 'Valmistetta voi käyttää vain valvotusti. Valmistetta ei saa toimittaa apteekista potilaalle.')
+                    + product('c', 'Valmistetta saadaan käyttää vain sairaaloissa sekä näiden ja erikoislääkäreiden valvomassa jatkohoidossa.')
+                    + product('d', 'Tokolyyttisellä indikaatiolla vain sairaalakäyttöön.')
+                    + ''.join(f'<Pakkaus Laakevalmiste-ref="{r}"><VNR-numero>10000{i}</VNR-numero><VanhaVNR>20000{i}</VanhaVNR></Pakkaus>'
+                              for i, r in enumerate('abcd'))
+                    + '</Perusrekisteri>', encoding='utf-8')
+    # Hospital use only, and no supply from a pharmacy: rejected. Hospital and the follow-up care it supervises, or one indication only:
+    # a patient may collect it from a pharmacy.
+    assert page_candidates.no_pharmacy_vnrs(path) == {'100000', '200000', '100001', '200001'}
+
+
+def test_a_name_whose_every_package_is_kept_out_of_pharmacies_is_rejected():
+    rows = report(event(), event(vnr='100002'), no_pharmacy={'100001', '100002'})
+    assert rows[0]['reason'] == 'register: not supplied from a pharmacy to the patient'
+
+
+def test_a_name_with_one_package_from_a_pharmacy_is_kept():
+    """Vepesid: the infusion is for hospital use only, the capsules in the notice are collected from a pharmacy."""
+    assert report(event(), event(vnr='100002'), no_pharmacy={'100001'})[0]['reason'] == ''
+
+
+def test_the_same_name_in_other_letters_does_not_share_the_address():
+    assert report(event('Alpha Plus'), register_names=[('ALPHA PLUS', ATC)])[0]['reason'] == ''
 
 
 @pytest.mark.parametrize('form', [None, '', '  '])
