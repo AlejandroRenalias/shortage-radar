@@ -632,6 +632,25 @@ test('each chart point has the same date, count and source in the table on phone
   }
 });
 
+test('daily captures on a phone keep every point, smaller, and the latest count sits above the last points', () => {
+  const [env, get] = pageEnv();
+  const start = Date.parse('2026-11-01');
+  const history = [{date:'2024-11-18',count:670,imported:true}]
+    .concat(Array.from({length:31}, (_, i) => ({date:new Date(start + i * 86400000).toISOString().slice(0, 10), count:740 + (i % 5), imported:false})));
+  for (const width of [300, 1200]) {
+    env.drawChart(history, 14, width);
+    const chart = get('chart').innerHTML;
+    const circles = [...chart.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"/g)].map(m => m.slice(1).map(Number));
+    assert.equal(circles.length, history.length);
+    const daily = circles.slice(1);
+    // No two neighbouring points of the run overlap where there is room; on a narrow chart they shrink to the smallest size.
+    if (width === 1200) assert.ok(daily.every((c, i) => i === 0 || c[0] - daily[i - 1][0] >= c[2] + daily[i - 1][2]));
+    else assert.ok(daily.every(c => c[2] < 3.2 && c[2] >= 1.6));
+    const label = chart.match(/<text x="[\d.]+" y="([\d.]+)"[^>]*text-anchor="end">Latest <tspan/);
+    assert.ok(label && Number(label[1]) < Math.min(...daily.map(c => c[1] - c[2])));
+  }
+});
+
 test('history and end-date rendering uses translated dates and states one dated fact', () => {
   const [env, get] = pageEnv();
   const history = [{date:'2024-11-18',count:670,imported:true},{date:'2026-11-21',count:751,imported:false}];
@@ -645,7 +664,13 @@ test('history and end-date rendering uses translated dates and states one dated 
   assert.doesNotMatch(get('end-changes-text').textContent + get('end-changes-note').textContent, /%|share|past the estimate|delay/i);
   assert.match(get('chart').innerHTML, /font-size="16"[^>]*>650<\/text>/);
   assert.deepEqual([...new Set([...get('chart').innerHTML.matchAll(/<text [^>]*font-size="(\d+)"/g)].map(m => m[1]))], ['16']);
-  assert.match(get('chart').innerHTML, /font-weight="600"[^>]*>751<\/text>/);
+  assert.match(get('chart').innerHTML, />Latest <tspan font-weight="600">751<\/tspan><\/text>/);
+  // The gap is hatched, named inside the band and on the time axis by a break mark at each side.
+  assert.match(get('chart').innerHTML, /fill="url\(#tr-hatch\)"/);
+  assert.match(get('chart').innerHTML, /text-anchor="middle">733 d<\/text>/);
+  assert.equal((get('chart').innerHTML.match(/<path d="(M[^"]+)" stroke="#575042" stroke-width="1.5"/)[1].match(/M/g) || []).length, 2);
+  assert.match(get('chart').innerHTML, /Hatched area: no captures, 733 days\./);
+  assert.doesNotMatch(get('chart').innerHTML, /Grey area|#e7decb/);
   assert.match(get('chart').innerHTML, /The vertical axis starts at 650\./);
   env.drawTable(history);
   assert.match(get('chart-table').innerHTML, /<td>21 Nov 2026<\/td><td>751<\/td><td>saved by this project<\/td>/);
@@ -653,6 +678,9 @@ test('history and end-date rendering uses translated dates and states one dated 
   env.drawChart(history,14); env.drawEndChanges(changes);
   assert.match(get('chart').innerHTML, /18\.11\.2024/);
   assert.match(get('chart').innerHTML, /ei tilannekuvia/);
+  assert.match(get('chart').innerHTML, />Viimeisin <tspan font-weight="600">751<\/tspan><\/text>/);
+  assert.match(get('chart').innerHTML, />733 pv<\/text>/);
+  assert.match(get('chart').innerHTML, /Viivoitettu alue: ei tilannekuvia, 733 päivää\./);
   assert.equal(get('end-changes-text').textContent, 'Listalla olevista 700 ilmoituksesta 37 ilmoituksen arvioidun päättymispäivän havaittiin muuttuneen tilannekuvissamme 15.9.2026–21.11.2026.');
   assert.match(get('end-changes-note').textContent, /enintään 14 päivää aiemmin\. Pidemmän aukon yli tapahtunutta muutosta ei lasketa/);
   env.drawEndChanges(null);
