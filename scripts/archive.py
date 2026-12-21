@@ -8,7 +8,7 @@ import os
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -48,6 +48,10 @@ def download(url):
             time.sleep(2 ** attempt)
 
 
+# How long after the previous snapshot a passed end date still explains a missing row. Two weeks cover a holiday without a new snapshot.
+END_DATE_DAYS = 14
+
+
 def past_end(row, day):
     """Whether the estimated end date of the row was before `day`. Fimea takes such a notice off its list by itself, so its absence is no sign of
     a damaged file: no capture up to 21 Dec 2026 lists one. Many estimates share a date (113 of 769 rows on that day ended on 31 Dec)."""
@@ -64,8 +68,9 @@ def main(day=None, allow_large_drop=False, now=None):
     The source's Last-Modified goes to data/source/metadata.json whenever it differs from the stored one, also when the content is the same.
     A stored time is kept only while the bytes are the same; changed bytes without the header store null (unknown).
 
-    A file with fewer than 85% of the rows that the previous snapshot leads to expect is refused. Rows whose estimated end date has passed since are
-    not expected (`past_end`); every other row is."""
+    A file with fewer than 85% of the rows of the previous snapshot is refused. Rows whose estimated end date has passed are left out of both counts
+    (`past_end`), so they neither make a good file look short nor fill up a cut one. The dates that count end END_DATE_DAYS after the previous
+    snapshot: while files are refused, that snapshot stays the last one, and its rows must not run out until a cut file fits."""
     content, modified = download(URL)
     now = now or datetime.now(ZoneInfo('UTC'))
     day = day or now.astimezone(ZoneInfo('Europe/Helsinki')).date().isoformat()
@@ -80,9 +85,10 @@ def main(day=None, allow_large_drop=False, now=None):
         previous = sorted(folder.glob('????-??-??.txt'))
         if previous:
             earlier = read_snapshot(previous[-1])
-            due = sum(past_end(row, day) for row in earlier)
-            if not allow_large_drop and len(rows) * 100 < (len(earlier) - due) * 85:
-                raise ValueError(f'Unexpected drop from {len(earlier)} to {len(rows)} rows ({due} had an end date before {day}); refusing snapshot')
+            limit = min(day, (date.fromisoformat(previous[-1].stem) + timedelta(days=END_DATE_DAYS)).isoformat())
+            expected, found = (sum(not past_end(row, limit) for row in x) for x in (earlier, rows))
+            if not allow_large_drop and found * 100 < expected * 85:
+                raise ValueError(f'Unexpected drop from {len(earlier)} to {len(rows)} rows (from {expected} to {found} without those that had an end date before {limit}); refusing snapshot')
         target = folder / f'{day}.txt'
         changed = not previous or previous[-1].read_bytes() != content
         if changed and target.exists():
