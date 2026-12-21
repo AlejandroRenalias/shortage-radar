@@ -3,5 +3,6 @@
 // The page carries the source dates of its own build in #stale, so an old copy of a page is judged by its own data. The rule and the words
 // are those of every page (renderChrome in lib.js). Without this script, or when it fails, the warning written by the build stays.
 language = 'fi';
+staleRegisterKey = 'staleRegisterName';
 try { const own = $('stale').dataset.source; if (own) renderChrome(JSON.parse(own)); } catch (_) {}
 markReady();

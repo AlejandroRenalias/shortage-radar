@@ -68,7 +68,6 @@ SHARED = {
     'mdPackagePage': 'Pakkaussivu',
     'pastOpen': 'Katso arkistosivu',
     'otherNotice': 'Toinen ilmoitus samasta pakkauksesta',
-    'histLeftNote': 'Tämä ei kerro, onko apteekilla sitä.',
     'ptInfoStock': 'Tämä ei ole varastotarkistus. Listaus ei kerro, onko lääke omassa apteekissasi.',
     'ptInfoSource': 'Lähde: Fimea, Lääkealan turvallisuus- ja kehittämiskeskus, avoin data (CC BY 4.0). Päivämäärät ilmoittaa yritys.',
     'sourceLink': 'Lähde ja lisenssi',
@@ -79,15 +78,18 @@ SHARED = {
 T = SHARED
 FIMEA_DATA = 'https://fimea.fi/tietoa_fimeasta/avoin-data'
 LICENCE = 'https://creativecommons.org/licenses/by/4.0/'
-# The banner texts of site/i18n.js (staleFile, staleRegister, stale); a test keeps them equal. {d} is the file's date.
+# The banner texts of site/i18n.js (staleFile, staleRegisterName, stale); a test keeps them equal. {d} is the file's date. The register
+# sentence is the one of the medicine pages: these pages show no interchangeable packages (site/laake.js sets the same key).
 STALE_TEXT = {
     'shortages': 'Fimean saatavuushäiriötiedosto on muuttunut viimeksi {d}, yli 2 päivää sitten. Lista voi olla vanhentunut.',
-    'register': 'Fimean perusrekisterin päiväys on {d}, yli 2 päivää sitten. Tiedot vaihtokelpoisista valmisteista voivat olla vanhentuneita.',
+    'register': 'Fimean perusrekisterin päiväys on {d}, yli 2 päivää sitten. Rekisteritiedot voivat olla vanhentuneita.',
     'checked': 'Aineisto on tarkistettu yli 3 päivää sitten.',
 }
 # freshnessInfo in site/lib.js: the last successful source check is old after more than this many days.
 CHECK_STALE_DAYS = 3
 LEFT = 'Listalta poistuminen ei osoita, että saatavuus on palautunut.'
+# Under the lead of every medicine page, inside data-nosnippet: what the page cannot tell, said with its subject.
+STOCK = 'Tämän sivun tiedoista ei voi päätellä, onko lääkettä saatavilla. Sivulla ei näytetä apteekkien varastotietoja.'
 INDEX_LINK = 'Kaikki lääkesivut A–Ö'
 INDEX_TITLE = f"Lääkkeiden saatavuus ja toimitushäiriöt: lääkesivut A–Ö | {T['brand']}"
 INDEX_DESCRIPTION = ('Lääkesivut A–Ö: hae lääkkeen nimellä, mitä Fimean saatavuushäiriölistan aineisto kertoo lääkkeen saatavuudesta ja toimitushäiriöistä, '
@@ -305,7 +307,7 @@ def listed_body(entry, mine, day, unknown=False):
              else 'Sivulla näkyvät vain ne pakkaukset, joista listalla on ilmoitus.')
     # The same case as the label in notice_html: only a notice that is marked as not started can have a start date behind it.
     passed = any(e.get('Valid') == 'E' and e.get('UnavailableFrom', '') < day for e in mine)
-    return (unquoted(f'<p class="grp-summary">{lead}</p>') + unquoted(f'<p class="grp-stock">{T["histLeftNote"]}</p>')
+    return (unquoted(f'<p class="grp-summary">{lead}</p>') + unquoted(f'<p class="grp-stock">{STOCK}</p>')
             + unquoted(f'<p class="note">{shown} Päättymispäivä on yrityksen arvio.</p>')
             + unquoted(f'<p class="note">{T["substanceNote"]}</p>')
             + (unquoted(f'<p class="note">{T["startPassed"]}</p>') if passed else '')
@@ -329,13 +331,13 @@ def absent_body(entry, past, day):
     lead = f'Fimean {escape(fi_date(day))} päivätyllä saatavuushäiriölistalla ei ole ilmoitusta lääkkeestä {name_html(entry["name"])}.'
     # Many names on the list are a substance and a company ("Galantamin Orion"): the page says nothing about other trade names, and does not say that one exists.
     scope = f'Sivu koskee vain kauppanimeä {name_html(entry["name"])}. Muiden kauppanimien mahdolliset saatavuushäiriöilmoitukset eivät näy tällä sivulla.'
-    return (unquoted(f'<p class="grp-summary">{lead}</p>') + unquoted(f'<p class="grp-stock">{T["histLeftNote"]}</p>')
+    return (unquoted(f'<p class="grp-summary">{lead}</p>') + unquoted(f'<p class="grp-stock">{STOCK}</p>')
             + unquoted(f'<p class="note">{scope}</p>') + unquoted(f'<p class="note">{LEFT}</p>') + archive_links(past))
 
 
 def withheld_body(entry):
     return (unquoted('<p class="grp-summary">Tämän lääkkeen tietoja ei voi nyt näyttää. Hae saatavuushäiriölistalta, tarkista Fimean lähde tai kysy apteekista.</p>')
-            + unquoted(f'<p class="grp-stock">{T["histLeftNote"]}</p>'))
+            + unquoted(f'<p class="grp-stock">{STOCK}</p>'))
 
 
 def structured_data(name, description, url, *, entry=None, parts=None):
