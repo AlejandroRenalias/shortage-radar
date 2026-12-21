@@ -102,7 +102,7 @@ def test_the_details_are_in_the_html(tmp_path):
     for m in PILOT:
         text = visible(pages[m['slug']])
         for part in (m['name'], m['substance'], '2,5 mg', 'tabletti', '30 tablettia', 'Firma Oy', '2.11.2026', '20.1.2027', '3.12.2026',
-                     'Yrityksen arvioima päättymispäivä', 'päivätyllä saatavuushäiriölistalla on ilmoitus', 'Tämä ei kerro, onko apteekilla sitä.',
+                     'Yrityksen arvioima päättymispäivä', 'päivätyllä saatavuushäiriölistalla on ilmoitus', pilot_pages.STOCK,
                      'Tämä ei ole lääketieteellinen neuvo.', 'CC BY 4.0', SHARED['ptInfoSource'], SHARED['footerTransform']):
             assert part in text, (m['slug'], part)
         for v in m['vnrs']:
@@ -130,7 +130,7 @@ def test_a_medicine_that_left_the_list_keeps_its_page_without_old_dates(tmp_path
     html, text = pages[m['slug']], visible(pages[m['slug']])
     assert states[m['slug']] == 'absent' and list(states.values()).count('listed') == len(PILOT) - 1
     assert 'Fimean 3.12.2026 päivätyllä saatavuushäiriölistalla ei ole ilmoitusta lääkkeestä Yasmin.' in text
-    assert 'Tämä ei kerro, onko apteekilla sitä.' in text and 'Listalta poistuminen ei osoita' in text
+    assert pilot_pages.STOCK in text and 'Listalta poistuminen ei osoita' in text
     for old in ('4.3.2026', '28.11.2026', '1.12.2026', 'Vanha Oy', 'päättymispäivä', 'Ilmoitettu häiriö', 'alkamispäivä'):
         assert old not in text, old
     for v in m['vnrs']:
@@ -174,7 +174,7 @@ def test_unsafe_data_withholds_one_page_and_makes_no_claim(tmp_path, capsys, cha
     assert states == {m['slug']: 'withheld' if i == 0 else 'listed' for i, m in enumerate(PILOT)}
     html = pages[PILOT[0]['slug']]
     text = visible(html)
-    assert 'ei voi nyt näyttää' in text and 'Tämä ei kerro, onko apteekilla sitä.' in text
+    assert 'ei voi nyt näyttää' in text and pilot_pages.STOCK in text
     assert 'ei ole ilmoitusta' not in text and 'on ilmoitus' not in text and not re.search(r'\d+\.\d+\.\d{4}', text)
     # A withheld page is not indexed: noindex, no canonical, no og:url, and no entry in the sitemap (scripts/sitemap.py).
     head = html.split('</head>')[0]
@@ -275,7 +275,7 @@ def banner(html):
 
 
 OLD_FILE = 'Fimean saatavuushäiriötiedosto on muuttunut viimeksi 30.11.2026, yli 2 päivää sitten. Lista voi olla vanhentunut.'
-OLD_REGISTER = 'Fimean perusrekisterin päiväys on 30.11.2026, yli 2 päivää sitten. Tiedot vaihtokelpoisista valmisteista voivat olla vanhentuneita.'
+OLD_REGISTER = 'Fimean perusrekisterin päiväys on 30.11.2026, yli 2 päivää sitten. Rekisteritiedot voivat olla vanhentuneita.'
 
 
 @pytest.mark.parametrize('meta,expected', [
@@ -301,7 +301,7 @@ def test_a_withheld_page_warns_too(tmp_path):
 
 def test_banner_words_equal_the_site_words():
     source = (ROOT / 'site/i18n.js').read_text(encoding='utf-8')
-    for key, name in (('shortages', 'staleFile'), ('register', 'staleRegister')):
+    for key, name in (('shortages', 'staleFile'), ('register', 'staleRegisterName')):
         assert f"{name}: d=>`{pilot_pages.STALE_TEXT[key].replace('{d}', '${d}')}`" in source
     assert f'stale: "{pilot_pages.STALE_TEXT["checked"]}"' in source
 

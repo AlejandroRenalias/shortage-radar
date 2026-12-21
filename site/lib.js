@@ -730,6 +730,8 @@ function applyStatic() {
   document.querySelectorAll('[data-lang-btn]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.langBtn === language)));
 }
 let chromeData = null;
+// The register sentence of the old-data warning: the static medicine pages (laake.js) show no interchangeable packages, so they use their own.
+let staleRegisterKey = 'staleRegister';
 function renderChrome(d) {
   chromeData = d;
   const t = copy[language], meta = d.source_metadata || {}, times = [], days = sourceDays(meta);
@@ -747,7 +749,7 @@ function renderChrome(d) {
     $('hero-fresh').hidden = false;
   }
   if ($('stale')) {
-    const warnings = staleSources(meta).map(x => x.file === 'shortages' ? t.staleFile(dateText(x.date)) : t.staleRegister(dateText(x.date)));
+    const warnings = staleSources(meta).map(x => x.file === 'shortages' ? t.staleFile(dateText(x.date)) : t[staleRegisterKey](dateText(x.date)));
     if (!newer && freshness.stale) warnings.push(freshness.warning);
     $('stale').hidden = !warnings.length; $('stale-text').textContent = warnings.join(' ');
   }

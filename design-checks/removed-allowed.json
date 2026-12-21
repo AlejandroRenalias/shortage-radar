@@ -352,5 +352,23 @@
     "kind": "warning",
     "text": "Vanhempi historia perustuu Internet Archiven tallenteisiin.",
     "reason": "The Finnish text now uses the one word tilannekuva for a capture, as the rest of the site does. The statement stays the same."
+  },
+  {
+    "page": "laake/*.html*",
+    "kind": "warning",
+    "text": "Tämä ei kerro, onko apteekilla sitä.",
+    "reason": "The medicine pages now say under the lead what the page cannot tell, with its subject: Tämän sivun tiedoista ei voi päätellä, onko lääkettä saatavilla. Sivulla ei näytetä apteekkien varastotietoja."
+  },
+  {
+    "page": "laake/*.html*",
+    "kind": "warning",
+    "text": "Fimean perusrekisterin päiväys on 18.12.2026, yli 2 päivää sitten. Tiedot vaihtokelpoisista valmisteista voivat olla vanhentuneita.",
+    "reason": "The medicine pages show no interchangeable packages, so their old-register warning now says the register data may be out of date."
+  },
+  {
+    "page": "laake/*.html*",
+    "kind": "warning",
+    "text": "Fimean saatavuushäiriötiedosto on muuttunut viimeksi 21.12.2026, yli 2 päivää sitten. Lista voi olla vanhentunut. Fimean perusrekisterin päiväys on 18.12.2026, yli 2 päivää sitten. Tiedot vaihtokelpoisista valmisteista voivat olla vanhentuneita. Aineisto on tarkistettu yli 3 päivää sitten.",
+    "reason": "The same old-data warning, with the shortage file and capture parts unchanged; only the register sentence is new."
   }
 ]

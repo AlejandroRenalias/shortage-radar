@@ -207,7 +207,7 @@ def test_a_name_that_starts_another_register_name_is_a_page_by_the_exact_name(tm
     for slug, name, other in (('seroquel-retard', 'Seroquel Retard', '900199'), ('imitrex', 'Imitrex', '900198')):
         text = visible(pages[slug])
         assert f'ei ole ilmoitusta lääkkeestä {name}.' in text and other not in pages[slug]
-        assert 'Tämä ei kerro, onko apteekilla sitä.' in text and 'Listalta poistuminen ei osoita' in text
+        assert pilot_pages.STOCK in text and 'Listalta poistuminen ei osoita' in text
     # The other direction: a listed package of the entry's own name does not appear on the page of the shorter name that is not an entry.
     events = fixture() + [notice(prolong, '900101'), notice(entry('Seroquel'), '900199')]
     (tmp_path / 'listed').mkdir()
