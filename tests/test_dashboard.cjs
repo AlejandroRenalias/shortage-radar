@@ -672,6 +672,7 @@ test('history and end-date rendering uses translated dates and states one dated 
   assert.match(get('chart').innerHTML, /Hatched area: no captures, 733 days\./);
   assert.doesNotMatch(get('chart').innerHTML, /Grey area|#e7decb/);
   assert.match(get('chart').innerHTML, /The vertical axis starts at 650\./);
+  assert.match(get('chart').innerHTML, /<p class="tr-notes">.*automatically after its estimated end date.*without supply having returned\./);
   env.drawTable(history);
   assert.match(get('chart-table').innerHTML, /<td>21 Nov 2026<\/td><td>751<\/td><td>saved by this project<\/td>/);
   vm.runInContext("language='fi'",env);
