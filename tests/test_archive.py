@@ -183,6 +183,38 @@ def test_large_drop_rejected(repository, monkeypatch, count):
         archive.main('2026-11-02')
 
 
+def ending(ends):
+    """A shortage file with one row for each end date of `ends`."""
+    lines = content(len(ends)).decode().splitlines(keepends=True)
+    return ''.join(lines[:1] + [line.replace('2026-12-01', end) for line, end in zip(lines[1:], ends)]).encode()
+
+
+@pytest.mark.parametrize('day, kept, accepted', [
+    ('2027-01-01', 600, True),    # the 151 that ended on 31 Dec are gone, nothing else
+    ('2027-01-01', 510, True),    # exactly 85% of the 600 others
+    ('2027-01-01', 509, False),   # one fewer: the limit is as strict as before for the rows that should be there
+    ('2026-12-31', 600, False),   # on the end date itself the notices are still listed, so their absence is unexpected
+])
+def test_notices_past_their_end_date_are_not_an_unexpected_drop(repository, monkeypatch, day, kept, accepted):
+    root, _ = repository
+    (root / 'data/snapshots/2026-11-01.txt').write_bytes(ending(['2027-03-01'] * 600 + ['2026-12-31'] * 151))
+    monkeypatch.setattr(archive, 'download', lambda _: (ending(['2027-03-01'] * kept), None))
+    if accepted:
+        archive.main(day)
+    else:
+        with pytest.raises(ValueError, match='Unexpected drop'):
+            archive.main(day)
+    assert (root / f'data/snapshots/{day}.txt').exists() == accepted
+
+
+def test_no_saved_list_has_a_notice_past_its_end_date():
+    """What `past_end` rests on: Fimea's list never holds a notice whose estimated end date is before the day of the list."""
+    root = Path(__file__).resolve().parents[1] / 'data/snapshots'
+    paths = [p for folder in (root, root / 'imported') for p in folder.glob('????-??-??.txt') if p.stem <= '2026-12-21']
+    assert len(paths) >= 50
+    assert not [(p.stem, r['NordicArticleNumber']) for p in paths for r in read_snapshot(p) if archive.past_end(r, p.stem)]
+
+
 def test_explicit_override_allows_large_drop(repository, monkeypatch):
     root, _ = repository
     monkeypatch.setattr(archive, 'download', lambda _: (content(413), None))

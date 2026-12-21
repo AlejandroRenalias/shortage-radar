@@ -76,7 +76,7 @@ function drawWeek(w, mixed) {
   if (mixed) { $('week').hidden = false; $('week-window').textContent = t.mixedBuild; $('week-facts').innerHTML = ''; return; }
   const from = dateText(w.from); $('week').hidden = false;
   $('week-window').textContent = t.weekWindow(from, n(w.days));
-  $('week-facts').innerHTML = [[t.weekNew, n(w.new), t.weekNewNote(from)], [t.weekLeft, n(w.left), t.weekLeftNote(from)], [t.weekTotal, n(w.count_to), t.weekTotalNote(n(w.count_to), n(w.count_from), from)]].map(([label, value, note]) => `<div class="fact"><dt>${esc(label)}</dt><dd class="fact-num">${esc(value)}</dd><dd class="fact-note">${esc(note)}</dd></div>`).join('');
+  $('week-facts').innerHTML = [[t.weekNew, n(w.new), t.weekNewNote(from)], [t.weekLeft, n(w.left), typeof leftNote === 'function' ? leftNote(w, t.weekLeftNote(from)) : t.weekLeftNote(from)], [t.weekTotal, n(w.count_to), t.weekTotalNote(n(w.count_to), n(w.count_from), from)]].map(([label, value, note]) => `<div class="fact"><dt>${esc(label)}</dt><dd class="fact-num">${esc(value)}</dd><dd class="fact-note">${esc(note)}</dd></div>`).join('');
 }
 // One dated fact: how many current notices changed their end date in our captures (build.py end_date_changes).
 function drawEndChanges(c) {

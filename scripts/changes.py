@@ -3,7 +3,7 @@ import hashlib
 from datetime import date, datetime, timedelta
 from xml.sax.saxutils import escape
 
-from end_date import SENTENCES
+from end_date import ON, SENTENCES
 from gaps import is_gap
 from packs import name_with_strength, strength_label
 from periods import first_key, notice_key
@@ -92,14 +92,17 @@ def week_events(es, snapshots, history):
 
 
 def week_summary(es, snapshots, history):
-    """The counts of week_events, in packages (VNR); None when there are too few captures."""
+    """The counts of week_events, in packages (VNR); None when there are too few captures. `left_on_end` is how many of `left` were still listed on
+    their last seen estimated end date (end_date.py): Fimea removes a notice after that date by itself, and many estimates share one date, so
+    the list can fall by a hundred packages in one day at the end of a year."""
     found = week_events(es, snapshots, history)
     if found is None:
         return None
     base, new, left = found
     latest = history[-1]
     return {'from': base['date'], 'to': latest['date'], 'days': (_day(latest['date']) - _day(base['date'])).days,
-            'new': len({e['NordicArticleNumber'] for e in new}), 'left': len({e['NordicArticleNumber'] for e in left}), 'count_from': base['count'], 'count_to': latest['count']}
+            'new': len({e['NordicArticleNumber'] for e in new}), 'left': len({e['NordicArticleNumber'] for e in left}),
+            'left_on_end': len({e['NordicArticleNumber'] for e in left if e.get('removed_vs_end') == ON}), 'count_from': base['count'], 'count_to': latest['count']}
 
 
 def _entry_text(e, lang, kind):

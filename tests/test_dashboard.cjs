@@ -783,6 +783,9 @@ test('this week summary and how-we-count note state their window and counts', ()
   assert.match(facts, /<dd class="fact-num">758<\/dd><dd class="fact-note">758 now, 751 on 13 Nov 2026<\/dd>/);
   assert.match(facts, /New records listed since 13 Nov 2026, including any that left again\./);
   assert.match(get('week-window').textContent, /capture of 13 Nov 2026, 8 days earlier/);
+  assert.doesNotMatch(facts, /estimated end date/);
+  env.drawWeek({...week, left_on_end: 60});
+  assert.match(get('week-facts').innerHTML, /This does not show that supply returned\. 60 of them were still listed on the estimated end date\./);
   assert.equal(get('feed-link').href, 'feed.xml');
   env.drawWeek(null);
   assert.equal(get('week').hidden, true);

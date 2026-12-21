@@ -238,6 +238,8 @@ function fuzzyScore(e, query) {
 const fuzzyMatches = (e, query) => fuzzyScore(e, query) > 0;
 let language = 'en';
 try { const saved = localStorage.getItem('language'); language = ['en','fi'].includes(saved) ? saved : detectLanguage(typeof navigator !== 'undefined' ? navigator : null); } catch (_) { language = detectLanguage(typeof navigator !== 'undefined' ? navigator : null); }
+// The note under "Left the list": how many of those packages were still listed on their estimated end date, when the week file says it.
+function leftNote(week, note) { const t = copy[language], n = week.left_on_end; return Number.isInteger(n) && n > 0 && n <= week.left && t.leftOnEnd ? `${note} ${t.leftOnEnd(numberText(n), n)}` : note; }
 const numberText = n => new Intl.NumberFormat(language === 'fi' ? 'fi-FI' : 'en-GB').format(n);
 // Ordered so specific forms are matched before general ingredients of their names.
 const forms = ["silmätipat", "korvatipat", "nenäsumute", "inhalaatio", "injektio", "infuusio", "emulsiovoide", "purutabletti", "resoribletti", "tabletti", "kapseli", "laastari", "oraaliliuos", "oraalisuspensio", "voide", "geeli", "shampoo", "peräpuikko", "peräruisk"];
