@@ -4,8 +4,10 @@ function bars(id, counts, limit) {
   const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, limit), max = entries[0]?.[1] || 1;
   $(id).innerHTML = entries.map(([name, n]) => `<tr><th scope="row">${esc(name)}<svg class="tr-bar" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect width="${(n / max * 100).toFixed(1)}" height="10"/></svg></th><td class="pg-n">${numberText(n)}</td></tr>`).join('');
 }
-// The line of the captures. Segments are runs of captures at most `maxGap` days apart; a longer gap is a grey band with no line across it.
-// The first day of each segment and the last capture are named under the plot, and the latest count above it.
+// The line of the captures. Segments are runs of captures at most `maxGap` days apart; a longer gap is a hatched band with no line across
+// it, its length written inside when it fits, and a break mark on the time axis at each side. The first day of each segment and the last
+// capture are named under the plot; the latest count is named above the last points. Every capture keeps its point and title; where
+// captures are dense (daily captures on a phone) the points shrink so that they do not pile up.
 function drawChart(history, maxGap, width = 400) {
   const t=copy[language];
   if (history.length < 2) { $('chart').textContent=t.chartEmpty; return; }
@@ -14,14 +16,33 @@ function drawChart(history, maxGap, width = 400) {
   const last=history[history.length-1], latest=numberText(last.count), left=46, right=width-6, top=40, bottom=236;
   const counts=history.map(h=>h.count), lo=Math.max(0,Math.floor((Math.min(...counts)-20)/50)*50), hi=Math.ceil((Math.max(...counts)+20)/50)*50, y=n=>bottom-(bottom-top)*(n-lo)/(hi-lo);
   const band=Math.min(66,170/Math.max(1,segments.length-1)), room=right-left-band*(segments.length-1), spans=segments.map(g=>Math.max(day(g[g.length-1])-day(g[0]),1)), sum=spans.reduce((a,b)=>a+b,0), minimum=Math.min(18,room/segments.length/2);
-  const widths=spans.map(s=>minimum+(room-minimum*segments.length)*s/sum); let x0=left, svg='', gaps=[], starts=[];
+  const widths=spans.map(s=>minimum+(room-minimum*segments.length)*s/sum); let x0=left, svg='', gaps=[], starts=[], breaks='';
+  const points=[];
   segments.forEach((g,i)=>{
     const w=widths[i], x=h=>g.length===1 ? x0+w/2 : x0+w*(day(h)-day(g[0]))/(day(g[g.length-1])-day(g[0]));
     if(g.length>1) svg+=`<polyline points="${g.map(h=>`${x(h).toFixed(1)},${y(h.count).toFixed(1)}`).join(' ')}" fill="none" stroke="#0c5159" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
-    svg+=g.map(h=>`<circle cx="${x(h).toFixed(1)}" cy="${y(h.count).toFixed(1)}" r="3.2" fill="${h.imported ? '#fbf7ee' : '#0c5159'}" stroke="#0c5159" stroke-width="1.5"><title>${esc(t.capturePoint(dateText(h.date),numberText(h.count),h.imported ? t.importedSource : t.savedSource))}</title></circle>`).join('');
+    const xs=g.map(x), radius={};
+    // One radius for the points of one source in the segment, from their median spacing: 3.2 where there is room, never under 1.6,
+    // so that a size never differs between two points of the same kind.
+    for (const imported of [true,false]) {
+      const own=xs.filter((_,j)=>!!g[j].imported===imported), steps=own.slice(1).map((v,j)=>v-own[j]).sort((p,q)=>p-q);
+      radius[imported]=steps.length ? Math.max(1.6,Math.min(3.2,steps[Math.floor(steps.length/2)]/2-1)) : 3.2;
+    }
+    svg+=g.map((h,j)=>{
+      const r=radius[!!h.imported];
+      points.push({x:xs[j], y:y(h.count)});
+      return `<circle cx="${xs[j].toFixed(1)}" cy="${y(h.count).toFixed(1)}" r="${r.toFixed(1)}" fill="${h.imported ? '#fbf7ee' : '#0c5159'}" stroke="#0c5159" stroke-width="${r<3 ? 1 : 1.5}"><title>${esc(t.capturePoint(dateText(h.date),numberText(h.count),h.imported ? t.importedSource : t.savedSource))}</title></circle>`;
+    }).join('');
     starts.push({x:x0, date:g[0].date});
     x0+=w;
-    if(i<segments.length-1) {const days=Math.round(day(segments[i+1][0])-day(g[g.length-1])); gaps.push(numberText(days)); svg+=`<rect x="${x0}" y="${top}" width="${band}" height="${bottom-top}" fill="#e7decb"/>`; x0+=band;}
+    if(i<segments.length-1) {
+      const days=Math.round(day(segments[i+1][0])-day(g[g.length-1])), text=t.gapDays(numberText(days)), textWidth=text.length*9+8;
+      gaps.push(numberText(days));
+      svg+=`<rect x="${x0}" y="${top}" width="${band}" height="${bottom-top}" fill="url(#tr-hatch)"/>`;
+      if(textWidth<=band) svg+=`<rect x="${(x0+(band-textWidth)/2).toFixed(1)}" y="${(top+bottom)/2-14}" width="${textWidth}" height="24" fill="#fbf7ee"/><text x="${(x0+band/2).toFixed(1)}" y="${(top+bottom)/2+4}" font-size="16" fill="#262119" text-anchor="middle">${esc(text)}</text>`;
+      breaks+=[x0,x0+band].map(b=>`M${(b-3).toFixed(1)} ${bottom+6}L${(b+3).toFixed(1)} ${bottom-6}`).join('');
+      x0+=band;
+    }
   });
   const mid=(lo+hi)/2, tick=n=>`<text x="0" y="${y(n)+5}" font-size="16" fill="#575042">${numberText(n)}</text>`;
   const grid=`<path d="M${left} ${y(hi)}H${width}M${left} ${y(mid)}H${width}M${left} ${bottom}H${width}" stroke="#d3c8b0" fill="none"/>${tick(hi)}${tick(mid)}${tick(lo)}`;
@@ -36,9 +57,13 @@ function drawChart(history, maxGap, width = 400) {
     below+=`<text x="${x.toFixed(1)}" y="${bottom+30+line*24}" font-size="16" fill="#575042">${esc(dateText(s.date))}</text>`;
   });
   below+=`<text x="${width}" y="${bottom+30}" font-size="16" fill="#575042" text-anchor="end">${esc(dateText(last.date))}</text>`;
-  const label=`<text x="${width}" y="16" font-size="16" font-weight="600" fill="#262119" text-anchor="end">${latest}</text>`;
-  const notes=[...(lo>0 ? [t.axisNote(numberText(lo))] : []), ...gaps.map(g=>t.greyArea(t.noCaptures(g)))];
-  $('chart').innerHTML=`<svg viewBox="0 0 ${width} ${bottom+36+(ends.length-1)*24}" role="img" aria-label="${esc(t.chartSummary(dateText(history[0].date),dateText(last.date),latest,gaps.join(', ')))}">${grid}${svg}${below}${label}</svg><p class="tr-legend"><span>${esc(t.savedLegend)}</span><span>${esc(t.importedLegend)}</span></p><p class="tr-notes">${notes.map(x=>`<span>${esc(x)}</span>`).join('')}</p>`;
+  // The latest count, named, right-aligned above the highest of the points under it (about 150 px of text at most).
+  const near=points.filter(p=>p.x>=width-150), labelY=Math.max(16,Math.min(...near.map(p=>p.y))-12);
+  const label=`<text x="${width}" y="${labelY.toFixed(1)}" font-size="16" fill="#262119" text-anchor="end">${esc(t.latestLabel)} <tspan font-weight="600">${latest}</tspan></text>`;
+  const hatch='<defs><pattern id="tr-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fbf7ee"/><path d="M0 0v6" stroke="#7d735f" stroke-width="1.5"/></pattern></defs>';
+  const axisBreaks=breaks ? `<path d="${breaks}" stroke="#575042" stroke-width="1.5" fill="none"/>` : '';
+  const notes=[...(lo>0 ? [t.axisNote(numberText(lo))] : []), ...gaps.map(g=>t.gapArea(t.noCaptures(g)))];
+  $('chart').innerHTML=`<svg viewBox="0 0 ${width} ${bottom+36+(ends.length-1)*24}" role="img" aria-label="${esc(t.chartSummary(dateText(history[0].date),dateText(last.date),latest,gaps.join(', ')))}">${hatch}${grid}${svg}${axisBreaks}${below}${label}</svg><p class="tr-legend"><span>${esc(t.savedLegend)}</span><span>${esc(t.importedLegend)}</span></p><p class="tr-notes">${notes.map(x=>`<span>${esc(x)}</span>`).join('')}</p>`;
 }
 function drawTable(history) {
   const t = copy[language];
