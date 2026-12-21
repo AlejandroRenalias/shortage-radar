@@ -3,7 +3,9 @@
 A search result can be days or weeks older than the page. So a title or a description never states a status, and the text of the
 medicine pages that states a status or a date is marked data-nosnippet in the HTML as built.
 """
+import json
 import re
+from html import unescape
 import sys
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
@@ -23,7 +25,7 @@ UNINDEXED = ('medicine.html', 'medicines.html', 'group.html')
 # Words that say something about the list, a notice or supply. "saatavuus" and "toimitushäiriöt" alone name the subject of a page.
 STATUS = re.compile(r'saatavilla|ei ole ilmoitusta|on ilmoitus|ei ilmoitusta|tulevas|alkamispäivä|päättymispäivä|arviopäivä|häiriö(stä|llä)|'
                     r'ilmoitettu (häiriö|alkavaksi)|ei voi nyt näyttää|vanhentun|apteekilla sitä|listalta poistuminen|aiemmin listalla|'
-                    r'\bvnr\b|\d{1,2}\.\d{1,2}\.\d{4}|\b\d{6}\b', re.I)
+                    r'\b(?:listed|absent)\b|\d{4}-\d{2}-\d{2}|\bvnr\b|\d{1,2}\.\d{1,2}\.\d{4}|\b\d{6}\b', re.I)
 VOID = {'meta', 'link', 'br', 'wbr', 'col', 'img', 'input', 'hr', 'path', 'rect', 'circle'}
 
 
@@ -58,6 +60,42 @@ def head_values(html):
     head = html.split('</head>')[0]
     return (re.findall(r'<title>(.*?)</title>', head)
             + re.findall(r'<meta (?:name|property)="(?:description|og:title|og:description|twitter:title|twitter:description)" content="([^"]*)">', head))
+
+
+def ld_blocks(html):
+    return re.findall(r'<script type="application/ld\+json">(.*?)</script>', html.split('</head>')[0], re.S)
+
+
+def json_strings(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, (list, dict)):
+        for child in value.values() if isinstance(value, dict) else value:
+            yield from json_strings(child)
+
+
+def check_structured_head(html, medicine=None):
+    """Check all nested values after JSON decoding, then require exactly the permanent fields."""
+    block, = ld_blocks(html)
+    data = json.loads(block)
+    for value in json_strings(data):
+        assert not STATUS.search(value), value
+    name, description = head_values(html)[:2]
+    canonical, = re.findall(r'<link rel="canonical" href="([^"]+)">', html)
+    expected = {
+        '@context': 'https://schema.org', '@type': 'MedicalWebPage' if medicine else 'CollectionPage',
+        'name': unescape(name), 'description': unescape(description), 'url': canonical, 'inLanguage': 'fi',
+        'isPartOf': {'@type': 'WebSite', 'name': 'Saatavuustutka', 'url': SITE_URL},
+        'publisher': {'@type': 'Organization', 'name': 'Saatavuustutka', 'url': SITE_URL},
+    }
+    if medicine:
+        expected['about'] = {'@type': 'Drug', 'name': medicine['name'], 'activeIngredient': medicine['substance']}
+    else:
+        links = re.findall(r'<li><a href="(laake/[^"]+)">(.*?)</a></li>', html)
+        assert len(links) == len(PILOT)
+        expected['hasPart'] = [{'@type': 'MedicalWebPage', 'url': page_url(url), 'name': unescape(re.sub(r'<[^>]+>', '', label))} for url, label in links]
+    assert data == expected
+    return block
 
 
 def build(folder, events, meta=META, records=None):
@@ -110,9 +148,13 @@ def test_no_status_or_date_in_the_head_or_in_snippet_text(name, case):
     events, meta, records, state, said = cases(M)[case]
     built, html = one(M, events, meta, records)
     assert built == state
-    # The head is the same in every state, so a change after the build cannot leave a wrong title or description behind.
-    assert head_values(html) == head_values(one(M, fixture())[1])
+    _, plain = one(M, fixture())
+    assert head_values(html) == head_values(plain)
     indexed = state != 'withheld'  # a withheld page is not indexed: noindex, and no canonical or og:url
+    if indexed:
+        assert [check_structured_head(html, M)] == ld_blocks(plain)
+    else:
+        assert 'application/ld+json' not in html
     head = html.split('</head>')[0]
     assert (f'<link rel="canonical" href="{page_url(path(M))}">' in head) == indexed == ('og:url' in head) == ('noindex' not in head)
     assert 'noindex' not in head or head.count('<meta name="robots" content="noindex">') == 1
@@ -201,6 +243,7 @@ def test_the_index_page_names_every_entry_and_states_nothing_that_the_data_decid
     build(tmp_path, fixture())
     html = (tmp_path / INDEX_FILE).read_text(encoding='utf-8')
     head = html.split('</head>')[0]
+    check_structured_head(html)
     assert re.findall(r'<title>(.*?)</title>', head) == [INDEX_TITLE]
     assert f'<link rel="canonical" href="{page_url(INDEX_FILE)}">' in head and 'noindex' not in head
     for value in head_values(html):
@@ -209,7 +252,8 @@ def test_the_index_page_names_every_entry_and_states_nothing_that_the_data_decid
     assert not STATUS.search(main) and not re.search(r'\d', main.replace('0–9', '')), main
     assert not Snippet(html).hidden and 'data-nosnippet' not in html and 'id="stale"' not in html
     # The scripts of the other pages, so that the page loads like them (the page check needs them); they write nothing into this page.
-    assert re.findall(r'<script[^>]*src="assets/([a-z0-9]+)\.[0-9a-f]{10}\.js" defer></script>', html) == ['i18n', 'lib', 'laake'] and html.count('<script') == 3
+    assert re.findall(r'<script[^>]*src="assets/([a-z0-9]+)\.[0-9a-f]{10}\.js" defer></script>', html) == ['i18n', 'lib', 'laake'] and html.count('<script') == 4
+    assert html.count('<script type="application/ld+json">') == 1
     for m in PILOT:
         # The name may break after a slash on a phone (pilot_pages.name_html); the link is inline-flex, so its text is one span.
         assert f'<a href="{path(m)}"><span>{name_html(m["name"])}</span></a>' in html
@@ -235,3 +279,39 @@ def test_the_medicine_and_index_pages_name_the_main_host_whatever_the_copy(monke
     for file, html in [(path(m), pages[m['slug']]) for m in PILOT] + [(INDEX_FILE, (tmp_path / INDEX_FILE).read_text(encoding='utf-8'))]:
         assert f'<link rel="canonical" href="{page_url(file)}">' in html and page_url(file).startswith(SITE_URL), file
     assert (tmp_path / 'sitemap.xml').read_text(encoding='utf-8').count('<loc>' + SITE_URL) == len(PILOT) + 9
+
+
+def test_structured_data_is_identical_on_two_days_and_omitted_when_withheld(tmp_path):
+    payloads = []
+    for day in ('2026-12-03', '2026-12-04'):
+        for case in ('listed', 'left the list', 'register records disagree'):
+            events, _, records, expected, _ = cases(M)[case]
+            states, pages = build(tmp_path, events, dict(META, snapshot_date=day), records)
+            assert states[M['slug']] == expected
+            html = pages[M['slug']]
+            if expected == 'withheld':
+                assert 'noindex' in html and 'application/ld+json' not in html
+            else:
+                payloads.append(check_structured_head(html, M).encode('utf-8'))
+    assert len(payloads) == 4 and len(set(payloads)) == 1
+
+
+@pytest.mark.parametrize('bad', ['saatavilla', 'on ilmoitus', '3.12.2026', '2026-12-03'])
+def test_structured_head_rejects_status_and_dates_in_nested_values(tmp_path, bad):
+    _, pages = build(tmp_path, fixture())
+    html = pages[M['slug']]
+    original, = ld_blocks(html)
+    data = json.loads(original)
+    data['about']['name'] += ' ' + bad
+    with pytest.raises(AssertionError, match=re.escape(bad)):
+        check_structured_head(html.replace(original, json.dumps(data)), M)
+
+
+def test_json_ld_round_trips_script_end_tags_and_special_characters():
+    from pilot_pages import document
+    special = '</script><script>alert(1)</script>"&\u2028\u2029'
+    medicine = dict(M, name='Name ' + special, substance='Substance ' + special)
+    html = document(medicine, '', META)
+    raw = check_structured_head(html, medicine)
+    assert '<' not in raw and '\u2028' not in raw and '\u2029' not in raw
+    assert html.count('<script') == 4
