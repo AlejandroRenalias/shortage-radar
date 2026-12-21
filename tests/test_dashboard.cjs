@@ -175,9 +175,16 @@ test('a name with an extra word or a missing space gets "Did you mean", never "w
   assert.deepEqual(labels('burana600mg'), ['Burana 600 mg']);
   assert.deepEqual(labels('Ventoline inhalaatiosumute'), ['Ventoline', 'Ventoline Evohaler']);
   assert.equal(labels('thyroxin 100 mikrogrammaa tabletti').length, 1);
+  // The extra word may come first. A word that is inside many names ("Orion") or that starts a longer word ("Lääkehappi") offers none of them.
+  idx.names.push('Galantamin Orion|16 mg', 'Lääkehappi Awo', 'Lasten Barn Multi-Tabs', 'Solu-Medrol|500 mg', 'A-Pen|500 mg');
+  assert.deepEqual(labels('orion burana 400 mg'), ['Burana 400 mg', 'Burana sitruuna 400 mg']);
+  assert.deepEqual(labels('lääke burana'), ['Burana', 'Burana sitruuna']);
+  assert.deepEqual(labels('lasten burana'), ['Lasten Barn Multi-Tabs', 'Burana', 'Burana sitruuna']);
+  assert.deepEqual(labels('ventolin suihke'), ['Ventoline', 'Ventoline Evohaler']);
+  assert.deepEqual([labels('Solu-Medrol500 mg'), labels('A-Pen500mg')], [['Solu-Medrol 500 mg'], ['A-Pen 500 mg']]);
   // A strength that the name does not have is never offered, and a text that starts with no name of the register is still not found.
   assert.ok(!labels('burana800').some(x => x.includes('800')));
-  for (const q of ['tabletti burana', 'xyzzy foo', 'abc 12']) assert.deepEqual(ask(q).map(i => i.state), ['notfound'], q);
+  for (const q of ['orion tabletti', 'xyzzy foo', 'abc 12']) assert.deepEqual(ask(q).map(i => i.state), ['notfound'], q);
   // The everyday name of levothyroxine finds it.
   assert.deepEqual(ask('tyroksiini').map(i => i.e.name), ['Levothyroxine sodium']);
 });
@@ -186,8 +193,19 @@ test('vitamin D is found under both spellings of the register, whichever one is 
   const [env] = patientEnv();
   const list = ['Calcium carbonate, Cholecalciferol concentrate (powder form)', 'Colecalciferol'].map((substances, i) => ({NordicArticleNumber: '00000' + (i + 1), name: 'Example ' + i, strength: '', substances}));
   const idx = {names: [], substances: ['Cholecalciferol', 'Colecalciferol']};
-  for (const q of ['colecalciferol', 'cholecalciferol', 'kolekalsiferoli', 'kolekalsiferolia', 'd-vitamiini', 'D-vitamiinia'])
+  for (const q of ['colecalciferol', 'cholecalciferol', 'cholecalciferoli', 'cholecalciferolum', 'colecalciferolia', 'kolekalsiferoli', 'kolekalsiferolia', 'd-vitamiini', 'D-vitamiinia'])
     assert.deepEqual(plain(vm.runInContext(`answerFor(${JSON.stringify(q)}, ${JSON.stringify(list)}, [], ${JSON.stringify(idx)})`, env)).map(i => i.state), ['shortage', 'shortage'], q);
+});
+
+test('one substance that the register writes in two ways is found under its Finnish name', () => {
+  const [env] = patientEnv();
+  for (const [q, ...substances] of [['glyseryylitrinitraatti', 'Glyceryl trinitrate', 'Glycerol trinitrate'], ['nitroglyseriinia', 'Glyceryl trinitrate', 'Glycerol trinitrate'],
+    ['siprofloksasiini', 'Ciprofloxacin', 'Ciprifloxacin lactate'], ['skopolamiini', 'Scopolamine', 'Hyoscine hydrobromide'], ['simetikoni', 'Simethicone', 'Simeticone']]) {
+    const list = substances.map((s, i) => ({NordicArticleNumber: '00000' + (i + 1), name: 'Example ' + i, strength: '', substances: s}));
+    assert.deepEqual(plain(vm.runInContext(`answerFor(${JSON.stringify(q)}, ${JSON.stringify(list)}, [], ${JSON.stringify({names: [], substances})})`, env)).map(i => i.state), ['shortage', 'shortage'], q);
+  }
+  // Butylscopolamine is another medicine.
+  assert.equal(vm.runInContext(`searchMatches({name: 'Buscopan', substances: 'Hyoscine butylbromide'}, 'skopolamiini')`, env), false);
 });
 
 test('the list search takes the form of the package beside the name', () => {
