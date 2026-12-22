@@ -192,6 +192,27 @@ def pack_sizes(data):
             for package in root.findall(NS + 'Laakepakkaus') if text(package, 'Yksilointitiedot/TunnuksenTyyppi') == '1'}
 
 
+def sellers(data):
+    """{vnr: (seller, parallel, trade name)} of every package with a VNR in the saved zip `data`, read from the original. The seller is
+    `Markkinoija`, the company that markets the package in Finland; '' when the file has none. `parallel` is `RinnakkaistuontiJakeluvalmiste`: True
+    for a parallel import or a parallel distributed product, False for no, None for another value. Raises when the seller or the flag is filled for
+    fewer than MIN_FILLED of the packages."""
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        members = [info for info in archive.infolist() if info.filename.lower().endswith('.xml')]
+        if len(members) != 1 or members[0].file_size > MAX_XML_BYTES:
+            raise ValueError('Expected one XML file of a normal size in the zip')
+        root = ET.fromstring(archive.read(members[0]))
+    found = {}
+    for package in root.findall(NS + 'Laakepakkaus'):
+        if text(package, 'Yksilointitiedot/TunnuksenTyyppi') == '1':
+            seller, flag, name = (' '.join(text(package, 'Yksilointitiedot/' + field).split()) for field in ('Markkinoija', 'RinnakkaistuontiJakeluvalmiste', 'Kauppanimi'))
+            found[text(package, 'Yksilointitiedot/Yksilointitunnus')] = (seller, {'1': True, '0': False}.get(flag), name)
+    for what, filled in (('Markkinoija', sum(bool(x[0]) for x in found.values())), ('RinnakkaistuontiJakeluvalmiste', sum(x[1] is not None for x in found.values()))):
+        if not found or filled < MIN_FILLED * len(found):
+            raise ValueError(f'{what} is filled for only {filled} of {len(found)} packages: the file layout may have changed')
+    return found
+
+
 def write(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name('.tmp-' + path.name)

@@ -248,9 +248,24 @@ def test_the_register_gives_the_identity_of_every_package(tmp_path):
     found = {}
     build.register(path, set(), packs=found, day='2026-12-05')
     identity = {'substances': ['Isotretinoin'], 'atc': 'D10BA01', 'form': 'kapseli, pehmeä', 'form_id': '1', 'strength': '20 mg', 'human': True, 'group': '',
-                'name': 'N', 'atc_name': '', 'label': {'en': '', 'fi': ''}}
+                'name': 'N', 'atc_name': '', 'eu_flag': '', 'label': {'en': '', 'fi': ''}, 'free': False}
     assert found['838112'] == {'old': set(), 'market': 'yes', 'products': [identity]}
     assert [r['market'] for k, r in found.items() if k.startswith('#')] == ['no']
+
+
+def test_the_register_tells_for_each_record_whether_it_is_an_available_alternative(tmp_path):
+    import build
+    path = tmp_path / 'register.xml'
+    record = lambda vnr, market='1', flag='<Saatavuushairio>0</Saatavuushairio>': (
+        f'<Pakkaus Laakevalmiste-ref="P"><VNR-numero>{vnr}</VNR-numero><Kaupanolo><Kaupan>{market}</Kaupan><Kauppaantulopaiva>2020-01-01</Kauppaantulopaiva></Kaupanolo>'
+        f'<SaatavuushairioTiedot>{flag}</SaatavuushairioTiedot></Pakkaus>')
+    path.write_text('<r><Laakevalmiste id="P"><Kauppanimi>N</Kauppanimi><ATC-koodi id="D10BA01"/><HUM>1</HUM><EUKriittinenValmiste>1</EUKriittinenValmiste></Laakevalmiste>'
+                    + record('000001') + record('000002') + record('000003', market='0') + record('000004', flag='') + record('000004') + '</r>', encoding='utf-8')
+    found = {}
+    build.register(path, set(), current_shortages={'000002'}, packs=found, day='2026-12-05')
+    # On the shortage list, not on the market, or without a shortage flag: not an alternative. Each record of a number has its own answer.
+    assert {vnr: [p['free'] for p in r['products']] for vnr, r in found.items()} == {'000001': [True], '000002': [False], '000003': [False], '000004': [False, True]}
+    assert found['000001']['products'][0]['eu_flag'] == '1'
 
 
 # ---- Rows without a register strength

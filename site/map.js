@@ -137,9 +137,42 @@ function layoutMap() {
   mapGrid.pen = pen; mapGrid.scale = scale;
   drawMap();
 }
+// A line where two neighbours differ. `key` names what a cell belongs to, null for nothing.
+function mapLines({pen, columns, lines, side}, key, width, stroke) {
+  pen.strokeStyle = stroke; pen.lineWidth = width; pen.beginPath();
+  for (let y = 0; y < lines; y++) for (let x = 0; x < columns; x++) {
+    const here = key(x, y);
+    if (x + 1 < columns) { const next = key(x + 1, y); if (here !== next && here !== null && next !== null) { pen.moveTo((x + 1) * side, y * side); pen.lineTo((x + 1) * side, (y + 1) * side); } }
+    if (y + 1 < lines) { const next = key(x, y + 1); if (here !== next && here !== null && next !== null) { pen.moveTo(x * side, (y + 1) * side); pen.lineTo((x + 1) * side, (y + 1) * side); } }
+  }
+  pen.stroke();
+}
+// The names of the main groups, each in its own room. `numbers` gives the line under a name.
+function mapNames({pen, side, names}, numbers, ink, muted) {
+  for (const k of Object.keys(names)) {
+    const room = names[k], text = mapNameLines(k)[room.form], middle = (room.x + room.w / 2) * side, top = (room.y + room.h / 2) * side - 19 * (text.length - 1) / 2;
+    pen.textAlign = 'center'; pen.textBaseline = 'middle';
+    text.forEach((line, i) => { pen.font = mapFont(line !== null); pen.fillStyle = line === null ? muted : ink; pen.fillText(line === null ? numbers(k) : line, middle, top + 19 * i); });
+  }
+}
+// The outline of some squares, on a light rim so that it shows on every colour.
+function mapOutline({pen, side, cell}, list, paper, accent) {
+  const inside = new Set(list.map(i => cell[i].join())), same = (x, y) => inside.has([x, y].join());
+  for (const [width, stroke] of [[5, paper], [3, accent]]) {
+    pen.strokeStyle = stroke; pen.lineWidth = width; pen.beginPath();
+    for (const i of list) {
+      const [x, y] = cell[i], l = x * side, t = y * side, r = l + side, b = t + side;
+      if (!same(x - 1, y)) { pen.moveTo(l, t); pen.lineTo(l, b); }
+      if (!same(x + 1, y)) { pen.moveTo(r, t); pen.lineTo(r, b); }
+      if (!same(x, y - 1)) { pen.moveTo(l, t); pen.lineTo(r, t); }
+      if (!same(x, y + 1)) { pen.moveTo(l, b); pen.lineTo(r, b); }
+    }
+    pen.stroke();
+  }
+}
 function drawMap() {
   if (!mapGrid || !mapGrid.pen) return;
-  const {pen, scale, columns, lines, side, cell, pack, owner, names} = mapGrid, style = getComputedStyle($('mm-map')), color = name => style.getPropertyValue(name).trim();
+  const {pen, scale, columns, lines, side, cell, pack, owner} = mapGrid, style = getComputedStyle($('mm-map')), color = name => style.getPropertyValue(name).trim();
   const paper = color('--paper'), ink = color('--ink'), red = color('--red'), soon = color('--soon-mark'), tones = [color('--mm-a'), color('--mm-b')];
   const gap = side > 5 ? 0.8 : 0.5, box = side - gap, rim = Math.max(1, side * 0.24);
   pen.setTransform(scale, 0, 0, scale, 0, 0);
@@ -152,38 +185,12 @@ function drawMap() {
     if (state === 2) { pen.fillStyle = paper; pen.fillRect(left + rim, top + rim, box - 2 * rim, box - 2 * rim); }
   });
   pen.globalAlpha = 1;
-  // A line where two neighbours differ: thin between related groups of substances (ATC level 3), strong between the main groups.
-  const border = (key, width, stroke, only) => {
-    pen.strokeStyle = stroke; pen.lineWidth = width; pen.beginPath();
-    for (let y = 0; y < lines; y++) for (let x = 0; x < columns; x++) {
-      const here = key(x, y);
-      if (x + 1 < columns) { const next = key(x + 1, y); if (here !== next && (!only || here === only || next === only) && here !== null && next !== null) { pen.moveTo((x + 1) * side, y * side); pen.lineTo((x + 1) * side, (y + 1) * side); } }
-      if (y + 1 < lines) { const next = key(x, y + 1); if (here !== next && (!only || here === only || next === only) && here !== null && next !== null) { pen.moveTo(x * side, (y + 1) * side); pen.lineTo((x + 1) * side, (y + 1) * side); } }
-    }
-    pen.stroke();
-  };
+  // Thin lines between related groups of substances (ATC level 3), strong ones between the main groups.
   const code = (x, y) => { const i = pack[y * columns + x]; return i < 0 ? null : map.atc[map.packs[i][1]][0]; };
-  border((x, y) => { const c = code(x, y); return c && c.slice(0, 4); }, 0.8, 'rgba(38,33,25,.28)');
-  border((x, y) => owner[y * columns + x], 2, ink);
-  for (const k of Object.keys(names)) {
-    const room = names[k], text = mapNameLines(k)[room.form], middle = (room.x + room.w / 2) * side, top = (room.y + room.h / 2) * side - 19 * (text.length - 1) / 2;
-    pen.textAlign = 'center'; pen.textBaseline = 'middle';
-    text.forEach((line, i) => { pen.font = mapFont(line !== null); pen.fillStyle = line === null ? color('--muted') : ink; pen.fillText(line === null ? mapGroupNumbers(k) : line, middle, top + 19 * i); });
-  }
-  if (mapChosen >= 0) {
-    const chosen = map.atc[mapChosen][0], accent = color('--link');
-    for (const [width, stroke] of [[5, paper], [3, accent]]) {
-      pen.strokeStyle = stroke; pen.lineWidth = width; pen.beginPath();
-      for (const i of map.members[mapChosen]) {
-        const [x, y] = cell[i], same = (u, v) => u >= 0 && v >= 0 && u < columns && v < lines && code(u, v) === chosen, l = x * side, t = y * side, r = l + side, b = t + side;
-        if (!same(x - 1, y)) { pen.moveTo(l, t); pen.lineTo(l, b); }
-        if (!same(x + 1, y)) { pen.moveTo(r, t); pen.lineTo(r, b); }
-        if (!same(x, y - 1)) { pen.moveTo(l, t); pen.lineTo(r, t); }
-        if (!same(x, y + 1)) { pen.moveTo(l, b); pen.lineTo(r, b); }
-      }
-      pen.stroke();
-    }
-  }
+  mapLines(mapGrid, (x, y) => { const c = code(x, y); return c && c.slice(0, 4); }, 0.8, 'rgba(38,33,25,.28)');
+  mapLines(mapGrid, (x, y) => owner[y * columns + x], 2, ink);
+  mapNames(mapGrid, mapGroupNumbers, ink, color('--muted'));
+  if (mapChosen >= 0) mapOutline(mapGrid, map.members[mapChosen], paper, color('--link'));
   // Packs that have just come on the list show large for a moment while the days run.
   if (mapFlash) {
     pen.fillStyle = red; pen.globalAlpha = 0.55 * mapFlash.left;
@@ -192,10 +199,10 @@ function drawMap() {
     pen.globalAlpha = 1;
   }
 }
-function packAt(event) {
-  if (!mapGrid) return -1;
-  const frame = $('mm-canvas').getBoundingClientRect(), side = frame.width / mapGrid.columns, x = Math.floor((event.clientX - frame.left) / side), y = Math.floor((event.clientY - frame.top) / side);
-  return x >= 0 && y >= 0 && x < mapGrid.columns && y < mapGrid.lines ? mapGrid.pack[y * mapGrid.columns + x] : -1;
+function packAt(event, grid = mapGrid, canvas = $('mm-canvas')) {
+  if (!grid) return -1;
+  const frame = canvas.getBoundingClientRect(), side = frame.width / grid.columns, x = Math.floor((event.clientX - frame.left) / side), y = Math.floor((event.clientY - frame.top) / side);
+  return x >= 0 && y >= 0 && x < grid.columns && y < grid.lines ? grid.pack[y * grid.columns + x] : -1;
 }
 
 // ---- The words
@@ -228,8 +235,8 @@ function packRow(i) {
   if (label) what.appendChild(mapEl('span', 'rs-meta', label));
   return mapEl('li', null, null, what, state ? mapEl('span', state === 1 ? 'st short' : 'st soon', state === 1 ? t.statusNow : t.statusSoon) : mapEl('span', 'rs-val', t.mmNotOn));
 }
-function longList(rows) {
-  const list = mapEl('ul', 'rs-rows', null, ...rows.slice(0, MAP_SHOWN)), rest = rows.slice(MAP_SHOWN);
+function longList(rows, shown = MAP_SHOWN) {
+  const list = mapEl('ul', 'rs-rows', null, ...rows.slice(0, shown)), rest = rows.slice(shown);
   if (!rest.length) return [list];
   return [list, mapEl('details', 'rs-more', null, mapEl('summary', null, copy[language].rsShowAll(numberText(rows.length))), mapEl('ul', 'rs-rows', null, ...rest))];
 }

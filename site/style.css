@@ -1563,3 +1563,23 @@ html[data-page="shortages"] .size-note{max-width:72ch;margin:0 0 var(--gap-2);fo
 .mm-pack{display:block;overflow-wrap:anywhere}
 .mm .btn-quiet{margin-top:var(--s4)}
 .mm .tr-table tbody th{font-weight:400;overflow-wrap:anywhere;hyphens:auto}
+/* The stress test: the paler a square, the fewer companies the medicine rests on. */
+.sx{--sx-1:#dccfb3;--sx-2:#b3a27e;--sx-3:#7f7152}
+.sx .mm-key{margin-bottom:var(--s4)}
+.sx-today{border:3px solid var(--red)}
+.sx-one{background:var(--sx-1)}
+.sx-two{background:var(--sx-2)}
+.sx-three{background:var(--sx-3)}
+.sx .mm-bar .mm-count{min-height:3.1em}
+.sx-now{margin-bottom:var(--s6)}
+.sx-now p{max-width:46em;margin:0 0 var(--s2)}
+.sx-now p:empty{display:none}
+.sx-count{min-width:0;margin:var(--s5) 0;padding:0;border:0}
+.sx-count legend{padding:0;font-weight:700}
+.sx .sx-count label,.sx #sx-companies label{display:flex;align-items:flex-start;gap:12px;min-height:44px;padding:9px 0;font-weight:400;overflow-wrap:anywhere;cursor:pointer}
+.sx .sx-count input,.sx #sx-companies input{flex:none;width:22px;height:22px;margin:2px 0 0;accent-color:var(--link)}
+.sx #sx-companies li{align-items:center;padding:2px 0}
+.sx .sx-main{gap:var(--gap-4);align-items:start;margin-bottom:var(--gap-4)}
+.sx .sx-what{display:flex;flex-wrap:wrap;gap:0 var(--s6)}
+.sx-what legend,.sx .sx-what .note{flex:1 0 100%;margin:0}
+#sx-list h3{margin:var(--s5) 0 var(--s1)}

@@ -12,7 +12,7 @@ from site_url import SITE_URL, page_url
 from sitemap import sitemap_urls
 
 ROOT = Path(__file__).resolve().parents[1]
-PAGE_FILES = ['index.html', 'professionals.html', 'shortages.html', 'medicine.html', 'group.html', 'my.html', 'research.html', 'map.html', 'medicines.html', 'trends.html', 'about.html']
+PAGE_FILES = ['index.html', 'professionals.html', 'shortages.html', 'medicine.html', 'group.html', 'my.html', 'research.html', 'map.html', 'stress.html', 'medicines.html', 'trends.html', 'about.html']
 
 
 def between(html, start, end):
