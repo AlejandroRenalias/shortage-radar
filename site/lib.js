@@ -846,17 +846,24 @@ function lookup(vnr, shard) {
 
 // ---- Follow: exact packages (by VNR) followed on this device. One localStorage key; only VNR and state are stored, never a name or a text.
 // Every read and write is in try/catch. A value that cannot be read is "corrupt": it counts as empty and is not overwritten until the visitor acts.
-const FOLLOW_KEY = 'sr-follow-v1', FOLLOW_MAX = 50, FOLLOW_KINDS = ['entered', 'left', 'estimate'];
+const FOLLOW_KEY = 'sr-follow-v1', FOLLOW_MAX = 50, FOLLOW_KINDS = ['entered', 'left', 'estimate', 'alone', 'other', 'leaves', 'gone'];
+// A package can have one change of each part at a time: its place on the list, the other interchangeable packages, and its date of leaving the market.
+const fwPart = kind => ['alone', 'other'].includes(kind) ? 'others' : ['leaves', 'gone'].includes(kind) ? 'market' : 'list';
 const fwObject = x => !!x && typeof x === 'object' && !Array.isArray(x);
 const fwDate = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && parsedDate(x) !== null && parsedDate(x).toISOString().slice(0, 10) === x;
 const fwEnd = x => x === null || fwDate(x);
 const fwVnr = x => typeof x === 'string' && /^\d{6}$/.test(x);
+// `alone` (true: no interchangeable package is outside the list; null: the data does not say), `leaves` (the date of leaving the market or null) and `gone` (true: it has left) came
+// later than the rest: an item without them, or with a value that cannot be read, has them filled in from the next data file without a change.
 function fwItem(x) {
-  return fwObject(x) && fwVnr(x.vnr) && typeof x.listed === 'boolean' && fwEnd(x.end) && fwDate(x.seen) && fwDate(x.since) && (x.listed || x.end === null)
-    ? {vnr: x.vnr, listed: x.listed, end: x.end, seen: x.seen, since: x.since} : null;
+  if (!(fwObject(x) && fwVnr(x.vnr) && typeof x.listed === 'boolean' && fwEnd(x.end) && fwDate(x.seen) && fwDate(x.since) && (x.listed || x.end === null))) return null;
+  const item = {vnr: x.vnr, listed: x.listed, end: x.end, seen: x.seen, since: x.since};
+  if ([true, false, null].includes(x.alone)) item.alone = x.alone;
+  if (fwEnd(x.leaves) && typeof x.gone === 'boolean') { item.leaves = x.leaves; item.gone = x.gone; }
+  return item;
 }
 function fwPending(x) {
-  return fwObject(x) && fwVnr(x.vnr) && FOLLOW_KINDS.includes(x.kind) && fwDate(x.date) && fwEnd(x.from) && fwEnd(x.to) && (x.kind !== 'estimate' || x.from !== x.to)
+  return fwObject(x) && fwVnr(x.vnr) && FOLLOW_KINDS.includes(x.kind) && fwDate(x.date) && fwEnd(x.from) && fwEnd(x.to) && (!['estimate', 'leaves'].includes(x.kind) || x.from !== x.to) && (x.kind !== 'gone' || x.to !== null)
     ? {vnr: x.vnr, kind: x.kind, date: x.date, from: x.from, to: x.to} : null;
 }
 // Strict parse of the stored text: {status: 'ok' | 'corrupt', items, pending}. Unknown fields are dropped, invalid entries are ignored, nothing is thrown.
@@ -874,7 +881,8 @@ function parseFollow(text) {
   const pending = [], marked = new Set();
   for (const raw of d.pending) {
     const entry = fwPending(raw);
-    if (entry && seen.has(entry.vnr) && !marked.has(entry.vnr)) { marked.add(entry.vnr); pending.push(entry); }
+    const key = entry && entry.vnr + fwPart(entry.kind);
+    if (entry && seen.has(entry.vnr) && !marked.has(key)) { marked.add(key); pending.push(entry); }
   }
   return {status: 'ok', items, pending};
 }
@@ -919,15 +927,43 @@ function usableShard(d, vnr, build) {
 function followView(vnr, shard, build) {
   if (!usableShard(shard, vnr, build)) return null;
   const found = lookup(vnr, shard);
-  if (found.state === 'missing') return {found: false, listed: false, end: null, date: shard.snapshot_date, event: null};
+  // A package that was never on the list has no notice: it is known from `packs`, the register's packages of the substance pages.
+  const pack = followPack(shard, vnr), market = pack ? {leaves: pack.leaves, gone: pack.gone} : {};
+  if (found.state === 'missing') return {found: !!pack, listed: false, end: null, date: shard.snapshot_date, event: null, pack, alone: null, ...market};
   const listed = found.state !== 'left', event = found.events[0];
-  return {found: true, listed, end: listed && event.EndingDate ? event.EndingDate : null, date: shard.snapshot_date, event};
+  const alone = listed && ['no_alternative', 'substitute'].includes(event.impact) ? event.impact === 'no_alternative' : null;
+  return {found: true, listed, end: listed && event.EndingDate ? event.EndingDate : null, date: shard.snapshot_date, event, pack, alone, ...market};
 }
-// The change between the saved state of a followed package and what the file says now, or null.
-function followChange(item, view) {
-  if (!view || !view.found) return null;
-  if (item.listed !== view.listed) return view.listed ? {vnr: item.vnr, kind: 'entered', date: view.date, from: null, to: view.end} : {vnr: item.vnr, kind: 'left', date: view.date, from: item.end, to: null};
-  return view.listed && item.end !== view.end ? {vnr: item.vnr, kind: 'estimate', date: view.date, from: item.end, to: view.end} : null;
+// The register's row of a package: {name, strength, label: {en, fi}, atc, leaves, gone}, or null when the file has none or it cannot be read. `leaves` is the date of leaving the market
+// or null, `gone` whether the register says that it has left.
+function followPack(shard, vnr) {
+  const row = fwObject(shard.packs) ? shard.packs[vnr] : undefined;
+  if (!Array.isArray(row) || row.length !== 7) return null;
+  const [name, strength, en, fi, atc, leaves, gone] = row;
+  return [name, strength, en, fi, atc].every(x => typeof x === 'string') && name !== '' && atc !== '' && (leaves === '' || fwDate(leaves)) && (gone === 0 || (gone === 1 && leaves !== ''))
+    ? {name, strength, label: {en, fi}, atc, leaves: leaves || null, gone: gone === 1} : null;
+}
+// The changes between the saved state of a followed package and what the file says now, at most one of each part (fwPart). What either side does not know is not a change.
+function followChanges(item, view) {
+  if (!view || !view.found) return [];
+  const out = [], add = (kind, from = null, to = null) => out.push({vnr: item.vnr, kind, date: view.date, from, to});
+  if (item.listed !== view.listed) view.listed ? add('entered', null, view.end) : add('left', item.end);
+  else if (view.listed && item.end !== view.end) add('estimate', item.end, view.end);
+  if (view.alone === true && item.alone !== undefined && item.alone !== true) add('alone');
+  if (view.alone === false && item.alone === true) add('other');
+  if (view.leaves !== undefined && item.leaves !== undefined) {
+    if (view.gone && !item.gone) add('gone', null, view.leaves);
+    else if (!view.gone && item.leaves !== view.leaves) add('leaves', item.leaves, view.leaves);
+  }
+  return out;
+}
+// What of the file's answer is not a change to tell: the parts that the saved state did not have yet, and `alone` that begins or ends with the package's own time on the list.
+function followFill(item, view) {
+  if (!view || !view.found) return item;
+  const kinds = followChanges(item, view).map(p => fwPart(p.kind)), next = {...item};
+  if (!kinds.includes('others') && item.alone !== view.alone) next.alone = view.alone;
+  if (!kinds.includes('market') && view.leaves !== undefined) { next.leaves = view.leaves; next.gone = view.gone; }
+  return next;
 }
 // Loads the data files of the followed packages, one request for each distinct file (last two digits), and returns Map(vnr -> view or null).
 // A file that cannot be loaded or is not usable gives null for its packages: "could not check", no change. `cache` keeps the answers of a visit.
@@ -956,21 +992,27 @@ function storeChanges(views) {
   const result = updateFollow(({items, pending}) => {
     disk = pending;
     const next = pending.filter(p => { const item = items.find(i => i.vnr === p.vnr), v = item && fwFresh(item, views.get(p.vnr)); return item && p.date >= item.seen && !(v && v.found); });
-    for (const item of items) { const entry = followChange(item, fwFresh(item, views.get(item.vnr))); if (entry) next.push(entry); }
+    for (const item of items) next.push(...followChanges(item, fwFresh(item, views.get(item.vnr))));
     intended = next;
-    const key = list => JSON.stringify(list.map(one).sort());
-    return key(next) === key(pending) ? null : {items, pending: next};
+    const key = list => JSON.stringify(list.map(one).sort()), filled = items.map(item => followFill(item, fwFresh(item, views.get(item.vnr))));
+    return key(next) === key(pending) && followText(filled, []) === followText(items, []) ? null : {items: filled, pending: next};
   });
   const failed = !result.ok && result.status === 'full';
-  const shown = failed ? disk.filter(p => !intended.some(n => n.vnr === p.vnr)).concat(intended) : result.pending;
+  const shown = failed ? disk.filter(p => !intended.some(n => n.vnr === p.vnr && fwPart(n.kind) === fwPart(p.kind))).concat(intended) : result.pending;
   return {...result, shown, unsaved: failed && intended.some(n => !disk.some(p => one(p) === one(n)))};
 }
 // Marks every pending change as seen: the saved state of those packages becomes what the change says (never an older one than what was saved).
 // `shown` (optional) is the list of changes the visitor sees when they could not be saved: they are acknowledged from memory.
 function markSeen(shown) {
   return updateFollow(({items, pending}) => (shown || pending).length ? {items: items.map(item => {
-    const p = (shown || pending).find(x => x.vnr === item.vnr);
-    return p && p.date >= item.seen ? {...item, listed: p.kind !== 'left', end: p.kind === 'left' ? null : p.to, seen: p.date} : item;
+    return (shown || pending).filter(p => p.vnr === item.vnr && p.date >= item.seen).reduce((now, p) => ({...now, ...followSeen(p), seen: p.date}), item);
   }), pending: []} : null);
 }
+// What a change makes of the saved state.
+function followSeen({kind, to}) {
+  return {entered: {listed: true, end: to}, left: {listed: false, end: null}, estimate: {listed: true, end: to}, alone: {alone: true}, other: {alone: false},
+    leaves: {leaves: to, gone: false}, gone: {leaves: to, gone: true}}[kind];
+}
+// A package as it is saved when the visitor starts to follow it: everything that the file says now, so that the next change is one.
+const followNew = (vnr, view) => ({vnr, listed: view.listed, end: view.end, seen: view.date, since: followToday(), alone: view.alone, leaves: view.leaves, gone: view.gone});
 const followToday = () => new Date(todayUTC()).toISOString().slice(0, 10);

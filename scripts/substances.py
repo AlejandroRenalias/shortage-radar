@@ -313,6 +313,19 @@ def search_codes(pages, register_packs):
     return {'codes': sorted(pages), 'names': {name: largest(codes, pages) for name, codes in trade.items()}, 'substances': substances, 'packages': packages}
 
 
+def follow_rows(pages, register_packs):
+    """{number: [name, strength, pack size in English, in Finnish, ATC code, date of leaving the market or '', 1 when it has left]} of every package on the pages, also under its earlier
+    numbers: what My medicines needs of a package that was never on the list."""
+    rows = {}
+    for code, page in pages.items():
+        left = {p['vnr'] for p in page.get('gone', [])} | {p['vnr'] for p in packs_of(page) if 'left' in p}
+        for p in packs_of(page) + page.get('gone', []):
+            strength = one(clean(x['strength']) for x in register_packs[p['vnr']]['products'])
+            rows[p['vnr']] = [p['name'], strength, *p['label'], code, p.get('leaves', ''), int(p['vnr'] in left)]
+    rows.update({number: rows[vnr] for number, vnr in owners(register_packs).items() if vnr in rows})
+    return rows
+
+
 def differences(days, pages, meta, current, register_packs):
     """Reason codes (empty when the pages agree) against current.json: the same packages for people on the list, with the same status and dates."""
     why = []
@@ -359,7 +372,7 @@ def publish_pages(site, snapshots, meta, register_packs, notices, known, since, 
             unnamed = sorted({f['fi'] for page in pages.values() for f in page['forms'] if f['fi'] and not f['en']})
             if unnamed:
                 print(f'forms with no English name in form_names.py: {ascii(", ".join(unnamed))}')
-            return codes
+            return dict(codes, rows=follow_rows(pages, register_packs))
     except Exception as error:
         why = ['error']
         print(f'::warning::Medicine pages by substance, error: {type(error).__name__}: {ascii(str(error))}')

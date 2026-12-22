@@ -364,7 +364,7 @@ function toggleFollow() {
     if (items.some(x => x.vnr === vnr)) return {items: items.filter(x => x.vnr !== vnr), pending: pending.filter(x => x.vnr !== vnr)};
     if (!view || !view.found) { followMessage = 'full'; return null; }
     if (items.length >= FOLLOW_MAX) { followMessage = 'limit'; return null; }
-    return {items: items.concat({vnr, listed: view.listed, end: view.end, seen: view.date, since: followToday()}), pending};
+    return {items: items.concat(followNew(vnr, view)), pending};
   });
   if (!result.ok) followMessage = 'full';
   syncFollow();

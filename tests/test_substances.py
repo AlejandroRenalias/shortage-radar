@@ -13,7 +13,7 @@ import substances
 from form_names import ENGLISH, english_form
 from pages import PAGES, render_pages
 from slices import package_shards
-from substances import brand, build_pages, differences, publish_pages, search_codes, shard_name
+from substances import brand, build_pages, differences, follow_rows, publish_pages, search_codes, shard_name
 from triage import market_state, medicine_name, none_left_since
 
 DAY = '2026-12-22'
@@ -254,6 +254,15 @@ def test_a_name_opens_the_largest_page_and_a_substance_one_where_it_is_alone():
 def test_the_file_of_a_package_has_the_code_of_its_page():
     shards = package_shards([], {}, substance={'100001': 'N05AH04'})
     assert shards['01']['substance'] == {'100001': 'N05AH04'} and shards['02']['substance'] == {} and package_shards([], {})['01']['substance'] == {}
+
+
+def test_my_medicines_gets_a_row_of_every_package_also_under_an_earlier_number():
+    register = {'000001': pack('2027-01-01', name='A', old=['999999']), '000002': pack('2026-12-01', name='B', strength='50 mg')}
+    rows = follow_rows(made(register)[0], register)
+    assert rows == {'000001': ['A', '25 mg', '100 tablets', '100 tablettia', 'N05AH04', '2027-01-01', 0], '999999': rows['000001'], '000002': ['B', '50 mg', '100 tablets', '100 tablettia', 'N05AH04', '2026-12-01', 1]}
+    # Off the market and still on the list.
+    assert follow_rows(made(register, [notice('000002')])[0], register)['000002'][5:] == ['2026-12-01', 1]
+    assert package_shards([], {}, packs=rows)['01']['packs'] == {'000001': rows['000001']} and package_shards([], {})['01']['packs'] == {}
 
 
 # ---- The published files
