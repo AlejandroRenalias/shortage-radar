@@ -26,11 +26,11 @@ def test_my_page_is_registered_and_in_the_build():
     assert re.search(r'for name, html in render_pages\(.*\)\.items\(\):\s+\(ROOT / .site. / name\)\.write_text\(html', build)
 
 
-def test_my_page_is_not_in_the_main_navigation_the_bottom_bar_the_footer_or_the_sitemap():
+def test_my_page_is_not_in_the_main_navigation_the_footer_or_the_sitemap():
     out = render_pages(*ARGS)
     for name, html in out.items():
         nav = html[html.index('<nav class="nav"'):html.index('</nav>')]
-        assert 'my.html' not in nav and nav.count('<a ') == 5, name
+        assert 'my.html' not in nav and nav.count('<a ') == 6, name
         if name not in ('index.html', 'my.html'):
             assert 'my.html' not in html, name
         assert 'my.html' not in html[html.index('<footer'):], name

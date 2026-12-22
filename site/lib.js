@@ -735,6 +735,24 @@ function applyStatic() {
   document.querySelectorAll('[data-feed]').forEach(el => { el.href = language === 'fi' ? 'feed-fi.xml' : 'feed.xml'; });
   document.querySelectorAll('[data-fimea]').forEach(el => { el.href = ({group: language === 'fi' ? 'https://fimea.fi/myyntiluvat/laakevaihto' : 'https://fimea.fi/en/marketing_authorisations/interchangeable_medicinal_products', search: t.moreInfoUrl, data: language === 'fi' ? 'https://fimea.fi/tietoa_fimeasta/avoin-data' : 'https://fimea.fi/en/about_us/open-data'})[el.dataset.fimea]; });
   document.querySelectorAll('[data-lang-btn]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.langBtn === language)));
+  showCurrentTab();
+}
+// When the row of tabs is wider than the screen, a tab is brought into view with a part of the next one beside it: the tab of the current page, and a
+// tab that the keyboard moves to (a browser leaves a tab that is half in view where it is).
+function showTab(tab) {
+  const nav = tab.parentElement;
+  if (!nav) return;
+  const left = tab.offsetLeft - nav.offsetLeft, peek = 40;
+  nav.scrollLeft = Math.min(left - peek, Math.max(nav.scrollLeft, left + tab.offsetWidth + peek - nav.clientWidth));
+}
+function showCurrentTab() {
+  const tab = document.querySelector('.nav>[aria-current="page"]');
+  if (tab) showTab(tab);
+}
+function wireMenu() {
+  const nav = document.querySelector('.nav');
+  // Not for a press: a tab that moves under the finger or the pointer would lose the press.
+  if (nav && nav.addEventListener) nav.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) showTab(e.target); });
 }
 let chromeData = null;
 // The register sentence of the old-data warning: the static medicine pages (laake.js) show no interchangeable packages, so they use their own.
@@ -768,6 +786,7 @@ function setLanguage(next, render) {
 }
 function start(render) {
   document.querySelectorAll('[data-lang-btn]').forEach(b => b.addEventListener('click', () => setLanguage(b.dataset.langBtn, render)));
+  wireMenu();
   applyStatic(); if (render) render();
   document.documentElement.classList.remove('i18n-pending');
 }

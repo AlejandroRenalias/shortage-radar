@@ -28,7 +28,7 @@ from datetime import date, datetime
 from html import escape
 
 from packs import strength_label
-from pages import PAGES, PREVIEW, PREVIEW_ALT, asset, font_preloads, icon
+from pages import PAGES, PREVIEW, PREVIEW_ALT, asset, font_preloads
 from pilot_list import FOLDER, INDEX_FILE, PILOT, check_list, path
 from site_url import SITE_URL, page_url
 from sitemap import sitemap_xml
@@ -41,6 +41,7 @@ SHARED = {
     'navLabel': 'Päävalikko',
     'navHome': 'Etusivu',
     'navShortages': 'Saatavuus­häiriöt',
+    'navBriefing': 'Päivän katsaus',
     'navEuList': 'EU:n kriittiset lääkkeet',
     'navTrends': 'Tilastot',
     'navAbout': 'Tietoa',
@@ -385,7 +386,7 @@ def head(name, description, file, indexed, up='../', *, entry=None, parts=None):
 
 
 def top(banner, up='../'):
-    nav = ''.join(f'<a href="{up}{m["file"]}">{icon(m["icon"])}<span>{T[m["nav"]]}</span></a>' for m in PAGES.values() if m['nav'])
+    nav = ''.join(f'<a href="{up}{m["file"]}">{T[m["nav"]]}</a>' for m in PAGES.values() if m['nav'])
     return (f'<a class="skip-link" href="#main">{T["skip"]}</a>\n'
             f'<header class="site-header"><div class="wrap header-bar"><a class="brand" href="{up}index.html"><span>{T["brand"]}</span></a>'
             f'<nav class="nav" aria-label="{T["navLabel"]}">{nav}</nav></div></header>\n{banner}\n')

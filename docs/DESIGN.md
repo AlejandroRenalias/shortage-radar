@@ -2,7 +2,7 @@
 
 Shortage Radar is a medical information service. It reads like a well-set health booklet: warm paper, a serif for headings and names, large calm text, thin rules. It is independent: never copy the logo, brand colours or names of Fimea, Kela, THL, Suomi.fi or others, and never look official.
 
-**Layouts that follow this guide:** the shared header, footer and bottom bar, the home page, the shortage list, the medicine page, the EU critical medicines page, Trends, For professionals and About. The research page follows it too. The group, My medicines and EU code and method pages take the same tokens and fonts and keep their older layouts until each is restyled. Do not copy their old layouts.
+**Layouts that follow this guide:** the shared header and footer, the home page, the shortage list, the medicine page, the EU critical medicines page, Trends, For professionals and About. The research page follows it too. The group, My medicines and EU code and method pages take the same tokens and fonts and keep their older layouts until each is restyled. Do not copy their old layouts.
 
 ## Banned
 
@@ -69,7 +69,8 @@ Headings and medicine names: **Literata** (`--head`), weight 600, names 700. Eve
 | Today's counts | 23 px Literata; the three link boxes of For professionals 30 px | 1.5 |
 | Status heading of the medicine page; estimate line | 1.25rem; 1.5rem Literata | 1.3 |
 | Tables | 16.5 px (never under 15) | 1.4 |
-| Bottom bar, footer | 14 to 16 px | |
+| Menu | 16.5 px | |
+| Footer | 14 to 16 px | |
 
 Numbers, dates and codes use `tabular-nums`. A line of text holds about 70 characters.
 
@@ -97,7 +98,7 @@ The words say the status. Colour and a small dot make it visible in a row; neith
 - **Research:** a menu of questions beside one open answer (from 900 px; below that the answer is under the menu). Each menu entry is a button with the question, one number and a few words. An answer is one sentence, a note of what is counted, a list of rows (five, the rest behind "Show all") and a closed "How is this counted?". No list row is under 16 px.
 - **Medicine map:** one canvas picture with the words around it. Red and filled is on the list, amber and outlined starts later, and the two paper tones only tell neighbouring groups apart: a square that is not on the list never has a colour of its own meaning. Group names are 16 px on free cells and never cover a square; a name that does not fit is left out and stands in the table. Everything the picture shows is also text on the page: the count, the table of groups and the packs of a chosen substance. Play stops at the last day and does not start by itself.
 - **Stress test:** the picture of the medicine map with one square for each medicine. The three paper tones tell on how many companies it rests, and the palest is one. Red and filled has lost its last pack with the companies taken away; red and outlined has no pack left even today, so a loss is never mixed with what is already so. A thin outline with a dot is not known: it is never red and never one of the three tones. What a square tells to a pointer is also in words, in the list of medicines that the search gives. Every number on the picture is also in the text and the tables. The open page is the title, two short notes, the picture with its controls and legend, the companies and the medicines lost, five rows of each; everything else is in closed folds under them: the way to count, the chart, the medicine groups and how it is counted. A new explanation goes into a fold, and the safety note stays open above the picture. The words stay with "no pack left": never "unavailable", never a guess of how likely a company is to stop. The list of companies keeps its order while companies are ticked, so that no row moves under a finger. Play goes through the worst cases, stops at the last one and does not start by itself.
-- **Daily briefing:** the title, one safety note, the day in a native select, one sentence with the total, and four lists as folds with their number on the right: always the same four in the same order, and one with nothing in it is a plain line with 0. On a phone only the first list with rows starts open, so the whole day fits about one screen; from 900 px the folds are two columns and all open. A list has five rows, the rest behind "Show all". A row has the product, its pack size and company, and one date. An explanation goes into the last fold.
+- **Daily briefing:** one day at a time. Two arrow buttons go a day back or on, with the date between them. The change of the day is the heading ("10 more packages on the shortage list"), with the total in one sentence under it. A panel follows only on a day when a group was left without an interchangeable package in the data. Then three open lists, always in the same order: new, moved, left. Each has its number at the right end of the heading and three rows, the rest behind "Show all"; one with nothing in it is a plain line with 0. A row has the product, its pack size and company, and one date. The safety note stands open under the lists, and an explanation goes into the last fold. From 900 px the lists are in two columns.
 - **Charts over time (Trends):** a period without data is hatched (`#7d735f` lines, at least 3:1 on the panel), never a plain tint; its length is written inside it when it fits and in the note under the chart, and the time axis has a break mark at each side of it. Every data point keeps its mark and its title; one source has one mark size, which shrinks with the spacing of its points (never under 1.6 px) so that daily points on a phone do not pile up. The latest value is named ("Latest 769") and stands above the last points, not alone at the top. All chart text is 16 px.
 - **Alternatives tables:** a table shows at most 5 rows; the rest opens with "Show N other packages in this class". The link column is headed "Apteekki.fi".
 - **Say a date once on a narrow screen:** when the timeline shows start, today and estimate, the key facts show only VNR and ATC there.
@@ -111,7 +112,7 @@ The words say the status. Colour and a small dot make it visible in a row; neith
 - **Lists:** more than 5 similar items go in a table or in rows with thin rules, never in a card grid.
 - **Forms:** a visible label above each field, rectangular fields, native select, checkbox and radio. No chips.
 - **Lines that mean something** (the timeline) are named in words.
-- **Header:** brand, text links with the current page underlined, language. **Phones:** the five-tab bar stays at the bottom, flat, same paper and rule as the header.
+- **Header:** brand and language, and the menu as a row of text tabs without icons; the current page has a line on the header's rule. The header stays at the top of the screen, and nothing is fixed to the bottom: a phone browser has its own bar there. Below 1200 px the tabs are a second row that scrolls sideways out to the screen edges when it does not fit, with the tab of the current page in view; from 1200 px they stand beside the brand.
 - **Check:** every page change has screenshots at 360 and 1280 px, in Finnish and English.
 
 ## Words

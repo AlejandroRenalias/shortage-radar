@@ -26,9 +26,10 @@ html.i18n-pending body{animation:reveal-fallback 0s 2s both}@keyframes reveal-fa
   --white:var(--surface);--mint:#e7decb;--green:#0c5159;--green-ink:#0c5159;--green-dark:#083a40;--icon-fill:#ddd2ba;
   --red-tint:#f7e3dd;--amber:#a86e00;--amber-tint:#faeecb;--ok-tint:#e8eadb;--soon-tint-old:#faeecb;--soon-line:#d9c58c;
   --sub:#4c5a45;--sub-tint:#e8eadb;--sub-line:#c5ccb4;--crit:#7a4e00;--crit-tint:#faeecb;--crit-line:#d9c58c;--crit-bar:#a86e00;--nog:#575042;--nog-tint:#ece4d2;--nog-line:#d3c8b0;--nog-bar:#7d735f;
-  --nav-h:68px;--header-h:60px;--header-stick:var(--header-h);
+  /* The first row of the header, and the height of the whole header that stays at the top of the screen (docs/DESIGN.md, Header) */
+  --header-h:60px;--header-stick:108px;
   font-family:var(--font);color:var(--text);background:var(--paper);font-size:18px;line-height:1.55;
-  scroll-padding-top:calc(var(--header-stick) + 12px);scroll-padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom) + 16px);
+  scroll-padding-top:calc(var(--header-stick) + 12px);scroll-padding-bottom:16px;
   -webkit-text-size-adjust:100%;text-size-adjust:100%;
 }
 html{scrollbar-gutter:stable}
@@ -37,7 +38,7 @@ html{scrollbar-gutter:stable}
 main{display:block;min-height:100vh;min-height:100svh;overflow-wrap:break-word}
 .short-table thead{overflow-wrap:normal}
 html[data-page="404"] main{min-height:0}
-body{margin:0;padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom))}
+body{margin:0}
 h1,h2,h3{font-family:var(--head);color:var(--ink);line-height:1.2;margin:0;font-weight:600;letter-spacing:-.008em;text-wrap:balance}
 strong,b,th{font-weight:400}
 h1{font-size:clamp(1.75rem,1.25rem + 2.4vw,3rem);line-height:1.1;text-wrap:balance}
@@ -65,35 +66,17 @@ img,svg{max-width:100%}
 
 /* Header and navigation */
 .site-header{position:sticky;top:0;z-index:30;background:var(--paper);border-bottom:1px solid var(--line)}
-.header-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:var(--header-h)}
-.brand{display:flex;align-items:center;color:var(--ink);font-family:var(--head);font-weight:700;font-size:21px;letter-spacing:-.008em;text-decoration:none;min-height:44px}
+.header-bar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:12px}
+.brand{display:flex;align-items:center;color:var(--ink);font-family:var(--head);font-weight:700;font-size:21px;letter-spacing:-.008em;text-decoration:none;min-height:var(--header-h)}
 .brand:hover{color:var(--link-dark)}
-/* Tab bar. Below 720px: a full-width bar fixed to the bottom edge, same surface, border and font as the header. From 720px the links sit in the header instead (see the media queries below). */
-.nav{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:1fr 1.5fr 1fr auto 1fr;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:var(--paper);border-top:1px solid var(--line)}
-.nav a{--cut:var(--paper);position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:var(--nav-h);padding:6px 1px 5px;color:var(--muted);font-size:14px;font-weight:400;line-height:1.15;text-decoration:none;text-align:center;hyphens:manual;overflow-wrap:normal;-webkit-tap-highlight-color:transparent;transition:color .15s ease}
-.nav a:hover{background:var(--mint);--cut:var(--mint)}
-.nav a:focus-visible{outline:3px solid var(--link);outline-offset:-3px;border-radius:var(--r-sm)}
-.nav a[aria-current="page"]{color:var(--green-ink);font-weight:700;animation:tab-fade .15s ease both}
-.nav-mark{pointer-events:none;position:absolute;top:-1px;left:50%;width:32px;margin-left:-16px;height:3px;border-radius:0 0 3px 3px;background:var(--link)}
-.ic-b{width:22px;height:22px;fill:currentColor;stroke:currentColor;stroke-width:1.2;stroke-linejoin:round;overflow:visible}
-.ic-b .c{fill:none;stroke:var(--cut,var(--paper));stroke-width:2.2;stroke-linecap:round}
-.ic-b .k{fill:var(--cut,var(--paper));stroke:none}
-/* Two rows keep the full EU link on one line and leave a 44px target for each link. */
-@media (max-width:519px){
-  :root{--nav-h:88px}
-  .nav{grid-template-columns:1fr 1.5fr 1fr}
-  .nav a{flex-direction:row;min-height:44px;padding:0 4px}
-  .nav a:nth-child(4){grid-column:span 2}
-  .nav .uicon{display:none}
-}
-/* Tab motion: on every page load the green mark of the active tab fades and grows in once. CSS only, no knowledge of the previous page. */
-@media (max-width:719px) and (prefers-reduced-motion:no-preference){
-  .nav a[aria-current="page"] .nav-mark{animation:tab-mark .2s ease-out both}
-  /* While Finnish text is loading the page is hidden (see the top of this file). Hold the entrance until the class is removed, so it plays when the bar appears. */
-  html.i18n-pending .nav a[aria-current="page"] .nav-mark{animation:none}
-}
-@keyframes tab-mark{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
-@keyframes tab-fade{from{opacity:.4}to{opacity:1}}
+/* The menu: a row of tabs under the name. It scrolls sideways when it does not fit, out to the edges of the screen; lib.js brings the tab of the current page into view.
+   From 1200px the tabs stand beside the name (see the media query below). */
+.nav{grid-column:1 / -1;grid-row:2;display:flex;gap:22px;margin-inline:-16px;padding-inline:16px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
+.nav::-webkit-scrollbar{display:none}
+.nav a{flex:none;display:flex;align-items:center;min-height:47px;border-block:3px solid transparent;color:var(--muted);font-size:16.5px;line-height:1.2;text-decoration:none;white-space:nowrap}
+.nav a:hover{color:var(--green-ink)}
+.nav a:focus-visible{outline-offset:-3px;border-radius:var(--r-sm)}
+.nav a[aria-current="page"]{border-bottom-color:var(--link);color:var(--ink);font-weight:700}
 /* The language choice is plain text with a rule between the two; the chosen one is bold. */
 .lang{display:inline-flex}
 .lang button{font:inherit;font-size:16px;font-weight:400;min-height:44px;min-width:44px;padding:0 10px;border:0;background:transparent;color:var(--muted);cursor:pointer}
@@ -354,32 +337,20 @@ html:not(.js) .needs-js{display:none}
   .pkg-list{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media (min-width:720px){
-  :root{--nav-h:0px}
-  body{padding-bottom:0}
-  :root{--header-h:77px}
-  .site-header .header-bar{display:grid;grid-template-columns:auto 1fr auto;gap:32px;min-height:76px}
   .brand{font-size:23px}
-  /* Wide screens: text links beside the name, the current page underlined on the header's own line. The icons stay in the phone's bottom bar. */
-  .nav{position:static;display:flex;align-self:stretch;justify-content:flex-start;gap:26px;padding:0;background:transparent;border:0}
-  .nav a{flex-direction:row;min-height:48px;padding:0;border-block:3px solid transparent;color:var(--text);font-size:16.5px;white-space:nowrap}
-  .nav a:hover{background:transparent;color:var(--green-ink)}
-  .nav a:focus-visible{outline-offset:2px;border-radius:4px}
-  .nav a[aria-current="page"]{color:var(--ink);font-weight:700;border-bottom-color:var(--link);animation:none}
-  .nav-mark{display:none}
-  .nav .uicon{display:none}
-  :root{scroll-padding-bottom:16px}
+  .nav{gap:26px;margin-inline:-32px;padding-inline:32px}
 }
-/* Tablet widths: brand and language switch share the top row and the links drop to a row of their own, so nothing runs past the screen in English or Finnish */
-@media (min-width:720px) and (max-width:1099px){
-  :root{--header-stick:118px}
-  .site-header .header-bar{grid-template-columns:minmax(0,1fr) auto;gap:0 16px;padding-top:6px}
-  .site-header .nav{grid-column:1 / -1;grid-row:2;flex-wrap:wrap;column-gap:24px}
+@media (min-width:1200px){
+  :root{--header-h:76px;--header-stick:77px}
+  .header-bar{grid-template-columns:auto minmax(0,1fr) auto;column-gap:32px}
+  .nav{grid-column:auto;grid-row:auto;align-self:stretch;margin-inline:0;padding-inline:0}
+  .nav a{color:var(--text)}
 }
 @media (max-width:719px){
   .searchrow{gap:8px;padding-left:14px}
   .searchrow input{font-size:1rem}
   .searchrow .btn{padding:0 18px}
-  .brand{font-size:18px}
+  .brand{font-size:min(21px,5.4vw)}
   .lang button{padding:0 8px}
 }
 /* Search results: earlier packages, and a compact page on a phone while a search is active (the intro, the hint and the callout step aside) */
@@ -1111,7 +1082,7 @@ html[data-page="index"] .stale p{font-weight:700}
 .el{--text-2:#3d372c;font-variant-numeric:tabular-nums}
 .el h1{font-size:25px;line-height:1.18;margin:0 0 var(--s1)}
 @media (max-width:349px){
-  .header-bar{gap:4px}
+  .header-bar{column-gap:4px}
   .lang button{padding-inline:6px}
   .el h1{font-size:22px}
 }
@@ -1591,20 +1562,31 @@ html[data-page="shortages"] .size-note{max-width:72ch;margin:0 0 var(--gap-2);fo
 .pg-folds .sx-count{margin-top:var(--s2)}
 .pg-folds>details>summary h2{display:inline;font-size:20px;color:var(--ink)}
 
-/* Daily briefing (briefing.html): one day, its lists as folds with their numbers on the right; two columns of folds from 900 px. */
-.bf-day{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);margin-bottom:var(--s4)}
-.bf-day label{font-weight:700}
-.bf-day select{flex:0 1 12em;min-width:0;min-height:48px}
-.bf-total{font-family:var(--head);font-size:23px;line-height:1.4;margin:0 0 var(--s4)}
-.bf .pg-folds{margin-bottom:0}
-.bf .pg-folds>details,.bf .pg-folds>details:last-child{border-bottom:0}
-.bf .pg-folds>details>summary h2,.bf-zero h2{display:flex;justify-content:space-between;gap:var(--s3);margin:0;font-size:20px}
+/* Daily briefing (briefing.html): one day under two arrows, its change as the heading, then its lists; two columns of lists from 900 px. */
+.bf{padding-top:20px}
+.bf-step{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);min-height:48px;max-width:26em;margin-bottom:20px}
+.bf-step:not([data-ready]){visibility:hidden}
+.bf-step[hidden]{display:none}
+.bf-step p{margin:0;font-weight:700}
+.bf-step button{display:grid;place-items:center;width:48px;height:48px;padding:0;border:1.5px solid var(--line-strong);border-radius:var(--r-ctl);background:var(--field);color:var(--ink);cursor:pointer}
+.bf-step button[aria-disabled="true"]{border-color:var(--line);background:transparent;color:var(--line-strong);cursor:default}
+.bf h1{font-size:min(35px,9vw);line-height:1.12;margin-bottom:var(--s2)}
+.bf #bf-total{text-wrap:balance}
+.bf h2{font-size:21px}
+.bf .pg-panel{margin:var(--s5) 0 0;padding:18px}
+.bf .pg-panel h2,.bf .pg-panel .note{margin-bottom:6px}
+.bf .pg-panel li{border-bottom:0;padding-block:6px 0}
+#bf-lists section:not(.pg-panel){margin-top:30px}
+#bf-lists section:not(.pg-panel) h2{display:flex;justify-content:space-between;gap:var(--s3);margin-bottom:var(--s1)}
+#bf-lists .bf-zero{padding-bottom:var(--s3);border-bottom:1px solid var(--line)}
+#bf-lists .bf-zero h2{color:var(--muted);font-weight:400}
 .bf-n{font-variant-numeric:tabular-nums}
-.bf-zero{min-height:56px;padding:14px 0 14px 22px;border-top:1px solid var(--line)}
-.bf-zero h2{font-weight:400;color:var(--muted)}
 .bf .rs-lh{max-width:none;margin-top:0}
 .bf .rs-val small{display:block;font-size:16px;color:var(--muted)}
+.bf-safety{margin:var(--s5) 0}
+.bf .pg-folds{margin-bottom:0}
 .bf-links{margin:var(--s4) 0 var(--s5)}
 @media(min-width:900px){
-  #bf-lists{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 var(--gap-5);margin-bottom:var(--gap-4)}
+  .bf h1{font-size:44px}
+  #bf-lists{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 var(--gap-5)}
 }

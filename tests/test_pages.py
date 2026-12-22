@@ -25,7 +25,7 @@ def test_every_page_is_built_with_the_same_header_and_footer():
     headers = {between(out[f], '<header', '</header>') for f in PAGE_FILES}
     footers = {between(out[f], '<footer', '</footer>') for f in PAGE_FILES}
     # The header differs only in which link is the current page.
-    normal = {re.sub(r' aria-current="page"|<i class="nav-mark" aria-hidden="true"></i>', '', h) for h in headers}
+    normal = {h.replace(' aria-current="page"', '') for h in headers}
     assert len(normal) == 1 and len(footers) == 1
     for f in PAGE_FILES:
         assert between(out[f], '<header', '</header>') == header(re.search(r'data-page="(\w+)"', out[f]).group(1), '').split('\n')[0]
@@ -44,13 +44,13 @@ def test_only_the_home_page_carries_the_google_site_verification_tags():
             assert 'google-site-verification' not in out[f], f
 
 
-def test_navigation_marks_the_current_page_and_lists_five_pages():
+def test_navigation_marks_the_current_page_and_lists_six_pages():
     out = render_pages(749)
     for key, meta in PAGES.items():
         if meta.get('own'):
             continue
         nav = between(out[meta['file']], '<nav class="nav"', '</nav>')
-        assert nav.count('<a ') == 5
+        assert nav.count('<a ') == 6
         current = re.findall(r'<a href="([^"]+)" aria-current="page"', nav)
         assert current == ([meta['file']] if meta['nav'] else [])
     assert 'href="about.html#what-to-do"' in out['professionals.html']
@@ -193,18 +193,16 @@ def test_every_face_of_the_site_font_family_declares_the_same_weight_range():
     assert 'fonts.googleapis' not in html + css and 'fonts.gstatic' not in html + css
 
 
-def test_tab_bar_markup_has_five_solid_icon_tabs_and_one_current_page():
+def test_the_menu_has_six_tabs_of_words_and_one_current_page():
     out = render_pages(749)
     nav = between(out['shortages.html'], '<nav class="nav"', '</nav>')
-    tabs = re.findall(r'<a href="([^"]+)"( aria-current="page")?>(?:<i class="nav-mark" aria-hidden="true"></i>)?(<svg.*?</svg>)<span data-i18n="(\w+)">([^<]+)</span></a>', nav)
-    assert [t[0] for t in tabs] == ['index.html', 'shortages.html', 'trends.html', 'critical.html', 'about.html']
-    assert [t[3] for t in tabs] == ['navHome', 'navShortages', 'navTrends', 'navEuList', 'navAbout']
-    assert tabs[3][4] == 'EU critical medicines'
-    assert '<a href="critical.html" data-i18n="navEuList">EU critical medicines</a>' in out['shortages.html']
-    assert [t[1] for t in tabs] == ['', ' aria-current="page"', '', '', '']
-    for _, _, svg, _, _ in tabs:
-        assert 'class="uicon ic-b"' in svg and 'aria-hidden="true"' in svg and 'focusable="false"' in svg
-    assert 'aria-label="Main menu"' in nav
+    tabs = re.findall(r'<a href="([^"]+)"( aria-current="page")? data-i18n="(\w+)">([^<]+)</a>', nav)
+    assert [t[0] for t in tabs] == ['index.html', 'shortages.html', 'briefing.html', 'trends.html', 'critical.html', 'about.html']
+    assert [t[2] for t in tabs] == ['navHome', 'navShortages', 'navBriefing', 'navTrends', 'navEuList', 'navAbout']
+    assert [t[3] for t in tabs] == ['Home', 'Shortages', 'Daily briefing', 'Trends', 'EU critical medicines', 'About']
+    assert [t[1] for t in tabs] == ['', ' aria-current="page"', '', '', '', '']
+    assert '<svg' not in nav and 'aria-label="Main menu"' in nav
+    assert '<a href="critical.html" data-i18n="navEuList">EU critical medicines</a>' in between(out['shortages.html'], '<footer', '</footer>')
 
 
 def test_home_eu_link_keeps_its_description_in_both_languages():
@@ -216,26 +214,22 @@ def test_home_eu_link_keeps_its_description_in_both_languages():
     assert 'ptGoEuText: "EU:n kriittisiksi luokittelemat lääkkeet ja ne niistä, jotka ovat Fimean listalla."' in js
 
 
-def test_finnish_shortages_tab_can_wrap_at_a_soft_hyphen():
+def test_finnish_shortages_label_can_wrap_at_a_soft_hyphen():
     i18n = (ROOT / 'site' / 'i18n.js').read_text(encoding='utf-8')
     assert 'navShortages: "Saatavuus' + chr(92) + 'u00adhäiriöt"' in i18n
     assert i18n.count('navShortages:') == 2
 
 
-def test_tab_bar_blends_in_clears_content_and_respects_motion_and_safe_area():
+def test_the_menu_is_a_row_under_the_name_and_nothing_stays_at_the_bottom_of_the_screen():
     css = (ROOT / 'site' / 'style.css').read_text(encoding='utf-8')
     nav = re.search(r'\n\.nav\{([^}]*)\}', css).group(1)
-    assert 'position:fixed' in nav and 'left:0;right:0;bottom:0' in nav
-    # The bar blends in: the same surface and rule as the header.
-    header = re.search(r'\n\.site-header\{([^}]*)\}', css).group(1)
-    assert 'background:var(--paper)' in nav and 'background:var(--paper)' in header and 'border-top:1px solid var(--line)' in nav
-    assert 'env(safe-area-inset-bottom)' in nav
-    assert 'box-shadow' not in nav and 'border-radius' not in nav and 'var(--ink)' not in nav
-    assert re.search(r'--nav-h:68px', css) and re.search(r'body\{[^}]*padding-bottom:calc\(var\(--nav-h\) \+ env\(safe-area-inset-bottom\)\)', css)
-    assert re.search(r'\.nav a\{[^}]*min-height:var\(--nav-h\)', css)
-    assert re.search(r'\.nav a\[aria-current="page"\]\{[^}]*color:var\(--green-ink\);font-weight:700', css)
-    assert '.nav a:focus-visible{' in css
-    assert re.search(r'@media \(min-width:720px\)\{\s*:root\{--nav-h:0px\}\s*body\{padding-bottom:0\}', css)
+    # A row of its own in the header that scrolls sideways, out to the edges of the screen.
+    assert 'grid-column:1 / -1;grid-row:2' in nav and 'overflow-x:auto' in nav and 'margin-inline:-16px;padding-inline:16px' in nav and 'position' not in nav
+    assert 'position:sticky;top:0' in re.search(r'\n\.site-header\{([^}]*)\}', css).group(1)
+    assert '--nav-h' not in css and not re.search(r'\.nav[^{}]*\{[^}]*(?:position:fixed|bottom:0)', css)
+    tab = re.search(r'\n\.nav a\{([^}]*)\}', css).group(1)
+    assert int(re.search(r'min-height:(\d+)px', tab).group(1)) >= 44 and 'flex:none' in tab and 'white-space:nowrap' in tab
+    assert '.nav a:focus-visible{' in css and re.search(r'\.nav a\[aria-current="page"\]\{[^}]*border-bottom-color:var\(--link\)[^}]*font-weight:700', css)
     assert re.search(r'prefers-reduced-motion:reduce\)\{\*,\*::before,\*::after\{animation:none!important', css)
 
 
@@ -257,9 +251,9 @@ def test_home_is_the_patient_page_and_the_old_home_is_the_professional_page():
     assert 'href="professionals.html"' in box and 'href="about.html"' in box and 'data-i18n="ptInfoStock"' in box
     for html in out.values():
         assert 'href="professionals.html" data-i18n="footerPros"' in html or 'href="/professionals.html" data-i18n="footerPros"' in html
-    # The tab bar is unchanged: five tabs, no sixth, and the professional page is not one of them.
+    # The professional page is not in the menu.
     for html in (home, pros):
-        assert len(re.findall(r'<a href="[^"]+">?', between(html, '<nav class="nav"', '</nav>'))) == 5
+        assert len(re.findall(r'<a href="[^"]+">?', between(html, '<nav class="nav"', '</nav>'))) == 6
         assert 'professionals.html' not in between(html, '<nav class="nav"', '</nav>')
     assert 'aria-current="page"' in between(home, '<nav class="nav"', '</nav>') and 'aria-current' not in between(pros, '<nav class="nav"', '</nav>')
     # The old home keeps its numbers.
@@ -269,41 +263,6 @@ def test_home_is_the_patient_page_and_the_old_home_is_the_professional_page():
 def test_patient_search_works_without_scripts_by_going_to_the_list():
     html = render_pages(749)['index.html']
     assert 'action="shortages.html" method="get"' in html and 'name="q"' in html
-
-
-def test_tab_mark_is_one_element_in_the_current_tab_only():
-    out = render_pages(749)
-    for key, meta in PAGES.items():
-        if meta.get('own') or not meta['nav']:
-            continue
-        nav = between(out[meta['file']], '<nav class="nav"', '</nav>')
-        assert nav.count('class="nav-mark"') == 1
-        assert re.search(r'aria-current="page"><i class="nav-mark" aria-hidden="true"></i><svg', nav)
-
-def test_tab_mark_fades_in_by_css_only_below_720px_and_never_takes_pointer_input():
-    css = (ROOT / 'site' / 'style.css').read_text(encoding='utf-8')
-    block = re.search(r'@media \(max-width:719px\) and \(prefers-reduced-motion:no-preference\)\{(.*?)\n\}', css, re.S).group(1)
-    # Entrance is inside the no-preference media query, so reduced motion gets none.
-    assert '.nav a[aria-current="page"] .nav-mark{animation:tab-mark .2s ease-out both}' in block
-    assert re.search(r'@keyframes tab-mark\{from\{opacity:0;transform:scale\(\.6\)\}to\{opacity:1;transform:none\}\}', css)
-    assert css.count('tab-mark') == 2 and 'animation:tab-mark' not in css.replace(block, '')
-    assert re.search(r'\.nav-mark\{pointer-events:none;', css)
-    # The entrance waits while the page is hidden for i18n, and plays once the class is removed; without JavaScript the class never exists.
-    assert 'html.i18n-pending .nav a[aria-current="page"] .nav-mark{animation:none}' in block
-    assert block.index('animation:tab-mark') < block.index('html.i18n-pending')
-    assert 'html.i18n-pending body{' in css
-    assert re.search(r'@media \(min-width:720px\)\{[^@]*\.nav-mark\{display:none\}', css, re.S)
-
-
-def test_no_page_script_or_stored_state_for_the_tab_mark():
-    css = (ROOT / 'site' / 'style.css').read_text(encoding='utf-8')
-    assert 'view-transition' not in css and '--sr-steps' not in css and 'sr-slide' not in css
-    assert not (ROOT / 'site' / 'tabbar.js').exists()
-    out = render_pages(749)
-    for meta in PAGES.values():
-        if meta['file'] not in out:
-            continue
-        assert 'tabbar.js' not in out[meta['file']] and 'referrerpolicy' not in out[meta['file']]
 
 
 NEW_KEYS = ['ptStatusLabel', 'ptGoShortagesText', 'ptGoEuText', 'ptGoTrendsText', 'ptGoMy', 'ptGoMyText']
