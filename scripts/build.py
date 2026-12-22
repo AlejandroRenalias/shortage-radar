@@ -530,7 +530,8 @@ def build():
         print(f'::warning::Kanta not used, alternative_pack_size is unknown: {ascii(release.reason)}')
     # The register's own run date: the history reads the register's flags only for the capture of that day.
     register_path = ROOT / 'data/source/register.xml'
-    critical = critical_events(snapshots, members, products, metadata.get('register_date') or (register_date(register_path) if register_path.exists() else None))
+    register_day = metadata.get('register_date') or (register_date(register_path) if register_path.exists() else None)
+    critical = critical_events(snapshots, members, products, register_day)
     # One page for each verified group of register packages (scripts/medicine_pages.py); it puts `medicine_page` on the notices of its packages.
     shard_meta = {'archive_start': history[0]['date'], 'snapshot_date': history[-1]['date'], 'source_metadata': metadata, 'generated_at': datetime.now(timezone.utc).isoformat(), 'last_checked': last_checked()}
     medicine_dir = ROOT / 'site/m'
@@ -615,7 +616,8 @@ def build():
     # The research page (r/summary.json) (research.py): checked against current.json and week.json just written; whatever happens there, the build goes on.
     try:
         from research import publish_research
-        publish_research(ROOT / 'site', es, history, snapshots, meta, current, register_packs, members, release, end_date_changes=end_date_changes)
+        publish_research(ROOT / 'site', es, history, snapshots, meta, current, register_packs, members, release, end_date_changes=end_date_changes,
+                         register_date=register_day, group_key=group_key)
     except Exception as error:
         print(f'::warning::Research page not built: {type(error).__name__}: {ascii(str(error))}')
     for name, text in feeds(es, snapshots, history, critical).items():

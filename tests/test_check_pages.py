@@ -384,13 +384,17 @@ RESEARCH_SUMMARY = {
 RESEARCH_MOVES = {'v': 1, 'generated_at': RESEARCH_SUMMARY['generated_at'], 'f': {
     'from': '2026-11-05', 'to': '2026-12-05', 'days': 30, 'listed': 100, 'moved': 36, 'later': 28, 'earlier': 6,
     'both': 2, 'moves_later': 34, 'moves_earlier': 9, 'bands': [8, 7, 14, 5], 'median_later': 31, 'median_earlier': 18}}
+RESEARCH_NEXT = {'v': 1, 'generated_at': RESEARCH_SUMMARY['generated_at'], 'g': {
+    'cases': 317, 'none': 249, 'some': 64, 'all': 4, 'no_other': 19, 'packs': 1870, 'packs_listed': 87, 'days': 30,
+    'from': '2026-09-23', 'to': '2026-11-05', 'first_capture': '2026-09-15', 'last_capture': '2026-12-05'}}
 # A note of the research page: its key, the question it is in, the element, and the start of its text in English and Finnish.
 RESEARCH_NOTES = [
     ('rsDApprox', 'how-long', '.rs-warn', 'This is an estimate.', 'Tämä on arvio.'),
     ('rsEArchive', 'come-back', '.rs-warn', 'The archive covers', 'Arkisto kattaa'),
+    ('rsGWarn', 'other-packs-next', '.rs-warn', 'A pack that is not on the list', 'Listalta puuttuvaa pakkausta'),
     ('rsDShort', 'how-long', '.rs-counts', 'Time from the reported start', 'Aika ilmoitetusta alusta'),
 ]
-RESEARCH_QUESTIONS = ('no-other-pack', 'end-dates', 'date-moves', 'this-week', 'how-long', 'come-back')
+RESEARCH_QUESTIONS = ('no-other-pack', 'other-packs-next', 'end-dates', 'date-moves', 'this-week', 'how-long', 'come-back')
 
 
 def research_site(folder):
@@ -403,6 +407,7 @@ def research_site(folder):
     (folder / 'r').mkdir(exist_ok=True)
     (folder / 'r/summary.json').write_text(json.dumps(RESEARCH_SUMMARY), encoding='utf-8')
     (folder / 'r/date-moves.json').write_text(json.dumps(RESEARCH_MOVES), encoding='utf-8')
+    (folder / 'r/next-listed.json').write_text(json.dumps(RESEARCH_NEXT), encoding='utf-8')
 
 
 REMOVE_NOTE = """([question, selector, start]) => {
@@ -418,7 +423,9 @@ def research_view(browser, folder, lang, question, note=None):
     try:
         view.add_init_script(f"localStorage.setItem('language', '{lang}')")
         view.goto(f'http://127.0.0.1:{server.server_port}/research.html#{question}')
-        view.wait_for_selector(f'#rs-panel-{question}', state='attached', timeout=15000)
+        # Some questions come from files of their own, after the page is drawn: all of them are there before anything is collected.
+        for each in RESEARCH_QUESTIONS:
+            view.wait_for_selector(f'#rs-panel-{each}', state='attached', timeout=15000)
         if note:
             view.evaluate(REMOVE_NOTE, list(note))
         return view.evaluate(check_elements.COLLECT, check_elements.arguments())
