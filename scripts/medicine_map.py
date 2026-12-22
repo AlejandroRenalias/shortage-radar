@@ -58,6 +58,24 @@ def english_name(names):
     return ' '.join(shared) if shared and '+' not in ' '.join(names) and shared[-1].casefold() not in SALT_WORDS else ''
 
 
+def substance_names(packs):
+    """[ATC code, Finnish name, English name, words for the search] of each ATC code of `packs`, (code, the register's products of the pack), in the
+    order in which the codes come."""
+    substances, finnish = {}, {}
+    for code, products in packs:
+        for p in products:
+            substances.setdefault(code, set()).add(', '.join(p['substances']))
+            finnish.setdefault(code, Counter())[' '.join(p['atc_name'].split())] += 1
+    out = []
+    for code in substances:
+        names = {medicine_name(s) for s in substances[code]}
+        fi = finnish[code].most_common(1)[0][0] or code
+        en = '' if '' in names else english_name(names)
+        # Without one English name the Finnish name of the code is shown, and the substances only help the search.
+        out.append([code, fi, en or fi, '' if en else ' '.join(sorted({w for s in substances[code] for w in s.replace(',', ' ').split()}))])
+    return out
+
+
 def runs(states):
     """[first day, day after the last, status, ...]: the stretches on the list, flat."""
     out, start = [], 0
@@ -98,19 +116,8 @@ def build_map(snapshots, meta, register_packs):
     # Texts that many packs share are written once, and a pack names them by their place.
     tables = {'names': {}, 'strengths': {}, 'labels': {}}
     place = lambda table, value: tables[table].setdefault(value, len(tables[table]))
-    codes, substances, finnish = {}, {}, {}
-    for code, _, _, vnr, _, _ in found:
-        codes.setdefault(code, len(codes))
-        for p in register_packs[vnr]['products']:
-            substances.setdefault(code, set()).add(', '.join(p['substances']))
-            finnish.setdefault(code, Counter())[' '.join(p['atc_name'].split())] += 1
-    atc = []
-    for code in codes:
-        names = {medicine_name(s) for s in substances[code]}
-        fi = finnish[code].most_common(1)[0][0] or code
-        en = '' if '' in names else english_name(names)
-        # Without one English name the Finnish name of the code is shown, and the substances only help the search.
-        atc.append([code, fi, en or fi, '' if en else ' '.join(sorted({w for s in substances[code] for w in s.replace(',', ' ').split()}))])
+    codes = {code: i for i, code in enumerate(dict.fromkeys(p[0] for p in found))}
+    atc = substance_names((p[0], register_packs[p[3]]['products']) for p in found)
     packs = [[vnr, codes[code], place('names', name), place('strengths', strength), place('labels', label), spans] for code, name, strength, vnr, label, spans in found]
     return dict({'v': V}, **{k: meta[k] for k in META_KEYS}, days=[d for d, _ in captures], atc=atc, names=list(tables['names']), strengths=list(tables['strengths']),
                 labels=[list(x) for x in tables['labels']], packs=packs, unplaced=len(unknown) + no_code)

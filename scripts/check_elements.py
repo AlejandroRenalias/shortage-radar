@@ -33,6 +33,7 @@ SAFETY_KEYS = (
     'triageNote_substitute', 'triageNote_no_alternative', 'triageNote_nogroup', 'listIntro', 'listNote', 'startPassed', 'startPassedShort',
     'factNewNote', 'factLeftNote', 'fallNote', 'longestNote', 'byGroupNote', 'newCritIntro', 'citeIntro', 'aboutCite', 'rsLead', 'rsStock',
     'rsBNotProof', 'rsCShort', 'rsDShort', 'rsDApprox', 'rsUnavailable', 'mmSafety', 'mmUnavailable', 'mmNotSame',
+    'sxSafety', 'sxUnavailable', 'sxNotTreatment', 'sxMakerNote', 'sxWho', 'sxProof', 'sxLimits',
     # Medicine, group and history pages, My medicines
     'medUnknown', 'tlNoEnd', 'tlEarlierNote', 'tlKeyUnconfirmed', 'tlKeyUnknown', 'whatText', 'whatTextRest', 'whatTextVet', 'whatUrgent', 'noStock',
     'estCanChange', 'altNoReport', 'sizeSameNote', 'sizeOtherNote', 'sizeOtherAsk', 'altSumNone', 'altSumNogroup', 'altSumNoRegister', 'altNote',
