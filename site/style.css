@@ -33,7 +33,9 @@ html.i18n-pending body{animation:reveal-fallback 0s 2s both}@keyframes reveal-fa
 }
 html{scrollbar-gutter:stable}
 *{box-sizing:border-box}
-main{display:block;min-height:100vh;min-height:100svh}
+/* Set on main and not on its paragraphs, so that a container with its own overflow-wrap keeps it. The hidden header row of the shortage list on a phone is 1px wide: there a break would only add height. */
+main{display:block;min-height:100vh;min-height:100svh;overflow-wrap:break-word}
+.short-table thead{overflow-wrap:normal}
 html[data-page="404"] main{min-height:0}
 body{margin:0;padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom))}
 h1,h2,h3{font-family:var(--head);color:var(--ink);line-height:1.2;margin:0;font-weight:600;letter-spacing:-.008em;text-wrap:balance}
@@ -105,7 +107,7 @@ img,svg{max-width:100%}
 
 /* Buttons and fields */
 .btn,.btn-quiet{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 22px;border-radius:var(--r-ctl);font:inherit;font-weight:700;cursor:pointer;text-decoration:none;touch-action:manipulation;transition:background-color .15s,border-color .15s}
-.btn{background:var(--link);color:var(--surface);border:2px solid var(--link)}
+.btn{background:var(--link);color:var(--surface);border:2px solid var(--link);overflow-wrap:anywhere}
 .btn:hover{background:var(--link-dark);border-color:var(--link-dark)}
 .btn:active,.btn-quiet:active{transform:translateY(1px)}
 .btn-quiet{background:transparent;color:var(--link);border:2px solid var(--link);padding:0 18px}
@@ -250,7 +252,7 @@ select{font:inherit;min-height:48px;width:100%;border:2px solid var(--line-stron
 .prose section:first-child{border-top:0;padding-top:0}
 .prose h2{margin-bottom:10px}
 .prose h3{margin:16px 0 6px}
-.steps{padding-left:1.25em;display:grid;gap:10px;margin:0 0 .75em}
+.steps{padding-left:1.25em;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin:0 0 .75em}
 .steps li::marker{color:var(--green-ink)}
 .links{list-style:none;margin:0;padding:0}
 .links a{display:inline-flex;min-height:44px;align-items:center}
@@ -508,7 +510,7 @@ html:not([lang="fi"]) .l-fi-only{display:none}
 
 /* Dates as two columns: the static medicine pages (laake/, scripts/pilot_pages.py). The home page sets its own under .pt below. */
 .pt-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3);align-items:start;padding:var(--s2) 0}
-.pt-dates dt{color:var(--muted);font-size:.9375rem}
+.pt-dates dt{color:var(--muted);font-size:.9375rem;overflow-wrap:normal}
 .pt-dates dd{margin:0;color:var(--ink);font-weight:500;overflow-wrap:anywhere}
 
 /* Group page: one group of interchangeable packages. Facts only, in neutral colours: no level is coloured as good or bad. */
@@ -986,7 +988,8 @@ html[data-page="index"] main{font-variant-numeric:tabular-nums}
 html[data-page="index"] .stale,html[data-page="index"] .noscript{background:var(--surface);color:var(--ink);border-bottom:1px solid var(--line);font-weight:700}
 html[data-page="index"] .stale p{font-weight:700}
 .pt{padding-block:28px var(--gap-6);overflow-wrap:break-word}
-.pt h1{font-size:37px;line-height:1.1;margin:0;max-width:12em}
+/* From 380 to 397px wide the size follows the width, so that the "?" of the long Finnish word stays on its line. */
+.pt h1{font-size:min(37px,9.3vw);line-height:1.1;margin:0;max-width:12em}
 .pt h2{font-size:27px;line-height:1.25;margin:0 0 var(--gap-3)}
 .pt p,.pt dl,.pt dd,.pt ul{margin:0}
 .pt .state{margin:0;padding:var(--gap-2) 0;background:none;border-block:1px solid var(--line);border-radius:0}
@@ -1014,7 +1017,7 @@ html[data-page="index"] .stale p{font-weight:700}
 .pt-shortage .pt-state{font-weight:400}
 .pt .pt-dates{gap:var(--s4);padding:0}
 .pt .pt-dates>div{display:flex;flex-direction:column;justify-content:space-between;height:100%}
-.pt .pt-dates dt{font-size:16px;color:var(--muted)}
+.pt .pt-dates dt{font-size:16px;color:var(--muted);overflow-wrap:break-word}
 .pt .pt-dates dd{font-weight:400}
 .pt-open{justify-self:start;display:inline-flex;align-items:center;min-height:44px}
 .pt-next{color:var(--ink)}

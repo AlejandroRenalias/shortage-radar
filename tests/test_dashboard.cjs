@@ -930,7 +930,8 @@ test('the pages keep the head tags, the one search, the report link and the cita
   assert.match(list, /id="result-count" aria-live="polite" aria-atomic="true"/);
   assert.match(about, /issues\/new\?template=data-problem\.yml/);
   assert.match(about, /id="citation"/); assert.match(trends, /id="cite-box"/);
-  assert.match(trends, /id="chart-table"/);
+  // The table scrolls inside its box, so the box takes the keyboard focus and has a name.
+  assert.match(trends, /<summary id="chart-table-title"[^>]*>[^<]+<\/summary><div id="chart-table" role="region" aria-labelledby="chart-table-title" tabindex="0">/);
   assert.ok(fs.existsSync('.github/ISSUE_TEMPLATE/data-problem.yml'));
   assert.ok(fs.existsSync('site/sitemap.xml'));
   assert.match(about, /id="what-to-do"/); assert.match(about, /id="privacy"/); assert.match(about, /id="licence"/);
