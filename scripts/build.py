@@ -8,6 +8,7 @@ from datetime import date, datetime, timezone
 import os
 import re
 import unicodedata
+from itertools import permutations
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -110,9 +111,14 @@ def one_word_substance_name(atc, name):
 
 
 def _sound(word):
-    """A check spelling for one English substance word and its Finnish name: "metyyliprednisoloni" and "methylprednisolone" both give
-    "metilprednisolon", "gemsitabiini" and "gemcitabine" both give "gemsitabin". Used only to confirm a pair, never to find one."""
-    w = re.sub(r'yyli', 'yl', word.lower())
+    """A check spelling for one English substance word or its Finnish name: "metyyliprednisoloni" and "methylprednisolone" both give
+    "metilprednisolon", "ketiapiini" and "quetiapine" both give "cetiapin". Used only to confirm a pair, never to find one."""
+    w = re.sub(r'^cef', 'kef', word.lower())  # cefalexin, kefaleksiini
+    w = re.sub(r'^io', 'jo', w)  # iohexol, joheksoli
+    w = w.replace('qu', 'k').replace('w', 'v').replace('kystei', 'cystei')  # quetiapine, warfarin, acetylcysteine
+    w = re.sub(r'chloro?|kloori|kloro', 'klor', w)  # chlorhexidine, klooriheksidiini
+    w = re.sub(r'bromi(?=[hf])', 'brom', w)  # bromhexine, bromiheksiini
+    w = re.sub(r'yyli', 'yl', w)
     w = re.sub(r'ph', 'f', w)
     w = re.sub(r'c(?=[eiy])', 's', w)
     w = re.sub(r'ts', 's', w.replace('h', '').replace('z', 's'))
@@ -120,7 +126,36 @@ def _sound(word):
     return re.sub(r'(.)\1+', r'\1', w).rstrip('aeiou')
 
 
-MIN_PRODUCTS = 2
+# Metals whose Finnish name does not spell like the English one.
+METALS = {'sodium': 'natrium', 'potassium': 'kalium'}
+
+
+def _spells_like(finnish, english):
+    """Whether a Finnish ATC name spells like the English substance name `english` (lower case words). One of these must hold:
+    - it is one of the words: "gemsitabiini" for "gemcitabine hydrochloride"; also without -ium: "vekuroni" for "vecuronium bromide";
+    - it is two of the words written as one: "natriumkloridi", "dabigatraanieteksilaatti", "lisproinsuliini";
+    - it is the acid of a word: "foolihappo" for "folic acid", "valproiinihappo" for "sodium valproate".
+    So "aprepitantti" does not pass for "fosaprepitant dimeglumine", nor "siklosporiini" for "cycloserine" (an ATC code that the register has wrong)."""
+    name, words = _sound(finnish), english.split()
+    if len(name) < 5:
+        return False
+    if any(name == _sound(w) or (w.endswith('ium') and name == _sound(w[:-3])) for w in words):
+        return True
+    for w in words:
+        if w.endswith('ic') and 'acid' in words:
+            stem = _sound(w)[:-1]
+            if name in (stem + 'ap', stem + 'niap', stem.rstrip('i') + 'ap'):  # "happo" sounds "ap"
+                return True
+        if w.endswith('ate'):
+            stem = _sound(w)[:-2]
+            if name in (stem + 'iap', stem + 'iniap'):
+                return True
+    parts = [x for x in (_sound(METALS.get(w, w)) for w in words) if x]
+    return any(name in (first + link + last for link in ('', *'aeiou')) for first, last in permutations(parts, 2))
+
+
+# At least this share of the products with a Finnish ATC name must give the same one.
+AGREE = 0.8
 # One-word ATC names that are classes, not substances ("elektrolyytit", "rokotteet", "liuokset"): plural words and generic nouns.
 CLASS_WORDS = ('rokote', 'valmiste', 'liuos', 'seos', 'yhdistelm', 'entsyymi')
 
@@ -130,19 +165,23 @@ def finnish_pairs(single):
 
     `single` is an iterable of (substance, atc, atc_name) for products that have exactly one active substance. The whole substance
     name pairs with the one-word ATC name of the product ("Tadalafil" with G04BE08 "tadalafiili"). Nothing is inferred: no shared first
-    word, no spelling comparison. A pair is kept only when at least MIN_PRODUCTS products give it and every one agrees; a substance with
-    two different Finnish names gets none, and a product whose ATC name is a class ("elektrolyytit") or a label of a code
-    ("progesteronia sisältävä muovikierukka") gives nothing. A name that is not kept is left out: no result is better than a wrong one."""
-    pairs = {}
+    word, no made-up spelling. A pair is kept only when the Finnish name spells like the English one (_spells_like) and at least AGREE of the
+    substance's products give it. A product whose ATC name is a class ("elektrolyytit"), a label of a code ("progesteronia sisältävä
+    muovikierukka") or left in English ("telmisartan") says nothing about the Finnish name. One product is enough: the spelling is the proof.
+    A name that is not kept is left out: no result is better than a wrong one."""
+    found = {}
     for substance, atc, atc_name in single:
         finnish = one_word_substance_name(atc, atc_name)
         key = ' '.join(re.findall(r'[^\W\d_]+', (substance or '').lower()))
         if finnish and key:
-            pairs.setdefault(key, []).append(finnish)
-    # A second check on the pair: the Finnish name must spell like one word of the whole English name (so "gemsitabiini" for "Gemcitabine
-    # hydrochloride", but not "aprepitantti" for "Fosaprepitant dimeglumine" and not an acid for a salt).
-    confirmed = lambda key, finnish: len(_sound(finnish)) >= 5 and _sound(finnish) in {_sound(w) for w in key.split()}
-    return {k: v[0] for k, v in pairs.items() if len(set(v)) == 1 and len(v) >= MIN_PRODUCTS and confirmed(k, v[0])}
+            found.setdefault(key, Counter())[finnish] += 1
+    pairs = {}
+    for key, names in found.items():
+        names = Counter({name: n for name, n in names.items() if name not in key.split()}) or names
+        name, n = min(names.items(), key=lambda item: (-item[1], item[0]))
+        if n >= AGREE * names.total() and _spells_like(name, key):
+            pairs[key] = name
+    return pairs
 
 
 def search_names(substances, pairs):
