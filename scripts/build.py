@@ -641,6 +641,12 @@ def build():
         publish_cards(ROOT / 'site', es, history, meta, end_date_changes)
     except Exception as error:
         print(f'::warning::History cards not built: {type(error).__name__}: {ascii(str(error))}')
+    # The calendar file of each package (c/<language>/<number>.ics) (calendars.py): made from the p/NN.json just written; whatever happens there, the build goes on.
+    try:
+        from calendars import publish_calendars
+        publish_calendars(ROOT / 'site', meta)
+    except Exception as error:
+        print(f'::warning::Calendars not built: {type(error).__name__}: {ascii(str(error))}')
     (ROOT / 'site/removed.json').write_text(json.dumps(dict(meta, events=[dict(r, substance_fi=search_words[r['NordicArticleNumber']]) if search_words.get(r['NordicArticleNumber']) else r for r in removed_index(es)]), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     home = summary(current, meta)
     (ROOT / 'site/summary.json').write_text(json.dumps(home, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')

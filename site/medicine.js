@@ -199,7 +199,7 @@ function primaryAction(vnr, pharmacyOk) {
 // Farmasto hides packages that are off the market, so for those the page says how to find them.
 function actionsMarkup(vnr, marketState) {
   const t = copy[language], url = farmastoUrl(vnr);
-  return `<section class="actions" aria-label="${esc(t.actionsLabel)}">${followMarkup()}`
+  return `<section class="actions" aria-label="${esc(t.actionsLabel)}">${followMarkup()}${calendarMarkup(vnr)}`
     + `<p class="side-link"><button type="button" class="link-btn" id="copy-page">${esc(t.copyPage)}</button> <span id="copy-status" role="status"></span></p>`
     + (url ? `<p class="side-link"><a class="ext-link" href="${esc(url)}" ${OUTSIDE}><span>${esc(t.mdFarmasto)}</span>${uiIcon('external', 16)}<span class="sr-only">. ${esc(t.newTab)}</span></a></p>`
       + (marketState === 'yes' ? '' : `<p class="path-note">${esc(t.linkInfoNote)}</p>`) : '') + '</section>';
@@ -309,6 +309,31 @@ function followMarkup() {
   const t = copy[language];
   return `<div class="follow"><button type="button" class="btn-quiet follow-btn" id="follow-btn" aria-pressed="false">${esc(t.followButton)}</button>`
     + `<p class="follow-note" id="follow-note">${esc(t.followNote)}</p><a class="follow-link" id="follow-link" href="my.html" hidden>${esc(t.followMyLink)}</a></div>`;
+}
+// The package's days for a calendar that subscribes to them (scripts/calendars.py). webcal: opens the calendar app of a phone or computer that has one;
+// for the others the page gives the address.
+const calendarFile = number => `c/${language}/${number}.ics`;
+const calendarAddress = (number, scheme = location.protocol) => `${scheme}//${location.host}${(location.pathname || '/').replace(/[^/]*$/, '')}${calendarFile(number)}`;
+function calendarMarkup(number) {
+  const t = copy[language];
+  return `<details class="cal" id="cal" data-number="${esc(number)}"><summary>${esc(t.calTitle)}</summary><div id="cal-body"><p>${esc(t.calText)}</p>`
+    + `<a class="btn-quiet" id="cal-open" href="${esc(calendarAddress(number, 'webcal:'))}">${esc(t.calOpen)}</a>`
+    + `<p class="follow-note">${esc(t.calNote)}</p><p class="follow-note">${esc(t.calPrivacy)}</p><p class="follow-note">${esc(t.calOther)}</p>`
+    + `<p class="side-link"><button type="button" class="link-btn" id="cal-copy">${esc(t.calCopy)}</button> <span id="cal-status" role="status"></span></p></div>`
+    + `<p class="follow-note" id="cal-missing" hidden>${esc(t.calMissing)}</p></details>`;
+}
+function wireCalendar() {
+  const box = $('cal'), number = box.dataset.number;
+  // A build without calendar files says so, and offers no address that leads nowhere.
+  box.addEventListener('toggle', () => {
+    if (!box.open) return;
+    fetch(calendarFile(number), {method: 'HEAD', cache: 'no-cache'}).then(r => r.ok, () => false).then(ok => { if ($('cal') === box) { $('cal-body').hidden = !ok; $('cal-missing').hidden = ok; } });
+  });
+  $('cal-copy').addEventListener('click', () => {
+    const status = $('cal-status'), say = text => { status.textContent = text; };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(calendarAddress(number)).then(() => say(copy[language].linkCopied), () => say(calendarAddress(number)));
+    else say(calendarAddress(number));
+  });
 }
 let followMessage = '';
 let followBuildId;   // the build time of this visit (source.json): undefined while loading, null when it could not be read
@@ -554,6 +579,7 @@ function render() {
   fillHistory();
   if (pharmacyOk) $('pharm-btn').addEventListener('click', () => openPharmacy(pharmacyModel(e, status, shard.snapshot_date)));
   $('follow-btn').addEventListener('click', toggleFollow);
+  wireCalendar();
   syncFollow();
   $('copy-page').addEventListener('click', () => {
     const done = () => { $('copy-status').textContent = copy[language].linkCopied; setTimeout(() => { $('copy-status').textContent = ''; }, 2500); };

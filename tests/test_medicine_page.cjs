@@ -57,6 +57,29 @@ test('the parts come in order: package, status, timeline, advice, main action, a
   }
 });
 
+test('the calendar of the package: its address, what it does not do, and what happens without a file', async () => {
+  for (const [lang, words] of [['en', [/does not alert you when a date changes/, /does not mean that a pharmacy has the package/, /can see which package/]], ['fi', [/ei ilmoita, kun päivä muuttuu/, /ei tarkoita, että apteekissa on pakkausta/, /voivat nähdä, minkä pakkauksen/]]]) {
+    const html = page(lang), part = html.match(/<details class="cal"[\s\S]*?<\/details>/)[0];
+    for (const re of words) assert.match(text(part), re);
+    assert.match(part, new RegExp(`href="webcal://[^"]*/c/${lang}/011111\\.ics"`));
+  }
+  const [ctx, get] = env('en');
+  ctx.location = {search: '', protocol: 'https:', host: 'example.org', pathname: '/copy/medicine.html'};
+  assert.equal(run(ctx, "calendarAddress('011111')"), 'https://example.org/copy/c/en/011111.ics');
+  assert.equal(run(ctx, "calendarAddress('011111', 'webcal:')"), 'webcal://example.org/copy/c/en/011111.ics');
+  const on = {}, box = get('cal'); box.dataset.number = '011111'; box.addEventListener = (type, f) => { on[type] = f; };
+  get('cal-copy').addEventListener = (type, f) => { on.copy = f; };
+  run(ctx, 'wireCalendar()');
+  for (const [answer, ok] of [[() => Promise.resolve({ok: true}), true], [() => Promise.resolve({ok: false}), false], [() => Promise.reject(Error('network')), false]]) {
+    let asked; ctx.fetch = (...args) => { asked = args; return answer(); };
+    box.open = true; on.toggle(); await new Promise(r => setTimeout(r, 2));
+    assert.deepEqual([asked[0], asked[1].method], ['c/en/011111.ics', 'HEAD']);
+    assert.deepEqual([get('cal-body').hidden, get('cal-missing').hidden], [!ok, ok]);
+  }
+  on.copy();   // no clipboard here: the address is shown, to be copied by hand
+  assert.equal(get('cal-status').textContent, 'https://example.org/copy/c/en/011111.ics');
+});
+
 test('the key facts show the reported start, the company estimate, the VNR and the ATC code in the top card', () => {
   const top = page('fi').match(/<dl class="top-dates[^"]*">[\s\S]*?<\/dl>/)[0];
   assert.deepEqual([...top.matchAll(/<dt>([^<]*)<\/dt>/g)].map(m => m[1]), ['Ilmoitettu alkamispäivä', 'Yrityksen arvioima päättyminen', 'VNR', 'ATC']);

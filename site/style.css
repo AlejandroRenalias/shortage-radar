@@ -557,6 +557,12 @@ html:not([lang="fi"]) .l-fi-only{display:none}
 .follow-note{flex:1 1 14rem;margin:0;color:var(--muted);font-size:.9375rem;line-height:1.4}
 .follow-link{flex-basis:100%;font-size:.9375rem}
 .follow-link[hidden]{display:none}
+/* The package's dates for a calendar, under the follow button of the medicine page. */
+.cal{margin-top:var(--s3)}
+.cal>summary{min-height:48px;padding:12px 0;color:var(--link);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.cal p{margin:0 0 var(--s3)}
+.cal .btn-quiet{width:100%;margin-bottom:var(--s3);text-align:center}
+.cal #cal-status{overflow-wrap:anywhere}
 .wrap.my{width:min(760px,calc(100% - 32px));margin-left:max(16px,calc((100% - 1120px) / 2));display:grid;gap:var(--s5);padding-block:var(--s3) var(--s7)}
 .my h2{margin:0 0 var(--s3)}
 .my>.state{margin:0}
