@@ -1570,6 +1570,8 @@ html[data-page="shortages"] .size-note{max-width:72ch;margin:0 0 var(--gap-2);fo
 .sx-one{background:var(--sx-1)}
 .sx-two{background:var(--sx-2)}
 .sx-three{background:var(--sx-3)}
+.sx-open{border:1px solid var(--sx-3)}
+.sx-open::before{content:"";display:block;width:6px;height:6px;margin:4px;background:var(--sx-3)}
 .sx .mm-bar .mm-count{min-height:3.1em}
 .sx-now{margin-bottom:var(--s6)}
 .sx-now p{max-width:46em;margin:0 0 var(--s2)}

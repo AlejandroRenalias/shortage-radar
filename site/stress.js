@@ -2,33 +2,35 @@
 // (scripts/stress.py); only the worst cases come ready, because finding them, and proving them, takes the build some seconds.
 // The page also loads map.js, for its picture (the place of the squares, the lines and the names) and its small helpers.
 const SX_STEP = 850, SX_SHOWN = 6, SX_COMPANIES = 10, SX_NAMES = 3, SX_COUNTS = ['atc', 'group'];
+const SX_TODAY = -1, SX_OPEN = -2;   // sxState: every pack is on the shortage list even today; the data does not settle it
 let sx = null, sxReady = false, sxCount = 'atc', sxMaker = false, sxAway = new Set(), sxWorstOf = 0, sxChosen = -1, sxFound = null, sxGrid = null, sxPlaying = false, sxFlash = null, sxTimer = 0;
 
 // ---- The file
+const SX_STATES = ['on the shortage list', 'left', 'not settled'];   // of a pack
 function validStress(d) {
   const place = (x, table) => mapCount(x) && x < table.length, bit = x => x === 0 || x === 1, sorted = (rows, at) => rows.every((r, i) => !i || rows[i - 1][at] <= r[at]);
-  if (!d || typeof d !== 'object' || d.v !== 1 || typeof d.generated_at !== 'string' || !d.generated_at || !mapDate(d.snapshot_date) || !mapCount(d.unplaced)) return false;
+  if (!d || typeof d !== 'object' || d.v !== 2 || typeof d.generated_at !== 'string' || !d.generated_at || !mapDate(d.snapshot_date) || !mapCount(d.unplaced)) return false;
   if (!mapTexts(d.companies) || new Set(d.companies).size !== d.companies.length || !mapTexts(d.names)) return false;
-  if (!Array.isArray(d.atc) || !d.atc.length || !d.atc.every(a => Array.isArray(a) && a.length === 5 && a.slice(0, 4).every(x => typeof x === 'string') && a[0] && MAP_LETTERS.includes(a[0][0]) && a[1] && a[2] && bit(a[4]))) return false;
-  if (!Array.isArray(d.groups) || !d.groups.length || !d.groups.every(g => Array.isArray(g) && g.length === 5 && typeof g[0] === 'string' && g[0] && place(g[1], d.atc) && typeof g[2] === 'string' && typeof g[3] === 'string' && bit(g[4])) || !sorted(d.groups, 1)) return false;
+  if (!Array.isArray(d.atc) || !d.atc.length || !d.atc.every(a => Array.isArray(a) && a.length === 6 && a.slice(0, 4).every(x => typeof x === 'string') && a[0] && MAP_LETTERS.includes(a[0][0]) && a[1] && a[2] && bit(a[4]) && bit(a[5]))) return false;
+  if (!Array.isArray(d.groups) || !d.groups.length || !d.groups.every(g => Array.isArray(g) && g.length === 6 && typeof g[0] === 'string' && g[0] && place(g[1], d.atc) && typeof g[2] === 'string' && typeof g[3] === 'string' && bit(g[4]) && bit(g[5])) || !sorted(d.groups, 1)) return false;
   const company = x => x === null || place(x, d.companies);
   if (!Array.isArray(d.packs) || !d.packs.length || !d.packs.every(p => Array.isArray(p) && p.length === 7 && /^\d{6}$/.test(p[0]) && place(p[1], d.atc) && (p[2] === null || place(p[2], d.groups)) &&
-    company(p[3]) && company(p[4]) && (p[3] === null) === (p[4] === null) && bit(p[5]) && place(p[6], d.names)) || !sorted(d.packs, 1)) return false;
+    company(p[3]) && company(p[4]) && (p[3] === null) === (p[4] === null) && place(p[5], SX_STATES) && place(p[6], d.names)) || !sorted(d.packs, 1)) return false;
   return !!d.worst && SX_COUNTS.every(count => Array.isArray(d.worst[count]) && d.worst[count].length === 2 && d.worst[count].every(list => Array.isArray(list) && list.length > 0 &&
     list.every((w, i) => Array.isArray(w) && w.length === 2 && mapCount(w[0]) && Array.isArray(w[1]) && w[1].length === i + 1 && new Set(w[1]).size === i + 1 && w[1].every(c => place(c, d.companies)))));
 }
-// The medicines of each way to count: the companies that have a pack left today, by seller and by the company whose product it is (-1 for a pack
-// without a company), and the trade names. `rows` are in the order of the picture.
+// The medicines of each way to count: the companies known to have a pack left today, by seller and by maker, the trade names, and `open`: a pack could be
+// left that the data does not settle, or without a company. `rows` are in the order of the picture.
 function readStress(d) {
   const sets = {};
   for (const count of SX_COUNTS) {
-    const rows = (count === 'atc' ? d.atc.map((a, i) => ({atc: i, critical: a[4]})) : d.groups.map(g => ({atc: g[1], strength: g[2], form: g[3], critical: g[4]})))
+    const rows = (count === 'atc' ? d.atc.map((a, i) => ({atc: i, critical: a[4], open: a[5]})) : d.groups.map(g => ({atc: g[1], strength: g[2], form: g[3], critical: g[4], open: g[5]})))
       .map(r => ({...r, by: [new Set(), new Set()], names: new Set(), all: new Set()}));
     for (const p of d.packs) {
       const at = count === 'atc' ? p[1] : p[2];
       if (at === null) continue;
       rows[at].all.add(p[6]);
-      if (p[5]) { rows[at].by[0].add(p[3] === null ? -1 : p[3]); rows[at].by[1].add(p[4] === null ? -1 : p[4]); rows[at].names.add(p[6]); }
+      if (p[5] === 1) { rows[at].names.add(p[6]); if (p[3] !== null) { rows[at].by[0].add(p[3]); rows[at].by[1].add(p[4]); } }
     }
     const letters = {};
     rows.forEach((r, i) => { r.by = r.by.map(x => [...x]); const k = d.atc[r.atc][0][0]; (letters[k] = letters[k] || []).push(i); });
@@ -42,23 +44,28 @@ const sxRows = () => sx.sets[sxCount].rows;
 const sxOf = (row, maker = sxMaker) => row.by[maker ? 1 : 0];
 const sxLeft = (row, away = sxAway) => sxOf(row).reduce((n, c) => n + (away.has(c) ? 0 : 1), 0);
 const sxWorst = () => sx.worst[sxCount][sxMaker ? 1 : 0];
-// 0: lost with these companies; -1: no pack left even today; else the number of companies that still have one.
-const sxState = (row, away) => sxOf(row).length ? sxLeft(row, away) : -1;
+// 0: lost with these companies; SX_TODAY; SX_OPEN; else the number of companies that still have one. With three known companies it does not matter for the
+// picture whether there are more.
+function sxState(row, away) {
+  const left = sxLeft(row, away);
+  return row.open ? (left > 2 ? left : SX_OPEN) : sxOf(row).length ? left : SX_TODAY;
+}
+const sxNoneLeft = row => { const state = sxState(row); return state === 0 || state === SX_TODAY; };
 function sxLost(away = sxAway, maker = sxMaker) {
   const out = [];
-  sxRows().forEach((row, i) => { const by = sxOf(row, maker); if (by.length && by.every(c => away.has(c))) out.push(i); });
+  sxRows().forEach((row, i) => { const by = sxOf(row, maker); if (!row.open && by.length && by.every(c => away.has(c))) out.push(i); });
   return out;
 }
 // How many medicines rest on each company alone, after the companies `away`.
 function sxAlone(away = sxAway) {
   const alone = new Array(sx.companies.length).fill(0);
-  for (const row of sxRows()) { const left = sxOf(row).filter(c => !away.has(c)); if (left.length === 1 && left[0] >= 0) alone[left[0]]++; }
+  for (const row of sxRows()) { const left = sxOf(row).filter(c => !away.has(c)); if (!row.open && left.length === 1) alone[left[0]]++; }
   return alone;
 }
 // The companies that have a pack left today; the others would change nothing.
 function sxCompanies() {
   const found = new Set();
-  for (const row of sxRows()) for (const c of sxOf(row)) if (c >= 0) found.add(c);
+  for (const row of sxRows()) for (const c of sxOf(row)) found.add(c);
   return [...found];
 }
 // The mean number of medicines lost when k of the n companies are drawn by lot. It is exact: a medicine with m companies is lost in
@@ -67,7 +74,7 @@ function sxByLot(k, n) {
   let sum = 0;
   for (const row of sxRows()) {
     const by = sxOf(row);
-    if (!by.length || by.includes(-1) || by.length > k) continue;
+    if (!by.length || row.open || by.length > k) continue;
     let share = 1;
     for (let i = 0; i < by.length; i++) share *= (k - i) / (n - i);
     sum += share;
@@ -90,15 +97,15 @@ function sxNameEl(tag, row) {
   return e;
 }
 function drawSxCount() {
-  const t = copy[language], rows = sxRows(), gone = sxLost().length, one = rows.filter(r => sxLeft(r) === 1).length, today = rows.filter(r => !sxOf(r).length).length, k = sxAway.size, n = sxCompanies().length;
+  const t = copy[language], rows = sxRows(), gone = sxLost().length, state = rows.map(r => sxState(r)), number = x => state.filter(y => y === x).length, one = number(1), k = sxAway.size, n = sxCompanies().length;
   $('sx-n').textContent = numberText(k ? gone : one);
   $('sx-when').textContent = k ? t.sxGone(sxThing(gone), numberText(k)) : t.sxBase(sxThing(one), numberText(rows.length), sxThing(rows.length));
   $('sx-last').textContent = t.sxOfAll(numberText(sxWorst().length), numberText(n));
   $('sx-k').value = String(Math.min(k, sxWorst().length));
   $('sx-k').setAttribute('aria-valuetext', k ? (sxWorstOf ? t.sxSliderWorst : t.sxSliderOwn)(numberText(k), numberText(gone), sxThing(gone)) : t.sxNobody);
-  $('sx-canvas').setAttribute('aria-label', t.sxPicture(numberText(rows.length), sxThing(2), numberText(gone + today), numberText(one)));
+  $('sx-canvas').setAttribute('aria-label', t.sxPicture(numberText(rows.length), sxThing(2), numberText(gone + number(SX_TODAY)), numberText(one), numberText(number(SX_OPEN))));
   $('sx-away').textContent = k ? t.sxAway(sxCompanyNames([...sxAway]).join(', ')) : '';
-  // What each of them would take away alone: together they take more, when they are each other's alternatives.
+  // What each of them would take away alone: together they take more, when a medicine has packs from several of them and from no other company.
   const first = sxAlone(new Set()), alone = [...sxAway].reduce((sum, c) => sum + first[c], 0);
   $('sx-together').textContent = k > 1 && gone > alone ? t.sxTogether(numberText(alone), numberText(gone)) : '';
   const other = sxLost(sxAway, true).length;
@@ -110,12 +117,13 @@ function drawSxHint() {
   if (!row) { $('sx-point').textContent = t.sxHint; return; }
   $('sx-point').textContent = sxSay(row);
 }
-function sxSay(row) {
-  const t = copy[language], name = sxName(row), left = sxOf(row).filter(c => !sxAway.has(c)), names = sxCompanyNames(left.filter(c => c >= 0));
-  if (!sxOf(row).length) return t.sxPointToday(name);
-  if (!left.length) return t.sxPointGone(name);
-  return names.length ? t.sxPoint(name, numberText(names.length), sxList(names, 6, t.sxPointMore)) : name;
+// What is known of the packs of a medicine, without its name.
+function sxTell(row) {
+  const t = copy[language], names = sxCompanyNames(sxOf(row).filter(c => !sxAway.has(c))), left = names.length ? t.sxPoint(numberText(names.length), sxList(names, 6, t.sxPointMore)) : '';
+  if (row.open) return left ? `${left} ${t.sxPointRest}` : t.sxPointOpen;
+  return left || (sxOf(row).length ? t.sxPointGone : t.sxPointToday);
 }
+const sxSay = row => `${sxName(row)}: ${sxTell(row)}`;
 function sxMedicineRow(row) {
   const t = copy[language], what = mapEl('div', 'rs-what'), title = sxNameEl('a', row), names = [...(row.names.size ? row.names : row.all)].map(i => sx.names[i]);
   title.setAttribute('href', 'map.html#' + sx.atc[row.atc][0]);
@@ -126,16 +134,16 @@ function sxMedicineRow(row) {
   return mapEl('li', null, null, what);
 }
 function drawSxList() {
-  const t = copy[language], rows = sxRows(), today = rows.filter(r => !sxOf(r).length), k = sxAway.size, gone = k ? sxLost().map(i => rows[i]) : today, critical = gone.filter(r => r.critical);
+  const t = copy[language], rows = sxRows(), today = rows.filter(r => sxState(r) === SX_TODAY), open = rows.filter(r => r.open && !sxLeft(r)).length, k = sxAway.size, gone = k ? sxLost().map(i => rows[i]) : today, critical = gone.filter(r => r.critical);
   const part = (title, list) => list.length ? [mapEl('h3', null, title(numberText(list.length))), ...longList(list.map(sxMedicineRow), SX_SHOWN)] : [];
   fillMap('sx-list', mapEl('h2', null, k ? t.sxListGone : t.sxListToday),
     mapEl('p', null, k ? (gone.length ? t.sxListGoneNote(sxMany(gone.length)) : t.sxListNone) : t.sxListTodayNote(sxMany(gone.length))),
-    k && today.length ? mapEl('p', 'note', t.sxListTodayToo(numberText(today.length))) : null, mapEl('p', 'note', t.sxNotTreatment),
+    k && today.length ? mapEl('p', 'note', t.sxListTodayToo(numberText(today.length))) : null, open ? mapEl('p', 'note', t.sxListOpen(numberText(open))) : null, mapEl('p', 'note', t.sxNotTreatment),
     ...part(t.sxEuList, critical), ...part(critical.length ? t.sxOthers : t.sxAllOfThem, gone.filter(r => !r.critical)));
 }
 function drawSxGroups() {
-  const t = copy[language], {rows, letters} = sx.sets[sxCount], gone = list => list.filter(i => sxState(rows[i]) < 1).length, one = list => list.filter(i => sxState(rows[i]) === 1).length, all = rows.map((_, i) => i);
-  $('sx-groups-note').textContent = t.sxGroupsNote(sxMany(gone(all)), numberText(one(all)));
+  const t = copy[language], {rows, letters} = sx.sets[sxCount], gone = list => list.filter(i => sxNoneLeft(rows[i])).length, one = list => list.filter(i => sxState(rows[i]) === 1).length, all = rows.map((_, i) => i);
+  $('sx-groups-note').textContent = t.sxGroupsNote(sxMany(gone(all)), numberText(one(all)), numberText(rows.filter(r => sxState(r) === SX_OPEN).length));
   fillMap('sx-groups', ...Object.keys(letters).map(k => {
     const head = mapEl('th', null, t['group_' + k]);
     head.setAttribute('scope', 'row');
@@ -143,14 +151,14 @@ function drawSxGroups() {
   }));
 }
 function drawSxSecond() {
-  const rows = sxRows().filter(r => sxOf(r, false).length > 1 && !sxOf(r, false).includes(-1)), same = rows.filter(r => sxOf(r, true).length === 1);
+  const rows = sxRows().filter(r => !r.open && sxOf(r, false).length > 1), same = rows.filter(r => sxOf(r, true).length === 1);
   $('sx-second').textContent = copy[language].sxSecond(numberText(rows.length), sxThing(rows.length), numberText(same.length));
 }
 // The companies: those that are away when the list is drawn, then those that most medicines rest on today. The order stays when companies go and come
-// back, so that no row moves under the finger.
+// back, so that no row moves under the finger. A company that is away stays in the list also when it has no pack in this way to count.
 function drawSxCompanies() {
   const t = copy[language], first = sxAlone(new Set()), wanted = sxFound ? sxFound.companies : null;
-  const list = sxCompanies().filter(c => !wanted || wanted.has(c)).sort((a, b) => sxAway.has(b) - sxAway.has(a) || first[b] - first[a] || sx.companies[a].localeCompare(sx.companies[b]));
+  const list = [...new Set([...sxCompanies(), ...sxAway])].filter(c => !wanted || wanted.has(c)).sort((a, b) => sxAway.has(b) - sxAway.has(a) || first[b] - first[a] || sx.companies[a].localeCompare(sx.companies[b]));
   $('sx-companies-note').textContent = t.sxCompaniesNote(sxThing(2));
   $('sx-found').textContent = !sxFound ? '' : sxFound.text;
   fillMap('sx-companies', ...(list.length ? longList(list.map(c => {
@@ -161,7 +169,26 @@ function drawSxCompanies() {
     value.setAttribute('data-alone', String(c));
     return mapEl('li', null, null, label, value);
   }), SX_COMPANIES) : []));
-  markSxCompanies();
+  drawSxMedicines(); markSxCompanies();
+}
+// The medicines that the search found, in words: what a square tells to a pointer, for the keyboard and for a screen reader.
+function drawSxMedicines() {
+  const rows = sxRows(), list = sxFound ? [...sxFound.medicines] : [];
+  fillMap('sx-medicines', ...(list.length ? longList(list.map(i => {
+    const what = mapEl('div', 'rs-what'), button = sxNameEl('button', rows[i]), tell = mapEl('span', 'rs-meta');
+    button.setAttribute('type', 'button'); button.setAttribute('class', 'mm-sub'); button.setAttribute('data-medicine', String(i)); tell.setAttribute('data-tell', String(i));
+    button.addEventListener('click', () => { sxChosen = i === sxChosen ? -1 : i; markSxMedicines(); drawSxHint(); drawStress(); });
+    what.appendChild(button);
+    what.appendChild(mapEl('span', 'rs-meta', [rows[i].form ? formText(rows[i].form) : '', sx.atc[rows[i].atc][0]].filter(Boolean).join(', ')));
+    what.appendChild(tell);
+    return mapEl('li', null, null, what);
+  }), SX_SHOWN) : []));
+  markSxMedicines();
+}
+function markSxMedicines() {
+  const rows = sxRows(), box = $('sx-medicines');
+  for (const e of box.querySelectorAll('[data-medicine]')) e.setAttribute('aria-pressed', String(Number(e.getAttribute('data-medicine')) === sxChosen));
+  for (const e of box.querySelectorAll('[data-tell]')) e.textContent = mapCap(sxTell(rows[Number(e.getAttribute('data-tell'))]));
 }
 function markSxCompanies() {
   const alone = sxAlone(), box = $('sx-companies');
@@ -219,13 +246,15 @@ function drawStress() {
   cell.forEach(([x, y], i) => {
     const state = sxState(rows[i]), l = x * side + gap / 2, t = y * side + gap / 2;
     pen.globalAlpha = sxFound && sxFound.medicines.size && !sxFound.medicines.has(i) ? 0.3 : 1;
-    pen.fillStyle = state < 1 ? red : tones[Math.min(state, 3)]; pen.fillRect(l, t, box, box);
-    // Without a pack already today: an outlined square, so that the loss itself stands apart.
-    if (state < 0) { pen.fillStyle = paper; pen.fillRect(l + rim, t + rim, box - 2 * rim, box - 2 * rim); }
+    pen.fillStyle = state === SX_OPEN ? tones[3] : state < 1 ? red : tones[Math.min(state, 3)]; pen.fillRect(l, t, box, box);
+    // Without a pack already today: an outlined square, so that the loss itself stands apart. Not known: a thin outline with a dot.
+    const edge = state === SX_TODAY ? rim : state === SX_OPEN ? 1 : 0, dot = Math.max(2, box * 0.3);
+    if (edge) { pen.fillStyle = paper; pen.fillRect(l + edge, t + edge, box - 2 * edge, box - 2 * edge); }
+    if (state === SX_OPEN) { pen.fillStyle = tones[3]; pen.fillRect(l + (box - dot) / 2, t + (box - dot) / 2, dot, dot); }
   });
   pen.globalAlpha = 1;
   mapLines(sxGrid, (x, y) => owner[y * columns + x], 2, ink);
-  mapNames(sxGrid, k => copy[language].mmOf(numberText(letters[k].filter(i => sxState(rows[i]) < 1).length), numberText(letters[k].length)), ink, color('--muted'));
+  mapNames(sxGrid, k => copy[language].mmOf(numberText(letters[k].filter(i => sxNoneLeft(rows[i])).length), numberText(letters[k].length)), ink, color('--muted'));
   if (sxChosen >= 0) mapOutline(sxGrid, [sxChosen], paper, color('--link'));
   // The medicines that have just lost their last pack show large for a moment while the companies go.
   if (sxFlash) {
@@ -237,7 +266,7 @@ function drawStress() {
 }
 
 // ---- What the visitor does
-function drawStressAll() { drawSxCount(); drawSxHint(); markSxCompanies(); drawSxList(); drawSxGroups(); drawSxChart(); drawStress(); }
+function drawStressAll() { drawSxCount(); drawSxHint(); markSxCompanies(); markSxMedicines(); drawSxList(); drawSxGroups(); drawSxChart(); drawStress(); }
 // `worst` is the number of companies when the set is the worst case of that many, else 0.
 function setAway(away, worst = 0, flash = false) {
   const before = flash ? new Set(sxLost()) : null;
@@ -262,10 +291,10 @@ function readAddress() {
   sxWorstOf = Number.isInteger(k) && k > 0 && k <= sxWorst().length ? k : 0;
   sxAway = new Set(sxWorstOf ? sxWorst()[k - 1][1] : q.getAll('away').map(name => sx.companies.indexOf(name)).filter(c => c >= 0));
 }
-// Another way to count: a worst case stays a worst case of as many companies, and a choice of companies stays that choice.
+// Another way to count: a worst case stays a worst case of as many companies, or of the most that are proven, and a choice of companies stays that choice.
 function changeCount() {
   sxChosen = -1; $('sx-q').value = ''; sxFound = null; sxFlash = null;
-  if (sxWorstOf) sxAway = new Set(sxWorst()[Math.min(sxWorstOf, sxWorst().length) - 1][1]);
+  if (sxWorstOf) { sxWorstOf = Math.min(sxWorstOf, sxWorst().length); sxAway = new Set(sxWorst()[sxWorstOf - 1][1]); }
   renderStress(); writeStress();
 }
 function searchStress(text) {
@@ -276,9 +305,9 @@ function searchStress(text) {
     if (companies.size) sxFound = {companies, medicines, text: t.sxFoundCompanies(numberText(companies.size))};
     else {
       const holders = new Set();
-      rows.forEach((r, i) => { if (has(fold([...sx.atc[r.atc].slice(0, 4), r.strength || '', ...[...r.all].map(n => sx.names[n])].join(' ')))) { medicines.add(i); sxOf(r).forEach(c => { if (c >= 0) holders.add(c); }); } });
+      rows.forEach((r, i) => { if (has(fold([...sx.atc[r.atc].slice(0, 4), r.strength || '', ...[...r.all].map(n => sx.names[n])].join(' ')))) { medicines.add(i); sxOf(r).forEach(c => holders.add(c)); } });
       if (medicines.size === 1) sxChosen = [...medicines][0];
-      sxFound = {companies: holders, medicines, text: !medicines.size ? t.sxFoundNone : medicines.size === 1 ? t.sxFoundMedicine(sxName(rows[sxChosen]), numberText(holders.size)) : t.sxFoundMedicines(numberText(medicines.size), numberText(holders.size))};
+      sxFound = {companies: holders, medicines, text: !medicines.size ? t.sxFoundNone : medicines.size === 1 ? rows[sxChosen].open && !holders.size ? sxSay(rows[sxChosen]) : t.sxFoundMedicine(sxName(rows[sxChosen]), numberText(holders.size)) + (rows[sxChosen].open ? ' ' + t.sxPointRest : '') : t.sxFoundMedicines(numberText(medicines.size), numberText(holders.size))};
     }
   }
   drawSxCompanies(); drawSxHint(); drawStress();
@@ -310,7 +339,7 @@ function wireStress() {
   SX_COUNTS.forEach(count => $('sx-count-' + count).addEventListener('change', () => { stopStress(); sxCount = count; changeCount(); }));
   $('sx-maker').addEventListener('change', e => { stopStress(); sxMaker = e.target.checked; changeCount(); });
   const canvas = $('sx-canvas');
-  canvas.addEventListener('click', e => { const i = packAt(e, sxGrid, canvas); if (i >= 0) { sxChosen = i === sxChosen ? -1 : i; drawSxHint(); drawStress(); } });
+  canvas.addEventListener('click', e => { const i = packAt(e, sxGrid, canvas); if (i >= 0) { sxChosen = i === sxChosen ? -1 : i; markSxMedicines(); drawSxHint(); drawStress(); } });
   canvas.addEventListener('pointermove', e => { const i = e.pointerType === 'mouse' ? packAt(e, sxGrid, canvas) : -1; if (i < 0) drawSxHint(); else $('sx-point').textContent = sxSay(sxRows()[i]); });
   canvas.addEventListener('pointerleave', drawSxHint);
   let width = 0;
@@ -322,12 +351,12 @@ function renderStress() {
   $('loading').hidden = true;
   $('sx-none').hidden = !!sx; $('sx-app').hidden = !sx;
   if (!sx) return;
-  const t = copy[language], unknown = sx.packs.filter(p => p[3] === null).length;
+  const t = copy[language], register = sx.source_metadata && sx.source_metadata.register_date;
   $('sx-play').textContent = sxPlaying ? t.sxPause : t.sxPlay;
   $('sx-k').max = String(sxWorst().length); $('sx-first').textContent = t.sxNobody;
   SX_COUNTS.forEach(count => { $('sx-count-' + count).checked = count === sxCount; }); $('sx-maker').checked = sxMaker;
-  $('sx-scope').textContent = t.sxScope(numberText(sx.packs.length), numberText(new Set(sx.packs.map(p => p[3]).filter(c => c !== null)).size), dateText(sx.snapshot_date));
-  $('sx-unknown').textContent = t.sxUnknown(numberText(unknown));
+  $('sx-scope').textContent = t.sxScope(numberText(sx.packs.length), numberText(new Set(sx.packs.map(p => p[3]).filter(c => c !== null)).size), dateText(sx.snapshot_date), mapDate(register) ? dateText(register) : '');
+  $('sx-unknown').textContent = t.sxUnknown(numberText(sxRows().filter(r => r.open).length), numberText(sx.unplaced));
   $('sx-source').textContent = `${t.rsSource} ${t.rsSourceKela} ${t.rsSourceChanged(dateText(sx.snapshot_date))}`;
   if (sxFound) { searchStress($('sx-q').value); } else drawSxCompanies();   // the line of the search is in the language of the page
   drawSxSecond(); drawSxCount(); drawSxHint(); drawSxList(); drawSxGroups(); drawSxChart(); layoutStress();

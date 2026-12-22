@@ -416,8 +416,8 @@ def medicine_map():
 
 def stress():
     key = ''.join(f'<li><i class="{cls}" aria-hidden="true"></i><span data-i18n="{name}">{text}</span></li>' for cls, name, text in (
-        ('mm-on', 'sxKeyGone', 'No pack left'), ('sx-today', 'sxKeyToday', 'Every pack on the shortage list today'), ('sx-one', 'sxKey1', 'Rests on one company'), ('sx-two', 'sxKey2', 'On two'), ('sx-three', 'sxKey3', 'On three or more')))
-    return f'''<div class="pg mm sx"><div class="wrap pg-head"><h1 data-i18n="sxTitle">What if a company stopped delivering?</h1><p class="pg-lead" data-i18n="sxLead">Take a company away and see which medicines in Finland would have no pack left. Each square is one medicine. The paler it is, the fewer companies it rests on.</p><p class="note" data-i18n="sxSafety">This is a calculation from today’s register, not a forecast. It does not tell how likely any company is to stop. A pack that is left here is not necessarily available. This page does not show pharmacy stock.</p></div>
+        ('mm-on', 'sxKeyGone', 'No pack left'), ('sx-today', 'sxKeyToday', 'Every pack on the shortage list today'), ('sx-one', 'sxKey1', 'Rests on one company'), ('sx-two', 'sxKey2', 'On two'), ('sx-three', 'sxKey3', 'On three or more'), ('sx-open', 'sxKeyOpen', 'Not known')))
+    return f'''<div class="pg mm sx"><div class="wrap pg-head"><h1 data-i18n="sxTitle">What if a company stopped delivering?</h1><p class="pg-lead" data-i18n="sxLead">Take a company away and see which medicines in Finland would have no pack left. Each square is one medicine. The paler it is, the fewer companies it rests on.</p><p class="note" data-i18n="sxSafety">This is a calculation from Fimea’s register and shortage list, not a forecast. It does not tell how likely any company is to stop. A pack that is left here is not necessarily available. This page does not show pharmacy stock.</p></div>
 <div class="wrap needs-js"><p class="state" id="loading" data-i18n="rsLoading">Loading…</p><p class="state" id="sx-none" data-i18n="sxUnavailable" hidden>The stress test cannot be shown now. Try again later.</p></div>
 <div class="needs-js" id="sx-app" hidden>
 <div class="wrap"><div class="mm-bar"><button type="button" class="btn" id="sx-play">Play the worst case</button><p class="mm-count"><strong id="sx-n"></strong> <span id="sx-when"></span></p></div>
@@ -428,14 +428,14 @@ def stress():
 <div class="sx-now"><p id="sx-away"></p><p id="sx-together"></p><p class="note" id="sx-imports"></p><button type="button" class="btn-quiet" id="sx-clear" data-i18n="sxClear" hidden>Bring every company back</button></div></div>
 <div class="wrap pg-cols pg-half sx-main">
 <section class="pg-panel" aria-labelledby="sx-companies-title"><h2 id="sx-companies-title" data-i18n="sxCompanies">Companies</h2><p class="note" id="sx-companies-note"></p>
-<div class="mm-find"><label for="sx-q" data-i18n="sxFind">Find a company or a medicine</label><input type="search" id="sx-q" maxlength="100" autocomplete="off" spellcheck="false"><p class="note" id="sx-found" role="status"></p></div><div id="sx-companies"></div></section>
+<div class="mm-find"><label for="sx-q" data-i18n="sxFind">Find a company or a medicine</label><input type="search" id="sx-q" maxlength="100" autocomplete="off" spellcheck="false"><p class="note" id="sx-found" role="status"></p><div id="sx-medicines"></div></div><div id="sx-companies"></div></section>
 <section class="pg-panel" id="sx-list"></section>
 </div>
 <div class="wrap"><section class="pg-panel" aria-labelledby="sx-chart-title"><h2 id="sx-chart-title" data-i18n="sxChartTitle">It matters which companies</h2><p id="sx-chart-text"></p><div id="sx-chart" class="tr-chart"></div>
 <details class="data-table"><summary id="sx-table-title" data-i18n="tableToggle">Show the chart data as a table</summary><div id="sx-table" role="region" aria-labelledby="sx-table-title" tabindex="0"></div></details></section></div>
 <div class="wrap pg-cols pg-half">
 <section class="pg-sec" aria-labelledby="sx-second-title"><h2 id="sx-second-title" data-i18n="sxSecondTitle">A second company is not always a second source</h2><p id="sx-second"></p>
-<fieldset class="sx-count"><label><input type="checkbox" id="sx-maker"><span data-i18n="sxMaker">Count a parallel import as a pack of the company whose product it is</span></label><p class="note" data-i18n="sxMakerNote">A parallel importer buys the same product in another country. If the product itself runs out, the import can run out too.</p></fieldset></section>
+<fieldset class="sx-count"><label><input type="checkbox" id="sx-maker"><span data-i18n="sxMaker">Count a parallel import as a pack of the company that sells the same product directly</span></label><p class="note" data-i18n="sxMakerNote">This is an assumption. The data does not name the company whose product an import is, so it is matched by trade name, ATC code, form and strength. An import without one clear match stays with its importer. If the product itself runs out, the import can run out too.</p></fieldset></section>
 <section class="pg-sec" aria-labelledby="sx-groups-title"><h2 id="sx-groups-title" data-i18n="byGroup">By medicine group</h2><p class="note" id="sx-groups-note"></p>
 <table class="tr-table"><thead><tr><th scope="col" data-i18n="mmGroup">Medicine group</th><th scope="col" class="pg-n" data-i18n="sxThGone">No pack left</th><th scope="col" class="pg-n" data-i18n="sxThOne">On one company</th><th scope="col" class="pg-n" data-i18n="sxThAll">All</th></tr></thead><tbody id="sx-groups"></tbody></table></section>
 </div>
