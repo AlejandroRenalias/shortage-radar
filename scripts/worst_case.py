@@ -2,7 +2,7 @@
 
 A medicine here is the set of the companies that have a pack of it. It is lost when all of them are away. Finding the k companies that lose the
 most medicines is a hard problem (the densest k-subhypergraph), and adding the next worst company to the worst ones so far does not solve it:
-companies that are each other's only alternatives lose little one by one and much together. So `worst_sets` searches, and then proves.
+companies that have packs of the same medicines lose little one by one and much together. So `worst_sets` searches, and then proves.
 
 - The search starts from the best set of k - 1 companies and exchanges one company at a time while that loses more medicines.
 - The proof is an upper limit that holds for every set. Each medicine divides its weight among its companies in any way; a set that loses the

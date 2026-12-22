@@ -370,5 +370,131 @@
     "kind": "warning",
     "text": "Fimean saatavuushäiriötiedosto on muuttunut viimeksi 21.12.2026, yli 2 päivää sitten. Lista voi olla vanhentunut. Fimean perusrekisterin päiväys on 18.12.2026, yli 2 päivää sitten. Tiedot vaihtokelpoisista valmisteista voivat olla vanhentuneita. Aineisto on tarkistettu yli 3 päivää sitten.",
     "reason": "The same old-data warning, with the shortage file and capture parts unchanged; only the register sentence is new."
+  },
+  {
+    "page": "stress.html",
+    "kind": "button",
+    "text": "Näytä kaikki 228",
+    "reason": "The page had more explanation than a phone can hold. The medicines without a pack are now one list, with the EU critical ones first, so there is one button fewer."
+  },
+  {
+    "page": "stress.html",
+    "kind": "button",
+    "text": "Show all 228",
+    "reason": "The page had more explanation than a phone can hold. The medicines without a pack are now one list, with the EU critical ones first, so there is one button fewer."
+  },
+  {
+    "page": "stress.html",
+    "kind": "field",
+    "text": "Count a parallel import as a pack of the company whose product it is *",
+    "reason": "The data does not name the company whose product an import is. The choice now says what is counted: the company that sells the same product directly."
+  },
+  {
+    "page": "stress.html",
+    "kind": "field",
+    "text": "Laske rinnakkaistuonti sen yrityksen pakkaukseksi, jonka valmiste se on *",
+    "reason": "The data does not name the company whose product an import is. The choice now says what is counted: the company that sells the same product directly."
+  },
+  {
+    "page": "stress.html",
+    "kind": "field",
+    "text": "Pahin tapaus: montako yritystä otetaan pois",
+    "reason": "The page had more explanation than a phone can hold. The label of the slider now fits one line and names the same thing."
+  },
+  {
+    "page": "stress.html",
+    "kind": "field",
+    "text": "Worst case: how many companies are taken away",
+    "reason": "The page had more explanation than a phone can hold. The label of the slider now fits one line and names the same thing."
+  },
+  {
+    "page": "stress.html",
+    "kind": "warning",
+    "text": "28 medicines with no pack left and 767 on one company, by medicine group.",
+    "reason": "The page had more explanation than a phone can hold. The line has the same numbers in fewer words, and it now also counts the medicines that are not known."
+  },
+  {
+    "page": "stress.html",
+    "kind": "warning",
+    "text": "A parallel importer buys the same product in another country. If the product itself runs out, the import can run out too.",
+    "reason": "The note now says first that the match is an assumption and how it is made. That the import can run out with the product itself is still said."
+  },
+  {
+    "page": "stress.html",
+    "kind": "warning",
+    "text": "Ilman pakkausta 28 lääkettä ja yhden yrityksen varassa 767, lääkeryhmittäin.",
+    "reason": "The page had more explanation than a phone can hold. The line has the same numbers in fewer words, and it now also counts the medicines that are not known."
+  },
+  {
+    "page": "stress.html",
+    "kind": "warning",
+    "text": "Pahin tapaus ei ole arvio. Jokaiselle yritysten määrälle on todistettu, ettei mikään muu yhtä monen yrityksen valinta jättäisi useampaa ilman pakkausta. Toinen valinta voi olla yhtä paha; niistä näytetään yksi.",
+    "reason": "The page had more explanation than a phone can hold. The same statement in fewer words: proven, not estimated, and another choice can be as bad."
+  },
+  {
+    "page": "stress.html",
+    "kind": "warning",
+    "text": "Rinnakkaistuoja ostaa saman valmisteen toisesta maasta. Jos itse valmiste loppuu, tuontikin voi loppua.",
+    "reason": "The note now says first that the match is an assumption and how it is made. That the import can run out with the product itself is still said."
+  },
+  {
+    "page": "stress.html",
+    "kind": "warning",
+    "text": "Testi ei tunne varastoja, esimerkiksi lääkkeiden velvoitevarastoja, eikä erityisluvallisia lääkkeitä. Se ei myöskään tiedä, missä lääke valmistetaan. Yksi tehdas voi valmistaa lääkettä monelle yritykselle, joten todellinen riippuvuus voi olla suurempi.",
+    "reason": "The page had more explanation than a phone can hold. The same limits in fewer words, and the note now also has the limit about how likely a company is to stop."
+  },
+  {
+    "page": "stress.html",
+    "kind": "warning",
+    "text": "The company is the one that markets the pack in Finland, by Kela’s Pharmaceutical Database. Fimea’s register names the licence holder instead, and one company can have many of them. Companies of one corporate group can have separate names here, and they are counted apart.",
+    "reason": "The page had more explanation than a phone can hold. The same definition in fewer words: the marketing company by Kela, not the licence holder, and companies of one corporate group apart."
+  },
+  {
+    "page": "stress.html",
+    "kind": "warning",
+    "text": "The test does not know about stocks, such as Finland’s mandatory reserve supplies, or about medicines with a special permit. It does not know where a medicine is made either. One factory can make a medicine for many companies, so the real dependence can be greater.",
+    "reason": "The page had more explanation than a phone can hold. The same limits in fewer words, and the note now also has the limit about how likely a company is to stop."
+  },
+  {
+    "page": "stress.html",
+    "kind": "warning",
+    "text": "The worst case is not an estimate. For each number of companies it is proven that no other choice of as many companies would leave more without a pack. Another choice can be as bad; one is shown.",
+    "reason": "The page had more explanation than a phone can hold. The same statement in fewer words: proven, not estimated, and another choice can be as bad."
+  },
+  {
+    "page": "stress.html",
+    "kind": "warning",
+    "text": "This is a calculation from today’s register, not a forecast. It does not tell how likely any company is to stop. A pack that is left here is not necessarily available. This page does not show pharmacy stock.",
+    "reason": "The page had more explanation than a phone can hold. The note above the picture keeps its three statements: no forecast, not necessarily available, no pharmacy stock. How likely a company is to stop is now among the limits."
+  },
+  {
+    "page": "stress.html",
+    "kind": "warning",
+    "text": "Tick a company to take it away. The number tells how many medicines rest on it alone after the companies already taken away.",
+    "reason": "The page had more explanation than a phone can hold. The same instruction in fewer words."
+  },
+  {
+    "page": "stress.html",
+    "kind": "warning",
+    "text": "Tämä on laskelma tämän päivän rekisteristä, ei ennuste. Se ei kerro, kuinka todennäköisesti jokin yritys lopettaa. Jäljelle jäävää pakkausta ei välttämättä ole saatavilla. Tämä sivu ei näytä apteekkien varastoja.",
+    "reason": "The page had more explanation than a phone can hold. The note above the picture keeps its three statements: no forecast, not necessarily available, no pharmacy stock. How likely a company is to stop is now among the limits."
+  },
+  {
+    "page": "stress.html",
+    "kind": "warning",
+    "text": "Valitse yritys, niin se otetaan pois. Luku kertoo, montako lääkettä on vain sen varassa, kun jo valitut yritykset puuttuvat.",
+    "reason": "The page had more explanation than a phone can hold. The same instruction in fewer words."
+  },
+  {
+    "page": "stress.html",
+    "kind": "warning",
+    "text": "Where the data does not tell, the pack stays. 26 packs have no company in the data, and they are never taken away. So the numbers are more likely too small than too large.",
+    "reason": "The statement was not true for every pack. The page now has the state \"not known\", counts it, and says that the test can miss a loss."
+  },
+  {
+    "page": "stress.html",
+    "kind": "warning",
+    "text": "Yritys on se, joka markkinoi pakkausta Suomessa Kelan Lääketietokannan mukaan. Fimean rekisteri kertoo sen sijaan myyntiluvan haltijan, ja yhdellä yrityksellä voi olla niitä monta. Saman konsernin yrityksillä voi olla täällä eri nimet, ja ne lasketaan erikseen.",
+    "reason": "The page had more explanation than a phone can hold. The same definition in fewer words: the marketing company by Kela, not the licence holder, and companies of one corporate group apart."
   }
 ]

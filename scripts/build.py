@@ -679,7 +679,7 @@ def build():
     # The stress test (stress.json) (stress.py): checked against current.json just written; whatever happens there, the build goes on.
     try:
         from stress import publish_stress
-        publish_stress(ROOT / 'site', meta, register_packs, release, ROOT / 'data/kanta')
+        publish_stress(ROOT / 'site', meta, register_packs, release, current_vnrs, products, members, ROOT / 'data/kanta')
     except Exception as error:
         print(f'::warning::Stress test not built: {type(error).__name__}: {ascii(str(error))}')
     for name, text in feeds(es, snapshots, history, critical).items():
