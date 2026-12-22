@@ -61,8 +61,9 @@ function suggestionsFor(parsed, rows, entries) {
   // The name is in the register but not with this strength ("Panadol 999 mg"): offer the strengths it has.
   if (parsed.strength) {
     const labels = [];
-    for (const e of all.filter(e => labelMatches(e, {words: parsed.words, strength: ''}))) for (const strength of e.strengths && e.strengths.length ? e.strengths : [e.strength]) if (strength) labels.push(`${e.name} ${strengthText({strength})}`.trim());
-    labels.sort((x, y) => x.localeCompare(y, language, {numeric: true})).forEach(add);
+    for (const e of all.filter(e => labelMatches(e, {words: parsed.words, strength: ''}))) for (const strength of e.strengths && e.strengths.length ? e.strengths : [e.strength]) if (strength) labels.push([(e.substances || '').split(', ').length, `${e.name} ${strengthText({strength})}`.trim()]);
+    // A package with only the typed substance comes before one that combines it with others.
+    labels.sort((x, y) => x[0] - y[0] || x[1].localeCompare(y[1], language, {numeric: true})).forEach(x => add(x[1]));
   }
   // A name that is on or was on the shortage list ranks before a register name that is as near, so a mistyped name never hides a package that is short.
   const near = p => all.map(e => [fuzzyScore(e, p), e]).filter(([score]) => score !== null).map(([score, e]) => [score - (e.NordicArticleNumber ? 0.1 : 0), e]).sort((x, y) => x[0] - y[0] || x[1].name.localeCompare(y[1].name, language));
@@ -70,6 +71,45 @@ function suggestionsFor(parsed, rows, entries) {
   if (!found.length && parsed.strength && !out.size) found = near({words: parsed.words, strength: ''});
   for (const [, e] of found) add(labelOf(e, parsed));
   return [...out.values()].slice(0, SUGGESTED);
+}
+// Near names for a text with more in it than a name and a strength. A word after the strength ("burana 400 mg tabletti") is left out first, because the rest is a label the
+// register has. When nothing is near the whole text, a number written on to the name gets its space ("burana600"), and then the longest run of the typed words that is the
+// beginning of a name is used ("ventoline inhalaatiosumute", "lasten burana"). The name must begin with the run: "orion" is a word of many names and says nothing about one.
+const MOST_WORDS = 8;
+function suggestionsForText(text, rows, entries) {
+  const tokens = text.split(/\s+/).slice(0, MOST_WORDS);
+  const exact = (list, fits = () => true) => {
+    const parsed = parseLabel(list.join(' ')), labels = new Map(), typed = parsed.words.join(' ');
+    const found = [...rows, ...candidates(entries.trade, parsed), ...candidates(entries.substances, parsed)].filter(e => labelMatches(e, parsed) && fits(e));
+    // The name exactly as typed comes first, then packages with one active substance, then the others.
+    const rank = e => fold(e.name) === typed ? 0 : fold(e.name).startsWith(typed) ? 1 : 1 + (e.substances || '').split(', ').length;
+    for (const e of found.map(e => [rank(e), e]).sort((x, y) => x[0] - y[0]).map(x => x[1])) { const label = labelOf(e, parsed); if (!labels.has(fold(label))) labels.set(fold(label), label); }
+    return [...labels.values()].slice(0, SUGGESTED);
+  };
+  const at = tokens.findIndex((t, i) => i > 0 && /^\d/.test(t));
+  for (let k = tokens.length - 1; at > 0 && k > at; k--) { const labels = exact(tokens.slice(0, k)); if (labels.length) return labels; }
+  const near = suggestionsFor(parseLabel(text), rows, [...entries.trade.all, ...entries.substances.all]);
+  if (near.length) return near;
+  const spaced = tokens.flatMap(t => t.replace(/^(\D*\p{L}{3})(\d)/u, '$1 $2').split(' '));
+  if (spaced.length > tokens.length) {
+    const labels = exact(spaced);
+    return labels.length ? labels : suggestionsForText(spaced.join(' '), rows, entries);
+  }
+  // Does the name, or one of its substances, begin with the word? Up to two letters may be missing at the end of a longer word ("ventolin").
+  const begins = word => {
+    const terms = termsFor(fold(word)).filter(term => term.length >= 3);
+    return e => [e.name, ...(e.substances || '').split(', '), ...(e.substance_fi || '').split(' ')].map(fold).some(field => terms.some(term =>
+      (field.startsWith(term) && field.slice(term.length).match(/^[\p{L}\p{N}]*/u)[0].length <= (term.length >= 5 ? 2 : 0))
+      || (field.endsWith('i') && term.startsWith(field.slice(0, -1)) && FI_ENDINGS.includes(term.slice(field.length - 1)))));
+  };
+  for (let size = tokens.length - 1; size > 0; size--) {
+    const runs = [];
+    for (let from = 0; from + size <= tokens.length; from++) if (!/^\d/.test(tokens[from])) runs.push(exact(tokens.slice(from, from + size), begins(tokens[from])));
+    // Two runs of the same length take turns, so neither hides the other.
+    const labels = Array.from({length: SUGGESTED}, (_, i) => runs.map(run => run[i])).flat().filter(Boolean);
+    if (labels.length) return [...new Set(labels)].slice(0, SUGGESTED);
+  }
+  return [];
 }
 // What to show for a typed name: the packages on the list now, then the packages that left it, then the register names that were never on the list.
 // A typed label is exact when each word starts a word of a name or substance and the strength, if typed, is exactly one the entry has (normalizeStrength in lib.js).
@@ -98,7 +138,7 @@ function answerFor(text, now, past, names, pastFailed = false) {
   // A package number is looked up in the list and the earlier lists only. The name index has no numbers, so a miss says nothing about the register.
   if (!items.length && vnr) return [{state: pastFailed ? 'vnrunchecked' : 'vnrnotfound'}];
   if (!items.length) {
-    const labels = suggestionsFor(parsed, [...now, ...ended], [...entries.trade.all, ...entries.substances.all]);
+    const labels = suggestionsForText(q, [...now, ...ended], entries);
     if (labels.length) items.push({state: 'suggest', labels});
   }
   return items.length ? items : [{state: names ? 'notfound' : 'unchecked'}];

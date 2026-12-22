@@ -163,6 +163,61 @@ test('a strength matches exactly or not at all: "Burannagel 5 mg" never shows 50
   assert.equal(vm.runInContext("fuzzyMatches({name:'Buranagel', strength:'50 mg/g'}, 'burannagel 50 mg/g')", env), true);
 });
 
+test('a name with an extra word or a missing space gets "Did you mean", never "we did not find this name"', () => {
+  const [env] = patientEnv();
+  const idx = {names: ['Burana|400 mg|600 mg', 'Burana sitruuna|400 mg', 'Ventoline|0.1 mg/annos', 'Ventoline Evohaler|0.1 mg/annos', 'Thyroxin|100 mikrog', 'B12-Vitamiini|1 mg'], substances: ['Levothyroxine sodium']};
+  const ask = q => plain(vm.runInContext(`answerFor(${JSON.stringify(q)}, [], [], ${JSON.stringify(idx)})`, env));
+  const labels = q => { const items = ask(q); assert.deepEqual(items.map(i => i.state), ['suggest'], q); return items[0].labels.map(x => x.replace(/\u00a0/g, ' ')); };
+  // The name exactly as typed comes first.
+  assert.deepEqual(labels('burana 400mg tabletti'), ['Burana 400 mg', 'Burana sitruuna 400 mg']);
+  assert.deepEqual(labels('Burana 400 mg depot tabletit'), ['Burana 400 mg', 'Burana sitruuna 400 mg']);
+  assert.deepEqual(labels('burana600'), ['Burana 600 mg']);
+  assert.deepEqual(labels('burana600mg'), ['Burana 600 mg']);
+  assert.deepEqual(labels('Ventoline inhalaatiosumute'), ['Ventoline', 'Ventoline Evohaler']);
+  assert.equal(labels('thyroxin 100 mikrogrammaa tabletti').length, 1);
+  // The extra word may come first. A word that is inside many names ("Orion") or that starts a longer word ("Lääkehappi") offers none of them.
+  idx.names.push('Galantamin Orion|16 mg', 'Lääkehappi Awo', 'Lasten Barn Multi-Tabs', 'Solu-Medrol|500 mg', 'A-Pen|500 mg');
+  assert.deepEqual(labels('orion burana 400 mg'), ['Burana 400 mg', 'Burana sitruuna 400 mg']);
+  assert.deepEqual(labels('lääke burana'), ['Burana', 'Burana sitruuna']);
+  assert.deepEqual(labels('lasten burana'), ['Lasten Barn Multi-Tabs', 'Burana', 'Burana sitruuna']);
+  assert.deepEqual(labels('ventolin suihke'), ['Ventoline', 'Ventoline Evohaler']);
+  assert.deepEqual([labels('Solu-Medrol500 mg'), labels('A-Pen500mg')], [['Solu-Medrol 500 mg'], ['A-Pen 500 mg']]);
+  // A strength that the name does not have is never offered, and a text that starts with no name of the register is still not found.
+  assert.ok(!labels('burana800').some(x => x.includes('800')));
+  for (const q of ['orion tabletti', 'xyzzy foo', 'abc 12']) assert.deepEqual(ask(q).map(i => i.state), ['notfound'], q);
+  // The everyday name of levothyroxine finds it.
+  assert.deepEqual(ask('tyroksiini').map(i => i.e.name), ['Levothyroxine sodium']);
+});
+
+test('vitamin D is found under both spellings of the register, whichever one is typed', () => {
+  const [env] = patientEnv();
+  const list = ['Calcium carbonate, Cholecalciferol concentrate (powder form)', 'Colecalciferol'].map((substances, i) => ({NordicArticleNumber: '00000' + (i + 1), name: 'Example ' + i, strength: '', substances}));
+  const idx = {names: [], substances: ['Cholecalciferol', 'Colecalciferol']};
+  for (const q of ['colecalciferol', 'cholecalciferol', 'cholecalciferoli', 'cholecalciferolum', 'colecalciferolia', 'kolekalsiferoli', 'kolekalsiferolia', 'd-vitamiini', 'D-vitamiinia'])
+    assert.deepEqual(plain(vm.runInContext(`answerFor(${JSON.stringify(q)}, ${JSON.stringify(list)}, [], ${JSON.stringify(idx)})`, env)).map(i => i.state), ['shortage', 'shortage'], q);
+});
+
+test('one substance that the register writes in two ways is found under its Finnish name', () => {
+  const [env] = patientEnv();
+  for (const [q, ...substances] of [['glyseryylitrinitraatti', 'Glyceryl trinitrate', 'Glycerol trinitrate'], ['nitroglyseriinia', 'Glyceryl trinitrate', 'Glycerol trinitrate'],
+    ['siprofloksasiini', 'Ciprofloxacin', 'Ciprifloxacin lactate'], ['skopolamiini', 'Scopolamine', 'Hyoscine hydrobromide'], ['simetikoni', 'Simethicone', 'Simeticone']]) {
+    const list = substances.map((s, i) => ({NordicArticleNumber: '00000' + (i + 1), name: 'Example ' + i, strength: '', substances: s}));
+    assert.deepEqual(plain(vm.runInContext(`answerFor(${JSON.stringify(q)}, ${JSON.stringify(list)}, [], ${JSON.stringify({names: [], substances})})`, env)).map(i => i.state), ['shortage', 'shortage'], q);
+  }
+  // Butylscopolamine is another medicine.
+  assert.equal(vm.runInContext(`searchMatches({name: 'Buscopan', substances: 'Hyoscine butylbromide'}, 'skopolamiini')`, env), false);
+});
+
+test('the list search takes the form of the package beside the name', () => {
+  const [env] = patientEnv();
+  const row = {name: 'Quetiapine Teva', strength: '25 mg', substances: 'Quetiapine fumarate', substance_fi: 'ketiapiini', form: 'tabletti, kalvopäällysteinen', pack_label: {en: '100 tablets', fi: '100 tablettia'}};
+  const hit = (q, e = row) => vm.runInContext(`searchMatches(${JSON.stringify(e)}, ${JSON.stringify(q)})`, env);
+  for (const q of ['ketiapiini 25 mg tabletti', 'ketiapiini tabletit', 'quetiapine 25 mg tablets', 'Quetiapine Teva 25mg tabletteja']) assert.equal(hit(q), true, q);
+  assert.equal(hit('quetiapine depottabletti'), false, 'another form of the same medicine');
+  assert.equal(hit('ketiapiini tabletti', {...row, form: 'depottabletti', pack_label: null}), true, 'a compound word for the form');
+  for (const q of ['ketiapiini kapseli', 'ketiapiini 50 mg tabletti', 'tabletti', 'tabletti kalvopäällysteinen', 'oksikodoni tabletti']) assert.equal(hit(q), false, q);
+});
+
 test('a label that is in the register is never called absent: "Panadol 500 mg" has its card, a strength it lacks gets "Did you mean"', () => {
   const [env] = patientEnv();
   assert.equal(rshow(rans(env, 'Panadol 500 mg')), 'registered:Panadol 500 mg');
