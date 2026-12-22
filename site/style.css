@@ -33,8 +33,9 @@ html.i18n-pending body{animation:reveal-fallback 0s 2s both}@keyframes reveal-fa
 }
 html{scrollbar-gutter:stable}
 *{box-sizing:border-box}
-main{display:block;min-height:100vh;min-height:100svh}
-main p{overflow-wrap:break-word}
+/* Set on main and not on its paragraphs, so that a container with its own overflow-wrap keeps it. The hidden header row of the shortage list on a phone is 1px wide: there a break would only add height. */
+main{display:block;min-height:100vh;min-height:100svh;overflow-wrap:break-word}
+.short-table thead{overflow-wrap:normal}
 html[data-page="404"] main{min-height:0}
 body{margin:0;padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom))}
 h1,h2,h3{font-family:var(--head);color:var(--ink);line-height:1.2;margin:0;font-weight:600;letter-spacing:-.008em;text-wrap:balance}
@@ -509,7 +510,7 @@ html:not([lang="fi"]) .l-fi-only{display:none}
 
 /* Dates as two columns: the static medicine pages (laake/, scripts/pilot_pages.py). The home page sets its own under .pt below. */
 .pt-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3);align-items:start;padding:var(--s2) 0}
-.pt-dates dt{color:var(--muted);font-size:.9375rem}
+.pt-dates dt{color:var(--muted);font-size:.9375rem;overflow-wrap:normal}
 .pt-dates dd{margin:0;color:var(--ink);font-weight:500;overflow-wrap:anywhere}
 
 /* Group page: one group of interchangeable packages. Facts only, in neutral colours: no level is coloured as good or bad. */
@@ -1016,7 +1017,7 @@ html[data-page="index"] .stale p{font-weight:700}
 .pt-shortage .pt-state{font-weight:400}
 .pt .pt-dates{gap:var(--s4);padding:0}
 .pt .pt-dates>div{display:flex;flex-direction:column;justify-content:space-between;height:100%}
-.pt .pt-dates dt{font-size:16px;color:var(--muted)}
+.pt .pt-dates dt{font-size:16px;color:var(--muted);overflow-wrap:break-word}
 .pt .pt-dates dd{font-weight:400}
 .pt-open{justify-self:start;display:inline-flex;align-items:center;min-height:44px}
 .pt-next{color:var(--ink)}
