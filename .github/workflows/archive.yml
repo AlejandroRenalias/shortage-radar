@@ -25,7 +25,8 @@ jobs:
     needs: freshness
     if: always() && !cancelled()
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # 20 minutes for the archive, 5 for the daily register copy after it, and a margin: a slow copy cannot cut the job, which would stop the deployment.
+    timeout-minutes: 30
     permissions:
       contents: write
       deployments: read
@@ -92,18 +93,6 @@ jobs:
           TZ: Europe/Helsinki
           LEDGER_DAY: ${{ steps.check.outputs.date }}
         run: python scripts/counts.py
-      - name: Record the daily register copy
-        # Adds a small copy of the register to data/register-history/, once for each run date of the register. Fimea replaces its file, so a day that is not
-        # recorded is lost. A failure here stops nothing; the alert job opens the register-history entry.
-        # The condition is the status that fetch_register.py writes once a checked register and its metadata are on disk: `ok` (downloaded) or `fallback` (the
-        # committed copy). The outcome of that step is not used: it is also a failure when only the triage counts failed. With no register this step is skipped.
-        id: register_history
-        if: steps.register.outputs.register_status == 'ok' || steps.register.outputs.register_status == 'fallback'
-        continue-on-error: true
-        timeout-minutes: 5
-        env:
-          TZ: Europe/Helsinki
-        run: python scripts/register_history.py
       - name: Check the Kanta release for pack sizes
         # Whether the saved Kanta release can be used today (scripts/pack_size.py). It only reads. A failure stops nothing: the pack-size
         # values are then `unknown`, and the alert job opens the kanta-pack-size entry.
@@ -201,19 +190,6 @@ jobs:
             fi
           fi
           # register copy guard end
-          # register history guard start
-          # A committed register day is never changed or deleted: whatever happened to it in this run is undone. A new file whose day cannot be rebuilt, or
-          # whose check does not finish, is removed, never staged. Temporary files are never staged.
-          rm -f data/register-history/.tmp-*
-          git ls-files --modified data/register-history | while read -r f; do git checkout -- "$f"; done
-          git ls-files --others data/register-history | while read -r f; do
-            if ! python scripts/register_history.py --check "$f"; then
-              echo "::error::$f is not a usable register day and is not committed"
-              rm -f "$f"
-            fi
-          done
-          if [ -d data/register-history ]; then git add data/register-history; fi
-          # register history guard end
           # `changed` (which asks for a GitHub Pages deployment) means changed data, not the check date alone.
           data_changed=false
           git diff --cached --quiet || data_changed=true
@@ -248,6 +224,40 @@ jobs:
             fi
           fi
           echo "current=$current" >> "$GITHUB_OUTPUT"
+      - name: Record the daily register copy
+        # Adds a small copy of the register to data/register-history/, once for each run date of the register. Fimea replaces its file, so a day that is not
+        # recorded is lost. It is the last step, in a working tree of its own: the archive is already pushed, and no file or conflict of this step can reach it.
+        # Its outcome is the alert: a failure when the recording, the check of the new file or the push failed, or when a recorded day is damaged.
+        # The condition is the status that fetch_register.py writes once a checked register and its metadata are on disk: `ok` (downloaded) or `fallback` (the
+        # committed copy). The outcome of that step is not used: it is also a failure when only the triage counts failed. With no register this step is skipped.
+        id: register_history
+        if: steps.register.outputs.register_status == 'ok' || steps.register.outputs.register_status == 'fallback'
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          TZ: Europe/Helsinki
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          copy="$RUNNER_TEMP/register-history"
+          git worktree add --quiet --detach "$copy"
+          for attempt in 1 2 3; do
+            # Each attempt starts from the newest commit, with the days that are there. Nothing is rebased, so a day cannot get a second file.
+            git fetch --quiet origin "$GITHUB_REF_NAME"
+            git -C "$copy" reset --quiet --hard "$(git rev-parse FETCH_HEAD)"
+            failed=0
+            python scripts/register_history.py --folder "$copy/data/register-history" || failed=1
+            new=$(git -C "$copy" ls-files --others --exclude='.tmp-*' -- data/register-history)
+            if [ -z "$new" ]; then exit "$failed"; fi
+            # Read back from the disk. A file that cannot be used stops the step here, and nothing is committed.
+            python scripts/register_history.py --check "$copy/$new"
+            git -C "$copy" add -- "$new"
+            # The push starts a Cloudflare Pages build: the message must never have a skip marker such as [skip ci].
+            git -C "$copy" commit --quiet -m "Record the basic register of $(basename "$new" | cut -c1-10)"
+            if git push origin "$(git -C "$copy" rev-parse HEAD):refs/heads/$GITHUB_REF_NAME"; then exit "$failed"; fi
+          done
+          echo '::error::The register of the day was recorded but not pushed'
+          exit 1
   deploy:
     # An unavailable or empty freshness lookup forces this run's deploy; it does not retry itself.
     if: always() && !cancelled() && github.ref == 'refs/heads/main' && needs.archive.result == 'success' && (needs.archive.outputs.changed == 'true' || needs.archive.outputs.checked != needs.freshness.outputs.last_checked || needs.archive.outputs.pages_current != 'true')
@@ -333,7 +343,7 @@ jobs:
               invalid) PIPELINE=register-new-invalid RESULT=failure python scripts/pipeline_alert.py; PIPELINE=register-new-ready RESULT=success python scripts/pipeline_alert.py ;;
               none) PIPELINE=register-new-ready RESULT=success python scripts/pipeline_alert.py; PIPELINE=register-new-invalid RESULT=success python scripts/pipeline_alert.py ;;
             esac
-            # A register day that was not recorded, or a recorded day that cannot be rebuilt, opens the entry; a skipped or cancelled step leaves it as it is.
+            # A register day that was not recorded or not pushed, or a recorded day that cannot be used, opens the entry; a skipped or cancelled step leaves it as it is.
             if [ '${{ needs.archive.outputs.register_history }}' = failure ]; then PIPELINE=register-history RESULT=failure python scripts/pipeline_alert.py; fi
             if [ '${{ needs.archive.outputs.register_history }}' = success ]; then PIPELINE=register-history RESULT=success python scripts/pipeline_alert.py; fi
             # A date that could not be stored leaves the Cloudflare Pages site with an old check date; a skipped step changes nothing.

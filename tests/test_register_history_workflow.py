@@ -1,5 +1,6 @@
-"""The daily register copy in the archive workflow: the step, the guard in the commit step, the job output and the alert entry."""
+"""The daily register copy in the archive workflow: the step after the archive is pushed, the job output and the alert entry."""
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -22,7 +23,6 @@ from test_pipeline_integrity import need_bash, run_block, workflow
 
 STEP = 'Record the daily register copy'
 HISTORY = 'data/register-history'
-SHELLS = [['-e'], ['-eo', 'pipefail']]
 
 
 def step(name):
@@ -35,13 +35,16 @@ def condition(status):
     return eval(text.replace('steps.register.outputs.register_status', repr(status)).replace('||', 'or'), {})
 
 
-def test_the_step_follows_the_counts_and_cannot_stop_the_job():
+def test_the_step_is_the_last_one_and_cannot_stop_the_job():
     names = re.findall(r'^      - name: (.+)$', job('archive'), re.M)
-    assert names[names.index('Record daily counts') + 1] == STEP
-    assert names.index(STEP) < names.index('Validate the daily ledger') < names.index('Commit changes')
+    assert names[-1] == STEP and names.index('Commit changes') < names.index(STEP)
     lines = [line.strip() for line in step(STEP).splitlines()]
-    for line in ('id: register_history', 'continue-on-error: true', 'timeout-minutes: 5', 'TZ: Europe/Helsinki', 'run: python scripts/register_history.py'):
+    for line in ('id: register_history', 'continue-on-error: true', 'timeout-minutes: 5', 'TZ: Europe/Helsinki'):
         assert line in lines
+    # The archive keeps its 20 minutes: the 5 of this step come on top.
+    assert int(re.search(r'^    timeout-minutes: (\d+)$', job('archive'), re.M)[1]) >= 25
+    # No other step of the job knows of the copy.
+    assert 'register-history' not in job('archive').split(f'- name: {STEP}\n')[0] and 'register_history.py' not in job('archive').split(f'- name: {STEP}\n')[0]
     # Only the job output reads the result of the step.
     assert [line.strip() for line in workflow('archive.yml').splitlines() if 'steps.register_history' in line] == ['register_history: ${{ steps.register_history.outcome }}']
 
@@ -68,142 +71,146 @@ def test_the_condition_does_not_read_the_outcome_of_the_register_step():
     assert condition('') is False  # the fetch was cut before it reported anything
 
 
-def add_day(work, day):
-    """Record a register with this run date as the workflow does, with the real script. Returns the new file."""
-    before = set((work / HISTORY).glob('*'))
+def use(work, day, name='Alfa'):
+    """Put the register of a run date in place, as the register step does."""
     (work / 'data/source').mkdir(parents=True, exist_ok=True)
-    (work / 'data/source/register.xml').write_bytes(register(day))
+    (work / 'data/source/register.xml').write_bytes(register(day).replace(b'</Perusrekisteri>', f'<!-- {name} --></Perusrekisteri>'.encode()))
     (work / 'data/source/register-metadata.json').write_text(json.dumps({'register_last_modified': 'x', 'register_date': day, 'register_file': OLD}), encoding='utf-8')
-    subprocess.run([sys.executable, 'scripts/register_history.py'], cwd=work, check=True, capture_output=True)
-    added = set((work / HISTORY).glob('*')) - before
-    assert len(added) == 1
-    return added.pop()
-
-
-def copy_scripts(work):
-    shutil.copytree(ROOT / 'scripts', work / 'scripts', ignore=shutil.ignore_patterns('__pycache__'), dirs_exist_ok=True)
 
 
 @pytest.fixture
-def work(tmp_path):
-    """A repository with the scripts and one commit."""
+def work(remote):  # noqa: F811
+    """The checkout of the job, with the scripts, and a remote that has a README and two recorded days."""
     need_bash()
-    git(tmp_path, 'init', '-q')
-    for key, value in (('user.email', 'a@b.c'), ('user.name', 'a'), ('core.autocrlf', 'false')):
-        git(tmp_path, 'config', key, value)
-    copy_scripts(tmp_path)
-    (tmp_path / 'data').mkdir()
-    (tmp_path / 'data/triage-counts.json').write_text('[]\n', encoding='utf-8')
-    git(tmp_path, 'add', 'data')
-    git(tmp_path, 'commit', '-q', '-m', 'base')
-    return tmp_path
+    seed = clone(remote, 'days')
+    shutil.copytree(ROOT / 'scripts', seed / 'scripts', ignore=shutil.ignore_patterns('__pycache__'), dirs_exist_ok=True)
+    (seed / '.gitignore').write_text('data/source/register*\n__pycache__/\n', encoding='utf-8')
+    (seed / HISTORY).mkdir()
+    (seed / HISTORY / 'README.md').write_text('What the files are.\n', encoding='utf-8')
+    for day in ('2026-12-01', '2026-12-02'):
+        use(seed, day)
+        subprocess.run([sys.executable, 'scripts/register_history.py'], cwd=seed, check=True, capture_output=True)
+    git(seed, 'add', '-A')
+    git(seed, 'commit', '-q', '-m', 'days')
+    git(seed, 'push', '-q', 'origin', 'HEAD:main')
+    folder = clone(remote, 'job')
+    use(folder, '2026-12-03')
+    return folder
 
 
-@pytest.fixture
-def recorded(work):
-    """The same repository with a README and three committed days: two whole copies and a change file."""
-    days = [add_day(work, day).name for day in ('2026-11-30', '2026-12-01', '2026-12-02')]
-    assert days == ['2026-11-30.xml.xz', '2026-12-01.xml.xz', '2026-12-02.jsonl']
-    (work / HISTORY / 'README.md').write_text('What the files are.\n', encoding='utf-8')
-    git(work, 'add', HISTORY)
-    git(work, 'commit', '-q', '-m', 'days')
-    return work
+def record_step(work, before=''):
+    """Run the step as the workflow does. `before` is shell code that goes first."""
+    python = f'python() {{ "{Path(sys.executable).as_posix()}" "$@"; }}\n'
+    script = work.parent / 'record.sh'
+    script.write_bytes((python + before + '\n' + run_block(workflow('archive.yml'), STEP)).encode('utf-8'))
+    shutil.rmtree(work.parent / 'temp', ignore_errors=True)
+    (work.parent / 'temp').mkdir()
+    git(work, 'worktree', 'prune')
+    env = dict(os.environ, RUNNER_TEMP=(work.parent / 'temp').as_posix(), GITHUB_REF_NAME='main')
+    return subprocess.run([need_bash(), '--noprofile', '--norc', '-e', script.as_posix()], cwd=work, env=env, capture_output=True, text=True)
 
 
-def contents(work):
-    return {p.name: p.read_bytes() for p in (work / HISTORY).iterdir()}
+def on_main(work):
+    """{name: content} of the recorded days on the remote."""
+    bare = work.parent / 'remote.git'
+    return {name.rsplit('/', 1)[1]: subprocess.run(['git', 'show', f'main:{name}'], cwd=bare, capture_output=True, check=True).stdout
+            for name in git(bare, 'ls-tree', '-r', '--name-only', 'main', HISTORY).split()}
 
 
-def guard(work, shell, python=None):
-    """Run the guard of the commit step. `python` is the body of a shell function that stands for the check; without it the real script runs."""
-    block = run_block(workflow('archive.yml'), 'Commit changes')
-    block = block[block.index('# register history guard start'):block.index('# register history guard end')]
-    python = python or f'"{Path(sys.executable).as_posix()}" "$@"'
-    return subprocess.run([need_bash(), '--noprofile', '--norc', *shell, '-c', f'python() {{ {python}; }}\n{block}\necho "guard done"\n'], cwd=work, capture_output=True, text=True)
+def head(work):
+    return git(work.parent / 'remote.git', 'rev-parse', 'main')
 
 
-def staged(work):
-    return dict(line.split('\t')[::-1] for line in git(work, 'diff', '--cached', '--name-status').splitlines())
+DAYS = ['2026-12-01.xml.xz', '2026-12-02.jsonl', 'README.md']
 
 
-@pytest.mark.parametrize('shell', SHELLS)
-def test_the_guard_stages_only_a_new_day_that_can_be_rebuilt(recorded, shell):
-    days, before = recorded / HISTORY, contents(recorded)
-    good = add_day(recorded, '2026-12-03')
-    before[good.name] = good.read_bytes()
-    # Two new files that were cut, a temporary file, a committed day that was cut (the new day is built on it), one with a line more and one deleted.
-    (days / '2026-12-04.jsonl').write_bytes(good.read_bytes().replace(b'2026-12-03', b'2026-12-04')[:-20])
-    (days / '2026-12-05.xml.xz').write_bytes(before['2026-12-01.xml.xz'][:100])
-    (days / '.tmp-2026-12-06.jsonl').write_bytes(b'x')
-    (days / '2026-12-01.xml.xz').write_bytes(b'cut')
-    (days / '2026-12-02.jsonl').write_bytes(before['2026-12-02.jsonl'] + b'[0,1,[]]\n')
-    (days / '2026-11-30.xml.xz').unlink()
-    done = guard(recorded, shell)
-    assert done.returncode == 0 and done.stdout.endswith('guard done\n'), done.stdout + done.stderr
-    assert staged(recorded) == {f'{HISTORY}/{good.name}': 'A'}
-    assert contents(recorded) == before  # the README too
-    refused = re.findall(r'^::error::(\S+) is not a usable register day and is not committed$', done.stdout, re.M)
-    assert refused == [f'{HISTORY}/2026-12-04.jsonl', f'{HISTORY}/2026-12-05.xml.xz']
-
-
-@pytest.mark.parametrize('shell', SHELLS)
-def test_the_guard_checks_new_files_only(recorded, shell):
-    done = guard(recorded, shell, 'echo "check $*"')
-    assert done.returncode == 0 and done.stdout == 'guard done\n' and staged(recorded) == {}
-    add_day(recorded, '2026-12-03')
-    done = guard(recorded, shell, 'echo "check $*"')
-    assert done.stdout == f'check scripts/register_history.py --check {HISTORY}/2026-12-03.jsonl\nguard done\n'
-
-
-@pytest.mark.parametrize('shell', SHELLS)
-def test_a_deleted_folder_comes_back(recorded, shell):
-    before = contents(recorded)
-    shutil.rmtree(recorded / HISTORY)
-    assert guard(recorded, shell).returncode == 0
-    assert staged(recorded) == {} and contents(recorded) == before
-
-
-@pytest.mark.parametrize('shell', SHELLS)
-@pytest.mark.parametrize('exists', [False, True])
-def test_the_guard_does_nothing_without_a_folder_or_with_an_empty_one(work, shell, exists):
-    if exists:
-        (work / HISTORY).mkdir()
-    done = guard(work, shell, 'echo "check $*"')
-    assert done.returncode == 0 and done.stdout == 'guard done\n', done.stderr
-    assert staged(work) == {} and (work / HISTORY).exists() is exists
-
-
-@pytest.mark.parametrize('shell', SHELLS)
-@pytest.mark.parametrize('crash', ['return 137', f'"{Path(sys.executable).as_posix()}" -c "raise MemoryError"'])
-def test_a_crash_of_the_check_removes_the_new_day_and_goes_on(recorded, shell, crash):
-    before = contents(recorded)
-    add_day(recorded, '2026-12-03')
-    done = guard(recorded, shell, crash)
-    assert done.returncode == 0 and done.stdout.endswith('guard done\n') and '::error::' in done.stdout
-    assert staged(recorded) == {} and contents(recorded) == before
-
-
-@pytest.mark.parametrize('check_works', [True, False])
-def test_the_shortage_data_is_pushed_whatever_the_check_says(remote, check_works):  # noqa: F811
-    """The whole commit step against a real remote. Without the script the check cannot even start."""
-    job_folder = clone(remote, 'job')
-    copy_scripts(job_folder)
-    day = add_day(job_folder, '2026-11-02').relative_to(job_folder).as_posix()
-    (job_folder / 'data/snapshots/2026-11-02.txt').write_text('y\n', encoding='utf-8')
-    if not check_works:
-        (job_folder / 'scripts/register_history.py').unlink()
-    output, done = commit_step(job_folder)
+def test_the_new_day_is_pushed_in_a_commit_of_its_own_and_the_checkout_stays_as_it_was(work):
+    before, tree = on_main(work), (git(work, 'rev-parse', 'HEAD'), git(work, 'status', '--porcelain'))
+    done = record_step(work)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert output == ['changed=true']
-    pushed = git(remote / 'remote.git', 'ls-tree', '-r', '--name-only', 'main', 'data').split()
-    assert 'data/snapshots/2026-11-02.txt' in pushed and (day in pushed) is check_works
-    assert (f'::error::{day} is not a usable register day' in done.stdout) is not check_works
+    after = on_main(work)
+    assert sorted(after) == sorted([*DAYS, '2026-12-03.jsonl']) and {k: after[k] for k in before} == before
+    log = git(work.parent / 'remote.git', 'log', '-1', '--format=%B', '--name-only', 'main')
+    assert log.split('\n')[0] == 'Record the basic register of 2026-12-03' and log.split()[-1] == f'{HISTORY}/2026-12-03.jsonl'
+    assert len(git(work.parent / 'remote.git', 'log', '-1', '--format=', '--name-only', 'main').split()) == 1
+    assert not any(marker in log.lower() for marker in ('skip', 'no ci'))
+    assert (git(work, 'rev-parse', 'HEAD'), git(work, 'status', '--porcelain')) == tree
+    # A later run of the day adds no commit.
+    tip = head(work)
+    assert record_step(work).returncode == 0 and head(work) == tip
 
 
-def test_the_guard_runs_before_the_test_for_changed_data():
-    block = run_block(workflow('archive.yml'), 'Commit changes')
-    assert block.index('# register history guard end') < block.index('data_changed=false')
-    assert block.count(HISTORY) == block[block.index('# register history guard start'):block.index('# register history guard end')].count(HISTORY)
+def test_a_push_that_comes_too_late_starts_again_from_the_newer_commit(work):
+    other = clone(work.parent, 'other')
+    (other / 'note.txt').write_text('x\n', encoding='utf-8')
+    git(other, 'add', 'note.txt')
+    git(other, 'commit', '-q', '-m', 'other')
+    # The other commit lands between the first fetch and the first push.
+    race = f'git() {{ if [ "$1" = push ] && [ ! -e ../raced ]; then touch ../raced; command git -C "{other.as_posix()}" push -q origin HEAD:main; fi; command git "$@"; }}'
+    done = record_step(work, race)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert '2026-12-03.jsonl' in on_main(work)
+    assert git(work.parent / 'remote.git', 'log', '-2', '--format=%s', 'main').split('\n')[:2] == ['Record the basic register of 2026-12-03', 'other']
+
+
+@pytest.mark.parametrize('suffix', ['jsonl', 'xml.xz'])
+@pytest.mark.parametrize('same', [True, False])
+def test_a_day_that_another_run_recorded_first_never_gets_a_second_file(work, suffix, same):
+    """An add/add conflict, or two files of one day, in a rebase. Here there is none: the attempt starts again and finds the day."""
+    other = clone(work.parent, 'other')
+    use(other, '2026-12-03')
+    if not same:
+        path = other / 'data/source/register.xml'
+        path.write_bytes(re.sub(rb'<Kaupan>1', b'<Kaupan>0', path.read_bytes(), count=1))
+    if suffix == 'xml.xz':
+        (other / HISTORY / '2026-12-02.jsonl').unlink()
+        (other / HISTORY / '2026-12-01.xml.xz').unlink()
+    subprocess.run([sys.executable, 'scripts/register_history.py'], cwd=other, capture_output=True)
+    git(other, 'add', f'{HISTORY}/2026-12-03.{suffix}')
+    git(other, 'commit', '-q', '-m', 'other')
+    race = f'git() {{ if [ "$1" = push ] && [ ! -e ../raced ]; then touch ../raced; command git -C "{other.as_posix()}" push -q origin HEAD:main; fi; command git "$@"; }}'
+    done = record_step(work, race)
+    assert sorted(on_main(work)) == sorted([*DAYS, f'2026-12-03.{suffix}'])
+    assert git(work.parent / 'remote.git', 'log', '-1', '--format=%s', 'main') == 'other\n'
+    assert (done.returncode == 0) is same, done.stdout + done.stderr
+    assert ('recorded with other records' in done.stdout) is not same
+
+
+@pytest.mark.parametrize('trouble', ['the push is refused', 'the recording crashes', 'the new file is cut', 'the check crashes', 'the fetch fails'])
+def test_a_failure_pushes_nothing_and_fails_the_step(work, trouble):
+    """The step is the alert: nothing that went wrong may read as a success."""
+    tip, real = head(work), Path(sys.executable).as_posix()
+    before = {
+        'the push is refused': 'git() { if [ "$1" = push ]; then return 1; fi; command git "$@"; }',
+        'the recording crashes': 'python() { return 137; }',
+        'the new file is cut': f'python() {{ "{real}" "$@" || return; for f in "$copy"/{HISTORY}/2026-12-03.*; do head -c 8 "$f" > ../cut; cp ../cut "$f"; done; }}',
+        'the check crashes': f'python() {{ if [ "$2" = --check ]; then return 137; fi; "{real}" "$@"; }}',
+        'the fetch fails': 'git() { if [ "$1" = fetch ]; then return 1; fi; command git "$@"; }'}[trouble]
+    done = record_step(work, before)
+    assert done.returncode != 0, done.stdout + done.stderr
+    assert head(work) == tip and git(work, 'status', '--porcelain') == ''
+
+
+def test_a_damaged_recorded_day_fails_the_step_and_the_new_day_is_still_pushed(work):
+    other = clone(work.parent, 'other')
+    (other / HISTORY / '2026-12-02.jsonl').write_bytes(b'cut')
+    (other / HISTORY / '2099-01-01.xml.xz').write_bytes(b'bad')
+    git(other, 'add', '-A')
+    git(other, 'commit', '-q', '-m', 'damage')
+    git(other, 'push', '-q', 'origin', 'HEAD:main')
+    done = record_step(work)
+    assert done.returncode == 1 and 'day 2026-12-02 cannot be used' in done.stdout and 'day 2099-01-01 cannot be used' in done.stdout
+    assert '2026-12-03.jsonl' in on_main(work)
+
+
+def test_the_archive_is_pushed_and_asks_for_its_deployment_without_the_register_copy(work):
+    """The commit step has nothing of the copy, not even when the folder of the checkout was changed."""
+    (work / 'data/snapshots/2026-12-03.txt').write_text('y\n', encoding='utf-8')
+    (work / HISTORY / '2026-12-03.jsonl').write_text('left over\n', encoding='utf-8')
+    output, done = commit_step(work)
+    assert done.returncode == 0 and output == ['changed=true'], done.stdout + done.stderr
+    assert sorted(on_main(work)) == DAYS
+    assert HISTORY not in run_block(workflow('archive.yml'), 'Commit changes')
 
 
 @pytest.mark.parametrize('archive, outcome, expected', [
@@ -212,7 +219,7 @@ def test_the_guard_runs_before_the_test_for_changed_data():
     ('success', 'skipped', []),
     ('success', 'cancelled', []),
     ('success', '', []),
-    ('failure', 'failure', []),  # nothing was committed: the archive entry tells it
+    ('failure', 'failure', []),  # the archive entry tells it
 ])
 def test_the_alert_job_opens_and_closes_the_entry(archive, outcome, expected):
     script = textwrap.dedent(job('alert').split('run: |\n', 1)[1])

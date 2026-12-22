@@ -11,7 +11,9 @@ Source: the [basic register of medicinal products](https://fimea.fi/en/databases
 `scripts/register_history.py` writes one file for each run date of the register (`Ajopvm`, not the day of the check):
 
 - `YYYY-MM-DD.xml.xz` is a whole copy: a register file with fewer fields, one record on each line.
-- `YYYY-MM-DD.jsonl` holds the changes since the last recorded day. It needs the files before it, back to a whole copy.
+- `YYYY-MM-DD.jsonl` holds the changes since the earlier day that its first line names. It needs the files before it, back to a whole copy.
+
+A day has one file, and it is not changed after it is written. Each copy holds the SHA-256 of its lines and that of Fimea's file it was made from.
 
 To get the copy of a day as a register file: `python scripts/register_history.py --rebuild 2026-12-11 register.xml`.
 
