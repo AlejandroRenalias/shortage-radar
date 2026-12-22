@@ -36,6 +36,8 @@ PAGES = {
            'description': 'Medicine packages you follow on this device, and what changed on Fimea’s shortage list since you last looked.', 'form_action': "'none'"},
     'research': {'file': 'research.html', 'nav': None, 'icon': None, 'title': 'Research: questions about Fimea’s list | Shortage Radar',
                  'description': 'Questions about Fimea’s shortage list, one answer at a time: medicines with no other pack, estimated end dates, this week’s changes, how long shortages last and which medicines come back.', 'form_action': "'none'"},
+    'map': {'file': 'map.html', 'nav': None, 'icon': None, 'title': 'The medicine map: shortages in Finland in one picture | Shortage Radar',
+            'description': 'Medicine packs in Finland as squares on one map, and how Fimea’s shortage list has moved across them day by day.', 'form_action': "'none'"},
     'medicines': {'file': 'medicines.html', 'nav': None, 'icon': None, 'noindex': True, 'title': 'Medicine and its packages | Shortage Radar',
                   'description': 'One medicine on Fimea’s shortage list, with the notices and history of each package.', 'form_action': "'self'"},
 }
@@ -391,6 +393,24 @@ def research():
 <div class="wrap">''' + load_error(link=False) + '</div>'
 
 
+def medicine_map():
+    return f'''<div class="pg mm"><div class="wrap pg-head"><h1 data-i18n="mmTitle">The medicine map</h1><p class="pg-lead" data-i18n="mmLead">Each square is one medicine pack. Packs with the same active substance are side by side. Press Play to see how Fimea’s shortage list has moved.</p><p class="note" data-i18n="mmSafety">A pack that is not on the list is not necessarily available. This page does not show pharmacy stock. Ask your pharmacy what it has.</p></div>
+<div class="wrap needs-js"><p class="state" id="loading" data-i18n="rsLoading">Loading…</p><p class="state" id="mm-none" data-i18n="mmUnavailable" hidden>The map cannot be shown now. Try again later.</p></div>
+<div class="needs-js" id="mm-app" hidden>
+<div class="wrap"><div class="mm-bar"><button type="button" class="btn" id="mm-play">Play</button><p class="mm-count"><strong id="mm-n"></strong> <span id="mm-when"></span></p></div>
+<label for="mm-day" data-i18n="mmDay">Day of the saved list</label><input type="range" id="mm-day" min="0" step="1"><p class="mm-ends"><span id="mm-first"></span><span id="mm-last"></span></p>
+<div class="mm-map" id="mm-map"><canvas id="mm-canvas" role="img"></canvas></div><p class="mm-point" id="mm-point"></p>
+<ul class="mm-key"><li><i class="mm-on" aria-hidden="true"></i><span data-i18n="mmKeyOn">On the list</span></li><li><i class="mm-soon" aria-hidden="true"></i><span data-i18n="mmKeySoon">On the list, starts later</span></li><li><i class="mm-off" aria-hidden="true"></i><span data-i18n="mmKeyOff">Not on the list</span></li></ul></div>
+<div class="wrap pg-cols pg-half">
+<div><div class="mm-find"><label for="mm-q" data-i18n="mmFind">Find a medicine or an active substance on the map</label><input type="search" id="mm-q" maxlength="100" autocomplete="off" spellcheck="false"><p class="note" id="mm-found-text" role="status"></p><div id="mm-found"></div></div>
+<section class="pg-panel" id="mm-panel"></section></div>
+<section class="pg-sec" aria-labelledby="mm-groups-title"><h2 id="mm-groups-title" data-i18n="byGroup">By medicine group</h2><p class="note" id="mm-groups-when"></p>
+<table class="tr-table"><thead><tr><th scope="col" data-i18n="mmGroup">Medicine group</th><th scope="col" class="pg-n" data-i18n="mmOnList">On the list</th><th scope="col" class="pg-n" data-i18n="mmPacks">On the map</th></tr></thead><tbody id="mm-groups"></tbody></table></section>
+</div>
+<div class="wrap"><section class="pg-sec" aria-labelledby="mm-what"><h2 id="mm-what" data-i18n="mmWhat">What is on the map</h2><p id="mm-scope"></p><p id="mm-days"></p><p id="mm-left-out"></p><p class="note" id="mm-source"></p></section></div>
+</div><div class="wrap">{load_error(link=False)}</div></div>'''
+
+
 def medicines():
     return f'''<div class="wrap needs-js" id="medicines"><p class="state" id="loading">Loading…</p></div>
 <div class="wrap">{load_error()}</div>'''
@@ -399,7 +419,8 @@ def medicines():
 def trends():
     return f'''<div class="pg"><div class="wrap pg-head"><h1 data-i18n="trendsTitle">Trends</h1><p class="pg-lead" data-i18n="trendsIntro">How many packages Fimea lists as short, and how that has changed.</p><p class="data-date needs-js" id="data-date"></p></div>
 <div class="needs-js">
-<div class="wrap"><a class="tr-research" href="research.html"><svg class="uicon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false"><path d="M4 20h16M7 16v-5M12 16V5M17 16V9"/></svg><span class="tr-research-text"><strong data-i18n="trendsResearchTitle">Research</strong><span data-i18n="trendsResearchText">Medicines with no other pack, estimated end dates and this week’s changes.</span></span><span class="btn"><span data-i18n="trendsResearchCta">Open research</span><span aria-hidden="true">→</span></span></a></div>
+<div class="wrap"><a class="tr-research" href="research.html"><svg class="uicon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false"><path d="M4 20h16M7 16v-5M12 16V5M17 16V9"/></svg><span class="tr-research-text"><strong data-i18n="trendsResearchTitle">Research</strong><span data-i18n="trendsResearchText">Medicines with no other pack, estimated end dates and this week’s changes.</span></span><span class="btn"><span data-i18n="trendsResearchCta">Open research</span><span aria-hidden="true">→</span></span></a>
+<a class="tr-research" href="map.html"><svg class="uicon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false"><path d="M4 4h16v16H4zM4 12h16M12 4v16"/></svg><span class="tr-research-text"><strong data-i18n="mmTitle">The medicine map</strong><span data-i18n="trendsMapText">Medicine packs in Finland in one picture, and how the shortage list has moved.</span></span><span class="btn"><span data-i18n="trendsMapCta">Open the map</span><span aria-hidden="true">→</span></span></a></div>
 <div class="wrap pg-cols pg-main-side">
 <section class="pg-panel pg-top" aria-labelledby="chart-title"><h2 id="chart-title" data-i18n="chartTitle">Packages on the list over time</h2><div id="chart" class="tr-chart"></div>
 <details class="data-table"><summary id="chart-table-title" data-i18n="tableToggle">Show the chart data as a table</summary><div id="chart-table" role="region" aria-labelledby="chart-table-title" tabindex="0"></div></details><p id="history-note" class="note"></p><p id="rss-note" class="note"></p></section>
@@ -467,7 +488,7 @@ def render_pages(count, impact=None, critical=None, soon=0, as_of=''):
     for key, meta in PAGES.items():
         if meta.get('own'):
             continue
-        body = {'index': patient_home, 'professionals': lambda: home(count, impact, soon, as_of), 'shortages': shortages, 'trends': trends, 'about': about, 'medicine': medicine, 'group': group, 'my': my, 'research': research, 'medicines': medicines}[key]()
+        body = {'index': patient_home, 'professionals': lambda: home(count, impact, soon, as_of), 'shortages': shortages, 'trends': trends, 'about': about, 'medicine': medicine, 'group': group, 'my': my, 'research': research, 'map': medicine_map, 'medicines': medicines}[key]()
         meta = dict(meta, script={'index': 'patient.js', 'professionals': 'home.js'}.get(key, f'{key}.js'))
         out[meta['file']] = document(key, body, meta=meta)
     # The 404 page is served at any depth, so its addresses are absolute. SITE_PATH is the folder the site is served from:

@@ -1531,3 +1531,29 @@ html[data-page="shortages"] .size-note{max-width:72ch;margin:0 0 var(--gap-2);fo
   [data-page="medicine"] .alt-table.has-price :is(.alt-pack,.alt-holder,.alt-state){grid-column:1/-1}
   [data-page="medicine"] .alt-table.has-price .stock-link{margin:0}
 }
+
+/* The medicine map. The squares are drawn on a canvas; the two paper tones tell neighbouring groups apart and say nothing about the list. */
+.mm{--mm-a:#d8ccb2;--mm-b:#cabd9f}
+.mm label{display:block;font-weight:700}
+.mm-bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3) var(--s5);margin-bottom:var(--s4)}
+.mm-bar .btn{min-width:7.5em}
+.mm-bar .mm-count{flex:1 1 230px;min-width:0;max-width:none;margin:0}
+.mm-count strong{font-family:var(--head);font-size:1.625rem;line-height:1.2}
+.mm input[type=range]{display:block;width:100%;height:48px;margin:0;accent-color:var(--link);cursor:pointer}
+.mm .mm-ends{display:flex;justify-content:space-between;max-width:none;margin:0 0 var(--s4);font-size:16px;color:var(--muted)}
+.mm-map canvas{display:block;width:100%;cursor:pointer;touch-action:manipulation}
+.mm .mm-point{max-width:none;min-height:3em;margin:var(--s2) 0 0;font-size:16px;color:var(--muted)}
+.mm-key{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s5);list-style:none;margin:0 0 var(--s6);padding:0;font-size:16px}
+.mm-key li{display:flex;align-items:center;gap:var(--s2)}
+.mm-key i{flex:none;width:16px;height:16px}
+.mm-on{background:var(--red)}
+.mm-soon{border:4px solid var(--soon-mark)}
+.mm-off{background:var(--mm-b)}
+.mm-find{margin-bottom:var(--s5)}
+.mm-find input{display:block;width:100%;min-height:52px;margin-top:var(--s2);padding:8px 14px;font:inherit;color:var(--ink);background:var(--field);border:2px solid var(--line-strong);border-radius:var(--r-ctl)}
+.mm-find .note{margin:var(--s2) 0 0}
+.mm-sub{min-height:44px;padding:0;border:0;background:none;font:inherit;text-align:left;color:var(--link);text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere;cursor:pointer}
+.mm .rs-rows li>.st{justify-self:end}
+.mm-pack{display:block;overflow-wrap:anywhere}
+.mm .btn-quiet{margin-top:var(--s4)}
+.mm .tr-table tbody th{font-weight:400;overflow-wrap:anywhere;hyphens:auto}
