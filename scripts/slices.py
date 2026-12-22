@@ -22,7 +22,7 @@ def shard_name(vnr):
     return vnr[-2:]
 
 
-def package_shards(events, meta, groups=None, market=None, pack_sizes=None, prices=None, price_period=None, units=None, leaves=None):
+def package_shards(events, meta, groups=None, market=None, pack_sizes=None, prices=None, price_period=None, units=None, leaves=None, substance=None):
     """Return {'00': {...meta, 'events': [...], 'groups': {...}}, ..., '99': ...}; every shard exists so the page never meets a missing file."""
     groups = groups or {}
     shards = {f'{n:02d}': dict(meta, events=[], groups={}) for n in range(100)}
@@ -38,7 +38,7 @@ def package_shards(events, meta, groups=None, market=None, pack_sizes=None, pric
         if not e.get('removed_on') and g in groups:
             for suffix in linked | {own}:
                 shards[suffix]['groups'][g] = groups[g]
-    for key, values in (('market', market), ('leaves', leaves), ('pack_sizes', pack_sizes)):
+    for key, values in (('market', market), ('leaves', leaves), ('substance', substance), ('pack_sizes', pack_sizes)):
         for shard in shards.values():
             shard[key] = {}
         for vnr, value in (values or {}).items():

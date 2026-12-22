@@ -35,6 +35,8 @@ PAGES = {
                  'description': 'One medicine package on Fimea’s shortage list: status, timeline and what to do.', 'form_action': "'self'"},
     'group': {'file': 'group.html', 'nav': None, 'noindex': True, 'title': 'Packages of one group | Shortage Radar',
               'description': 'One group of interchangeable packages and which of them are on Fimea’s shortage list.', 'form_action': "'none'"},
+    'substance': {'file': 'substance.html', 'nav': None, 'noindex': True, 'title': 'All packages of one medicine | Shortage Radar',
+                  'description': 'Every package with one active substance in Finland, by form and strength, and which of them are on Fimea’s shortage list.', 'form_action': "'none'"},
     'my': {'file': 'my.html', 'nav': None, 'title': 'My medicines | Shortage Radar',
            'description': 'Medicine packages you follow on this device, and what changed on Fimea’s shortage list since you last looked.', 'form_action': "'none'"},
     'research': {'file': 'research.html', 'nav': None, 'title': 'Research: questions about Fimea’s list | Shortage Radar',
@@ -374,6 +376,11 @@ def group():
 <div class="wrap">{load_error()}</div>'''
 
 
+def substance():
+    return f'''<div class="needs-js sp" id="substance"><div class="wrap"><p class="state" id="loading">Loading…</p></div></div>
+<div class="wrap">{load_error()}</div>'''
+
+
 def my():
     return '''<div class="wrap page-head"><h1 data-i18n="myTitle">My medicines</h1><p class="lead" data-i18n="myLead">Packages you follow on this device, and what changed.</p></div>
 <div class="wrap needs-js my" id="my"><p class="state" id="loading" data-i18n="myLoading">Loading your packages…</p></div>
@@ -525,7 +532,7 @@ def render_pages(count, impact=None, critical=None, soon=0, as_of=''):
     for key, meta in PAGES.items():
         if meta.get('own'):
             continue
-        body = {'index': patient_home, 'professionals': lambda: home(count, impact, soon, as_of), 'shortages': shortages, 'trends': trends, 'about': about, 'medicine': medicine, 'group': group, 'my': my, 'research': research, 'map': medicine_map, 'stress': stress, 'briefing': briefing, 'medicines': medicines}[key]()
+        body = {'index': patient_home, 'professionals': lambda: home(count, impact, soon, as_of), 'shortages': shortages, 'trends': trends, 'about': about, 'medicine': medicine, 'group': group, 'substance': substance, 'my': my, 'research': research, 'map': medicine_map, 'stress': stress, 'briefing': briefing, 'medicines': medicines}[key]()
         meta = dict(meta, script=meta.get('script') or {'index': 'patient.js', 'professionals': 'home.js'}.get(key, f'{key}.js'))
         out[meta['file']] = document(key, body, meta=meta)
     # The 404 page is served at any depth, so its addresses are absolute. SITE_PATH is the folder the site is served from:

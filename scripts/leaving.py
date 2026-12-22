@@ -9,48 +9,65 @@ one that has it after its date is in neither list, because the register does not
 name with it can be on the market after the window (`others_stay`). A combination with the substance counts as another package, and so does a package
 whose records do not tell. It says nothing about which medicine can replace another.
 """
-from bisect import bisect_left
 from datetime import date, timedelta
 
-from medicine_map import one, owners, substance_names
+from medicine_map import before_comma, one, owners, substance_names
 from triage import exit_date, medicine_name, on_market, one_per_vnr
 
 AHEAD = 14
 BACK = 7
-# Two names are of one substance when the longer one starts with the shorter one ("Darunavir", "Darunavir ethanolate"). Below this length only the same name counts.
+# Below this length a name is of the same substance only as the same name (`same_names`).
 SHORTEST_START = 6
+NAME_WORDS = 3
+# The register's other names of a substance, for a comparison only.
+SYNONYMS = {'bicarbonate': 'hydrogen carbonate', 'glyceryl trinitrate': 'glycerol trinitrate', 'digluconate': 'gluconate', 'isopropyl alcohol': '2-propanol', 'ibandronate': 'ibandronic acid',
+            'ferric carboxymaltose': 'iron carboxymaltose', 'clostridium botulinum': 'botulinum', 'sodium fusidate': 'fusidic acid'}
+
+
+def one_name(substance):
+    """A substance name for a comparison: small letters, without salt words, one of the names that mean the same."""
+    name = medicine_name([substance]).casefold()
+    for other, usual in SYNONYMS.items():
+        name = name.replace(other, usual)
+    return name
 
 
 def names_of(pack):
-    """The substance names of a package for a comparison: without salt words, and without what follows a comma ("Hepatitis A virus, whole virus, inactivated")."""
-    return {name.casefold() for p in pack['products'] for s in p['substances'] if (name := medicine_name(s.split(',')[0].strip()))}
+    """The substance names of a package for a comparison: without salt words, and without what follows a comma ("Hepatitis A virus, whole virus, inactivated").
+    A longer text is a description ("Pneumococcal polysaccharide serotype 1 conjugated to CRM197"), written differently for each product: its first two words count."""
+    names = (one_name(before_comma(s)).split() for p in pack['products'] for s in p['substances'])
+    return {' '.join(words if len(words) <= NAME_WORDS else words[:2]) for words in names if words}
 
 
 def codes_of(pack):
     return {p['atc'] for p in pack['products'] if p['atc']}
 
 
+def exit_state(pack, day):
+    """('leaves' or 'left' or None, the date of leaving the market). On the date itself the market flag decides. None without one date in all records, and when the flag
+    does not agree with the date."""
+    gone, flag = exit_date(pack['records']), one(r['market'] for r in pack['records'])
+    if gone and flag == '1' and (gone == day or gone > day and pack['market'] == 'yes'):
+        return 'leaves', gone
+    return ('left' if gone and flag == '0' and gone <= day else None), gone
+
+
 def by_substance(register_packs):
-    """The register packages by ATC code and by substance name, for `others_stay`: ({code: packages}, {name: packages}, the names in order)."""
+    """The register packages by ATC code and by substance name, for `others_stay`: ({code: packages}, {name: packages})."""
     codes, names = {}, {}
     for pack in register_packs.values():
         for index, keys in ((codes, codes_of(pack)), (names, names_of(pack))):
             for key in keys:
                 index.setdefault(key, []).append(pack)
-    return codes, names, sorted(names)
+    return codes, names
 
 
-def same_names(name, names, ordered):
-    """The names of the index that are of the same substance as `name`. It joins more names than it should, never fewer: a name too many only means that a
-    package is not called the last one."""
-    found = {name} & names.keys()
-    if len(name) >= SHORTEST_START:
-        found |= {name[:n] for n in range(SHORTEST_START, len(name))} & names.keys()
-        for i in range(bisect_left(ordered, name), len(ordered)):
-            if not ordered[i].startswith(name):
-                break
-            found.add(ordered[i])
-    return found
+def same_names(name, names):
+    """The names of the index that are of the same substance as `name`: one starts with the other, or has all its words ("Isophane insulin human", "Human insulin").
+    It joins more names than it should, never fewer: a name too many only means that a package is not called the last one."""
+    words = set(name.split())
+    return [other for other in names if other == name or min(len(name), len(other)) >= SHORTEST_START
+            and (other.startswith(name) or name.startswith(other) or words <= (theirs := set(other.split())) or theirs <= words)]
 
 
 def remains(pack, until):
@@ -61,14 +78,15 @@ def remains(pack, until):
 def others_stay(index, pack, until):
     """Whether a register package that shares an ATC code or a substance name with `pack` can be on the market after `until`. Also True when the register
     names neither for `pack`, because then nothing can be said. A package that itself leaves by `until` does not count."""
-    codes, names, ordered = index
+    codes, names = index
     mine, named = codes_of(pack), names_of(pack)
     return not (mine or named) or any(remains(other, until) for code in mine for other in codes[code]) \
-        or any(remains(other, until) for name in named for same in same_names(name, names, ordered) for other in names[same])
+        or any(remains(other, until) for name in named for same in same_names(name, names) for other in names[same])
 
 
-def leaving(register_packs, events, day):
-    """{'day', 'until', 'since', 'ahead': rows, 'past': rows}. `events` are the notices of the archive, `day` the day the register is read for."""
+def leaving(register_packs, events, day, pages=None):
+    """{'day', 'until', 'since', 'ahead': rows, 'past': rows}. `events` are the notices of the archive, `day` the day the register is read for,
+    `pages` the ATC codes of the packages whose substance has a page (substances.py)."""
     today = date.fromisoformat(day)
     until, since = (today + timedelta(days=AHEAD)).isoformat(), (today - timedelta(days=BACK)).isoformat()
     owner = owners(register_packs)
@@ -76,21 +94,18 @@ def leaving(register_packs, events, day):
     listed = {owner.get(e['NordicArticleNumber'], e['NordicArticleNumber']): e for e in one_per_vnr([e for e in events if not e['removed_on']])}
     ahead, past = {}, {}
     for vnr, pack in register_packs.items():
-        gone = '' if vnr.startswith('#') else exit_date(pack['records'])
-        if since < gone <= until:
-            flag = one(r['market'] for r in pack['records'])
-            if flag == '1' and (pack['market'] == 'yes' or gone == day):
-                ahead[vnr] = gone
-            elif flag == '0' and gone <= day:
-                past[vnr] = gone
+        state, gone = (None, '') if vnr.startswith('#') else exit_state(pack, day)
+        if state and since < gone <= until:
+            (ahead if state == 'leaves' else past)[vnr] = gone
     index = by_substance(register_packs)
     last = {vnr for vnr in ahead | past if not others_stay(index, register_packs[vnr], until)}
-    return {'day': day, 'until': until, 'since': since, 'ahead': rows(ahead, register_packs, listed, known, last), 'past': rows(past, register_packs, listed, known, last)}
+    return {'day': day, 'until': until, 'since': since, 'ahead': rows(ahead, register_packs, listed, known, last, pages or {}), 'past': rows(past, register_packs, listed, known, last, pages or {})}
 
 
-def rows(found, register_packs, listed, known, last):
+def rows(found, register_packs, listed, known, last, pages):
     """One row for each product, date and estimated end. `pack` is its pack size, None when the row joins several packages. `end` is the estimated end of a
-    listed package when it is not before the date of leaving the market. `page` tells whether the site has a page for the package."""
+    listed package when it is not before the date of leaving the market. `page` tells whether the site has a page for the package, `atc` is the code of the
+    page of its substance, '' without one."""
     out = {}
     for vnr in sorted(found):
         products, notice = register_packs[vnr]['products'], listed.get(vnr)
@@ -100,7 +115,7 @@ def rows(found, register_packs, listed, known, last):
         substance = substance_names([(code, products)])[0][1:3] if code else ['', '']
         end = notice['EndingDate'] if notice and notice['EndingDate'] >= found[vnr] else None
         row = {'vnr': vnr, 'name': name, 'strength': strength, 'form': form, 'pack': {'en': label[0], 'fi': label[1]} if label else None, 'substance': {'fi': substance[0], 'en': substance[1]},
-               'packs': 1, 'exit': found[vnr], 'end': end, 'last': vnr in last, 'page': vnr in known}
+               'packs': 1, 'exit': found[vnr], 'end': end, 'last': vnr in last, 'page': vnr in known, 'atc': pages.get(vnr, '')}
         key = (name or vnr, strength, form, *substance, found[vnr], end, row['last'], row['page'])
         if key in out:
             out[key].update(pack=None, packs=out[key]['packs'] + 1)

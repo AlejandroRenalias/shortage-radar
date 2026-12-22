@@ -157,12 +157,11 @@ function topDatesMarkup(e, left) {
 }
 // The register's marketing flag of the package (scripts/triage.py market_state). 'yes' is not a statement about pharmacy stock.
 // The register is dated only when its date is not the data date at the top of the page.
-// `leaves` is the coming date on which it leaves the market by the register (scripts/triage.py leaves_on).
 function marketText(state, registerDate, snapshotDate) {
   const t = copy[language], date = registerDate && registerDate !== snapshotDate ? dateText(registerDate) : '';
   return (state === 'yes' ? t.mktYes : state === 'no' ? t.mktNo : t.mktUnknown)(date);
 }
-// The coming date on which a package on the market leaves it, by the register, or ''.
+// The coming date on which a package on the market leaves it, by the register (scripts/triage.py leaves_on), or ''.
 const leavesText = (state, leaves) => state === 'yes' && parsedDate(leaves) ? copy[language].mktLeaves(dateText(leaves)) : '';
 // The name, strength and pack size, form and medicine group, and the date of the data used.
 function headMarkup(e, snapshotDate) {
@@ -200,9 +199,11 @@ function primaryAction(vnr, pharmacyOk) {
 }
 // Under the key facts: follow the package, copy the page's address, the official medicine information.
 // Farmasto hides packages that are off the market, so for those the page says how to find them.
-function actionsMarkup(vnr, marketState) {
+// `substance`: the ATC code when the site has a page of all packages with the active substance.
+function actionsMarkup(vnr, marketState, substance = '') {
   const t = copy[language], url = farmastoUrl(vnr);
   return `<section class="actions" aria-label="${esc(t.actionsLabel)}">${followMarkup()}${calendarMarkup(vnr)}`
+    + (substance ? `<p class="side-link"><a href="substance.html?atc=${encodeURIComponent(substance)}&vnr=${encodeURIComponent(vnr)}">${esc(t.sbAll)}</a></p>` : '')
     + `<p class="side-link"><button type="button" class="link-btn" id="copy-page">${esc(t.copyPage)}</button> <span id="copy-status" role="status"></span></p>`
     + (url ? `<p class="side-link"><a class="ext-link" href="${esc(url)}" ${OUTSIDE}><span>${esc(t.mdFarmasto)}</span>${uiIcon('external', 16)}<span class="sr-only">. ${esc(t.newTab)}</span></a></p>`
       + (marketState === 'yes' ? '' : `<p class="path-note">${esc(t.linkInfoNote)}</p>`) : '') + '</section>';
@@ -575,7 +576,7 @@ function render() {
     + timelineMarkup(e, left, {foldEarlier: true, key: true, noRange: true, ago: true})
     + `${whatMarkup(e, primaryAction(packageNumber(e), pharmacyOk))}${left ? '' : impactMarkup(e, shard.groups, extra)}`
     + (events.length > 1 ? otherNotices(events, now) : '')
-    + `<div class="med-side">${topDatesMarkup(e, left)}${actionsMarkup(packageNumber(e), marketState)}</div>`
+    + `<div class="med-side">${topDatesMarkup(e, left)}${actionsMarkup(packageNumber(e), marketState, (shard.substance || {})[vnrOf])}</div>`
     + `<div id="history-slot" class="hist-slot"></div>${detailsMarkup(e)}`
     + `<p class="source-note">${esc(sourceLine(e, left, shard.snapshot_date))} <a href="https://fimea.fi/en/about_us/open-data">${esc(t.sourceLink)}</a></p></div>`;
   dropOldPrices();

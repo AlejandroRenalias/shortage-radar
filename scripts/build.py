@@ -28,7 +28,7 @@ from site_url import SITE_URL
 from removed import removed_index
 from slices import package_shards, summary
 from source_age import register_date
-from triage import UNKNOWN, is_available_alternative, leaves_on, level, market_dates_apply, market_state, medicine_name, newly_critical, register_flag
+from triage import UNKNOWN, is_available_alternative, leaves_on, level, market_dates_apply, market_state, medicine_name, newly_critical, none_left_since, register_flag
 
 ROOT = Path(__file__).resolve().parents[1]
 # MAX_GAP_DAYS (scripts/gaps.py): captures further apart than this are not joined into one continuous series,
@@ -371,14 +371,17 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     return result
 
 
-def name_index(names, day=''):
+def name_index(names, day='', pages=None):
     """The name index for the home page search (site/names.json): every trade name and active substance name of the register, once each.
 
     A trade name is written "Name|strength|strength": the name, then every strength the register writes for it ("Panadol|125 mg|250 mg|500 mg"),
     so the page can tell a label that is in the register ("Panadol 500 mg") from a strength that is not. A substance is written as its name.
     A name is kept once whatever its case ("PANADOL" and "Panadol"); the spelling used most often wins, then the first in sorted order, and the
     strengths of the spellings are joined. The lists are sorted, so the file is the same for the same register. The index says only that the
-    register has the name and strength: it says nothing about shortages or about whether a package is on the market."""
+    register has the name and strength: it says nothing about shortages or about whether a package is on the market.
+
+    `pages` (substances.search_codes) adds the page that a name opens: `codes` has the ATC codes, and `name_pages` and `substance_pages` a place in it for each row of the
+    two lists, -1 for a name without a page."""
     def unique(counter):
         best = {}
         for name, n in sorted(counter.items(), key=lambda item: (-item[1], item[0])):
@@ -390,8 +393,14 @@ def name_index(names, day=''):
     for name, strength_set in strengths.items():
         joined.setdefault(name.casefold(), set()).update(x for x in strength_set if x)
     rows = [name + ''.join('|' + x for x in sorted(joined.get(key, ()))) for key, name in trade.items()]
-    return {'register_date': day, 'names': sorted(rows, key=lambda x: (x.casefold(), x)),
-            'substances': sorted(unique(names['substances']).values(), key=lambda x: (x.casefold(), x))}
+    out = {'register_date': day, 'names': sorted(rows, key=lambda x: (x.casefold(), x)),
+           'substances': sorted(unique(names['substances']).values(), key=lambda x: (x.casefold(), x))}
+    if pages:
+        out['codes'] = pages['codes']
+        place = {code: i for i, code in enumerate(out['codes'])}
+        for key, label in (('names', 'name_pages'), ('substances', 'substance_pages')):
+            out[label] = [place.get(pages[key].get(row.split('|')[0].casefold()), -1) for row in out[key]]
+    return out
 
 
 def events(snapshots):
@@ -611,8 +620,11 @@ def build():
     for name, value in [('current.json', current_data), ('history.json', history_data)]:
         (ROOT / 'site' / name).write_text(json.dumps(value, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     meta = {k: output[k] for k in ('archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked')}
-    # The name index of the home page: every register name, so a name that was never short is not answered with "not found".
-    (ROOT / 'site/names.json').write_text(json.dumps(name_index(names, metadata.get('register_date') or ''), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    # The medicine pages (substance.html?atc=<code>) (substances.py): checked against current.json just written; whatever happens there, the build goes on.
+    from substances import publish_pages
+    pages = publish_pages(ROOT / 'site', snapshots, meta, register_packs, current, {e['NordicArticleNumber'] for e in es}, none_left_since(snapshots, members, register_day), day)
+    # The name index of the home page: every register name, so a name that was never short is not answered with "not found", and the page that it opens.
+    (ROOT / 'site/names.json').write_text(json.dumps(name_index(names, metadata.get('register_date') or '', pages), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     # The pages that load no other data (the EU critical medicines pages, 404) read this for the freshness banner and footer, from the same build.
     (ROOT / 'site/source.json').write_text(json.dumps(meta, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     shard_dir = ROOT / 'site/p'
@@ -624,7 +636,7 @@ def build():
     prices = {v: cents for v, (_, cents) in named.items()}
     units = unit_prices(release, named, products, members, details, ROOT / 'data/kanta')
     period = {'from': release.valid_from, 'to': release.valid_to} if prices else None
-    for name, shard in package_shards(es, meta, group_lists(current, members, current_vnrs), market, classes, prices, period, units, leaves).items():
+    for name, shard in package_shards(es, meta, group_lists(current, members, current_vnrs), market, classes, prices, period, units, leaves, pages and pages['packages']).items():
         (shard_dir / f'{name}.json').write_text(json.dumps(shard, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     # The group pages (group.html?g=<code>) (group_pages.py): built from main's notices and the p/NN.json just written; whatever happens there, the build goes on.
     try:
@@ -690,7 +702,7 @@ def build():
     try:
         from briefing import publish_briefing
         publish_briefing(ROOT / 'site', es, history, snapshots, meta, critical_events([*snapshots, snapshots[-1]], members, products, register_day), release, end_date_changes,
-                         register_packs, day)
+                         register_packs, day, pages and pages['packages'])
     except Exception as error:
         print(f'::warning::Daily briefing not built: {type(error).__name__}: {ascii(str(error))}')
     for name, text in feeds(es, snapshots, history, critical).items():

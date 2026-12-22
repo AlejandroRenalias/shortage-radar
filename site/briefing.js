@@ -29,7 +29,7 @@ function validBfMonth(m) {
     && BF_STATES.some(name => m[name].length);
 }
 function validBfLeaving(x) {
-  const rows = (list, fits) => Array.isArray(list) && list.every(r => sameKeys(r, ['vnr', 'name', 'strength', 'form', 'pack', 'substance', 'packs', 'exit', 'end', 'last', 'page']) && /^\d{6}$/.test(r.vnr) && isString(r.name)
+  const rows = (list, fits) => Array.isArray(list) && list.every(r => sameKeys(r, ['vnr', 'name', 'strength', 'form', 'pack', 'substance', 'packs', 'exit', 'end', 'last', 'page', 'atc']) && isString(r.atc) && /^\d{6}$/.test(r.vnr) && isString(r.name)
     && isString(r.strength) && isString(r.form) && bfPack(r.pack) && sameKeys(r.substance, ['fi', 'en']) && isString(r.substance.fi) && isString(r.substance.en) && Number.isInteger(r.packs) && r.packs >= 1
     && realDate(r.exit) && fits(r.exit) && (r.end === null || (realDate(r.end) && r.end >= r.exit)) && typeof r.last === 'boolean' && typeof r.page === 'boolean');
   return sameKeys(x, ['until', 'since', 'day', 'ahead', 'past']) && [x.until, x.since, x.day].every(realDate) && rows(x.ahead, day => x.day <= day && day <= x.until) && rows(x.past, day => x.since < day && day <= x.day);
@@ -45,10 +45,11 @@ const bfDayText = s => `${new Intl.DateTimeFormat(bfLocale(), {weekday: 'short',
 const bfShort = s => new Intl.DateTimeFormat(bfLocale(), {day: 'numeric', month: language === 'fi' ? 'numeric' : 'short', timeZone: 'UTC'}).format(parsedDate(s));
 const bfAt = () => Math.max(0, bf.days.findIndex(d => d.date === bfDate));
 const bfLong = s => language === 'fi' ? bfShort(s) : new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'long', timeZone: 'UTC'}).format(parsedDate(s));
-// One row: the product (a link to one of its packages, when it has a page), its pack size and company, and a date on the right with a few words under it.
+// One row: the product (a link to one of its packages, or to the page of its substance), its pack size and company, and a date on the right with a few words under it.
 function bfRow(r, facts, value, under) {
   const name = isString(r.name) ? r.name : r.name[language];
-  const link = el(r.page === false ? 'span' : 'a', 'rs-name', nameWithStrength({name: name || `VNR ${r.vnr}`, strength: r.strength, pack: ''}), r.page === false ? null : {href: `medicine.html?vnr=${r.vnr}`});
+  const to = r.page !== false ? `medicine.html?vnr=${r.vnr}` : r.atc ? `substance.html?atc=${r.atc}&vnr=${r.vnr}` : '';
+  const link = el(to ? 'a' : 'span', 'rs-name', nameWithStrength({name: name || `VNR ${r.vnr}`, strength: r.strength, pack: ''}), to ? {href: to} : null);
   const right = el('span', 'rs-val', value);
   if (under) add(right, el('small', null, under));
   return add(el('li'), add(el('div', 'rs-what'), link, el('span', 'rs-meta', facts.filter(Boolean).join(', '))), right);

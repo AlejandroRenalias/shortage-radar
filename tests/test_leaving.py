@@ -52,6 +52,11 @@ def test_the_two_lists_are_the_next_two_weeks_and_the_last_one():
     assert [(r['vnr'], r['exit']) for r in out['ahead']] == [('000001', '2026-12-23'), ('000002', '2027-01-05')] and [r['vnr'] for r in out['past']] == ['000005', '000004']
 
 
+def test_a_row_has_the_code_of_the_page_of_its_substance():
+    out = leaving({'000001': pack(record('2026-12-23')), '000002': pack(record('2026-12-24'), name='B')}, [], DAY, {'000001': 'A01AA01'})
+    assert [r['atc'] for r in out['ahead']] == ['A01AA01', ''] and made(v1=pack(record('2026-12-23')))['ahead'][0]['atc'] == ''
+
+
 def test_a_package_has_left_only_when_the_market_flag_says_so_too():
     out = made(v1=pack(record(DAY, market='1')), v2=pack(record('2026-12-20', market='1')), v3=pack(record('2026-12-20', market='0')))
     assert [r['vnr'] for r in out['ahead']] == ['000001'] and [r['vnr'] for r in out['past']] == ['000003']
@@ -113,3 +118,12 @@ def test_the_estimated_end_is_shown_only_when_it_is_not_before_the_date_of_leavi
     events = [notice('000001'), notice('000009'), notice('000003', end='2026-12-30'), notice('000004', removed_on='2026-12-20')]
     out = made(events, v1=pack(record('2026-12-31')), v2=pack(record('2026-12-31'), old=['000009'], name='X'), v3=pack(record('2026-12-31'), name='Y'), v4=pack(record('2026-12-31'), name='Z'))
     assert {r['vnr']: (r['end'], r['page']) for r in out['ahead']} == {'000001': ('2027-02-01', True), '000002': ('2027-02-01', False), '000003': (None, True), '000004': (None, True)}
+
+
+@pytest.mark.parametrize('one, other', [
+    ('Isophane insulin human', 'Human insulin'),
+    ('Pneumococcal polysaccharide serotype 1 conjugated to protein D carrier', 'Pneumococcal polysaccharide serotype 1 conjugated to CRM197'),
+])
+def test_the_same_words_in_another_order_and_long_descriptions_count_as_the_same_substance(one, other):
+    leaves = pack(record('2026-12-31'), substances=(one,))
+    assert last(v1=leaves, v2=pack(atc='B02', substances=(other,))) == [False] and last(v1=leaves, v2=pack(atc='B02', substances=('Insulin detemir',))) == [True]

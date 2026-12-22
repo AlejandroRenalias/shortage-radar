@@ -80,7 +80,7 @@ test('the arrows go one saved day back or on and stop at both ends', async () =>
 });
 
 // ---- The two blocks of the newest day
-const going = (vnr, more) => ({vnr, name: 'Tuote ' + vnr, strength: '5 mg', form: 'tabletti', pack: {en: '30 tablets', fi: '30 tablettia'}, substance: {fi: 'testiini', en: 'Testine'}, packs: 1, exit: '2026-12-31', end: null, last: false, page: true, ...more});
+const going = (vnr, more) => ({vnr, name: 'Tuote ' + vnr, strength: '5 mg', form: 'tabletti', pack: {en: '30 tablets', fi: '30 tablettia'}, substance: {fi: 'testiini', en: 'Testine'}, packs: 1, exit: '2026-12-31', end: null, last: false, page: true, atc: '', ...more});
 const full = () => ({...sample(),
   month: {end: '2026-12-31', from: '2026-12-01', same: many(14).map((r, i) => ({...r, packs: i ? 1 : 3, pack: i ? r.pack : null})), later: [product('500000', {end: '2027-12-31', days: 365}), product('500001', {end: '2027-01-31', days: 31})], earlier: [],
     renewed: [product('500002', {end: '2027-06-01'})], left: [product('500003', {on: '2026-12-16'}), product('500004', {on: '2026-12-10'})]},
@@ -102,6 +102,8 @@ test('the packages that leave the market: the last of their substance are open, 
   assert.equal(block.byClass('rs-lh')[0].textContent, 'Last packages of the active ingredient Date in the register');
   assert.deepEqual(first.kids.map(li => [li.textContent, li.find('a').length]), [['Tuote 600000 5 mg 30 tablets, Testine 31 Dec 2026', 0], ['Tuote 600001 5 mg 30 tablets, Testine, shortage estimated to end 31 Jan 2027 1 Jan 2027', 1]]);
   assert.equal(block.byClass('bf-gone')[0].find('summary')[0].textContent, 'Left the market after 15 December 1'); assert.match(block.textContent, /ask your pharmacist in good time/);
+  const other = full(); other.leaving.ahead[0].atc = 'A10AE05';
+  assert.deepEqual((await open(other)).list('leaving').find('ul')[0].kids.map(li => li.find('a')[0].attrs.href), ['substance.html?atc=A10AE05&vnr=600000', 'medicine.html?vnr=600001'], 'a package without a page of its own opens that of its substance');
   const file = full(); file.leaving.ahead.forEach(r => { r.last = false; }); file.leaving.past = [];
   const q = (await open(file)).list('leaving'); assert.equal(q.byClass('rs-lh')[0].textContent, 'Medicine Date in the register'); assert.equal(q.find('ul')[0].kids.length, 3); assert.equal(q.byClass('bf-gone').length, 0);
 });
@@ -118,7 +120,7 @@ test('the two blocks stand on the newest day only, before its lists', async () =
 
 test('a block that is not as expected is left out, and the day stays', async () => {
   for (const change of [d => { d.month.later[0].days = 364; }, d => { d.month.extra = 1; }, d => { d.month.left[0].on = ''; }, d => { d.month.same = d.month.later = d.month.renewed = d.month.left = []; }, d => { d.leaving.ahead[0].exit = '2026-12-21'; },
-    d => { d.leaving.past[0].exit = '2026-12-15'; }, d => { d.leaving.ahead[1].end = '2026-12-31'; }, d => { d.leaving.ahead[0].last = 1; }, d => { d.leaving.ahead[0].substance = 'x'; }]) {
+    d => { d.leaving.past[0].exit = '2026-12-15'; }, d => { d.leaving.ahead[1].end = '2026-12-31'; }, d => { d.leaving.ahead[0].last = 1; }, d => { d.leaving.ahead[0].atc = null; }, d => { d.leaving.ahead[0].substance = 'x'; }]) {
     const file = full(); change(file); const p = await open(file), block = String(change).includes('d.month') ? 'month' : 'leaving';
     assert.deepEqual(p.lists().map(n => n.attrs['data-list']), ['lost', 'month', 'leaving', 'new', 'moved', 'left'].filter(x => x !== block), String(change)); assert.equal(p.get('bf-none').hidden, true);
   }

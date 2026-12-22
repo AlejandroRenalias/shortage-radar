@@ -1003,6 +1003,8 @@ html[data-page="index"] .stale p{font-weight:700}
 .pt-suggest-list{list-style:none;margin:0;padding:0}
 .pt-suggest-name{min-height:44px;padding:0;border:0;background:none;font:inherit;color:var(--link);text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .pt-once{color:var(--ink);max-width:44rem}
+.pt-all{margin:0 0 var(--s2)}
+.pt-all a{display:inline-block;padding-block:10px}
 .pt-rows{list-style:none;margin:0;padding:0}
 .pt-row{border-top:1px solid var(--line)}
 .pt-row:last-child{margin-bottom:calc(-1 * var(--gap-3))}
@@ -1561,6 +1563,57 @@ html[data-page="shortages"] .size-note{max-width:72ch;margin:0 0 var(--gap-2);fo
 .pg-folds>details>summary{min-height:56px;margin-left:22px;padding:14px 0;list-style-position:outside;color:var(--link);cursor:pointer}
 .pg-folds .sx-count{margin-top:var(--s2)}
 .pg-folds>details>summary h2{display:inline;font-size:20px;color:var(--ink)}
+
+/* Medicine (substance.html): a row for each strength with a square for each package; a tap opens its packages, each with the line of its days on the list. */
+.sp{--mm-b:#dcd1b6;font-variant-numeric:tabular-nums}
+.sp .pg-head{padding-bottom:var(--s3)}
+.sp h1{font-size:min(35px,9vw);line-height:1.12;margin-bottom:6px;overflow-wrap:break-word;hyphens:auto}
+.sp h1.sp-long{font-size:clamp(28px,7.6vw,40px)}
+.sp-lead{font-size:20px;line-height:1.4;margin-bottom:6px}
+.sp-lead b{font-weight:700;color:var(--red)}
+.sp-lead.sp-none b{color:inherit}
+.sp-lead+.note{margin:0}
+.sp-body>*{max-width:46rem}
+.sp .sp-ends{padding:18px;margin:var(--s3) 0 0}
+.sp-ends h2{font-size:21px;margin-bottom:var(--s2)}
+.sp-form{margin-top:26px}
+.sp-form>h2,.sp-form>h3{font-size:21px;line-height:1.25;margin:0;padding-bottom:6px;border-bottom:2px solid var(--ink)}
+.sp-form>h3{font-size:19px}
+.sp-of{font-size:22px;line-height:1.25;margin:34px 0 0;overflow-wrap:anywhere}
+.sp-of+.sp-form{margin-top:var(--s3)}
+.sp-form>ul+.sp-key,.sp-gone>ul+.sp-key{margin:0 0 var(--s3)}
+.sp-strength{border-bottom:1px solid var(--line)}
+.sp-strength>summary{display:flex;align-items:center;gap:var(--s3);min-height:52px;padding:8px 0;cursor:pointer;list-style:none}
+.sp-strength>summary::-webkit-details-marker{display:none}
+.sp-strength>summary::after{content:"";flex:none;width:9px;height:9px;margin:0 4px 0 0;border:solid var(--link);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+.sp-strength[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
+.sp-strength>summary strong{flex:0 1 auto;min-width:84px;max-width:55%;font-family:var(--head);font-size:19px;font-weight:700;line-height:1.25;overflow-wrap:anywhere}
+.sp-squares{flex:1;display:flex;flex-wrap:wrap;gap:4px}
+.sp-squares i{width:18px;height:18px}
+.sp-squares .mm-off{border:1px solid var(--line-strong)}
+.sp-n{flex:none;margin-left:auto;color:var(--muted)}
+.sp-alone{margin:0 0 var(--s2);font-weight:700}
+.sp-axis{display:flex;justify-content:space-between;margin:0;font-size:16px;color:var(--muted)}
+.sp ul{list-style:none;margin:0;padding:0 0 var(--s3)}
+.sp-pack{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 var(--s4);padding:var(--s2) 0 var(--s3)}
+.sp-pack+.sp-pack{border-top:1px solid var(--line)}
+.sp-what>a,.sp-what>b{font-family:var(--head);font-weight:700;overflow-wrap:anywhere}
+.sp-pack small{display:block;font-size:16px;color:var(--muted)}
+.sp-pack .sp-leaves{color:var(--red)}
+.sp-when{text-align:right}
+.sp-when b{font-weight:400}
+.sp-off{color:var(--muted);font-size:16px}
+.sp-line{grid-column:1/-1;display:block;width:100%;height:8px;margin-top:6px;background:var(--mm-b)}
+.sp-now{fill:var(--red)}
+.sp-soon{fill:var(--soon-mark)}
+.sp-key{margin:var(--s4) 0 0;font-size:16px;color:var(--muted)}
+.sp-key+.sp-key{margin-top:var(--s1)}
+.sp .sp-gone>summary strong{max-width:none;font-weight:400}
+.sp-also{margin:var(--s5) 0 0}
+.sp-also h2{font-size:21px;margin-bottom:var(--s1)}
+.sp-also ul{padding:0}
+.sp-also a{display:inline-block;padding-block:var(--s1)}
+.sp .source-note{margin:var(--s4) 0 var(--s6);padding:0}
 
 /* Daily briefing (briefing.html): one day under two arrows, its change as the heading, then its lists; two columns of lists from 900 px. */
 .bf{padding-top:20px}
