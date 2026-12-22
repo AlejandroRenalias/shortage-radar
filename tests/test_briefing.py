@@ -195,14 +195,15 @@ def test_the_built_file_agrees_with_the_other_files_of_the_build():
 
 
 # ---- Page and words
-def test_the_briefing_is_a_page_outside_the_menu_that_two_pages_link_to():
-    assert PAGES['briefing']['nav'] is None
+def test_the_briefing_is_in_the_menu_and_two_pages_link_to_it():
+    assert PAGES['briefing']['nav'] == 'navBriefing'
     out = render_pages(749)
     page = out['briefing.html']
     assert 'src="assets/research.' in page and 'src="assets/briefing.' in page and page.index('assets/research.') < page.index('assets/briefing.')
-    assert 'data-page="briefing"' in page and page.count('<h1') == 1 and 'aria-current' not in page and '<noscript>' in page and '<label for="bf-day"' in page
-    linked = {name for name, html in out.items() if 'href="briefing.html"' in html}
-    assert linked == {'trends.html', 'professionals.html'} and all(out[name].count('href="briefing.html"') == 1 for name in linked)
+    assert 'data-page="briefing"' in page and page.count('<h1') == 1 and '<noscript>' in page
+    assert all(f'<button type="button" id="{key}" aria-label="{label}"' in page for key, label in (('bf-prev', 'The day before'), ('bf-next', 'The day after')))
+    linked = {name for name, html in out.items() if 'href="briefing.html"' in html[html.index('<main'):html.index('</main>')]}
+    assert linked == {'trends.html', 'professionals.html'}
 
 
 def strings(lang):
@@ -218,4 +219,4 @@ def test_both_languages_have_the_same_strings_and_the_safety_sentences():
     assert 'in the data' in en['bfLost'] and 'Aineistosta' in fi['bfLost']
     page = render_pages(749)['briefing.html']
     shown = [key for key in en if f'data-i18n="{key}"' in page]
-    assert len(shown) >= 8 and all(en[key].strip('"') in page for key in shown)
+    assert shown == ['bfTitle', 'bfSafety', 'bfUnavailable', 'bfQuiet', 'bfHowDays', 'bfHowMoved', 'bfHowLost'] and all(en[key].strip('"') in page for key in shown)

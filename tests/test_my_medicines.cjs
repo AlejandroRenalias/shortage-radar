@@ -669,7 +669,7 @@ test('the page has the one h1, is not in the main menu, and the built text equal
   assert.equal((html.match(/<h1/g) || []).length, 1);
   assert.match(html, /<script src="assets\/my\.[0-9a-f]{10}\.js" defer><\/script>/);
   const nav = html.slice(html.indexOf('<nav class="nav"'), html.indexOf('</nav>'));
-  assert.equal((nav.match(/<a /g) || []).length, 5); assert.equal(/my\.html/.test(nav), false);
+  assert.equal((nav.match(/<a /g) || []).length, 6); assert.equal(/my\.html/.test(nav), false);
   assert.equal(/my\.html/.test(html.slice(html.indexOf('<footer'))), false);
   const page = makePage({page: 'x', storage: storageOf()});
   load(page, ['i18n.js', 'lib.js']);

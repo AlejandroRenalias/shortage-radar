@@ -6,3 +6,4 @@ language = 'fi';
 staleRegisterKey = 'staleRegisterName';
 try { const own = $('stale').dataset.source; if (own) renderChrome(JSON.parse(own)); } catch (_) {}
 markReady();
+if (typeof wireMenu === 'function') wireMenu();

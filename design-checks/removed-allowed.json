@@ -496,5 +496,155 @@
     "kind": "warning",
     "text": "Yritys on se, joka markkinoi pakkausta Suomessa Kelan Lääketietokannan mukaan. Fimean rekisteri kertoo sen sijaan myyntiluvan haltijan, ja yhdellä yrityksellä voi olla niitä monta. Saman konsernin yrityksillä voi olla täällä eri nimet, ja ne lasketaan erikseen.",
     "reason": "The page had more explanation than a phone can hold. The same definition in fewer words: the marketing company by Kela, not the licence holder, and companies of one corporate group apart."
+  },
+  {
+    "page": "*",
+    "kind": "menu link",
+    "text": "Home",
+    "reason": "On a phone the menu is a row of tabs under the name, and a tab past the edge of the screen shows after a swipe. The link is also in the footer of every page, and a wide screen shows all tabs."
+  },
+  {
+    "page": "*",
+    "kind": "menu link",
+    "text": "Shortages",
+    "reason": "On a phone the menu is a row of tabs under the name, and a tab past the edge of the screen shows after a swipe. The link is also in the footer of every page, and a wide screen shows all tabs."
+  },
+  {
+    "page": "*",
+    "kind": "menu link",
+    "text": "EU critical medicines",
+    "reason": "On a phone the menu is a row of tabs under the name, and a tab past the edge of the screen shows after a swipe. The link is also in the footer of every page, and a wide screen shows all tabs."
+  },
+  {
+    "page": "*",
+    "kind": "menu link",
+    "text": "About",
+    "reason": "On a phone the menu is a row of tabs under the name, and a tab past the edge of the screen shows after a swipe. The link is also in the footer of every page, and a wide screen shows all tabs."
+  },
+  {
+    "page": "*",
+    "kind": "menu link",
+    "text": "Etusivu",
+    "reason": "On a phone the menu is a row of tabs under the name, and a tab past the edge of the screen shows after a swipe. The link is also in the footer of every page, and a wide screen shows all tabs."
+  },
+  {
+    "page": "*",
+    "kind": "menu link",
+    "text": "Saatavuus­häiriöt",
+    "reason": "On a phone the menu is a row of tabs under the name, and a tab past the edge of the screen shows after a swipe. The link is also in the footer of every page, and a wide screen shows all tabs."
+  },
+  {
+    "page": "*",
+    "kind": "menu link",
+    "text": "Tilastot",
+    "reason": "On a phone the menu is a row of tabs under the name, and a tab past the edge of the screen shows after a swipe. The link is also in the footer of every page, and a wide screen shows all tabs."
+  },
+  {
+    "page": "*",
+    "kind": "menu link",
+    "text": "EU:n kriittiset lääkkeet",
+    "reason": "On a phone the menu is a row of tabs under the name, and a tab past the edge of the screen shows after a swipe. The link is also in the footer of every page, and a wide screen shows all tabs."
+  },
+  {
+    "page": "*",
+    "kind": "menu link",
+    "text": "Tietoa",
+    "reason": "On a phone the menu is a row of tabs under the name, and a tab past the edge of the screen shows after a swipe. The link is also in the footer of every page, and a wide screen shows all tabs."
+  },
+  {
+    "page": "briefing.html*",
+    "kind": "button",
+    "text": "New on the list1",
+    "reason": "The lists of the day are open sections with the same heading and number, so there is nothing to press."
+  },
+  {
+    "page": "briefing.html*",
+    "kind": "button",
+    "text": "Estimated end moved1",
+    "reason": "The lists of the day are open sections with the same heading and number, so there is nothing to press."
+  },
+  {
+    "page": "briefing.html*",
+    "kind": "button",
+    "text": "Left the list1",
+    "reason": "The lists of the day are open sections with the same heading and number, so there is nothing to press."
+  },
+  {
+    "page": "briefing.html*",
+    "kind": "button",
+    "text": "Uudet listalla1",
+    "reason": "The lists of the day are open sections with the same heading and number, so there is nothing to press."
+  },
+  {
+    "page": "briefing.html*",
+    "kind": "button",
+    "text": "Arvioitu päättyminen siirtyi1",
+    "reason": "The lists of the day are open sections with the same heading and number, so there is nothing to press."
+  },
+  {
+    "page": "briefing.html*",
+    "kind": "button",
+    "text": "Poistuneet listalta1",
+    "reason": "The lists of the day are open sections with the same heading and number, so there is nothing to press."
+  },
+  {
+    "page": "briefing.html*",
+    "kind": "button",
+    "text": "No interchangeable package in the data any more1",
+    "reason": "The groups are on an open panel with the same heading, on the days that have one."
+  },
+  {
+    "page": "briefing.html*",
+    "kind": "button",
+    "text": "Aineistosta ei enää löydy vaihtokelpoista pakkausta1",
+    "reason": "The groups are on an open panel with the same heading, on the days that have one."
+  },
+  {
+    "page": "briefing.html*",
+    "kind": "field",
+    "text": "Day",
+    "reason": "Two arrow buttons go a day back or on. The address still opens a day of its own."
+  },
+  {
+    "page": "briefing.html*",
+    "kind": "field",
+    "text": "Päivä",
+    "reason": "Two arrow buttons go a day back or on. The address still opens a day of its own."
+  },
+  {
+    "page": "briefing.html*",
+    "kind": "warning",
+    "text": "On the list: 1 packages, *",
+    "reason": "The change is the heading of the day, and the sentence under it has the total and the number of the day before."
+  },
+  {
+    "page": "briefing.html*",
+    "kind": "warning",
+    "text": "Listalla 1 pakkausta, *",
+    "reason": "The change is the heading of the day, and the sentence under it has the total and the number of the day before."
+  },
+  {
+    "page": "briefing.html*",
+    "kind": "warning",
+    "text": "Each day is compared with the copy of the list saved before it. Fimea’s list is checked four times a day, so the newest day can still change. Numbers are packages; in the first list they are substitution groups.",
+    "reason": "The first list is now a box at the top without a number of its own. The rule is the same."
+  },
+  {
+    "page": "briefing.html*",
+    "kind": "warning",
+    "text": "Jokaista päivää verrataan sitä ennen tallennettuun kopioon listasta. Fimean lista tarkistetaan neljä kertaa päivässä, joten uusin päivä voi vielä muuttua. Luvut ovat pakkauksia, ensimmäisessä luettelossa vaihtokelpoisuusryhmiä.",
+    "reason": "The first list is now a box at the top without a number of its own. The rule is the same."
+  },
+  {
+    "page": "briefing.html*",
+    "kind": "warning",
+    "text": "The first list has the groups in which no other package is on the market and off the shortage list. An older day counts only when the next copy says the same. For the newest day that is not known yet. The groups and market dates are today’s.",
+    "reason": "The first list is now a box at the top without a number of its own. The rule is the same."
+  },
+  {
+    "page": "briefing.html*",
+    "kind": "warning",
+    "text": "Ensimmäisessä luettelossa ovat ryhmät, joissa mikään muu pakkaus ei ole samaan aikaan kaupan ja poissa saatavuushäiriölistalta. Aiempi päivä lasketaan vain, jos seuraava kopio kertoo saman. Uusimmasta päivästä sitä ei vielä tiedetä. Ryhmät ja kaupanolon päivämäärät ovat tämän päivän tietoja.",
+    "reason": "The first list is now a box at the top without a number of its own. The rule is the same."
   }
 ]

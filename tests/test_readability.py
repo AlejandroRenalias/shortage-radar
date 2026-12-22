@@ -67,5 +67,5 @@ def test_the_header_and_footer_have_no_text_under_14_px():
         rule = re.search(r'\n' + selector + r'[^}]*', CSS).group(0)
         size = re.search(r'font-size:(\d+(?:\.\d+)?)px', rule)
         assert size and float(size.group(1)) >= 14, rule
-    # No narrower-screen rule shrinks the bottom bar again.
+    # No narrower-screen rule shrinks the menu.
     assert not re.search(r'\.nav a\{[^}]*font-size:(?:\d|1[0-3])(?:\.\d+)?px', CSS)

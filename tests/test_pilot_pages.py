@@ -319,7 +319,7 @@ const text = {textContent: unescape(html.match(/<p id="stale-text">(.*?)<\/p>/)[
 const touched = [], root = {lang: 'fi', dataset: {}};
 const Real = Date;
 class Fixed extends Real { constructor(...a) { super(...(a.length ? a : [now])); } static now() { return new Real(now).valueOf(); } }
-const document = {documentElement: root, getElementById: id => ({stale, 'stale-text': text})[id] || null, querySelectorAll: q => { touched.push(q); return []; }};
+const document = {documentElement: root, getElementById: id => ({stale, 'stale-text': text})[id] || null, querySelector: () => null, querySelectorAll: q => { touched.push(q); return []; }};
 const context = vm.createContext({document, Date: Fixed, Intl, URLSearchParams, navigator: {languages: ['en-GB']}, localStorage: {getItem: () => 'en', setItem: () => { throw Error('written'); }}});
 for (const [, name] of html.matchAll(/<script src="\.\.\/([^"?]+)/g)) vm.runInContext(fs.readFileSync(site + '/' + name, 'utf8'), context);
 console.log(JSON.stringify({shown: !stale.hidden, text: stale.hidden ? '' : text.textContent, lang: root.lang, ready: root.dataset.appReady, touched}));

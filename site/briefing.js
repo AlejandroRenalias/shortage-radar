@@ -1,8 +1,8 @@
 // The daily briefing: what changed on the shortage list in one capture, from briefing.json (scripts/briefing.py). The page opens on the newest day;
 // #2026-12-18 in the address opens that day. The page also loads research.js, for its checks and its rows with "Show all".
 // The file is checked field by field; anything else shows the one neutral message. Every text from the data is put in with textContent.
-const BF_WIDE = 900;   // from this width every list starts open
-let bf = null, bfReady = false, bfDate = '', bfOpen = null;   // bfOpen: the lists that are open; null until a day is shown
+const BF_SHOWN = 3;   // rows of a list before "Show all"
+let bf = null, bfReady = false, bfDate = '';
 
 // ---- The file
 const bfPack = p => p === null || (sameKeys(p, ['fi', 'en']) && isString(p.fi) && isString(p.en));
@@ -27,7 +27,8 @@ function validBriefing(d) {
 // ---- One day
 const bfLocale = () => language === 'fi' ? 'fi-FI' : 'en-GB';
 const bfDayText = s => `${new Intl.DateTimeFormat(bfLocale(), {weekday: 'short', timeZone: 'UTC'}).format(parsedDate(s))} ${dateText(s)}`;
-const bfDay = () => bf.days.find(d => d.date === bfDate) || bf.days[0];
+const bfShort = s => new Intl.DateTimeFormat(bfLocale(), {day: 'numeric', month: language === 'fi' ? 'numeric' : 'short', timeZone: 'UTC'}).format(parsedDate(s));
+const bfAt = () => Math.max(0, bf.days.findIndex(d => d.date === bfDate));
 // One row: the product (a link to one of its packages), its pack size and company, and a date on the right with a few words under it.
 function bfRow(r, facts, value, under) {
   const name = isString(r.name) ? r.name : r.name[language];
@@ -37,43 +38,40 @@ function bfRow(r, facts, value, under) {
   return add(el('li'), add(el('div', 'rs-what'), link, el('span', 'rs-meta', facts.filter(Boolean).join(', '))), right);
 }
 const bfFacts = r => [(r.pack && r.pack[language]) || formText(r.form), r.packs > 1 ? copy[language].rsPacks(numberText(r.packs)) : '', r.company];
-// The four lists, in the order of the page: what may need an action first. The first two are the left column of a wide screen.
+// The lists of a day under the first one, in the order of the page.
 const BF_LISTS = [
-  {key: 'lost', title: 'bfLost', note: 'bfLostNote', head: 'bfOnList', count: d => d.lost.length, row: r => bfRow(r, [formText(r.form)], numberText(r.packs))},
-  {key: 'new', title: 'factNew', head: 'bfEnd', count: d => bfCount(d.new), row: (r, d) => bfRow(r, bfFacts(r), dateText(r.end), r.start > d.date ? copy[language].bfStarts(dateText(r.start)) : '')},
-  {key: 'moved', title: 'bfMoved', head: 'bfNewEnd', count: d => bfCount(d.moved),
-    row: r => bfRow(r, bfFacts(r), dateText(r.end), copy[language].bfShift(r.days, numberText(Math.abs(r.days))))},
-  {key: 'left', title: 'factLeft', head: 'bfLastEnd', count: d => bfCount(d.left), row: r => bfRow(r, bfFacts(r), dateText(r.end))}];
+  {key: 'new', title: 'factNew', head: 'bfEnd', row: (r, d) => bfRow(r, bfFacts(r), dateText(r.end), r.start > d.date ? copy[language].bfStarts(bfShort(r.start)) : '')},
+  {key: 'moved', title: 'bfMoved', head: 'bfNewEnd', row: r => bfRow(r, bfFacts(r), dateText(r.end), copy[language].bfShift(r.days, numberText(Math.abs(r.days))))},
+  {key: 'left', title: 'factLeft', head: 'bfLastEnd', row: r => bfRow(r, bfFacts(r), dateText(r.end))}];
+// What may need an action stands first, on a panel, and only on a day that has it: the groups without an interchangeable package in the data any more.
+function bfLost(d) {
+  const t = copy[language];
+  return d.lost.length ? add(el('section', 'pg-panel', null, {'data-list': 'lost'}), el('h2', null, t.bfLost), el('p', 'note', t.bfLostNote),
+    add(el('ul', 'rs-rows'), ...d.lost.map(r => bfRow(r, [formText(r.form), t.bfOnList(r.packs, numberText(r.packs))], '')))) : null;
+}
 function bfList(list, d) {
-  const t = copy[language], n = list.count(d), title = add(el('h2'), el('span', null, t[list.title]), el('span', 'bf-n', numberText(n)));
-  if (!n) return add(el('div', 'bf-zero'), title);
-  const box = el('details', null, null, {'data-list': list.key});
-  box.open = bfOpen.has(list.key);
-  box.addEventListener('toggle', () => { if (box.open) bfOpen.add(list.key); else bfOpen.delete(list.key); });
+  const t = copy[language], n = bfCount(d[list.key]), title = add(el('h2'), el('span', null, t[list.title]), el('span', 'bf-n', numberText(n)));
+  if (!n) return add(el('section', 'bf-zero', null, {'data-list': list.key}), title);
   const rows = d[list.key].map(r => list.row(r, d));
-  const all = rows.length > SHOWN ? add(el('details', 'rs-more'), el('summary', null, t.rsShowAll(numberText(n))), add(el('ul', 'rs-rows'), ...rows.slice(SHOWN))) : null;
-  return add(box, add(el('summary'), title), list.note ? el('p', 'note', t[list.note]) : null, add(el('p', 'rs-lh'), el('span', null, t.thMedicine), el('span', null, t[list.head])),
-    add(el('ul', 'rs-rows'), ...rows.slice(0, SHOWN)), all);
+  return add(el('section', null, null, {'data-list': list.key}), title, add(el('p', 'rs-lh'), el('span', null, t.thMedicine), el('span', null, t[list.head])), add(el('ul', 'rs-rows'), ...rows.slice(0, BF_SHOWN)),
+    rows.length > BF_SHOWN ? add(el('details', 'rs-more'), el('summary', null, t.rsShowAll(numberText(n))), add(el('ul', 'rs-rows'), ...rows.slice(BF_SHOWN))) : null);
 }
 function renderBfDay() {
-  const t = copy[language], d = bfDay(), change = d.listed - d.before;
-  // The first list with something in it starts open; on a wide screen all do. After that the reader's own choice stays from day to day.
-  if (!bfOpen) {
-    const filled = BF_LISTS.filter(list => list.count(d)).map(list => list.key);
-    bfOpen = new Set(typeof matchMedia === 'function' && matchMedia(`(min-width:${BF_WIDE}px)`).matches ? BF_LISTS.map(list => list.key) : filled.slice(0, 1));
-  }
-  $('bf-total').textContent = `${t.bfTotal(d.listed, numberText(d.listed))} ${t[change > 0 ? 'bfMore' : change < 0 ? 'bfFewer' : 'bfSame'](numberText(Math.abs(change)), dateText(d.after))}`;
-  $('bf-quiet').hidden = BF_LISTS.some(list => list.count(d));
-  $('bf-lists').replaceChildren(...[BF_LISTS.slice(0, 2), BF_LISTS.slice(2)].map(lists => add(el('div', 'pg-folds'), ...lists.map(list => bfList(list, d)))));
+  const t = copy[language], at = bfAt(), d = bf.days[at], change = d.listed - d.before, size = Math.abs(change);
+  $('bf-day').textContent = d.date === helsinkiDay(new Date()) ? t.bfToday(bfDayText(d.date)) : bfDayText(d.date);
+  // aria-disabled and not disabled: a button that is switched off by its own press would drop the keyboard's place on the page.
+  $('bf-prev').setAttribute('aria-disabled', String(at === bf.days.length - 1)); $('bf-next').setAttribute('aria-disabled', String(!at));
+  $('bf-headline').textContent = change ? t[change > 0 ? 'bfMore' : 'bfFewer'](size, numberText(size)) : t.bfSame;
+  $('bf-total').textContent = t.bfTotal(d.listed, numberText(d.listed), numberText(d.before), dateText(d.after));
+  $('bf-quiet').hidden = d.lost.length + BF_LISTS.reduce((n, list) => n + d[list.key].length, 0) > 0;
+  $('bf-lists').replaceChildren(add(el('div'), bfLost(d), bfList(BF_LISTS[0], d)), add(el('div'), ...BF_LISTS.slice(1).map(list => bfList(list, d))));
 }
 function renderBriefing() {
   if (!bfReady) return;
-  $('loading').hidden = true; $('bf-none').hidden = !!bf; $('bf-app').hidden = !bf;
+  $('loading').hidden = true; $('bf-none').hidden = !!bf; $('bf-app').hidden = $('bf-total').hidden = $('bf-step').hidden = !bf;
   if (!bf) return;
-  const t = copy[language];
-  $('bf-day').replaceChildren(...bf.days.map(d => el('option', null, bfDayText(d.date), {value: d.date})));
-  $('bf-day').value = bfDay().date;
-  $('bf-source').textContent = `${t.rsSource} ${t.rsSourceChanged(dateText(bf.snapshot_date))}`;
+  $('bf-step').dataset.ready = 'true';
+  $('bf-source').textContent = `${copy[language].rsSource} ${copy[language].rsSourceChanged(dateText(bf.snapshot_date))}`;
   renderBfDay();
 }
 function readBfAddress() {
@@ -90,7 +88,7 @@ function loadBriefing() {
     if (!validBriefing(d)) return;
     bf = d; readBfAddress();
     try { renderChrome(d); } catch (_) {}
-    $('bf-day').addEventListener('change', () => chooseBfDay($('bf-day').value));
+    for (const [id, step] of [['bf-prev', 1], ['bf-next', -1]]) $(id).addEventListener('click', () => { const day = bf.days[bfAt() + step]; if (day) chooseBfDay(day.date); });
     addEventListener('hashchange', () => { readBfAddress(); renderBriefing(); });
   }).catch(() => { bf = null; }).then(() => { bfReady = true; renderBriefing(); });
 }

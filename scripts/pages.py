@@ -16,51 +16,38 @@ PREVIEW_ALT = 'Shortage Radar / Saatavuustutka: medicine shortages in Finland'
 ARCHIVE_NOTE = 'Daily archive since 21 Nov 2026, with earlier captures from the Internet Archive.'
 
 PAGES = {
-    'index': {'file': 'index.html', 'nav': 'navHome', 'icon': 'home', 'title': 'Shortage Radar: medicine shortages in Finland',
+    'index': {'file': 'index.html', 'nav': 'navHome', 'title': 'Shortage Radar: medicine shortages in Finland',
               'description': 'Is your medicine on Fimea’s shortage list? See the reported start and the company’s estimated end.', 'form_action': "'self'"},
-    'professionals': {'file': 'professionals.html', 'nav': None, 'icon': None, 'title': 'For professionals: shortage numbers in Finland | Shortage Radar',
+    'professionals': {'file': 'professionals.html', 'nav': None, 'title': 'For professionals: shortage numbers in Finland | Shortage Radar',
                       'description': 'The numbers behind Fimea’s shortage list: counts, status strip, impact levels, forms and the newest packages.', 'form_action': "'self'"},
-    'shortages': {'file': 'shortages.html', 'nav': 'navShortages', 'icon': 'list', 'title': 'Medicine shortages in Finland | Shortage Radar',
+    'shortages': {'file': 'shortages.html', 'nav': 'navShortages', 'title': 'Medicine shortages in Finland | Shortage Radar',
                   'description': 'Search and filter every medicine package that Fimea lists as short in Finland, with start dates and the company’s estimated end dates.', 'form_action': "'none'"},
-    'trends': {'file': 'trends.html', 'nav': 'navTrends', 'icon': 'chart', 'title': 'Shortage trends in Finland | Shortage Radar',
+    # research.js: the briefing uses its checks and its lists.
+    'briefing': {'file': 'briefing.html', 'nav': 'navBriefing', 'script': ('research.js', 'briefing.js'), 'title': 'Daily briefing: what changed on the shortage list | Shortage Radar',
+                 'description': 'New on Fimea’s shortage list, left the list, and estimated ends that moved, one day at a time.', 'form_action': "'none'"},
+    'trends': {'file': 'trends.html', 'nav': 'navTrends', 'title': 'Shortage trends in Finland | Shortage Radar',
                'description': 'How many medicine shortages Finland has had over time, what changed this week, and which medicine groups are most affected.', 'form_action': "'none'"},
-    'critical': {'file': 'critical.html', 'nav': 'navEuList', 'icon': 'shield', 'own': True, 'title': 'EU critical medicines list: shortages in Finland | Shortage Radar',
+    'critical': {'file': 'critical.html', 'nav': 'navEuList', 'own': True, 'title': 'EU critical medicines list: shortages in Finland | Shortage Radar',
                  'description': 'Medicines on the EU Union list of critical medicines that Fimea lists as short in Finland.', 'form_action': "'none'"},
-    'about': {'file': 'about.html', 'nav': 'navAbout', 'icon': 'info', 'title': 'About the data | Shortage Radar',
+    'about': {'file': 'about.html', 'nav': 'navAbout', 'title': 'About the data | Shortage Radar',
               'description': 'What a medicine shortage is, what to do about one, and how this site gets and uses Fimea’s open data.', 'form_action': "'none'"},
-    'medicine': {'file': 'medicine.html', 'nav': None, 'icon': None, 'noindex': True, 'title': 'Medicine | Shortage Radar',
+    'medicine': {'file': 'medicine.html', 'nav': None, 'noindex': True, 'title': 'Medicine | Shortage Radar',
                  'description': 'One medicine package on Fimea’s shortage list: status, timeline and what to do.', 'form_action': "'self'"},
-    'group': {'file': 'group.html', 'nav': None, 'icon': None, 'noindex': True, 'title': 'Packages of one group | Shortage Radar',
+    'group': {'file': 'group.html', 'nav': None, 'noindex': True, 'title': 'Packages of one group | Shortage Radar',
               'description': 'One group of interchangeable packages and which of them are on Fimea’s shortage list.', 'form_action': "'none'"},
-    'my': {'file': 'my.html', 'nav': None, 'icon': None, 'title': 'My medicines | Shortage Radar',
+    'my': {'file': 'my.html', 'nav': None, 'title': 'My medicines | Shortage Radar',
            'description': 'Medicine packages you follow on this device, and what changed on Fimea’s shortage list since you last looked.', 'form_action': "'none'"},
-    'research': {'file': 'research.html', 'nav': None, 'icon': None, 'title': 'Research: questions about Fimea’s list | Shortage Radar',
+    'research': {'file': 'research.html', 'nav': None, 'title': 'Research: questions about Fimea’s list | Shortage Radar',
                  'description': 'Questions about Fimea’s shortage list, one answer at a time: medicines with no other pack, estimated end dates, this week’s changes, how long shortages last and which medicines come back.', 'form_action': "'none'"},
-    'map': {'file': 'map.html', 'nav': None, 'icon': None, 'title': 'The medicine map: shortages in Finland in one picture | Shortage Radar',
+    'map': {'file': 'map.html', 'nav': None, 'title': 'The medicine map: shortages in Finland in one picture | Shortage Radar',
             'description': 'Medicine packs in Finland as squares on one map, and how Fimea’s shortage list has moved across them day by day.', 'form_action': "'none'"},
     # map.js: the stress test draws its picture with the functions of the medicine map.
-    'stress': {'file': 'stress.html', 'nav': None, 'icon': None, 'script': ('map.js', 'stress.js'), 'title': 'Stress test: what if a medicine company stopped delivering? | Shortage Radar',
+    'stress': {'file': 'stress.html', 'nav': None, 'script': ('map.js', 'stress.js'), 'title': 'Stress test: what if a medicine company stopped delivering? | Shortage Radar',
                'description': 'Take a company away and see which medicines in Finland would have no pack left. Calculated from Fimea’s register and Kela’s data.', 'form_action': "'none'"},
-    # research.js: the briefing uses its checks and its lists.
-    'briefing': {'file': 'briefing.html', 'nav': None, 'icon': None, 'script': ('research.js', 'briefing.js'), 'title': 'Daily briefing: what changed on the shortage list | Shortage Radar',
-                 'description': 'New on Fimea’s shortage list, left the list, and estimated ends that moved, one day at a time.', 'form_action': "'none'"},
-    'medicines': {'file': 'medicines.html', 'nav': None, 'icon': None, 'noindex': True, 'title': 'Medicine and its packages | Shortage Radar',
+    'medicines': {'file': 'medicines.html', 'nav': None, 'noindex': True, 'title': 'Medicine and its packages | Shortage Radar',
                   'description': 'One medicine on Fimea’s shortage list, with the notices and history of each package.', 'form_action': "'self'"},
 }
-NAV_LABELS = {'navHome': 'Home', 'navShortages': 'Shortages', 'navEuList': 'EU critical medicines', 'navTrends': 'Trends', 'navAbout': 'About'}
-NAV_ICONS = {
-    'home': '<path d="M12 3.500 3 11.200h2.200V19.500a1 1 0 0 0 1 1H10v-5.500h4v5.500h3.800a1 1 0 0 0 1-1v-8.300H21z"/>',
-    'list': '<rect x="3.500" y="4.500" width="3.500" height="3.500" rx="1.200"/><rect x="9" y="5" width="11.500" height="2.600" rx="1.300"/><rect x="3.500" y="10.200" width="3.500" height="3.500" rx="1.200"/><rect x="9" y="10.700" width="11.500" height="2.600" rx="1.300"/><rect x="3.500" y="15.900" width="3.500" height="3.500" rx="1.200"/><rect x="9" y="16.400" width="11.500" height="2.600" rx="1.300"/>',
-    'chart': '<rect x="4" y="12" width="4" height="8" rx="1.500"/><rect x="10" y="7" width="4" height="13" rx="1.500"/><rect x="16" y="3" width="4" height="17" rx="1.500"/>',
-    'shield': '<path d="M12 3 5 6v5.500c0 4.200 3 7.400 7 9.500 4-2.100 7-5.300 7-9.500V6z"/><path class="c" d="M12 8.500v6M9 11.500h6"/>',
-    'follow': '<path d="M7 3.500h10a1 1 0 0 1 1 1V21l-6-4.200L6 21V4.500a1 1 0 0 1 1-1z"/>',
-    'info': '<circle cx="12" cy="12" r="9.500"/><path class="c" d="M12 11v5.500"/><circle class="k" cx="12" cy="7.700" r="1.400"/>',
-}
-
-
-def icon(name):
-    # Solid tab icons: filled with the text colour; the .c and .k parts are cut-outs drawn in the tab's own background (see --cut in style.css).
-    return f'<svg class="uicon ic-b" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">{NAV_ICONS[name]}</svg>'
+NAV_LABELS = {'navHome': 'Home', 'navShortages': 'Shortages', 'navBriefing': 'Daily briefing', 'navEuList': 'EU critical medicines', 'navTrends': 'Trends', 'navAbout': 'About'}
 
 
 def asset(prefix, name):
@@ -106,8 +93,7 @@ def header(current, prefix, nosnippet=False):
         if not meta['nav']:
             continue
         mark = ' aria-current="page"' if key == current else ''
-        bar = '<i class="nav-mark" aria-hidden="true"></i>' if key == current else ''
-        links.append(f'<a href="{prefix}{meta["file"]}"{mark}>{bar}{icon(meta["icon"])}<span data-i18n="{meta["nav"]}">{NAV_LABELS[meta["nav"]]}</span></a>')
+        links.append(f'<a href="{prefix}{meta["file"]}"{mark} data-i18n="{meta["nav"]}">{NAV_LABELS[meta["nav"]]}</a>')
     return ('<header class="site-header"><div class="wrap header-bar">'
             f'<a class="brand" href="{prefix}index.html"><span data-i18n="brand">Shortage Radar</span></a>'
             f'<nav class="nav" aria-label="Main menu" data-i18n-attr="aria-label=navLabel">{"".join(links)}</nav>'
@@ -448,15 +434,17 @@ def stress():
 
 
 def briefing():
-    return f'''<div class="pg bf"><div class="wrap pg-head"><h1 data-i18n="bfTitle">Daily briefing</h1><p class="pg-lead" data-i18n="bfLead">What changed on Fimea’s shortage list.</p><p class="note" data-i18n="bfSafety">Leaving the list does not show that supply returned. This page does not show pharmacy stock.</p></div>
-<div class="wrap needs-js"><p class="state" id="loading" data-i18n="rsLoading">Loading…</p><p class="state" id="bf-none" data-i18n="bfUnavailable" hidden>The briefing cannot be shown now. Try again later.</p></div>
-<div class="needs-js wrap" id="bf-app" hidden>
-<div class="bf-day"><label for="bf-day" data-i18n="bfDay">Day</label><select id="bf-day"></select></div>
-<div role="status"><p class="bf-total" id="bf-total"></p><p id="bf-quiet" data-i18n="bfQuiet" hidden>No package came onto the list or left it, and no estimated end moved.</p></div>
+    arrow = '<svg class="uicon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="{}"/></svg>'
+    return f'''<div class="pg bf wrap">
+<div class="bf-step needs-js" id="bf-step"><button type="button" id="bf-prev" aria-label="The day before" data-i18n-attr="aria-label=bfPrev">{arrow.format('m15 5-7 7 7 7')}</button><p id="bf-day"></p><button type="button" id="bf-next" aria-label="The day after" data-i18n-attr="aria-label=bfNext">{arrow.format('m9 5 7 7-7 7')}</button></div>
+<div aria-live="polite"><h1 id="bf-headline" data-i18n="bfTitle">Daily briefing</h1><p id="bf-total" hidden></p><p id="bf-quiet" data-i18n="bfQuiet" hidden>No package came onto the list or left it, and no estimated end moved.</p></div>
+<div class="needs-js"><p class="state" id="loading" data-i18n="rsLoading">Loading…</p><p class="state" id="bf-none" data-i18n="bfUnavailable" hidden>The briefing cannot be shown now. Try again later.</p></div>
+<div class="needs-js" id="bf-app" hidden>
 <div id="bf-lists"></div>
-<div class="pg-folds"><details><summary><h2 data-i18n="rsHow">How is this counted?</h2></summary><p data-i18n="bfHowDays">Each day is compared with the copy of the list saved before it. Fimea’s list is checked four times a day, so the newest day can still change. Numbers are packages; in the first list they are substitution groups.</p><p data-i18n="bfHowMoved">The estimated end is the company’s own estimate and can move again. Dates are shown as they were on that day.</p><p data-i18n="bfHowLost">The first list has the groups in which no other package is on the market and off the shortage list. An older day counts only when the next copy says the same. For the newest day that is not known yet. The groups and market dates are today’s.</p><p><a class="pg-tap" href="about.html#impact" data-i18n="impactLink">What the impact label means</a></p><p class="note" id="bf-source"></p></details></div>
+<p class="note bf-safety" data-i18n="bfSafety">Leaving the list does not show that supply returned. This page does not show pharmacy stock.</p>
+<div class="pg-folds"><details><summary><h2 data-i18n="rsHow">How is this counted?</h2></summary><p data-i18n="bfHowDays">Each day is compared with the copy of the list saved before it. Fimea’s list is checked four times a day, so the newest day can still change. Numbers are packages.</p><p data-i18n="bfHowMoved">The estimated end is the company’s own estimate and can move again. Dates are shown as they were on that day.</p><p data-i18n="bfHowLost">The box at the top shows on days when a group was left with no other package that is on the market and off the shortage list. An older day counts only when the next copy says the same. For the newest day that is not known yet. The groups and market dates are today’s.</p><p><a class="pg-tap" href="about.html#impact" data-i18n="impactLink">What the impact label means</a></p><p class="note" id="bf-source"></p></details></div>
 <p class="bf-links"><a class="pg-tap" href="feed.xml" data-feed data-i18n="feedLink">Follow changes (feed)</a></p>
-</div><div class="wrap">{load_error(link=False)}</div></div>'''
+</div>{load_error(link=False)}</div>'''
 
 
 def medicines():

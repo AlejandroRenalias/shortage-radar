@@ -275,7 +275,7 @@ test('the medicine page and the shortage list link to the group page, and the pa
   assert.match(read('medicine.js'), /group\.html\?g=\$\{encodeURIComponent\(code\)\}/);
   const pages = JSON.parse(execFileSync('python', ['-c', "import json,sys;sys.path.insert(0,'scripts');from pages import render_pages;print(json.dumps(render_pages(749)))"], {encoding: 'utf8'}));
   const nav = pages['group.html'].match(/<nav class="nav"[\s\S]*?<\/nav>/)[0];
-  assert.equal((nav.match(/<a /g) || []).length, 5);
+  assert.equal((nav.match(/<a /g) || []).length, 6);
   assert.doesNotMatch(nav, /group\.html/);
   assert.match(pages['group.html'], /<script src="assets\/group\.[0-9a-f]{10}\.js" defer><\/script>/);
   assert.doesNotMatch(pages['index.html'] + pages['shortages.html'], /href="group\.html/);
