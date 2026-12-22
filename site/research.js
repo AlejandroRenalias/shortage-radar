@@ -2,6 +2,7 @@
 // Date moves are in a file of their own (r/date-moves.json): without it, or with one of another build, only that question is left out.
 // So are the other packs after a new listing (r/next-listed.json).
 // r/left-end.json adds the end date result to the week; without it the week says nothing about estimated end dates.
+// r/came-back.json adds to the returns how often a package that left was back within 30 days; without it that sentence is left out.
 // Each file is checked field by field (shape, types, and that its numbers agree with each other); anything else shows the one
 // neutral message. A question that the file does not answer (null) is not in the menu. Nothing is shown before the summary request has settled.
 // Every text from the data is put in with textContent, never as HTML.
@@ -74,6 +75,11 @@ function validG(g) {
   return sameKeys(g, [...counts, ...days]) && counts.every(k => isCount(g[k])) && days.every(k => realDate(g[k])) && g.cases > 0 && g.days === 30
     && g.none + g.some + g.all === g.cases && g.packs >= g.cases && g.packs_listed >= g.some + g.all && g.packs_listed <= g.packs
     && g.first_capture < g.from && g.from <= g.to && Date.parse(g.last_capture) - Date.parse(g.to) >= g.days * 86400000;
+}
+function validBack(b) {
+  const counts = ['left', 'back', 'days'], days = ['first_capture', 'from', 'to', 'last_capture'];
+  return sameKeys(b, [...counts, ...days]) && counts.every(k => isCount(b[k])) && days.every(k => realDate(b[k])) && b.left > 0 && b.back <= b.left && b.days === 30
+    && b.first_capture < b.from && b.from <= b.to && Date.parse(b.last_capture) - Date.parse(b.to) >= b.days * 86400000;
 }
 function validData(d) {
   if (!sameKeys(d, ['v', 'archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked', 'kanta', 'a', 'b', 'c', 'd', 'e'])) return false;
@@ -199,10 +205,14 @@ const QUESTIONS = [
   {key: 'e', id: 'come-back', text: 'rsE', mark: null, markText: e => copy[language].rsEMark(numberText(e.days)), value: e => numberText(e.count), body(e) {
     const t = copy[language], n = numberText;
     const rows = e.rows.map(r => row(r, [r.packs > 1 ? t.rsPacks(n(r.packs)) : '', r.now ? t.rsOnListNow : t.rsNotOnListNow], t.rsETimes(n(r.times))));
+    // From r/came-back.json: without it nothing is said about it.
+    const b = e.back, year = e.last_capture.slice(0, 4);
     return [el('p', 'rs-answer', t.rsEAnswer(n(e.count), n(e.now))), el('p', 'rs-counts', t.rsEShort),
       el('p', 'rs-warn', t.rsEArchive(n(e.days), dateText(e.first_capture), dateText(e.last_capture))),
+      b ? el('p', 'rs-answer', t.rsEBack(n(b.left), n(b.back), percent(b.back, b.left), n(b.days), shortDate(b.from, year), dateText(b.to))) : null,
+      b ? el('p', 'rs-warn', t.rsEBackWarn) : null,
       rowList([t.rsMedicine, t.rsEPeriods], rows, t.rsShowRows(n(rows.length))), unlisted(e.unlisted),
-      method([t.rsEHow, e.median_away === null ? '' : t.rsEAway(n(e.median_away))].filter(Boolean))];
+      method([t.rsEHow, e.median_away === null ? '' : t.rsEAway(n(e.median_away)), b ? t.rsEBackHow(n(b.days)) : ''].filter(Boolean))];
   }}
 ];
 
@@ -245,6 +255,8 @@ function endOf(file, d) {
     && validRows(m.rows, ['date', 'end'], r => realDate(r.date) && ['on_end', 'off_by_end', 'unknown'].includes(r.end))
     && sum(m.rows.map(r => r.packs)) + c.left_unlisted === c.left ? m : null;
 }
+// How often a package that left was back, of a file of the same build as the summary, else null.
+const backOf = (m, d) => sameKeys(m, ['v', 'generated_at', 'back']) && m.v === 1 && m.generated_at === d.generated_at && validBack(m.back) && m.back.last_capture === d.snapshot_date ? m.back : null;
 // Puts a question whose file came late into a page that is already shown. The others stay as they are: what is open and where the focus is.
 function addLate(key) {
   const answered = QUESTIONS.filter(q => data[q.key]), at = answered.findIndex(q => q.key === key);
@@ -254,10 +266,10 @@ function addLate(key) {
   panels.insertBefore(panel, next ? panels.children[at] : null);
   show(fromAddress() === answered[at].id ? answered[at].id : open);
 }
-// Draws the week's panel again in its place, once the end date result has arrived. A panel that the reader is using (focus inside it, or a list
-// or the method opened) is left as it is, without the result, so that nothing closes and the focus does not move.
-function addEnd() {
-  const answered = QUESTIONS.filter(q => data[q.key]), at = answered.findIndex(q => q.key === 'c');
+// Draws the panel of a question again in its place, once a file that adds to it has arrived. A panel that the reader is using (focus inside it, or a list
+// or the method opened) is left as it is, without the addition, so that nothing closes and the focus does not move.
+function redraw(key) {
+  const answered = QUESTIONS.filter(q => data[q.key]), at = answered.findIndex(q => q.key === key);
   const panels = document.querySelectorAll('.rs-panels')[0], old = panels.children[at];
   if (old.contains(document.activeElement) || old.querySelectorAll('details[open]').length) return;
   panels.replaceChild(question(answered[at]).panel, old);
@@ -282,11 +294,16 @@ function render() {
 }
 function loadResearch() {
   // The page is drawn as soon as the summary has settled. The questions with a file of their own never hold it back.
-  let moves = null, next = null, end = null;
+  let moves = null, next = null, end = null, back = null;
   const withEnd = d => { const found = endOf(end, d); return found ? {...d.c, end: found} : d.c; };
+  const withBack = d => { const found = d.e && backOf(back, d); return found ? {...d.e, back: found} : d.e; };
   fetchJson('r/left-end.json').then(m => {
     end = m;
-    if (data && data.c && (data.c = withEnd(data)).end) addEnd();
+    if (data && data.c && (data.c = withEnd(data)).end) redraw('c');
+  }).catch(() => {});
+  fetchJson('r/came-back.json').then(m => {
+    back = m;
+    if (data && data.e && (data.e = withBack(data)).back) redraw('e');
   }).catch(() => {});
   fetchJson('r/date-moves.json').then(m => {
     moves = m;
@@ -298,7 +315,7 @@ function loadResearch() {
   }).catch(() => {});
   fetchJson('r/summary.json').then(d => {
     // The same small file carries the source dates for the page chrome, but only a file that passes every check is used at all.
-    data = validData(d) ? {...d, c: withEnd(d), f: movesOf(moves, d), g: nextOf(next, d)} : null;
+    data = validData(d) ? {...d, c: withEnd(d), e: withBack(d), f: movesOf(moves, d), g: nextOf(next, d)} : null;
     if (data) { try { renderChrome(d); } catch (_) {} }
     ready = true; render();
   }, () => { ready = true; render(); });

@@ -20,7 +20,8 @@ a question whose data cannot be used is null in r/summary.json, a `::warning::` 
     its age so far. A shortage that began before the first capture counts only from the age it had then. The listing periods are those of b.
     Only groups with MIN_ENDED ended shortages are shown, in the order of the ATC code, never by length.
 `e` Which medicines have come back? Packages with two or more listing periods; an absence of MERGE_DAYS days or less (the days between the
-    two captures that list the package) is not a return. Question d uses the same periods.
+    two captures that list the package) is not a return. Question d uses the same periods. Beside it, totals only: how often a package that left
+    the list was on it again within BACK_DAYS days (back_within). There every absence counts, also a short one, each time a package leaves.
 `f` How often does the estimated end date move? Totals only. The notices listed in one capture, the start, followed to the latest one, also
     those that left. The start is the capture nearest to MOVE_DAYS days before the latest (at most MOVE_SLACK days off; a tie takes the earlier
     one), and the page gives its date and the true number of days. A notice is one shortage period of build.events (periods.continued), and a
@@ -64,6 +65,8 @@ END_V = 1
 # r/next-listed.json: question g (null without an answer).
 NEXT_V = 1
 META_KEYS = ('archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked')
+# r/came-back.json: `back` beside question e (null without an answer).
+BACK_V = 1
 QUESTIONS = ('a', 'b', 'c', 'd', 'e', 'f', 'g')
 MERGE_DAYS = 7
 MIN_ATC_AGREEMENT = 0.95
@@ -83,6 +86,8 @@ MOVE_SLACK = 5
 MOVE_BANDS = (14, 30, 90)
 # Question g: how long the other packs are followed.
 FOLLOW_DAYS = 30
+# Beside question e: how long a package that left is followed.
+BACK_DAYS = 30
 
 # ---- Strength: the free text of Kanta, e.g. "50 mg", "50mg", "0,5 mg/ml", "20/12,5 mg", "100 000 IU".
 _MASS = {'g': 1000, 'mg': 1, 'mikrog': Fraction(1, 1000), 'mcg': Fraction(1, 1000), 'µg': Fraction(1, 1000), 'μg': Fraction(1, 1000)}
@@ -503,6 +508,26 @@ def question_e(snapshots, events, medicines):
             'unlisted': len(back) - sum(r['packs'] for r in rows)}
 
 
+
+def back_within(snapshots):
+    """Totals of how often a package that left the list was on it again at most BACK_DAYS days after the first capture without it; None with too
+    few cases. Each time a package is in one capture and not in the next is a case, when the captures reach BACK_DAYS days further."""
+    captures = recent_run(snapshots)
+    days = [d for d, _ in captures]
+    listed = [{r['NordicArticleNumber'] for r in rows} for _, rows in captures]
+    left, back = [], 0
+    for i in range(1, len(days)):
+        if days_between(days[i], days[-1]) < BACK_DAYS:
+            break
+        gone = listed[i - 1] - listed[i]
+        later = set().union(*(listed[k] for k in range(i + 1, len(days)) if days_between(days[i], days[k]) <= BACK_DAYS))
+        left += [days[i]] * len(gone)
+        back += len(gone & later)
+    if len(left) < MIN_CASES:
+        return None
+    return {'left': len(left), 'back': back, 'days': BACK_DAYS, 'from': left[0], 'to': left[-1], 'first_capture': days[0], 'last_capture': days[-1]}
+
+
 # ---- f
 def question_f(events, snapshots, history, end_date_changes):
     """Totals of the end date moves from a capture about MOVE_DAYS days ago to the newest, of the notices that capture listed, or {'reason': why there are none}."""
@@ -607,6 +632,7 @@ def build_research(events, history, snapshots, meta, current, register_packs, me
              'c': _attempt('c', lambda: question_c(events, snapshots, history, medicines, found_a['rows'] if found_a else ())),
              'd': _attempt('d', lambda: question_d(snapshots, events)),
              'e': _attempt('e', lambda: question_e(snapshots, events, medicines)),
+             'back': _attempt('e, back within 30 days,', lambda: back_within(snapshots)),
              'f': _attempt('f', lambda: question_f(events, snapshots, history, end_date_changes)),
              'g': _attempt('g', lambda: question_g(events, snapshots, members, group_key, register_date))}
     return dict({'v': V}, **{k: meta[k] for k in META_KEYS}, kanta={'version': release.version} if found_a else None, **found)
@@ -636,6 +662,9 @@ def differences(doc, site):
         why.append('d')
     if e and (e['now'] > e['count'] or sum(r['packs'] for r in e['rows']) + e['unlisted'] != e['count']):
         why.append('e')
+    back = doc.get('back')
+    if back and (back['back'] > back['left'] or back['last_capture'] != current['snapshot_date']):
+        why.append('back')
     if f and 'reason' not in f and (f['later'] + f['earlier'] + f['both'] != f['moved'] or f['moved'] > f['listed'] or sum(f['bands']) != f['moves_later'] or f['to'] != current['snapshot_date']):
         why.append('f')
     if g and (g['none'] + g['some'] + g['all'] != g['cases'] or g['packs_listed'] < g['some'] + g['all'] or g['packs'] < g['cases'] or g['packs_listed'] > g['packs']
@@ -645,7 +674,7 @@ def differences(doc, site):
 
 
 def publish_research(site, events, history, snapshots, meta, current, register_packs, members, release, folder=kanta.FOLDER, end_date_changes=None, register_date=None, group_key=None):
-    """Write site/r/summary.json and, for questions f and g, site/r/date-moves.json and site/r/next-listed.json, or nothing when no question can be answered or the document differs from the published files (reason codes
+    """Write site/r/summary.json and the files of their own beside it (date-moves, next-listed, came-back, left-end), or nothing when no question can be answered or the document differs from the published files (reason codes
     returned, a warning printed). Never raises; an old file is removed first."""
     out = Path(site) / 'r'
     try:
@@ -662,6 +691,7 @@ def publish_research(site, events, history, snapshots, meta, current, register_p
             files = {'date-moves.json': {'v': MOVES_V, 'generated_at': doc['generated_at'], 'f': moves}} if moves else {}
             # Written without an answer too (null), so that the page never asks for a file that is missing.
             files['next-listed.json'] = {'v': NEXT_V, 'generated_at': doc['generated_at'], 'g': following}
+            files['came-back.json'] = {'v': BACK_V, 'generated_at': doc['generated_at'], 'back': doc.pop('back')}
             end = doc['c'].pop('end', None) if doc['c'] else None
             files['left-end.json'] = {'v': END_V, 'generated_at': doc['generated_at'], 'end': end}
             for name, content in {**files, 'summary.json': doc}.items():
