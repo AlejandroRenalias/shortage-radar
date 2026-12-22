@@ -64,32 +64,32 @@ test('a company that is ticked goes away, and one that comes back changes everyt
   assert.match(p.text('sx-list'), /Nothing would be left without a pack\./);
   p.tick('C Oy');
   assert.equal(p.text('sx-n'), '1'); assert.equal(p.text('sx-when'), 'medicine would have no pack left without these 2 companies.');
-  assert.equal(p.text('sx-away'), 'Taken away: B Oy, C Oy.'); assert.match(p.text('sx-together'), /^One at a time, these companies would take away 0 in total\. Together they take 1,/);
+  assert.equal(p.text('sx-away'), 'Taken away: B Oy, C Oy.');
   assert.deepEqual(p.rows('sx-list'), ['Levodopa ja estäjä N04BA02: Kardopal']);
   assert.equal(p.get('sx-list').find('a')[0].attrs.href, 'map.html#N04BA02'); assert.equal(p.get('sx-list').find('a')[0].attrs.lang, 'fi');
   assert.match(p.text('sx-list'), /No pack left does not mean that there is no treatment\./);
   assert.equal(p.env.moves.at(-1), '#away=B+Oy&away=C+Oy');
   p.get('sx-clear').on.click();
-  assert.equal(p.text('sx-n'), '1'); assert.equal(p.text('sx-together'), ''); assert.equal(p.env.moves.at(-1), '/stress.html');
+  assert.equal(p.text('sx-n'), '1'); assert.equal(p.text('sx-away'), ''); assert.equal(p.env.moves.at(-1), '/stress.html');
   assert.deepEqual(p.rows('sx-companies'), ['A Oy 1', 'B Oy 0', 'C Oy 0', 'D Oy 0']);
 });
 
 test('a medicine with no pack left today is told apart, and a pack without a company always stays', async () => {
   const p = await open(sample());
-  assert.match(p.text('sx-list'), /^No pack left even today .*: 1 medicine\./); assert.deepEqual(p.rows('sx-list'), ['Warfarin B01AA03: Marevan']);
+  assert.match(p.text('sx-list'), /^No pack left even today 1 medicine\. No pack left does not mean/); assert.deepEqual(p.rows('sx-list'), ['Warfarin B01AA03: Marevan']);
   ['A Oy', 'B Oy', 'C Oy', 'D Oy'].forEach(name => p.tick(name));
-  assert.equal(p.text('sx-n'), '3'); assert.match(p.text('sx-list'), /The 1 that have no pack left even today are not in these numbers\./);
-  assert.match(p.text('sx-list'), /Marked as EU critical medicines in Fimea’s register: 1 Omeprazole .*Others: 2/); assert.doesNotMatch(p.text('sx-list'), /Sertraline|Warfarin/);
+  assert.equal(p.text('sx-n'), '3'); assert.match(p.text('sx-list'), /^What would be lost 3 medicines\. EU critical medicines first: 1\. No pack left even today: 1\. Not known: 1\. /);
+  assert.deepEqual(p.rows('sx-list').map(r => r.split(' ')[0]), ['Omeprazole', 'Levodopa', 'Quetiapine']);
   // The table counts both: those lost and those without a pack today.
-  assert.match(p.text('sx-groups-note'), /^4 medicines with no pack left and 0 on one company, by medicine group\. Not known: 1\.$/);
+  assert.match(p.text('sx-groups-note'), /^4 medicines with no pack left, 0 on one company\. Not known: 1\.$/);
 });
 
 test('a medicine that the data does not settle is not lost, not on one company and not on the shortage list', async () => {
   // Quetiapine as in a register a few days older than the list: flagged short there, and not on the list. Omeprazole: a pack without a number.
   const file = sample(); file.packs[4][5] = file.packs[5][5] = 2; file.atc[3][5] = 1; file.atc[0][5] = 1; file.groups[0][5] = 1;
   for (const [lang, quetiapine, omeprazole, none, listed] of [
-    ['en', 'Quetiapine: not known. The data does not tell whether a pack is left, or from which company.', 'Omeprazole: packs left from 1 company: A Oy. The data about its other packs is not complete.', /Not known: 2\. The data does not tell/, /shortage list/],
-    ['fi', 'Ketiapiini: ei tiedossa. Tiedot eivät kerro, onko pakkausta jäljellä tai miltä yritykseltä.', 'Omepratsoli: pakkauksia on jäljellä yhdeltä yritykseltä: A Oy. Sen muiden pakkausten tiedot ovat puutteelliset.', /Ei tiedossa: 2\. Tiedot eivät kerro/, /häiriölista/]]) {
+    ['en', 'Quetiapine: not known. The data does not tell whether a pack is left, or from which company.', 'Omeprazole: packs left from 1 company: A Oy. The data about its other packs is not complete.', /Nothing would be left without a pack\. No pack left even today: 1\. Not known: 2\./, /shortage list/],
+    ['fi', 'Ketiapiini: ei tiedossa. Tiedot eivät kerro, onko pakkausta jäljellä tai miltä yritykseltä.', 'Omepratsoli: pakkauksia on jäljellä yhdeltä yritykseltä: A Oy. Sen muiden pakkausten tiedot ovat puutteelliset.', /Mikään ei jäisi ilman pakkausta\. Jo tänään ilman pakkausta: 1\. Ei tiedossa: 2\./, /häiriölista/]]) {
     const p = await open(file, lang), search = text => { p.get('sx-q').on.input({target: {value: text}}); return p.text('sx-point'); };
     assert.equal(search('seroquel'), quetiapine); assert.equal(p.text('sx-found'), quetiapine); assert.doesNotMatch(p.text('sx-point'), listed); assert.equal(search('losec'), omeprazole); search('');
     assert.equal(p.text('sx-n'), '0'); assert.deepEqual(plain(p.run('sxRows().map(r => sxState(r))')), [-2, -1, 2, -2, -2]);
@@ -105,16 +105,16 @@ test('a medicine that the data does not settle is not lost, not on one company a
 
 test('counting by group or by the maker of the product changes the numbers, and a worst case stays one of as many companies', async () => {
   const p = await open(sample());
-  p.tick('B Oy'); assert.match(p.text('sx-imports'), /the number is 1 medicine\./);
+  p.tick('B Oy'); assert.equal(p.text('sx-n'), '0');
   p.get('sx-maker').on.change({target: {checked: true}});
-  assert.equal(p.text('sx-n'), '1'); assert.equal(p.text('sx-imports'), ''); assert.deepEqual(p.rows('sx-list'), ['Quetiapine N05AH04: Seroquel']);
+  assert.equal(p.text('sx-n'), '1'); assert.deepEqual(p.rows('sx-list'), ['Quetiapine N05AH04: Seroquel']);
   assert.deepEqual(p.rows('sx-companies'), ['B Oy Taken away', 'A Oy 1', 'C Oy 1']);
   p.get('sx-k').on.input({target: {value: '2'}});
   assert.equal(p.text('sx-n'), '2'); assert.equal(p.env.moves.at(-1), '#worst=2&imports=maker'); assert.equal(p.get('sx-k').attrs['aria-valuetext'], 'Worst case with 2 companies: 2 medicines with no pack left');
   p.get('sx-count-group').on.change(); p.get('sx-maker').on.change({target: {checked: false}});
   assert.equal(p.env.moves.at(-1), '#worst=2&count=group'); assert.equal(p.text('sx-n'), '1'); assert.equal(p.text('sx-when'), 'group of interchangeable packs would have no pack left without these 2 companies.');
   assert.deepEqual(p.rows('sx-list'), ['Omeprazole 20 mg Gastro-resistant capsule Losec']);
-  assert.match(p.text('sx-second'), /^1 group of interchangeable packs have packs left from two companies or more\. In 1 of them/);
+  assert.match(p.text('sx-second'), /^Of the 1 group of interchangeable packs with packs from two or more companies, 1 have only the product of one company/);
 });
 
 test('the address opens the same view, and what it does not know is left out', async () => {
@@ -126,6 +126,18 @@ test('the address opens the same view, and what it does not know is left out', a
   assert.deepEqual(p.rows('sx-companies'), ['C Oy Taken away', 'A Oy 1', 'B Oy 0', 'D Oy 0']); p.tick('C Oy', false); assert.equal(p.text('sx-away'), '');
   assert.deepEqual(await view('#away=Nobody&worst=99&count=x'), [[], 0, 'atc', false]);
   assert.deepEqual(await view('#worst=-1&away=D%20Oy'), [[3], 0, 'atc', false]);
+});
+
+test('the folds: the way to count is open when the address changes it, and the chart is drawn again when its fold opens', async () => {
+  for (const [hash, open_] of [['', undefined], ['#away=B+Oy', undefined], ['#count=group', true], ['#imports=maker', true]]) assert.equal((await open(sample(), 'en', hash)).get('sx-settings').open, open_, hash);
+  const p = await open(sample()); assert.match(p.get('sx-chart').innerHTML, /viewBox="0 0 399 /);
+  p.get('sx-chart').clientWidth = 343; p.get('sx-chart-fold').on.toggle(); assert.match(p.get('sx-chart').innerHTML, /viewBox="0 0 342 /);
+});
+
+test('many companies that are away are named in one short line', async () => {
+  const file = sample(); file.companies.push('E Oy', 'F Oy'); file.packs.splice(1, 0, ['000011', 0, 0, 4, 4, 1, 0], ['000012', 0, 0, 5, 5, 1, 0]);
+  const p = await open(file); ['A Oy', 'B Oy', 'C Oy', 'D Oy'].forEach(name => p.tick(name)); assert.equal(p.text('sx-away'), 'Taken away: A Oy, B Oy, C Oy, D Oy.');
+  p.tick('E Oy'); assert.equal(p.text('sx-away'), 'Taken away: A Oy, B Oy, C Oy and 2 more.');
 });
 
 test('a proof that ends early shortens every way to show the worst case', async () => {
@@ -152,14 +164,17 @@ test('what a square tells is also in a list of buttons, and follows the companie
 test('the search finds a company, or a medicine by any of its names, and says which companies have it', async () => {
   const p = await open(sample()), search = text => { p.get('sx-q').on.input({target: {value: text}}); return [p.text('sx-found'), p.rows('sx-companies').map(r => r.slice(0, 4))]; };
   assert.deepEqual(search('d oy'), ['Companies found: 1.', ['D Oy']]);
-  for (const text of ['quetia', 'KETIAPIINI', 'seroq', 'n05ah04']) assert.deepEqual(search(text), ['Companies known to have packs of this medicine left today: 2 (Quetiapine).', ['B Oy', 'D Oy']], text);
+  for (const text of ['quetia', 'KETIAPIINI', 'seroq', 'n05ah04']) assert.deepEqual(search(text), ['Quetiapine: packs left from 2 companies: B Oy, D Oy.', ['B Oy', 'D Oy']], text);
+  assert.deepEqual(p.rows('sx-medicines'), []);   // one medicine is told in the line of the search alone
   assert.equal(p.text('sx-point'), 'Quetiapine: packs left from 2 companies: B Oy, D Oy.');
-  assert.deepEqual(search('carbidopa'), ['Companies known to have packs of this medicine left today: 2 (Levodopa ja estäjä).', ['B Oy', 'C Oy']]);
-  assert.deepEqual(search('warfarin'), ['Companies known to have packs of this medicine left today: 0 (Warfarin).', []]); assert.equal(p.text('sx-point'), 'Warfarin: every pack on the market is on the shortage list today.');
-  assert.equal(search('zoloft')[0], 'Companies known to have packs of this medicine left today: 1 (Sertraline). The data about its other packs is not complete.');
-  assert.deepEqual(search('se'), ['Companies known to have packs of these 2 medicines left today: 3.', ['B Oy', 'C Oy', 'D Oy']]);
+  assert.deepEqual(search('carbidopa'), ['Levodopa ja estäjä: packs left from 2 companies: B Oy, C Oy.', ['B Oy', 'C Oy']]);
+  assert.deepEqual(search('warfarin'), ['Warfarin: every pack on the market is on the shortage list today.', []]); assert.equal(p.text('sx-point'), 'Warfarin: every pack on the market is on the shortage list today.');
+  assert.equal(search('zoloft')[0], 'Sertraline: packs left from 1 company: C Oy. The data about its other packs is not complete.');
+  p.tick('C Oy'); assert.equal(p.text('sx-found'), 'Sertraline: not known. The data does not tell whether a pack is left, or from which company.'); p.tick('C Oy', false);
+  assert.deepEqual(search('se'), ['Medicines found: 2. Companies known to have packs of them left today: 3.', ['B Oy', 'C Oy', 'D Oy']]);
   assert.deepEqual(search('prazole'), ['No company or medicine here has that name.', []]);
-  assert.equal(search('')[0], ''); assert.equal(p.rows('sx-companies').length, 4);
+  assert.equal(p.text('sx-companies-note'), '');   // nothing to tick
+  assert.equal(search('')[0], ''); assert.equal(p.rows('sx-companies').length, 4); assert.match(p.text('sx-companies-note'), /^Tick a company/);
 });
 
 test('the average by lot is the mean of every possible draw', async () => {

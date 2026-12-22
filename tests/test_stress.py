@@ -293,7 +293,7 @@ def test_both_languages_have_the_same_strings_and_the_safety_sentences():
     assert list(en) == list(fi) and len(en) > 70
     for text, wanted in ((en['sxSafety'], ('not a forecast', 'is not necessarily available', 'does not show pharmacy stock')), (fi['sxSafety'], ('ei ennuste', 'ei välttämättä ole saatavilla', 'ei näytä apteekkien varastoja')),
                          (en['sxNotTreatment'], ('does not mean that there is no treatment', 'doctor or pharmacist')), (fi['sxNotTreatment'], ('ei tarkoita, että hoitoa ei ole', 'lääkärin tai apteekin')),
-                         (en['sxLimits'], ('reserve supplies', 'special permit')), (fi['sxLimits'], ('velvoitevarastoja', 'erityisluvallisia'))):
+                         (en['sxLimits'], ('reserve supplies', 'special permit', 'how likely a company is to stop')), (fi['sxLimits'], ('velvoitevarastoja', 'erityisluvallisia', 'kuinka todennäköisesti yritys lopettaa'))):
         assert all(part in text for part in wanted), text
     assert not any('—' in text for text in [*en.values(), *fi.values()])
     # Without a script the page has the same words as i18n.js.
@@ -303,3 +303,5 @@ def test_both_languages_have_the_same_strings_and_the_safety_sentences():
     for key in keys:
         assert re.search(f'data-i18n="{key}"( hidden)?>{re.escape(json.loads(en[key]))}<', page), key
     assert 'data-i18n="mmNotSame"' in page
+    # What the page does not tell stands open above the picture, never in a fold.
+    assert page.index('data-i18n="sxSafety"') < page.index('id="sx-canvas"') < page.index('<details')

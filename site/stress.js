@@ -1,7 +1,7 @@
 // The stress test: take companies away and see which medicines have no pack left. All of it is counted here from the packs of stress.json
 // (scripts/stress.py); only the worst cases come ready, because finding them, and proving them, takes the build some seconds.
 // The page also loads map.js, for its picture (the place of the squares, the lines and the names) and its small helpers.
-const SX_STEP = 850, SX_SHOWN = 6, SX_COMPANIES = 10, SX_NAMES = 3, SX_COUNTS = ['atc', 'group'];
+const SX_STEP = 850, SX_SHOWN = 5, SX_NAMES = 3, SX_COUNTS = ['atc', 'group'];
 const SX_TODAY = -1, SX_OPEN = -2;   // sxState: every pack is on the shortage list even today; the data does not settle it
 let sx = null, sxReady = false, sxCount = 'atc', sxMaker = false, sxAway = new Set(), sxWorstOf = 0, sxChosen = -1, sxFound = null, sxGrid = null, sxPlaying = false, sxFlash = null, sxTimer = 0;
 
@@ -104,12 +104,7 @@ function drawSxCount() {
   $('sx-k').value = String(Math.min(k, sxWorst().length));
   $('sx-k').setAttribute('aria-valuetext', k ? (sxWorstOf ? t.sxSliderWorst : t.sxSliderOwn)(numberText(k), numberText(gone), sxThing(gone)) : t.sxNobody);
   $('sx-canvas').setAttribute('aria-label', t.sxPicture(numberText(rows.length), sxThing(2), numberText(gone + number(SX_TODAY)), numberText(one), numberText(number(SX_OPEN))));
-  $('sx-away').textContent = k ? t.sxAway(sxCompanyNames([...sxAway]).join(', ')) : '';
-  // What each of them would take away alone: together they take more, when a medicine has packs from several of them and from no other company.
-  const first = sxAlone(new Set()), alone = [...sxAway].reduce((sum, c) => sum + first[c], 0);
-  $('sx-together').textContent = k > 1 && gone > alone ? t.sxTogether(numberText(alone), numberText(gone)) : '';
-  const other = sxLost(sxAway, true).length;
-  $('sx-imports').textContent = k && !sxMaker && other !== gone ? t.sxImports(numberText(other), sxThing(other)) : '';
+  $('sx-away').textContent = k ? t.sxAway(sxList(sxCompanyNames([...sxAway]), SX_NAMES, t.sxPointMore)) : '';
   $('sx-clear').hidden = !k;
 }
 function drawSxHint() {
@@ -135,11 +130,10 @@ function sxMedicineRow(row) {
 }
 function drawSxList() {
   const t = copy[language], rows = sxRows(), today = rows.filter(r => sxState(r) === SX_TODAY), open = rows.filter(r => r.open && !sxLeft(r)).length, k = sxAway.size, gone = k ? sxLost().map(i => rows[i]) : today, critical = gone.filter(r => r.critical);
-  const part = (title, list) => list.length ? [mapEl('h3', null, title(numberText(list.length))), ...longList(list.map(sxMedicineRow), SX_SHOWN)] : [];
+  const facts = [k && !gone.length ? t.sxListNone : `${sxMany(gone.length)}.`, critical.length ? t.sxListEu(numberText(critical.length)) : '', k && today.length ? t.sxListTodayToo(numberText(today.length)) : '', open ? t.sxListOpen(numberText(open)) : ''];
   fillMap('sx-list', mapEl('h2', null, k ? t.sxListGone : t.sxListToday),
-    mapEl('p', null, k ? (gone.length ? t.sxListGoneNote(sxMany(gone.length)) : t.sxListNone) : t.sxListTodayNote(sxMany(gone.length))),
-    k && today.length ? mapEl('p', 'note', t.sxListTodayToo(numberText(today.length))) : null, open ? mapEl('p', 'note', t.sxListOpen(numberText(open))) : null, mapEl('p', 'note', t.sxNotTreatment),
-    ...part(t.sxEuList, critical), ...part(critical.length ? t.sxOthers : t.sxAllOfThem, gone.filter(r => !r.critical)));
+    mapEl('p', null, facts.filter(Boolean).join(' ')), mapEl('p', 'note', t.sxNotTreatment),
+    ...(gone.length ? longList([...critical, ...gone.filter(r => !r.critical)].map(sxMedicineRow), SX_SHOWN) : []));
 }
 function drawSxGroups() {
   const t = copy[language], {rows, letters} = sx.sets[sxCount], gone = list => list.filter(i => sxNoneLeft(rows[i])).length, one = list => list.filter(i => sxState(rows[i]) === 1).length, all = rows.map((_, i) => i);
@@ -159,8 +153,7 @@ function drawSxSecond() {
 function drawSxCompanies() {
   const t = copy[language], first = sxAlone(new Set()), wanted = sxFound ? sxFound.companies : null;
   const list = [...new Set([...sxCompanies(), ...sxAway])].filter(c => !wanted || wanted.has(c)).sort((a, b) => sxAway.has(b) - sxAway.has(a) || first[b] - first[a] || sx.companies[a].localeCompare(sx.companies[b]));
-  $('sx-companies-note').textContent = t.sxCompaniesNote(sxThing(2));
-  $('sx-found').textContent = !sxFound ? '' : sxFound.text;
+  $('sx-companies-note').textContent = list.length ? t.sxCompaniesNote(sxThing(2)) : '';
   fillMap('sx-companies', ...(list.length ? longList(list.map(c => {
     const box = mapEl('input'), label = mapEl('label', null, null, box, mapEl('span', null, sx.companies[c])), value = mapEl('span', 'rs-val');
     box.setAttribute('type', 'checkbox'); box.setAttribute('data-company', String(c));
@@ -168,12 +161,13 @@ function drawSxCompanies() {
     box.addEventListener('change', () => { const away = new Set(sxAway); if (box.checked) away.add(c); else away.delete(c); stopStress(); setAway(away); });
     value.setAttribute('data-alone', String(c));
     return mapEl('li', null, null, label, value);
-  }), SX_COMPANIES) : []));
+  }), SX_SHOWN) : []));
   drawSxMedicines(); markSxCompanies();
 }
-// The medicines that the search found, in words: what a square tells to a pointer, for the keyboard and for a screen reader.
+// The medicines that the search found, in words: what a square tells to a pointer, for the keyboard and for a screen reader. One medicine is told in the
+// line of the search, several are a list.
 function drawSxMedicines() {
-  const rows = sxRows(), list = sxFound ? [...sxFound.medicines] : [];
+  const rows = sxRows(), list = sxFound && sxFound.medicines.size > 1 ? [...sxFound.medicines] : [];
   fillMap('sx-medicines', ...(list.length ? longList(list.map(i => {
     const what = mapEl('div', 'rs-what'), button = sxNameEl('button', rows[i]), tell = mapEl('span', 'rs-meta');
     button.setAttribute('type', 'button'); button.setAttribute('class', 'mm-sub'); button.setAttribute('data-medicine', String(i)); tell.setAttribute('data-tell', String(i));
@@ -185,8 +179,13 @@ function drawSxMedicines() {
   }), SX_SHOWN) : []));
   markSxMedicines();
 }
+function sxFoundText() {
+  const t = copy[language], {companies, medicines} = sxFound, n = medicines.size;
+  return n === 1 ? sxSay(sxRows()[[...medicines][0]]) : n ? t.sxFoundMedicines(numberText(n), numberText(companies.size)) : companies.size ? t.sxFoundCompanies(numberText(companies.size)) : t.sxFoundNone;
+}
 function markSxMedicines() {
   const rows = sxRows(), box = $('sx-medicines');
+  $('sx-found').textContent = sxFound ? sxFoundText() : '';
   for (const e of box.querySelectorAll('[data-medicine]')) e.setAttribute('aria-pressed', String(Number(e.getAttribute('data-medicine')) === sxChosen));
   for (const e of box.querySelectorAll('[data-tell]')) e.textContent = mapCap(sxTell(rows[Number(e.getAttribute('data-tell'))]));
 }
@@ -298,16 +297,16 @@ function changeCount() {
   renderStress(); writeStress();
 }
 function searchStress(text) {
-  const t = copy[language], words = fold(text).split(/\s+/).filter(Boolean);
+  const words = fold(text).split(/\s+/).filter(Boolean);
   sxFound = null; sxChosen = -1;
   if (words.join('').length >= 2) {
     const has = hay => words.every(w => startsWord(hay, w)), rows = sxRows(), companies = new Set(sxCompanies().filter(c => has(fold(sx.companies[c])))), medicines = new Set();
-    if (companies.size) sxFound = {companies, medicines, text: t.sxFoundCompanies(numberText(companies.size))};
+    if (companies.size) sxFound = {companies, medicines};
     else {
       const holders = new Set();
       rows.forEach((r, i) => { if (has(fold([...sx.atc[r.atc].slice(0, 4), r.strength || '', ...[...r.all].map(n => sx.names[n])].join(' ')))) { medicines.add(i); sxOf(r).forEach(c => holders.add(c)); } });
       if (medicines.size === 1) sxChosen = [...medicines][0];
-      sxFound = {companies: holders, medicines, text: !medicines.size ? t.sxFoundNone : medicines.size === 1 ? rows[sxChosen].open && !holders.size ? sxSay(rows[sxChosen]) : t.sxFoundMedicine(sxName(rows[sxChosen]), numberText(holders.size)) + (rows[sxChosen].open ? ' ' + t.sxPointRest : '') : t.sxFoundMedicines(numberText(medicines.size), numberText(holders.size))};
+      sxFound = {companies: holders, medicines};
     }
   }
   drawSxCompanies(); drawSxHint(); drawStress();
@@ -344,6 +343,7 @@ function wireStress() {
   canvas.addEventListener('pointerleave', drawSxHint);
   let width = 0;
   addEventListener('resize', () => { const now = $('sx-map').clientWidth; if (now !== width) { width = now; layoutStress(); drawSxChart(); } });
+  $('sx-chart-fold').addEventListener('toggle', drawSxChart);   // a closed fold has no width
   addEventListener('hashchange', () => { stopStress(); readAddress(); sxChosen = -1; sxFound = null; $('sx-q').value = ''; renderStress(); });
 }
 function renderStress() {
@@ -355,6 +355,7 @@ function renderStress() {
   $('sx-play').textContent = sxPlaying ? t.sxPause : t.sxPlay;
   $('sx-k').max = String(sxWorst().length); $('sx-first').textContent = t.sxNobody;
   SX_COUNTS.forEach(count => { $('sx-count-' + count).checked = count === sxCount; }); $('sx-maker').checked = sxMaker;
+  if (sxCount !== 'atc' || sxMaker) $('sx-settings').open = true;
   $('sx-scope').textContent = t.sxScope(numberText(sx.packs.length), numberText(new Set(sx.packs.map(p => p[3]).filter(c => c !== null)).size), dateText(sx.snapshot_date), mapDate(register) ? dateText(register) : '');
   $('sx-unknown').textContent = t.sxUnknown(numberText(sxRows().filter(r => r.open).length), numberText(sx.unplaced));
   $('sx-source').textContent = `${t.rsSource} ${t.rsSourceKela} ${t.rsSourceChanged(dateText(sx.snapshot_date))}`;
