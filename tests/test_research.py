@@ -17,7 +17,7 @@ from build import end_date_changes, events, group_key
 from changes import week_summary
 from history_cards import counted_changes
 from pages import PAGES, render_pages
-from research import differences, kaplan_meier, listing_periods, publish_research, question_a, question_b, question_c, question_d, question_e, question_f, question_g, strength_signature, strengths_differ
+from research import back_within, differences, kaplan_meier, listing_periods, publish_research, question_a, question_b, question_c, question_d, question_e, question_f, question_g, strength_signature, strengths_differ
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -505,6 +505,56 @@ def test_e_joins_the_packages_of_one_medicine_and_leaves_a_row_out_when_the_stre
         e['strength'] = '' if e['NordicArticleNumber'] == '000001' else e['strength']
     found = question_e(snapshots, es, {})
     assert (found['count'], found['unlisted'], [r['packs'] for r in found['rows']]) == (4, 1, [3])
+
+
+def back(spans, n=60, others=50):
+    """back_within of packages listed on the offsets of `spans`, plus `others` packages that leave on offset 1 for good."""
+    quiet = {f'9{i:05d}': ('2026-12-01', range(1)) for i in range(others)}
+    return back_within(captures(dict({v: ('2026-12-01', listed) for v, listed in spans.items()}, **quiet), n=n))
+
+
+@pytest.mark.parametrize('returns, counted', [(11, 1), (20, 1), (40, 1), (41, 0)])
+def test_back_within_30_days_of_the_first_capture_without_the_package(returns, counted):
+    found = back({'000001': [d for d in range(60) if d < 10 or d >= returns]})
+    assert (found['left'], found['back'], found['days']) == (51, counted, 30)
+
+
+def test_back_counts_only_what_30_days_of_captures_follow():
+    # 60 captures, offsets 0 to 59: a package gone on offset 29 is followed for 30 days, one gone on offset 30 is not.
+    assert back({'000001': range(29)})['left'] == 51 and back({'000001': range(30)})['left'] == 50
+    # Back at once, but it left too late to count.
+    assert back({'000001': [d for d in range(60) if d != 40]})['left'] == 50
+
+
+def test_back_counts_each_time_a_package_leaves():
+    found = back({'000001': [d for d in range(60) if d not in (5, 15)]})
+    assert (found['left'], found['back']) == (52, 2)
+    assert (found['from'], found['to'], found['first_capture'], found['last_capture']) == ('2026-09-02', '2026-09-16', '2026-09-01', '2026-10-30')
+
+
+def test_back_needs_enough_cases_and_starts_after_the_last_long_gap():
+    assert back({}, others=49) is None and back({}) is not None
+    snapshots = captures({f'9{i:05d}': ('2026-12-01', range(1)) for i in range(60)}, n=60)
+    assert back_within([s for i, s in enumerate(snapshots) if not 1 <= i < 17]) is None      # they left in the gap
+
+
+def test_back_has_its_own_file_and_is_checked(tmp_path, monkeypatch):
+    site, args = site_of(tmp_path)
+    good = dict(back({}), last_capture=args[3]['snapshot_date'])
+    for found, why in ((good, []), (None, []), (dict(good, back=good['left'] + 1), ['back']), (dict(good, last_capture='2026-01-01'), ['back'])):
+        monkeypatch.setattr(research, 'back_within', lambda *a: found)
+        assert publish_research(site, *args, release=None, end_date_changes=end_date_changes, group_key=group_key) == why
+        if why:
+            assert not (site / 'r/came-back.json').exists() and not (site / 'r/summary.json').exists()
+            continue
+        summary = json.loads((site / 'r/summary.json').read_text(encoding='utf-8'))
+        assert 'back' not in summary
+        assert json.loads((site / 'r/came-back.json').read_text(encoding='utf-8')) == {'v': 1, 'generated_at': summary['generated_at'], 'back': found}
+
+
+def test_back_says_that_off_the_list_is_not_available():
+    assert 'does not mean that the package is available' in strings('en')['rsEBackWarn']
+    assert 'ei tarkoita, että pakkausta on saatavilla' in strings('fi')['rsEBackWarn']
 
 
 def test_e_needs_an_archive_long_enough_to_show_a_return():

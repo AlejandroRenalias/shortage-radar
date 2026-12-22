@@ -51,8 +51,8 @@ const clone = x => JSON.parse(JSON.stringify(x));
 const nb = s => s.replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
 
 // `moves` is the answer for r/date-moves.json: its content, nothing for a file that is not there, or 'held' for no answer yet (`pending`).
-// `next` is the same for r/next-listed.json.
-async function flow(answer, lang = 'en', moves, end, next) {
+// `next` is the same for r/next-listed.json, and `back` for r/came-back.json.
+async function flow(answer, lang = 'en', moves, end, next, back) {
   const pending = {};
   doc.root = new Node('div'); doc.root.textContent = 'LOADING';
   ctx.fetch = url => new Promise((resolve, reject) => { pending[url] = {resolve, reject}; });
@@ -65,6 +65,8 @@ async function flow(answer, lang = 'en', moves, end, next) {
   else pending['r/left-end.json'].resolve({ok: false});
   if (next === 'held') {} else if (next) pending['r/next-listed.json'].resolve({ok: true, json: () => Promise.resolve(next)});
   else pending['r/next-listed.json'].resolve({ok: false});
+  if (back === 'held') {} else if (back) pending['r/came-back.json'].resolve({ok: true, json: () => Promise.resolve(back)});
+  else pending['r/came-back.json'].resolve({ok: false});
   if (answer === 'reject') pending['r/summary.json'].reject(new Error('network'));
   else if (answer === 'status') pending['r/summary.json'].resolve({ok: false});
   else pending['r/summary.json'].resolve({ok: true, json: () => Promise.resolve(answer)});
@@ -77,7 +79,7 @@ const state = () => [buttons().map(b => b.attrs['aria-expanded']).join(), panels
 
 test('the menu has a real button for each question, and one answer is open at a time', async () => {
   const f = await flow(sample());
-  assert.deepEqual(f.requests.sort(), ['r/date-moves.json', 'r/left-end.json', 'r/next-listed.json', 'r/summary.json']);
+  assert.deepEqual(f.requests.sort(), ['r/came-back.json', 'r/date-moves.json', 'r/left-end.json', 'r/next-listed.json', 'r/summary.json']);
   assert.equal(f.before, 'LOADING');
   assert.equal(buttons().length, 5);
   for (const [i, b] of buttons().entries()) {
@@ -472,4 +474,48 @@ test('an end date file that arrives late closes no open list or method and moves
     assert.notEqual(week(), panel);
   }
   run("language='en'");
+});
+
+// r/came-back.json: how often a package that left the list was on it again within 30 days.
+const returned = {left: 474, back: 54, days: 30, from: '2026-09-23', to: '2026-11-05', first_capture: '2026-09-15', last_capture: '2026-12-05'};
+const backFile = (b, d) => ({v: 1, generated_at: d.generated_at, back: b});
+const returns = () => panels().find(p => p.attrs['data-q'] === 'come-back');
+
+test('the returns say how often a package that left was back, and that off the list is not available', async () => {
+  for (const [lang, expected] of [
+    ['en', [/From 23 Sep to 5 Nov 2026, packages left the list 474 times\. In 54 of those cases \(11%\) the package was back on the list within 30 days\./,
+      /does not mean that the package is available/, /Absences of 7 days or less count here too/]],
+    ['fi', [/Pakkauksia poistui listalta 474 kertaa aikavälillä 23\.9\.–5\.11\.2026\. Näistä 54 kertaa \(11 %\)/, /ei tarkoita, että pakkausta on saatavilla/, /enintään 7 päivän poissaolot ovat mukana/]]]) {
+    const d = sample();
+    await flow(d, lang, undefined, undefined, undefined, backFile(returned, d));
+    for (const re of expected) assert.match(nb(returns().textContent), re);
+    assert.equal(buttons().length, 5);
+  }
+  run("language='en'");
+});
+
+test('without a usable file of the same build the returns say nothing about 30 days', async () => {
+  const d = sample();
+  for (const file of [undefined, backFile(null, d), {...backFile(returned, d), generated_at: 'other'}, {...backFile(returned, d), v: 2},
+    ...[{left: 0, back: 0}, {back: 475}, {days: 31}, {to: '2026-11-06'}, {from: '2026-09-15'}, {last_capture: '2026-12-06'}, {extra: 1}].map(change => backFile({...returned, ...change}, d))]) {
+    await flow(d, 'en', undefined, undefined, undefined, file);
+    assert.equal(buttons().length, 5);
+    assert.doesNotMatch(nb(returns().textContent), /30 days|left the list/, JSON.stringify(file));
+  }
+  const none = sample();
+  none.e = null;
+  await flow(none, 'en', undefined, undefined, undefined, backFile(returned, none));
+  assert.equal(returns(), undefined);
+});
+
+test('a file on the returns that arrives late is added in place, but not to a panel in use', async () => {
+  for (const inUse of [false, true]) {
+    const d = sample(), f = await flow(d, 'en', undefined, undefined, undefined, 'held');
+    buttons()[4].on.click();
+    if (inUse) returns().byClass('rs-how')[0].open = true;
+    f.pending['r/came-back.json'].resolve({ok: true, json: () => Promise.resolve(backFile(returned, d))});
+    await new Promise(r => setTimeout(r, 5));
+    assert.equal(/474/.test(returns().textContent), !inUse);
+    assert.deepEqual(panels().filter(p => !p.hidden).map(p => p.attrs['data-q']), ['come-back']);
+  }
 });
