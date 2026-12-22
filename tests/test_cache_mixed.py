@@ -21,9 +21,9 @@ def test_every_script_and_style_address_carries_a_hash_of_the_file():
             assert found[2] == assets.digest(assets.content(f'{found[1]}.{found[3]}')), (page, address)
 
 
-def test_my_and_research_pages_can_show_a_load_error():
+def test_pages_with_their_own_message_can_show_a_load_error():
     out = render_pages(749)
-    for page in ('my.html', 'research.html'):
+    for page in ('my.html', 'research.html', 'map.html'):
         assert out[page].count('id="load-error"') == 1, page
 
 

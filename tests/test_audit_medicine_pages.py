@@ -69,3 +69,12 @@ def test_index_reports_a_link_to_the_wrong_medicine():
     check_index(audit, wrong)
     assert len(audit.errors) == 1
     assert path(PILOT[0]) in audit.errors[0] and path(PILOT[1]) in audit.errors[0]
+
+
+def test_a_salt_is_the_same_substance_and_another_substance_is_not():
+    from audit_medicine_pages import substances
+    assert substances('Sumatriptan succinate') == substances('Sumatriptan')
+    assert substances('Salicylic acid, Betamethasone dipropionate') == substances('Betamethasone dipropionate, Salicylic acid')
+    assert substances('Rizatriptan benzoate') != substances('Sumatriptan')
+    assert substances('Candesartan cilexetil') != substances('Candesartan cilexetil, Amlodipine besylate')
+    assert substances(None) != substances('Sumatriptan')

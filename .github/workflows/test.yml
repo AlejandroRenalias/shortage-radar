@@ -63,6 +63,8 @@ jobs:
           python-version: '3.12'
       - run: python scripts/fetch_register.py
       - run: python scripts/build.py
+      # Every fact of the built medicine pages against the build's own data (captures, register, Kanta); exits 1 on a mismatch.
+      - run: python scripts/audit_medicine_pages.py
       - run: node --test tests/test_names_exhaustive.cjs tests/test_service_links.cjs
       - run: python -m pip install pytest && python -m pytest -q tests/test_group_pages.py tests/test_history_cards.py tests/test_built_assets.py tests/test_data_dictionary.py tests/test_critical_snippets.py
         env:
