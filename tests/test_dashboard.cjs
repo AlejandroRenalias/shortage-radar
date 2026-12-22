@@ -672,6 +672,7 @@ test('history and end-date rendering uses translated dates and states one dated 
   assert.match(get('chart').innerHTML, /Hatched area: no captures, 733 days\./);
   assert.doesNotMatch(get('chart').innerHTML, /Grey area|#e7decb/);
   assert.match(get('chart').innerHTML, /The vertical axis starts at 650\./);
+  assert.match(get('chart').innerHTML, /<p class="tr-notes">.*automatically after its estimated end date.*without supply having returned\./);
   env.drawTable(history);
   assert.match(get('chart-table').innerHTML, /<td>21 Nov 2026<\/td><td>751<\/td><td>saved by this project<\/td>/);
   vm.runInContext("language='fi'",env);
@@ -783,6 +784,9 @@ test('this week summary and how-we-count note state their window and counts', ()
   assert.match(facts, /<dd class="fact-num">758<\/dd><dd class="fact-note">758 now, 751 on 13 Nov 2026<\/dd>/);
   assert.match(facts, /New records listed since 13 Nov 2026, including any that left again\./);
   assert.match(get('week-window').textContent, /capture of 13 Nov 2026, 8 days earlier/);
+  assert.doesNotMatch(facts, /estimated end date/);
+  env.drawWeek({...week, left_on_end: 60});
+  assert.match(get('week-facts').innerHTML, /This does not show that supply returned\. 60 of them were still listed on the estimated end date\./);
   assert.equal(get('feed-link').href, 'feed.xml');
   env.drawWeek(null);
   assert.equal(get('week').hidden, true);

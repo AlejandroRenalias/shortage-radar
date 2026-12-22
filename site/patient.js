@@ -214,6 +214,7 @@ function renderExtra() {
     $('pt-week-list').hidden = mixed;
     added.textContent = mixed ? '' : numberText(week.new);
     $('pt-week-left').textContent = mixed ? '' : numberText(week.left);
+    if ($('pt-week-note') && typeof leftNote === 'function') $('pt-week-note').textContent = mixed ? t.factLeftNote : leftNote(week, t.factLeftNote);
     return;
   }
   // A home page kept from before: its week block is a title and one line of text.

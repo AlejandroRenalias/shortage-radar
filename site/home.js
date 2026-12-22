@@ -16,7 +16,7 @@ function weekShown() { return week && data && sameBuild(week, data) ? week : nul
 function factsMarkup() {
   const t = copy[language], now = todayUTC(), oldest = started(data.longest, now)[0], shown = weekShown();
   const facts = shown
-    ? [[t.factNew, numberText(shown.new), t.factNewNote], [t.factLeft, numberText(shown.left), t.factLeftNote]]
+    ? [[t.factNew, numberText(shown.new), t.factNewNote], [t.factLeft, numberText(shown.left), typeof leftNote === 'function' ? leftNote(shown, t.factLeftNote) : t.factLeftNote]]
     : [[t.factTotal, numberText(data.total), t.factTotalNote], [t.factCompanies, numberText(data.company_count), t.factCompaniesNote]];
   if (oldest) facts.push([t.factLongest, t.days(daysBetween(parsedDate(oldest.UnavailableFrom).valueOf(), now)), t.factLongestNote(nameWithStrength(oldest), dateText(oldest.UnavailableFrom))]);
   return facts.map(([label, value, note]) => `<div class="fact"><dt>${esc(label)}</dt><dd class="fact-num">${esc(value)}</dd><dd class="fact-note">${esc(note)}</dd></div>`).join('');

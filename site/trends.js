@@ -62,7 +62,7 @@ function drawChart(history, maxGap, width = 400) {
   const label=`<text x="${width}" y="${labelY.toFixed(1)}" font-size="16" fill="#262119" text-anchor="end">${esc(t.latestLabel)} <tspan font-weight="600">${latest}</tspan></text>`;
   const hatch='<defs><pattern id="tr-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fbf7ee"/><path d="M0 0v6" stroke="#7d735f" stroke-width="1.5"/></pattern></defs>';
   const axisBreaks=breaks ? `<path d="${breaks}" stroke="#575042" stroke-width="1.5" fill="none"/>` : '';
-  const notes=[...(lo>0 ? [t.axisNote(numberText(lo))] : []), ...gaps.map(g=>t.gapArea(t.noCaptures(g)))];
+  const notes=[...(lo>0 ? [t.axisNote(numberText(lo))] : []), ...gaps.map(g=>t.gapArea(t.noCaptures(g))), ...(t.fallNote ? [t.fallNote] : [])];
   $('chart').innerHTML=`<svg viewBox="0 0 ${width} ${bottom+36+(ends.length-1)*24}" role="img" aria-label="${esc(t.chartSummary(dateText(history[0].date),dateText(last.date),latest,gaps.join(', ')))}">${hatch}${grid}${svg}${axisBreaks}${below}${label}</svg><p class="tr-legend"><span>${esc(t.savedLegend)}</span><span>${esc(t.importedLegend)}</span></p><p class="tr-notes">${notes.map(x=>`<span>${esc(x)}</span>`).join('')}</p>`;
 }
 function drawTable(history) {
@@ -76,7 +76,7 @@ function drawWeek(w, mixed) {
   if (mixed) { $('week').hidden = false; $('week-window').textContent = t.mixedBuild; $('week-facts').innerHTML = ''; return; }
   const from = dateText(w.from); $('week').hidden = false;
   $('week-window').textContent = t.weekWindow(from, n(w.days));
-  $('week-facts').innerHTML = [[t.weekNew, n(w.new), t.weekNewNote(from)], [t.weekLeft, n(w.left), t.weekLeftNote(from)], [t.weekTotal, n(w.count_to), t.weekTotalNote(n(w.count_to), n(w.count_from), from)]].map(([label, value, note]) => `<div class="fact"><dt>${esc(label)}</dt><dd class="fact-num">${esc(value)}</dd><dd class="fact-note">${esc(note)}</dd></div>`).join('');
+  $('week-facts').innerHTML = [[t.weekNew, n(w.new), t.weekNewNote(from)], [t.weekLeft, n(w.left), typeof leftNote === 'function' ? leftNote(w, t.weekLeftNote(from)) : t.weekLeftNote(from)], [t.weekTotal, n(w.count_to), t.weekTotalNote(n(w.count_to), n(w.count_from), from)]].map(([label, value, note]) => `<div class="fact"><dt>${esc(label)}</dt><dd class="fact-num">${esc(value)}</dd><dd class="fact-note">${esc(note)}</dd></div>`).join('');
 }
 // One dated fact: how many current notices changed their end date in our captures (build.py end_date_changes).
 function drawEndChanges(c) {

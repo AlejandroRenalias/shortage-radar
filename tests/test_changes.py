@@ -32,8 +32,22 @@ def sample():
 def test_week_summary_counts_arrivals_and_exits_against_a_stated_capture():
     es, snapshots, history = sample()
     summary = week_summary(es, snapshots, history)
-    assert summary == {'from': '2026-11-10', 'to': '2026-11-18', 'days': 8, 'new': 2, 'left': 2, 'count_from': 3, 'count_to': 3}
+    assert summary == {'from': '2026-11-10', 'to': '2026-11-18', 'days': 8, 'new': 2, 'left': 2, 'left_on_end': 0, 'count_from': 3, 'count_to': 3}
     assert summary['count_from'] + summary['new'] - summary['left'] == summary['count_to']
+
+
+def test_week_summary_counts_the_packages_that_were_listed_on_their_end_date():
+    day = lambda n, *vnrs: (f'2026-12-{n:02}', [row(v) if v != '222222' else dict(row(v), EndingDate='2026-12-20') for v in vnrs])
+    everyone = ('111111', '222222', '333333')
+    # All three end on 1 Dec but 222222, which leaves on the same day long before its date.
+    snapshots = [('2026-11-25', day(1, *everyone)[1]), day(1, *everyone), day(2, '444444')]
+    es, history = events(snapshots)
+    summary = week_summary(es, snapshots, history)
+    assert (summary['left'], summary['left_on_end']) == (3, 2)
+    # No capture of the end date itself: nothing is claimed.
+    snapshots = [('2026-11-25', day(1, *everyone)[1]), day(2, '444444')]
+    es, history = events(snapshots)
+    assert week_summary(es, snapshots, history)['left_on_end'] == 0
 
 
 def test_week_summary_is_empty_without_a_close_enough_capture():

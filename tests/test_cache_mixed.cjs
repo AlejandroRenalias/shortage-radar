@@ -119,6 +119,21 @@ test('D5: the home page and the professional page show no week counts of another
   }
 });
 
+test('the packages that left on their estimated end date are named under "Left the list" on all three pages', async () => {
+  const open_ = async (scripts, options) => { const page = load(scripts, options); if (options.page === 'professionals') page.get('hero-line').dataset = {count: '1', soon: '0'}; page.run(); await settle(); return page; };
+  const lists = {'current.json': {...meta(NEW, '2026-12-02'), events: []}, 'removed.json': {...meta(NEW, '2026-12-02'), events: []}};
+  // An older week file has no such number, and a number above the total is not shown.
+  for (const [value, text] of [[30, '30 of them were still listed'], [1, '1 of them was still listed'], [0, ''], [undefined, ''], [42, ''], ['30', '']]) {
+    const files = {'summary.json': fresh.summary, 'week.json': {...fresh.week, left_on_end: value}, ...lists};
+    const home = await open_(['patient.js'], {page: 'index', files}), pros = await open_(['home.js'], {page: 'professionals', files});
+    for (const shown of [home.get('pt-week-note').textContent, pros.get('facts').innerHTML]) {
+      assert.ok(shown.includes('This does not show that supply returned.'), shown);
+      assert.equal(shown.includes('estimated end date'), text !== '', `${value}: ${shown}`);
+      assert.ok(shown.includes(text));
+    }
+  }
+});
+
 const shard = (stamp, day, events) => ({...meta(stamp, day), events, groups: {}});
 const left = notice({removed_on: '2026-11-09', last_seen: '2026-11-08'});
 const medicine = (p, source) => open('medicine.js', {page: 'medicine', search: '?vnr=408102', files: {'p/02.json': p, ...(source ? {'source.json': source} : {})}});

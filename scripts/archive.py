@@ -8,7 +8,7 @@ import os
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -48,6 +48,16 @@ def download(url):
             time.sleep(2 ** attempt)
 
 
+# How long after the previous snapshot a passed end date still explains a missing row. Two weeks cover a holiday without a new snapshot.
+END_DATE_DAYS = 14
+
+
+def past_end(row, day):
+    """Whether the estimated end date of the row was before `day`. Fimea takes such a notice off its list by itself, so its absence is no sign of
+    a damaged file: no capture up to 21 Dec 2026 lists one. Many estimates share a date (113 of 769 rows on that day ended on 31 Dec)."""
+    return row['EndingDate'] < day
+
+
 def main(day=None, allow_large_drop=False, now=None):
     """Download the shortage file and save it as the snapshot of `day` when the content changed.
 
@@ -56,7 +66,11 @@ def main(day=None, allow_large_drop=False, now=None):
     data/snapshots/superseded/<day>T<HHMMSS>Z-<sha256 prefix>.txt, named by the UTC time of the run that found the change and a hash of the replaced bytes. The daily ledger
     keeps the rows of the first run, and the SHA-256 in them matches the superseded file.
     The source's Last-Modified goes to data/source/metadata.json whenever it differs from the stored one, also when the content is the same.
-    A stored time is kept only while the bytes are the same; changed bytes without the header store null (unknown)."""
+    A stored time is kept only while the bytes are the same; changed bytes without the header store null (unknown).
+
+    A file with fewer than 85% of the rows of the previous snapshot is refused. Rows whose estimated end date has passed are left out of both counts
+    (`past_end`), so they neither make a good file look short nor fill up a cut one. The dates that count end END_DATE_DAYS after the previous
+    snapshot: while files are refused, that snapshot stays the last one, and its rows must not run out until a cut file fits."""
     content, modified = download(URL)
     now = now or datetime.now(ZoneInfo('UTC'))
     day = day or now.astimezone(ZoneInfo('Europe/Helsinki')).date().isoformat()
@@ -70,9 +84,11 @@ def main(day=None, allow_large_drop=False, now=None):
             raise ValueError(f'Unexpectedly small shortage file: {len(rows)} rows')
         previous = sorted(folder.glob('????-??-??.txt'))
         if previous:
-            previous_count = len(read_snapshot(previous[-1]))
-            if not allow_large_drop and len(rows) * 100 < previous_count * 85:
-                raise ValueError(f'Unexpected drop from {previous_count} to {len(rows)} rows; refusing snapshot')
+            earlier = read_snapshot(previous[-1])
+            limit = min(day, (date.fromisoformat(previous[-1].stem) + timedelta(days=END_DATE_DAYS)).isoformat())
+            expected, found = (sum(not past_end(row, limit) for row in x) for x in (earlier, rows))
+            if not allow_large_drop and found * 100 < expected * 85:
+                raise ValueError(f'Unexpected drop from {len(earlier)} to {len(rows)} rows (from {expected} to {found} without those that had an end date before {limit}); refusing snapshot')
         target = folder / f'{day}.txt'
         changed = not previous or previous[-1].read_bytes() != content
         if changed and target.exists():

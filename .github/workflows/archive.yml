@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       allow_large_drop:
-        description: Accept a reduction of more than 15% after checking the source
+        description: Accept a reduction of more than 15% (notices past their end date not counted) after checking the source
         type: boolean
         default: false
 concurrency:
