@@ -25,7 +25,8 @@ jobs:
     needs: freshness
     if: always() && !cancelled()
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # 20 minutes for the archive, 5 for the daily register copy after it, and a margin: a slow copy cannot cut the job, which would stop the deployment.
+    timeout-minutes: 30
     permissions:
       contents: write
       deployments: read
@@ -41,6 +42,7 @@ jobs:
       vnr_check: ${{ steps.vnr_check.outcome == 'failure' && 'error' || steps.vnr_check.outputs.status }}
       kanta_check: ${{ steps.kanta_check.outputs.status }}
       check_date: ${{ steps.record_date.outcome }}
+      register_history: ${{ steps.register_history.outcome }}
     steps:
       # The tip of the branch, not the commit that started the run: a queued run or a rerun must build on the data that earlier
       # runs pushed. Without `ref`, checkout takes the triggering commit.
@@ -75,7 +77,7 @@ jobs:
           python scripts/fetch_register.py --check-next --update-baseline
           python scripts/record_triage.py
       - name: Record daily ledger
-        # LEDGER_DAY (this step and the two after it) is the day of the successful check above (its output `date`), chosen once for the run.
+        # LEDGER_DAY (this step and the later ones that have it) is the day of the successful check above (its output `date`), chosen once for the run.
         # Appends the day's rows once; a second run on the same day adds nothing. A failure here does not stop the archive.
         continue-on-error: true
         timeout-minutes: 5
@@ -222,6 +224,40 @@ jobs:
             fi
           fi
           echo "current=$current" >> "$GITHUB_OUTPUT"
+      - name: Record the daily register copy
+        # Adds a small copy of the register to data/register-history/, once for each run date of the register. Fimea replaces its file, so a day that is not
+        # recorded is lost. It is the last step, in a working tree of its own: the archive is already pushed, and no file or conflict of this step can reach it.
+        # Its outcome is the alert: a failure when the recording, the check of the new file or the push failed, or when a recorded day is damaged.
+        # The condition is the status that fetch_register.py writes once a checked register and its metadata are on disk: `ok` (downloaded) or `fallback` (the
+        # committed copy). The outcome of that step is not used: it is also a failure when only the triage counts failed. With no register this step is skipped.
+        id: register_history
+        if: steps.register.outputs.register_status == 'ok' || steps.register.outputs.register_status == 'fallback'
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          TZ: Europe/Helsinki
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          copy="$RUNNER_TEMP/register-history"
+          git worktree add --quiet --detach "$copy"
+          for attempt in 1 2 3; do
+            # Each attempt starts from the newest commit, with the days that are there. Nothing is rebased, so a day cannot get a second file.
+            git fetch --quiet origin "$GITHUB_REF_NAME"
+            git -C "$copy" reset --quiet --hard "$(git rev-parse FETCH_HEAD)"
+            failed=0
+            python scripts/register_history.py --folder "$copy/data/register-history" || failed=1
+            new=$(git -C "$copy" ls-files --others --exclude='.tmp-*' -- data/register-history)
+            if [ -z "$new" ]; then exit "$failed"; fi
+            # Read back from the disk. A file that cannot be used stops the step here, and nothing is committed.
+            python scripts/register_history.py --check "$copy/$new"
+            git -C "$copy" add -- "$new"
+            # The push starts a Cloudflare Pages build: the message must never have a skip marker such as [skip ci].
+            git -C "$copy" commit --quiet -m "Record the basic register of $(basename "$new" | cut -c1-10)"
+            if git push origin "$(git -C "$copy" rev-parse HEAD):refs/heads/$GITHUB_REF_NAME"; then exit "$failed"; fi
+          done
+          echo '::error::The register of the day was recorded but not pushed'
+          exit 1
   deploy:
     # An unavailable or empty freshness lookup forces this run's deploy; it does not retry itself.
     if: always() && !cancelled() && github.ref == 'refs/heads/main' && needs.archive.result == 'success' && (needs.archive.outputs.changed == 'true' || needs.archive.outputs.checked != needs.freshness.outputs.last_checked || needs.archive.outputs.pages_current != 'true')
@@ -307,6 +343,9 @@ jobs:
               invalid) PIPELINE=register-new-invalid RESULT=failure python scripts/pipeline_alert.py; PIPELINE=register-new-ready RESULT=success python scripts/pipeline_alert.py ;;
               none) PIPELINE=register-new-ready RESULT=success python scripts/pipeline_alert.py; PIPELINE=register-new-invalid RESULT=success python scripts/pipeline_alert.py ;;
             esac
+            # A register day that was not recorded or not pushed, or a recorded day that cannot be used, opens the entry; a skipped or cancelled step leaves it as it is.
+            if [ '${{ needs.archive.outputs.register_history }}' = failure ]; then PIPELINE=register-history RESULT=failure python scripts/pipeline_alert.py; fi
+            if [ '${{ needs.archive.outputs.register_history }}' = success ]; then PIPELINE=register-history RESULT=success python scripts/pipeline_alert.py; fi
             # A date that could not be stored leaves the Cloudflare Pages site with an old check date; a skipped step changes nothing.
             if [ '${{ needs.archive.outputs.check_date }}' = failure ]; then PIPELINE=check-date RESULT=failure python scripts/pipeline_alert.py; fi
             if [ '${{ needs.archive.outputs.check_date }}' = success ]; then PIPELINE=check-date RESULT=success python scripts/pipeline_alert.py; fi

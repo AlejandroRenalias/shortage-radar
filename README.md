@@ -26,7 +26,7 @@ Open `http://localhost:8000/` to preview the static site.
 ## Data sources
 
 - [Fimea open data](https://fimea.fi/en/about_us/open-data): the shortage file (`Shortages.txt`).
-- [Fimea basic register of medicinal products](https://fimea.fi/en/databases_and_registers/basic-register-xml): joined to the shortage file by VNR.
+- [Fimea basic register of medicinal products](https://fimea.fi/en/databases_and_registers/basic-register-xml): joined to the shortage file by VNR. A smaller copy of each day is kept from 22 Dec 2026, with three earlier days, in [`data/register-history`](data/register-history/README.md).
 - [Pharmaceutical Database (Lääketietokanta) of Kela](https://www.kanta.fi/jarjestelmakehittajat/laaketietokanta), CC BY 4.0: substitution codes, only to tell pack-size classes apart. Selected, converted and joined; Kela does not endorse the result.
 - [Internet Archive](https://web.archive.org/): earlier captures of the shortage file and RSS feed.
 - [EU Union list of critical medicines](https://www.ema.europa.eu/en/human-regulatory-overview/post-authorisation/medicine-shortages-and-availability-issues/union-list-critical-medicines): pinned copy in `data/critical/eu-list.csv`.

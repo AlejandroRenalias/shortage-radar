@@ -142,15 +142,16 @@ def check_file(path):
             raise ValueError(f'line {number} is not a counts row of {path.stem}')
 
 
-def inputs_of_the_ledger(day, folder, register_path, snapshot_folder):
+def inputs_of_the_ledger(day, folder, register_path, snapshot_folder, digest=sha256):
     """(The shortage rows of `day` as the ledger rows of that day saw them, those ledger rows); CountsInputError when the register on disk or the shortage file are
-    not the ones named by the SHA-256 in those rows. Counts and ledger rows of one day always come from the same two files."""
+    not the ones named by the SHA-256 in those rows. Counts and ledger rows of one day always come from the same two files. For a day rebuilt from
+    data/register-history, `digest` is register_history.source_sha256: it checks the whole file and gives the SHA-256 of the Fimea file behind it."""
     rows = [r for r in read_rows(folder, canonical=False) if r['date'] == day]
     if not rows:
         raise CountsInputError(f'no ledger rows dated {day}: the counts of a day are made only from the inputs of its ledger rows')
     shortage_hashes, register_hashes = {r['shortages_sha256'] for r in rows}, {r['register_sha256'] for r in rows}
     dates = ', '.join(sorted({r['register_date'] for r in rows}))
-    if not register_path.exists() or register_hashes != {sha256(register_path)}:
+    if not register_path.exists() or register_hashes != {digest(register_path)}:
         raise CountsInputError(f'the register on disk is not the one the ledger rows of {day} were made with (register_date {dates}, SHA-256 {", ".join(sorted(register_hashes))})')
     for path in snapshot_candidates(day, snapshot_folder):
         if {sha256(path)} == shortage_hashes:

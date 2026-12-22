@@ -252,8 +252,8 @@ def register_facts(rows, register_path, day):
     return set(products), others
 
 
-def run(day, ledger_folder=LEDGER, register_path=ROOT / 'data/source/register.xml', snapshot_folder=ROOT / 'data/snapshots', force_register=False):
-    """The results of the checks for the ledger rows of `day`. Reads only; changes nothing."""
+def run(day, ledger_folder=LEDGER, register_path=ROOT / 'data/source/register.xml', snapshot_folder=ROOT / 'data/snapshots', force_register=False, digest=sha256):
+    """The results of the checks for the ledger rows of `day`. Reads only; changes nothing. `digest` as in counts.inputs_of_the_ledger."""
     month_rows = read_rows(ledger_folder, canonical=False)
     rows = [r for r in month_rows if r['date'] == day]
     if not rows:
@@ -272,14 +272,14 @@ def run(day, ledger_folder=LEDGER, register_path=ROOT / 'data/source/register.xm
     results.append(check_counts(rows, [json.loads(line) for line in counts_path.read_text(encoding='utf-8').splitlines()] if counts_path.exists() else None))
     hashes = {r['register_sha256'] for r in rows}
     # Rows recorded as unknown are reported even when check 1 cannot be judged against the register on disk.
-    unjudged = not register_path.exists() or (hashes != {sha256(register_path)} and not force_register)
+    unjudged = not register_path.exists() or (hashes != {digest(register_path)} and not force_register)
     if unjudged and any(r['impact'] == UNKNOWN for r in rows):
         results.append(check_join(rows, {r['vnr'] for r in rows}))
     if not register_path.exists():
         for n, name in ((1, 'ledger VNRs join to the register'), (5, '`alternatives` at most the other packages of the group')):
             if not any(r.number == n for r in results):
                 results.append(Result(n, name, 'SKIP', 'no register file'))
-    elif hashes != {sha256(register_path)} and not force_register:
+    elif unjudged:
         for n, name in ((1, 'ledger VNRs join to the register'), (5, '`alternatives` at most the other packages of the group')):
             if not any(r.number == n for r in results):
                 results.append(Result(n, name, 'SKIP', 'the register file is not the one the ledger rows were made with (a later run of the day downloaded a newer one)'))
@@ -294,13 +294,16 @@ def main(argv=None):
     parser.add_argument('--day', default=None, help='ledger date to check (default: LEDGER_DAY, else the newest ledger day)')
     parser.add_argument('--register', default=str(ROOT / 'data/source/register.xml'))
     parser.add_argument('--force-register', action='store_true', help='run checks 1 and 5 even when the register is not the one the rows were made with')
+    parser.add_argument('--rebuilt', action='store_true', help='the register is a day rebuilt by scripts/register_history.py: it is compared with that record, and its source with the rows')
     args = parser.parse_args(argv)
-    day = args.day
+    day, digest = args.day, sha256
     try:
+        if args.rebuilt:
+            from register_history import source_sha256 as digest  # only here: the daily run does not depend on the register history
         # The workflow passes the day of this run (LEDGER_DAY), so a day the ledger step did not write fails check 0. Without it (a run by hand)
         # the day is the newest ledger day. This is inside the error handling: a damaged ledger is reported as status=error.
         day = day or run_day() or max((r['date'] for r in read_rows(LEDGER, canonical=False)), default=helsinki_today())
-        results = run(day, ledger_folder=LEDGER, register_path=Path(args.register), snapshot_folder=ROOT / 'data/snapshots', force_register=args.force_register)
+        results = run(day, ledger_folder=LEDGER, register_path=Path(args.register), snapshot_folder=ROOT / 'data/snapshots', force_register=args.force_register, digest=digest)
     except Exception as error:  # a validation that cannot run is reported, not hidden
         print(f'::error::Daily validation could not run: {error!r}')
         status = 'error'
