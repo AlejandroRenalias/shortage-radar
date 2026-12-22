@@ -35,6 +35,8 @@ SALT_WORDS = {
     'phosphate', 'bromide', 'citrate', 'besilate', 'besylate', 'mesilate', 'mesylate', 'tosilate', 'trometamol',
     'furoate', 'propionate', 'dipropionate', 'xinafoate', 'embonate', 'hyclate', 'disoproxil', 'cilexetil', 'etexilate',
 }
+# Words that name nothing without the word after them.
+STEM_WORDS = {'dimethyl', 'monomethyl', 'diroximel', 'ferrous', 'ferric', 'trisodium', 'dipotassium', 'dihydrogen'}
 
 
 def one_per_vnr(notices, number=lambda e: e['NordicArticleNumber']):
@@ -91,21 +93,25 @@ def with_aliases(c):
     return dict(c, **{old: c[new] for old, new in ALIASES.items()})
 
 
-def medicine_name(substances):
-    """Active substances without salt words, for naming a medicine across its packages: "Ipratropium bromide monohydrate" -> "Ipratropium"."""
+def medicine_name(substances, most=MAX_NAMED_SUBSTANCES):
+    """Active substances without salt words, for naming a medicine across its packages: "Ipratropium bromide monohydrate" -> "Ipratropium".
+    `substances` is the text of a notice, or the register's own list, in which a comma is a part of the name ("Charcoal, activated"). '' for more than `most` substances."""
     names = []
-    for part in (substances or '').split(', '):
+    for part in (substances or '').split(', ') if isinstance(substances or '', str) else substances:
         words = part.split()
-        while len(words) > 1 and words[-1].casefold() in SALT_WORDS:
+        while len(words) > 1 and words[-1].strip(',').casefold() in SALT_WORDS:
             words.pop()
-        # "Sodium sulphate" stays as it is: the salt is the substance.
-        if len(words) == 1 and words[0].casefold() in SALT_WORDS:
+            # "Rivastigmine hydrogen tartrate"
+            if len(words) > 1 and words[-1].casefold() == 'hydrogen':
+                words.pop()
+        # "Sodium sulphate" and "Dimethyl fumarate" stay as they are: what is left names nothing.
+        if all(w.casefold() in SALT_WORDS | STEM_WORDS for w in words):
             words = part.split()
-        name = ' '.join(words)
+        name = ' '.join(words).rstrip(',')
         if name and name not in names:
             names.append(name)
     # A mixture of many substances is better named by its product name.
-    return ' + '.join(names) if len(names) <= MAX_NAMED_SUBSTANCES else ''
+    return ' + '.join(names) if len(names) <= most else ''
 
 
 def register_flag(element, path):
@@ -176,6 +182,29 @@ def group_states(day, rows, members, alias, register_day=False):
     listed = {r['NordicArticleNumber'] for r in rows}
     groups = {alias[v] for v in listed if v in alias}
     return {g: not any(is_available_alternative(p, listed, day, register_day) for p in members[g]) for g in groups}
+
+
+def none_left_since(snapshots, members, register_date=None):
+    """{group: day} for the substitution groups without an available alternative in the last capture: the first day of the unbroken stretch of captures that all say so.
+    '' when the stretch reaches the first capture or a gap of more than MAX_GAP_DAYS, because it can be older. Unlike `newly_critical` it needs no second capture:
+    a group that had an alternative for one day begins again after it."""
+    alias = {}
+    for g, packs in members.items():
+        for p in packs:
+            for v in {p['vnr']} | p['old']:
+                alias.setdefault(v, g)
+    since, open_ = {}, None
+    for i in range(len(snapshots) - 1, -1, -1):
+        day, rows = snapshots[i]
+        none_left = {g for g, state in group_states(day, rows, members, alias, day == register_date).items() if state}
+        open_ = none_left if open_ is None else open_ & none_left
+        if not open_:
+            break
+        known = i > 0 and not is_gap(snapshots[i - 1][0], day)
+        since.update({g: day if known else '' for g in open_})
+        if not known:
+            break
+    return since
 
 
 def newly_critical(snapshots, members, register_date=None):

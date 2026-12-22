@@ -13,11 +13,12 @@ The file is checked against the published current.json, read back from disk; any
 this module.
 """
 import json
+import re
 from collections import Counter
 from pathlib import Path
 
 from research import recent_run
-from triage import SALT_WORDS, medicine_name, one_per_vnr
+from triage import MAX_NAMED_SUBSTANCES, SALT_WORDS, STEM_WORDS, medicine_name, one_per_vnr
 
 V = 1
 META_KEYS = ('archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked')
@@ -25,6 +26,7 @@ STATUS = {'K': 1, 'E': 2}   # ongoing, not started; 0 is not on the list
 # A map of few packs or days shows nothing and means that something is wrong with the data.
 MIN_PACKS = 1000
 MIN_DAYS = 2
+LONG_NAME = 40
 
 
 def owners(register_packs):
@@ -51,11 +53,22 @@ def english_name(names):
     if len(parts) == 1:
         return min(names)
     shared = []
-    for words in zip(*(name.split() for name in names)):
+    for words in zip(*(name.replace(',', ' ').split() for name in names)):
         if len(set(words)) > 1:
             break
         shared.append(words[0])
-    return ' '.join(shared) if shared and '+' not in ' '.join(names) and shared[-1].casefold() not in SALT_WORDS else ''
+    return ' '.join(shared) if shared and '+' not in ' '.join(names) and shared[-1].casefold() not in SALT_WORDS | STEM_WORDS else ''
+
+
+def before_comma(substance):
+    """A substance name without the description after its first comma; the comma of "2,4-Dichlorobenzylalcohol" is a part of the name."""
+    return re.split(r',(?!\d)', substance)[0].strip()
+
+
+def register_names(lists, most=MAX_NAMED_SUBSTANCES):
+    """{the substances of a product, in words} of some products, each a list of the register's own names; '' in it for one that names none or more than `most`. What follows a comma in
+    a long name is a description ("Hepatitis A virus, whole virus, inactivated") and is left out."""
+    return {medicine_name([s if len(s) < LONG_NAME else before_comma(s) for s in x], most=most) for x in lists}
 
 
 def substance_names(packs):
@@ -64,15 +77,15 @@ def substance_names(packs):
     substances, finnish = {}, {}
     for code, products in packs:
         for p in products:
-            substances.setdefault(code, set()).add(', '.join(p['substances']))
+            substances.setdefault(code, set()).add(tuple(p['substances']))
             finnish.setdefault(code, Counter())[' '.join(p['atc_name'].split())] += 1
     out = []
     for code in substances:
-        names = {medicine_name(s) for s in substances[code]}
+        names = register_names(substances[code])
         fi = finnish[code].most_common(1)[0][0] or code
         en = '' if '' in names else english_name(names)
         # Without one English name the Finnish name of the code is shown, and the substances only help the search.
-        out.append([code, fi, en or fi, '' if en else ' '.join(sorted({w for s in substances[code] for w in s.replace(',', ' ').split()}))])
+        out.append([code, fi, en or fi, '' if en else ' '.join(sorted({w for s in substances[code] for w in ' '.join(s).replace(',', ' ').split()}))])
     return out
 
 
@@ -87,9 +100,8 @@ def runs(states):
     return out
 
 
-def build_map(snapshots, meta, register_packs):
-    captures = recent_run(snapshots)
-    owner = owners(register_packs)
+def states_by_pack(captures, owner):
+    """({pack: its status on each capture}, the listed numbers that no pack has)."""
     listed, unknown = {}, set()
     for i, (_, rows) in enumerate(captures):
         for notice in one_per_vnr(rows):
@@ -100,6 +112,13 @@ def build_map(snapshots, meta, register_packs):
             states = listed.setdefault(owner[number], [0] * len(captures))
             # Two numbers of one pack on one day: an ongoing notice wins, as in one_per_vnr.
             states[i] = min(filter(None, (states[i], STATUS[notice['Valid']])))
+    return listed, unknown
+
+
+def build_map(snapshots, meta, register_packs):
+    captures = recent_run(snapshots)
+    owner = owners(register_packs)
+    listed, unknown = states_by_pack(captures, owner)
     found, no_code = [], 0
     for vnr, pack in register_packs.items():
         products = pack['products']

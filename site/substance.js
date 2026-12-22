@@ -1,0 +1,150 @@
+// Medicine: every package with one active substance, by form and strength, from the ATC code in the address (substance.html?atc=...&vnr=...).
+// The data comes from one small file for the first three characters of the code (a/N05.json, scripts/substances.py). One square is one package. The page says which
+// packages are on Fimea's list and when they were; it never says that a package is available, or that one can replace another.
+const sbParam = (search, name, size) => { try { return (new URLSearchParams(search).get(name) || '').trim().slice(0, size); } catch (_) { return ''; } };
+const sbCode = search => sbParam(search, 'atc', 10).toUpperCase();
+const sbValidCode = code => /^[A-Z][0-9]{2}([A-Z]([A-Z]([0-9]{2})?)?)?$/.test(code);
+let sbAtc = '', sbVnr = '', sbDoc = null, sbReady = false;   // sbReady: the one request has settled; nothing is shown before
+
+// ---- The file. Anything that does not fit withholds the page, so that no status is ever guessed from a missing field.
+const sbObject = x => !!x && typeof x === 'object' && !Array.isArray(x);
+const sbText = x => typeof x === 'string';
+const sbDay = x => sbText(x) && /^\d{4}-\d{2}-\d{2}$/.test(x) && !!parsedDate(x);
+function sbValidPack(p, days) {
+  if (!sbObject(p) || !/^\d{6}$/.test(p.vnr) || !sbText(p.name) || !Array.isArray(p.label) || p.label.length !== 2 || !p.label.every(sbText) || !Array.isArray(p.runs) || p.runs.length % 3) return false;
+  let at = 0;
+  for (let k = 0; k < p.runs.length; k += 3) {
+    const [from, to, status] = p.runs.slice(k, k + 3);
+    if (![from, to].every(Number.isInteger) || from < at || to <= from || to > days || (status !== 1 && status !== 2)) return false;
+    at = to;
+  }
+  const last = p.runs.length && p.runs[p.runs.length - 2] === days ? p.runs[p.runs.length - 1] : undefined;
+  return p.on === last && (last === undefined || [p.start, p.end].every(x => x === '' || sbDay(x))) && (p.leaves === undefined || sbDay(p.leaves)) && (p.left === undefined || (p.left === 1 && p.leaves !== undefined)) && (p.old === undefined || Array.isArray(p.old)) && (p.alone === undefined || p.alone === '' || sbDay(p.alone));
+}
+function sbValid(d, code) {
+  if (!sbObject(d) || d.v !== 1 || !sbDay(d.snapshot_date) || !Array.isArray(d.days) || !d.days.length || !d.days.every(sbDay) || d.days[d.days.length - 1] !== d.snapshot_date || !sbObject(d.pages)) return false;
+  const page = d.pages[code], size = d.days.length;
+  if (page === undefined) return true;
+  return sbObject(page) && [page.fi, page.en, page.brand].every(sbText) && page.fi !== '' && page.en !== '' && Array.isArray(page.forms) && (page.ends === undefined || sbDay(page.ends))
+    && [page.unclear, page.unnumbered].every(n => n === undefined || (Number.isInteger(n) && n > 0))
+    && page.forms.every(f => sbObject(f) && sbText(f.fi) && sbText(f.en) && (f.of === undefined || (sbText(f.of) && f.of !== '')) && Array.isArray(f.strengths) && f.strengths.length > 0
+      && f.strengths.every(s => sbObject(s) && sbText(s.strength) && Array.isArray(s.packs) && s.packs.length > 0 && s.packs.every(p => sbValidPack(p, size))))
+    && (page.gone === undefined || (Array.isArray(page.gone) && page.gone.length > 0 && page.gone.every(p => sbValidPack(p, size) && p.leaves)))
+    && (page.also === undefined || (Array.isArray(page.also) && page.also.every(x => sbObject(x) && sbText(x.atc) && sbText(x.brand) && sbObject(x.form) && sbText(x.form.fi) && sbText(x.form.en) && Array.isArray(x.strengths) && x.strengths.every(sbText))))
+    && (page.forms.length > 0 || page.gone !== undefined);
+}
+
+// ---- The words
+const sbCap = s => s.charAt(0).toLocaleUpperCase(language) + s.slice(1);
+const sbName = page => sbCap(language === 'fi' ? page.fi : page.en);
+// The register writes the form in Finnish. A form without an English name keeps the Finnish text, marked as Finnish.
+const sbForm = f => language === 'fi' || !f.en ? `<span${language === 'fi' ? '' : ' lang="fi"'}>${esc(sbCap(f.fi || copy[language].otherForm))}</span>` : esc(f.en);
+const sbPacks = page => page.forms.flatMap(f => f.strengths.flatMap(s => s.packs));
+const sbShort = iso => dateText(iso);
+
+// The days on the list as a line, from the first capture to the last; the same in words for a screen reader. The words name the last day on the list, and a package that
+// was on it in the first capture was there "at least" from that day.
+function sbLine(p, days) {
+  const t = copy[language], at = i => i >= days.length ? 1000 : (Date.parse(days[i]) - Date.parse(days[0])) / (Date.parse(days[days.length - 1]) + DAY - Date.parse(days[0])) * 1000;
+  const spans = [], words = [];
+  for (let k = 0; k < p.runs.length; k += 3) {
+    const [from, to, status] = p.runs.slice(k, k + 3);
+    spans.push(`<rect class="${status === 1 ? 'sp-now' : 'sp-soon'}" x="${at(from).toFixed(1)}" y="0" width="${(at(to) - at(from)).toFixed(1)}" height="8"/>`);
+    words.push(t.sbRun(sbShort(days[from]), to === days.length ? '' : sbShort(days[to - 1]), from === 0));
+  }
+  return `<svg class="sp-line" viewBox="0 0 1000 8" preserveAspectRatio="none" role="img" aria-label="${esc(words.length ? words.join(', ') : t.sbNever)}">${spans.join('')}</svg>`;
+}
+// The right-hand side of a package: its estimate, or that it is not on the list.
+function sbState(p) {
+  const t = copy[language];
+  if (!p.on) return `<span class="sp-off">${esc(t.sbNot)}</span>`;
+  if (p.on === 2) return `<b>${esc(p.start ? sbShort(p.start) : t.notKnown)}</b><small>${esc(t.sbStarts)}</small>`;
+  const passed = p.end && parsedDate(p.end).valueOf() < todayUTC();
+  return `<b>${esc(p.end ? sbShort(p.end) : t.notKnown)}</b><small>${esc(passed ? t.sbPassed : t.sbEnd)}</small>`;
+}
+function sbPack(p, days, gone = false) {
+  const t = copy[language], label = p.label[language === 'fi' ? 1 : 0], name = esc(p.name);
+  return `<li class="sp-pack"><div class="sp-what">${p.page ? `<a href="medicine.html?vnr=${p.vnr}">${name}</a>` : `<b>${name}</b>`}${label ? `<small>${esc(label)}</small>` : ''}${!gone && p.leaves ? `<small class="sp-leaves">${esc((p.left ? t.sbLeft : t.sbLeaves)(sbShort(p.leaves)))}</small>` : ''}</div>`
+    + `<div class="sp-when">${gone ? `<b>${esc(sbShort(p.leaves))}</b>` : sbState(p)}</div>${gone ? '' : sbLine(p, days)}</li>`;
+}
+// A group of these packages that has no other interchangeable package in the data, and since when ('' when that is not known). The names are written only when it is not true for all rows.
+function sbAlone(packs) {
+  const t = copy[language], dates = new Map();
+  for (const p of packs) if (p.alone !== undefined) { if (!dates.has(p.alone)) dates.set(p.alone, new Set()); dates.get(p.alone).add(p.name); }
+  return [...dates].map(([day, names]) => `<p class="sp-alone">${esc(`${packs.every(p => p.alone === day) ? '' : `${[...names].join(', ')}: `}${day ? t.sbAlone(sbShort(day)) : t.sbAloneNow}`)}</p>`).join('');
+}
+function sbStrength(s, days, open) {
+  const t = copy[language], on = s.packs.filter(p => p.on).length, all = s.packs.length;
+  const squares = s.packs.map(p => `<i class="${p.on === 1 ? 'mm-on' : p.on === 2 ? 'mm-soon' : 'mm-off'}"></i>`).join('');
+  return `<details class="sp-strength"${open ? ' open' : ''}><summary><strong>${esc(s.strength ? strengthText(s) : t.sbNoStrength)}</strong><span class="sp-squares" aria-hidden="true">${squares}</span><span class="sp-n">${esc(t.mmOf(numberText(on), numberText(all)))}<span class="sr-only"> ${esc(t.sbOnList)}</span></span></summary>`
+    + `${sbAlone(s.packs)}<p class="sp-axis" aria-hidden="true"><span>${esc(sbShort(days[0]))}</span><span>${esc(sbShort(days[days.length - 1]))}</span></p><ul>${s.packs.map(p => sbPack(p, days)).join('')}</ul></details>`;
+}
+// The end of the medicine: it is still to come while the page has packages on the market. A package that has left stays on the page while it is on the list; without any, the line
+// under the name has already said that none is left.
+function sbEnds(page) {
+  if (!page.ends) return '';
+  const t = copy[language], packs = sbPacks(page), coming = packs.some(p => !p.left), day = dateText(page.ends), text = coming ? t.sbEndsText : packs.length ? t.sbEndedText : '';
+  return `<section class="pg-panel sp-ends"><h2>${esc(coming ? t.sbEnds(day) : t.sbEnded(day))}</h2>${text ? `<p>${esc(text)}</p>` : ''}<p>${esc(coming ? t.sbEndsAsk : t.sbEndedAsk)}</p></section>`;
+}
+// Whether the visitor came from a package of this strength, also by its earlier number.
+const sbCame = s => s.packs.some(p => p.vnr === sbVnr || (p.old || []).includes(sbVnr));
+// The packages by medicine: a code can have several ("timolol, combinations"), and `of` on a form begins the next one. What the visitor came from is first.
+function sbGroups(page) {
+  const groups = [], has = f => f.strengths.some(sbCame);
+  for (const f of page.forms) { if (!groups.length || f.of !== undefined) groups.push([]); groups[groups.length - 1].push(f); }
+  const first = (list, test) => [...list.filter(test), ...list.filter(x => !test(x))];
+  return first(groups.map(g => ({of: g[0].of, forms: first(g, has)})), g => g.forms.some(has));
+}
+function sbGroup(g, page, days, open) {
+  const named = g.of !== undefined && (language === 'fi' || g.of !== page.en), h = named ? 'h3' : 'h2';
+  return (named ? `<h2 class="sp-of"><span${language === 'fi' ? ' lang="en"' : ''}>${esc(g.of)}</span></h2>` : '')
+    + g.forms.map(f => `<section class="sp-form"><${h}>${sbForm(f)}</${h}>${f.strengths.map(s => sbStrength(s, days, open || sbCame(s))).join('')}</section>`).join('');
+}
+function sbGone(page, d, closed) {
+  const t = copy[language], rows = `<ul>${page.gone.map(p => sbPack(p, d.days, true)).join('')}</ul>`;
+  return `<section class="sp-form">${closed ? `<details class="sp-strength sp-gone"><summary><strong>${esc(t.sbGone)}</strong><span class="sp-n">${esc(numberText(page.gone.length))}</span></summary>${rows}</details>` : `<h2>${esc(t.sbGone)}</h2>${rows}`}</section>`;
+}
+function sbMarkup(d, page) {
+  const t = copy[language], packs = sbPacks(page), on = packs.filter(p => p.on).length, only = page.forms.reduce((n, f) => n + f.strengths.length, 0) === 1;
+  const foreign = language !== 'fi' && page.finnish ? ' lang="fi"' : language === 'fi' && page.english ? ' lang="en"' : '', small = text => `<p class="sp-key">${esc(text)}</p>`;
+  return `<div class="wrap pg-head"><h1${/[^\s/-]{17}/.test(sbName(page)) ? ' class="sp-long"' : ''}><span${foreign}>${esc(sbName(page))}</span>${page.brand ? ` (${esc(page.brand)})` : ''}</h1><p class="pg-lead sp-lead${on ? '' : ' sp-none'}">${packs.length ? `<b>${esc(t.sbCount(on, packs.length, !page.also && !page.unclear))}</b> ${esc(t.sbCountText(on, packs.length))}` : esc(page.ends ? t.sbEndedText : t.sbNoPack)}</p>${packs.length || page.unclear ? `<p class="note">${esc(packs.length ? t.sbNote : t.sbUnclear(page.unclear))}</p>` : ''}</div>`
+    + `<div class="wrap sp-body">${sbEnds(page)}`
+    + sbGroups(page).map(g => sbGroup(g, page, d.days, only)).join('')
+    + (page.gone ? sbGone(page, d, packs.length > 0) : '')
+    + (packs.length ? small([t.sbKey, packs.some(p => p.on === 2) ? t.sbKeySoon : ''].filter(Boolean).join(' ')) + small(t.sbNotSame) + (page.unclear ? small(t.sbUnclear(page.unclear)) : '') : '')
+    + (page.unnumbered ? small(t.sbUnnumbered(page.unnumbered)) : '') + `${sbAlso(page)}${sbFoot(d)}</div>`;
+}
+// The other pages of the same substance, told apart by the trade name, or by the form and its strengths.
+function sbAlso(page) {
+  if (!page.also) return '';
+  const range = x => x.strengths.length > 3 ? [x.strengths[0], x.strengths[x.strengths.length - 1]] : x.strengths, join = x => range(x).map(strength => strengthText({strength})).join(x.strengths.length > 3 ? ' – ' : ', ');
+  const what = x => [esc(x.brand), x.form.fi ? sbForm(x.form) : '', x.strengths.length ? esc(join(x)) : ''].filter(Boolean).join(', ') || esc(x.atc);
+  return `<section class="sp-also"><h2>${esc(copy[language].sbAlso)}</h2><ul>${page.also.map(x => `<li><a href="substance.html?atc=${encodeURIComponent(x.atc)}">${what(x)}</a></li>`).join('')}</ul></section>`;
+}
+function sbFoot(d) {
+  const t = copy[language], register = sourceDays(d.source_metadata || {}).register;
+  return `<p class="source-note">${esc(t.grpCoverage(dateText(d.snapshot_date), register ? dateText(register) : t.dateUnknown))}</p>`;
+}
+// No page for the code (`d` is null when the file could not be used): no claim about shortages or about the market.
+function sbShortMarkup(d) {
+  const t = copy[language];
+  return `<div class="wrap pg-head"><h1>${esc(d ? t.sbNfTitle : t.sbFailed)}</h1><p class="pg-lead">${esc(d ? t.sbNf : t.sbUnavailable)}</p><p><a href="index.html">${esc(t.nfSearch)}</a></p></div>${d ? `<div class="wrap">${sbFoot(d)}</div>` : ''}`;
+}
+function sbRender() {
+  if (!sbReady) return;
+  const t = copy[language], root = $('substance'), usable = sbValidCode(sbAtc) && sbValid(sbDoc, sbAtc), page = usable ? sbDoc.pages[sbAtc] : undefined;
+  const open = new Set([...root.querySelectorAll('details')].map((x, i) => x.open ? i : -1)), had = root.querySelectorAll('details').length > 0;
+  document.title = page ? `${sbName(page)} | ${t.brand}` : t.title_substance;
+  root.innerHTML = page ? sbMarkup(sbDoc, page) : sbShortMarkup(usable || !sbValidCode(sbAtc) ? sbDoc : null);
+  // A change of language keeps the open rows open.
+  if (had) root.querySelectorAll('details').forEach((x, i) => { x.open = open.has(i); });
+}
+if (typeof document !== 'undefined' && document.documentElement.dataset && document.documentElement.dataset.page === 'substance') {
+  sbAtc = sbCode(location.search); sbVnr = sbParam(location.search, 'vnr', 6);
+  start(sbRender);
+  fetchJson(sbValidCode(sbAtc) ? `a/${sbAtc.slice(0, 3)}.json` : 'source.json').then(d => {
+    sbDoc = d; if (sbObject(d)) { try { renderChrome(d); } catch (_) {} }
+    sbReady = true; sbRender();
+  }, () => { sbReady = true; sbRender(); });
+  markReady();
+}

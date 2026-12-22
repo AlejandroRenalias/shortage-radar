@@ -85,6 +85,9 @@ test('the medicine page has the stock button and the information link, each sayi
     }
     const [ctx] = env('medicine.js', lang);
     assert.ok(!text(run(ctx, "actionsMarkup('011111', 'yes')")).includes(TEXTS[lang].infoNote));
+    // The page of all packages with the substance is linked only when the package's file names its code.
+    assert.ok(!run(ctx, "actionsMarkup('011111', 'yes')").includes('substance.html'));
+    assert.match(run(ctx, "actionsMarkup('011111', 'yes', 'N02BE01')"), lang === 'en' ? /<a href="substance\.html\?atc=N02BE01&vnr=011111">All packages of this medicine<\/a>/ : /<a href="substance\.html\?atc=N02BE01&vnr=011111">Lääkkeen kaikki pakkaukset<\/a>/);
   }
 });
 

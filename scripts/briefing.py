@@ -114,7 +114,7 @@ def optional(name, make):
         return None
 
 
-def build_briefing(events, history, snapshots, meta, critical, medicines, end_date_changes, register_packs=None, register_day=None):
+def build_briefing(events, history, snapshots, meta, critical, medicines, end_date_changes, register_packs=None, register_day=None, pages=None):
     """The document of site/briefing.json; `days` is empty when the newest capture has no capture near enough before it."""
     pairs = day_pairs(history)
     moved = moves(events, history, end_date_changes, [after['date'] for _, after in pairs])
@@ -133,7 +133,7 @@ def build_briefing(events, history, snapshots, meta, critical, medicines, end_da
         found['moved'].sort(key=lambda r: r['days'], reverse=True)
         days.append({'date': day, 'after': before['date'], 'listed': after['count'], 'before': before['count'], 'lost': lost.get(day, []), **found})
     return dict({'v': V}, **{k: meta[k] for k in META_KEYS}, days=days, month=optional('month', lambda: month_rows(month_end(events, snapshots))),
-                leaving=optional('leaving', lambda: leaving(register_packs, events, register_day) if register_packs else None))
+                leaving=optional('leaving', lambda: leaving(register_packs, events, register_day, pages) if register_packs else None))
 
 
 def differences(doc, site):
@@ -166,7 +166,7 @@ def differences(doc, site):
     return why
 
 
-def publish_briefing(site, events, history, snapshots, meta, critical, release, end_date_changes, register_packs=None, register_day=None, folder=kanta.FOLDER):
+def publish_briefing(site, events, history, snapshots, meta, critical, release, end_date_changes, register_packs=None, register_day=None, pages=None, folder=kanta.FOLDER):
     """Write site/briefing.json, or nothing when it differs from the published list (reason codes returned, a warning printed). Never raises; an old
     file is removed first. Without a usable Kanta release a group has its product name in Finnish."""
     out = Path(site) / 'briefing.json'
@@ -177,7 +177,7 @@ def publish_briefing(site, events, history, snapshots, meta, critical, release, 
         except Exception as error:
             medicines = {}
             print(f'::warning::Daily briefing without Finnish substance names: {type(error).__name__}: {ascii(str(error))}')
-        doc = json.loads(json.dumps(build_briefing(events, history, snapshots, meta, critical, medicines, end_date_changes, register_packs, register_day)))
+        doc = json.loads(json.dumps(build_briefing(events, history, snapshots, meta, critical, medicines, end_date_changes, register_packs, register_day, pages)))
         why = differences(doc, site)
         # A block that disagrees with the published list is left out; the days are checked by themselves.
         for name in OPTIONAL & set(why):

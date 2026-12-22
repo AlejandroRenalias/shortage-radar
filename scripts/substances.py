@@ -1,0 +1,369 @@
+"""The data of the medicine page (site/substance.html?atc=<code>): every package with one active substance, by form and strength.
+
+One page is one ATC code, as on the medicine map (medicine_map.py), with the same packages: those for people that the register has on the market, and
+those on the shortage list now. A package without one ATC code has no page. Added to them are the packages that left the market in the last GONE_DAYS
+days, so that the page of a medicine whose last package left does not disappear: it says when that was. leaving.exit_state decides who leaves and who left.
+
+A package that cannot be placed is counted and never guessed: `unclear` has those whose register records do not tell whether they are on the market, and those
+on the market without a package number, because the list has only numbers. `unnumbered` has those without a number that left.
+
+Each package is on one row: the form and the strength of the register, and the days it was on the list (the runs of the map). Packages are together only
+because the register gives them the same words for form and the same strength (research.strength_signature). That says nothing about which package can
+replace another. Only the substitution group of the register does, and the page uses it for one thing: the day since which no other interchangeable package
+is outside the list (triage.none_left_since), for a group that has none (`impact` of current.json).
+
+An ATC code can be of several medicines ("timolol, combinations"). Then the first form of each one names it (`of`), and packages of different ones never share a row.
+
+`ends` is the day on which the last of these packages leaves, given only when every one of them has a date and no other register package that shares the
+substance can be on the market after it (leaving.others_stay).
+
+The page reads `a/<first three characters of the code>.json`. The files are checked against the published current.json, read back from disk; any difference
+withholds them all, and the search then has no links to them. The build never fails because of this module.
+"""
+import json
+from collections import Counter
+from datetime import date, timedelta
+from pathlib import Path
+
+from form_names import english_form
+from leaving import NAME_WORDS, by_substance, exit_state, one_name, others_stay, same_names
+from medicine_map import META_KEYS, STATUS, before_comma, english_name, one, owners, register_names, runs, states_by_pack, substance_names
+from research import recent_run, strength_signature
+from triage import exit_date, one_per_vnr
+
+V = 1
+GONE_DAYS = 365
+MIN_CODES = 500
+SAME_START = 5
+# A heading names this many substances in this many characters; above it, a section has the trade names.
+MOST_NAMES = 4
+MOST_LETTERS = 80
+# Names of ATC codes that name no medicine.
+CLASS_NAMES = {'yhdistelmävalmisteet', 'muut'}
+TITLE_NAMES = 3
+# A substance with this word is not the one without it ("Turoctocog alfa pegol").
+OWN_WORD = 'pegol'
+
+
+def shard_name(code):
+    return code[:3]
+
+
+def packs_of(page):
+    return [p for f in page['forms'] for s in f['strengths'] for p in s['packs']]
+
+
+def largest(codes, pages):
+    """The page with the most packages, of some codes."""
+    return min(codes, key=lambda code: (-len(packs_of(pages[code])), code))
+
+
+def clean(text):
+    return ' '.join(text.split())
+
+
+def brand(names, substances):
+    """The words that all trade names start with ("Levemir" for "Levemir Flexpen" and "Levemir Penfill"), '' when they share none."""
+    shared = []
+    for words in zip(*(name.split() for name in sorted(names))):
+        if len({w.casefold() for w in words}) > 1:
+            break
+        shared.append(words[0])
+    text = ' '.join(shared)
+    # A trade name that is the substance itself ("Deflazacort XGX Pharma") adds nothing to the heading.
+    return '' if any(text.casefold().startswith(s.casefold()[:SAME_START]) for s in substances if s) else text
+
+
+def strength_order(text):
+    """Smaller strengths first, by the numbers of the text; a text without numbers last."""
+    signature = strength_signature(text)
+    return (not (signature and signature[1]), signature[1] if signature else (), text)
+
+
+def substance_key(substance):
+    """The words of one substance without salt words, in any order: "Insulin human" and "Human insulin" are one."""
+    return frozenset(one_name(substance).split())
+
+
+def medicines(pack):
+    """What a package is a medicine of: one set of substance keys for each of its products that names any."""
+    return {frozenset(map(substance_key, p['substances'])) for p in pack['products'] if p['substances']}
+
+
+def alike(name, names):
+    """Whether one of the names is of the same substance as `name` (leaving.same_names). Of two long descriptions ("Pneumococcal polysaccharide serotype 1 conjugated to CRM197") only the same is."""
+    long = len(name.split()) > NAME_WORDS
+    return any(name == other or not (long and len(other.split()) > NAME_WORDS) and (OWN_WORD in name) == (OWN_WORD in other) and same_names(name, [other]) for other in names)
+
+
+def medicine_groups(packs):
+    """The packages ({number: pack}) of one code by medicine, the largest group first. Two packages are of one medicine when the register has them in one substitution group, or when each
+    substance of one is alike one of the other, so a salt does not make another medicine."""
+    named = {}
+    for vnr, pack in packs.items():
+        names = frozenset(one_name(before_comma(s)) for p in pack['products'] for s in p['substances'])
+        named.setdefault((names, one(p['group'] for p in pack['products'])), []).append(vnr)
+    groups = []
+    for (names, group), vnrs in named.items():
+        same = lambda other, theirs: group and group == theirs or bool(names) == bool(other) and all(alike(x, other) for x in names) and all(alike(x, names) for x in other)
+        joined = [g for g in groups if any(same(*key) for key in g[0])]
+        groups = [g for g in groups if g not in joined] + [([(names, group), *(key for g in joined for key in g[0])], [*vnrs, *(v for g in joined for v in g[1])])]
+    return sorted((sorted(vnrs) for _, vnrs in groups), key=lambda vnrs: (-len(vnrs), vnrs))
+
+
+def short_names(packs):
+    """{the substances of each product, in words}, '' in it when a text is too long or missing."""
+    names = register_names({tuple(p['substances']) for pack in packs for p in pack['products']}, most=MOST_NAMES)
+    return {name if len(name) <= MOST_LETTERS else '' for name in names}
+
+
+def trade_names(names):
+    """The first words of the trade names, at most TITLE_NAMES of them."""
+    first = sorted({name.split()[0] for name in names}, key=str.casefold)
+    return ', '.join(first[:TITLE_NAMES]) + (' …' if len(first) > TITLE_NAMES else '')
+
+
+def group_names(groups, packs, names):
+    """What tells the medicines of one code apart: their substances, or the trade names where these are too many or the same for two of them."""
+    texts = []
+    for group in groups:
+        found = short_names(packs[v] for v in group)
+        text = '' if '' in found else english_name(found) or min(found, key=lambda n: (n.isupper(), len(n), n))
+        texts.append(text.capitalize() if text.isupper() else text)
+    for other in (lambda group: brand({names[v] for v in group}, ()) or trade_names(names[v] for v in group), lambda group: ', '.join(sorted({names[v] for v in group}, key=str.casefold))):
+        texts = [other(group) if not text or texts.count(text) > 1 else text for text, group in zip(texts, groups)]
+    return texts
+
+
+def build_pages(snapshots, register_packs, notices, known, since, day):
+    """(the days of the lines, {ATC code: page}). `notices`: the current notices as current.json has them; `known`: numbers that have a package page; `since`:
+    triage.none_left_since; `day`: the day the register is read for."""
+    captures = recent_run(snapshots)
+    owner, earlier = owners(register_packs), {}
+    for number in sorted(owner):
+        if number != owner[number]:
+            earlier.setdefault(owner[number], []).append(number)
+    states, _ = states_by_pack(captures, owner)
+    now = {}
+    for e in one_per_vnr(notices):
+        vnr = owner.get(e['NordicArticleNumber'])
+        if vnr and (vnr not in now or (e['Valid'] == 'K') > (now[vnr]['Valid'] == 'K')):
+            now[vnr] = e
+    none_left = {e['substitution_group'] for e in notices if e.get('impact') == 'no_alternative' and e.get('substitution_group')}
+    old = (date.fromisoformat(day) - timedelta(days=GONE_DAYS)).isoformat()
+    found, gone, unclear, unnumbered, leaves, has_left = {}, {}, Counter(), Counter(), {}, set()
+    for vnr, pack in register_packs.items():
+        products = pack['products']
+        if not products or not all(p['human'] for p in products):
+            continue
+        code = one(p['atc'] for p in products)
+        if not code:
+            continue
+        state, on = exit_state(pack, day)
+        # The market flag is 1 and the date of leaving has passed: the register does not agree with itself.
+        torn = not state and on and on < day and one(r['market'] for r in pack['records']) == '1' and pack['market'] == 'no'
+        if vnr in now or not vnr.startswith('#') and (pack['market'] == 'yes' or state == 'leaves'):
+            found.setdefault(code, []).append(vnr)
+            leaves[vnr] = on if state else ''
+            if state == 'left':
+                has_left.add(vnr)
+        elif state == 'left':
+            if on > old:
+                if vnr.startswith('#'):
+                    unnumbered[code] += 1
+                else:
+                    gone.setdefault(code, []).append(vnr)
+        elif torn or pack['market'] is None or pack['market'] == 'yes':
+            unclear[code] += 1
+    index = by_substance(register_packs)
+    pages, medicines_of = {}, {}
+    words = {x[0]: x[1:3] for x in substance_names((code, register_packs[vnr]['products']) for packs in (found, gone) for code, vnrs in packs.items() for vnr in vnrs)}
+    for code in sorted(found.keys() | gone.keys()):
+        here, left = found.get(code, []), gone.get(code, [])
+        packs = {vnr: register_packs[vnr] for vnr in here + left}
+        names = {vnr: ' / '.join(sorted({clean(p['name']) for p in register_packs[vnr]['products']})) for vnr in here + left}
+
+        def row(vnr):
+            pack, notice = register_packs[vnr], now.get(vnr)
+            label = one((p['label']['en'], p['label']['fi']) for p in pack['products']) or ('', '')
+            out = {'vnr': vnr, 'name': names[vnr], 'label': list(label), 'runs': runs(states.get(vnr, []))}
+            if vnr in earlier:
+                out['old'] = earlier[vnr]
+            if vnr in known:
+                out['page'] = 1
+            if notice:
+                out['on'], out['start'], out['end'] = STATUS[notice['Valid']], notice.get('UnavailableFrom') or '', notice.get('EndingDate') or ''
+            gone_on = exit_date(pack['records']) if vnr in left else leaves[vnr]
+            if gone_on:
+                out['leaves'] = gone_on
+            # It is still on the list.
+            if vnr in has_left:
+                out['left'] = 1
+            group = one(p['group'] for p in pack['products'])
+            if notice and notice.get('impact') == 'no_alternative' and group in none_left:
+                out['alone'] = since.get(group, '')
+            return out
+
+        groups = medicine_groups({vnr: packs[vnr] for vnr in here})
+        page = dict(heading(words[code][0], packs, names), forms=[])
+        # "Hydrokortisoni" can be the Finnish name of a code whose packages have a second substance.
+        shown = len(groups) > 1 or ' + ' in page['en'] and not any(x in page['fi'].casefold() for x in (' ja ', ' + ', ',', 'yhdistelm', 'sekä'))
+        for group, text in zip(groups, group_names(groups, packs, names)):
+            forms = forms_of(group, register_packs, now, names, row)
+            if shown:
+                forms[0]['of'] = text
+            page['forms'] += forms
+        if left:
+            page['gone'] = [row(v) for v in sorted(left, key=lambda v: (exit_date(register_packs[v]['records']), names[v].casefold(), v))]
+        for key, count in (('unclear', unclear), ('unnumbered', unnumbered)):
+            if count[code]:
+                page[key] = count[code]
+        # The end of the medicine: every package has a date, and no other package with the substance is on the market after the last one.
+        if all(leaves[v] for v in here) and not unclear[code]:
+            last = max(leaves[v] for v in here) if here else max(exit_date(register_packs[v]['records']) for v in left)
+            if not any(others_stay(index, register_packs[v], last) for v in here + left):
+                page['ends'] = last
+        pages[code] = page
+        medicines_of[code] = set().union(*(medicines(register_packs[v]) for v in here + left))
+    clear_brands(pages, medicines_of)
+    # The other pages with a medicine of this one: a gel has another code than a tablet.
+    same = {}
+    for code, found_ in medicines_of.items():
+        for medicine in found_:
+            same.setdefault(medicine, set()).add(code)
+    for code, page in pages.items():
+        others = set().union(*(same[m] for m in medicines_of[code])) - {code}
+        if others:
+            brands = Counter(pages[other]['brand'] for other in others)
+            page['also'] = [link(other, pages[other], brands[pages[other]['brand']] == 1) for other in sorted(others, key=lambda c: (-len(packs_of(pages[c])), c))]
+    return [d for d, _ in captures], pages
+
+
+def heading(finnish, packs, names):
+    """The names of a page. `finnish` is 1 when the packages share no English name: the Finnish name of the code then stands in both languages. `english` is 1 when the register has
+    no Finnish name. A code that names no medicine ("yhdistelmävalmisteet") gets the English name, or the first trade names."""
+    english = short_names(packs.values())
+    en = '' if '' in english else english_name(english)
+    fi = finnish.lower() if finnish.isupper() else finnish
+    named = en
+    if fi.casefold() in CLASS_NAMES:
+        fi = en = en or trade_names(names.values())
+    return {'fi': fi, 'en': en or fi, 'finnish': int(not en), 'english': int(fi == named and fi[:1].isupper()), 'brand': brand({names[v] for v in packs}, (fi, *(part for name in english | {en} for part in name.split(' + '))))}
+
+
+def forms_of(vnrs, register_packs, now, names, row):
+    """The sections of some packages: one for each form, the largest first, with a row for each strength."""
+    forms = {}
+    for vnr in vnrs:
+        products = register_packs[vnr]['products']
+        form, strength = one(clean(p['form']) for p in products), one(clean(p['strength']) for p in products)
+        forms.setdefault(form.casefold(), {}).setdefault(strength_signature(strength), []).append((form, strength, vnr))
+    spelling = lambda values: min(Counter(values).items(), key=lambda x: (-x[1], x[0]))[0]
+    out = []
+    for of_strength in sorted(forms.values(), key=lambda x: (-sum(map(len, x.values())), min(f for rows in x.values() for f, _, _ in rows).casefold())):
+        form = spelling(f for rows in of_strength.values() for f, _, _ in rows)
+        strengths = [{'strength': spelling(s for _, s, _ in rows), 'packs': [row(v) for v in sorted((v for _, _, v in rows), key=lambda v: (v not in now, names[v].casefold(), v))]}
+                     for rows in of_strength.values()]
+        out.append({'fi': form, 'en': english_form(form), 'strengths': sorted(strengths, key=lambda s: strength_order(s['strength']))})
+    return out
+
+
+def clear_brands(pages, medicines_of):
+    """Takes away a trade name that packages of other medicines have too ("Oftan", "Alutard SQ"): it does not name this one."""
+    starts = {}
+    for code, page in pages.items():
+        for name in {p['name'].casefold() for p in packs_of(page) + page.get('gone', [])}:
+            parts = name.split()
+            for n in range(1, len(parts) + 1):
+                starts.setdefault(' '.join(parts[:n]), set()).add(code)
+    for code, page in pages.items():
+        if page['brand'] and any(not medicines_of[other] & medicines_of[code] for other in starts[page['brand'].casefold()] - {code}):
+            page['brand'] = ''
+
+
+def link(code, page, enough=True):
+    """What tells one page of a substance from another: its trade name when that is `enough`, else its most common form with the strengths."""
+    if page['brand'] and enough or not page['forms']:
+        return {'atc': code, 'brand': page['brand'], 'form': {'fi': '', 'en': ''}, 'strengths': []}
+    form = page['forms'][0]
+    return {'atc': code, 'brand': page['brand'], 'form': {'fi': form['fi'], 'en': form['en']}, 'strengths': [s['strength'] for s in form['strengths'] if s['strength']]}
+
+
+def search_codes(pages, register_packs):
+    """{'codes': all, 'names': {trade name: code}, 'substances': {substance name: code}, 'packages': {number: code}}: the page that a name (in lower case) or a package opens.
+    A name of several pages opens the largest one, which has links to the others. A substance opens a page where it is alone; a name that is only in combinations opens a
+    page when that is the only one. A package has its page under its earlier numbers too."""
+    trade, alone, mixed, spelled = {}, {}, {}, {}
+    for code, page in pages.items():
+        for p in packs_of(page) + page.get('gone', []):
+            for product in register_packs[p['vnr']]['products']:
+                trade.setdefault(clean(product['name']).casefold(), set()).add(code)
+                keys = {substance_key(s) for s in product['substances']}
+                for s in product['substances']:
+                    spelled[clean(s).casefold()] = substance_key(s)
+                    (alone if len(keys) == 1 else mixed).setdefault(substance_key(s), set()).add(code)
+    substances = {}
+    for name, key in spelled.items():
+        if key in alone:
+            substances[name] = largest(alone[key], pages)
+        elif len(mixed[key]) == 1:
+            substances[name] = min(mixed[key])
+    packages = {p['vnr']: code for code, page in pages.items() for p in packs_of(page) + page.get('gone', [])}
+    packages.update({number: packages[vnr] for number, vnr in owners(register_packs).items() if vnr in packages})
+    return {'codes': sorted(pages), 'names': {name: largest(codes, pages) for name, codes in trade.items()}, 'substances': substances, 'packages': packages}
+
+
+def differences(days, pages, meta, current, register_packs):
+    """Reason codes (empty when the pages agree) against current.json: the same packages for people on the list, with the same status and dates."""
+    why = []
+    if any(meta[k] != current[k] for k in META_KEYS) or not days or days[-1] != current['snapshot_date']:
+        why.append('meta')
+    rows = [p for page in pages.values() for p in packs_of(page)]
+    if len(pages) < MIN_CODES or len({p['vnr'] for p in rows}) != len(rows):
+        why.append('packs')
+    owner = owners(register_packs)
+    mine = {p['vnr']: (p['on'], p['start'], p['end']) for p in rows if 'on' in p}
+    theirs = {}
+    for e in one_per_vnr(current['events']):
+        # A veterinary medicine is told by its ATC code here and by the register's own flag in build_pages.
+        if e.get('atc') and not e['atc'].startswith('Q') and e['NordicArticleNumber'] in owner:
+            vnr, value = owner[e['NordicArticleNumber']], (STATUS[e['Valid']], e.get('UnavailableFrom') or '', e.get('EndingDate') or '')
+            theirs[vnr] = min(theirs.get(vnr, value), value)
+    if mine != theirs:
+        why.append('list')
+    if any((p['runs'][-1] if p['runs'] and p['runs'][-2] == len(days) else None) != p.get('on') for p in rows):
+        why.append('days')
+    return why
+
+
+def publish_pages(site, snapshots, meta, register_packs, notices, known, since, day):
+    """Write site/a/<first three characters>.json and return what the search needs (`search_codes`), or write nothing and return None when a page differs from the published
+    list (a warning is printed). Never raises; old files are removed first."""
+    folder = Path(site) / 'a'
+    try:
+        folder.mkdir(exist_ok=True)
+        for old in folder.glob('*.json'):
+            old.unlink()
+        days, pages = build_pages(snapshots, register_packs, notices, known, since, day)
+        why = differences(days, pages, meta, json.loads((Path(site) / 'current.json').read_text(encoding='utf-8')), register_packs)
+        if not why:
+            codes = search_codes(pages, register_packs)
+            shards = {}
+            for code, page in pages.items():
+                shards.setdefault(shard_name(code), {})[code] = page
+            for name, found in shards.items():
+                doc = dict({'v': V}, **{k: meta[k] for k in META_KEYS}, days=days, pages=found)
+                (folder / f'{name}.json').write_text(json.dumps(doc, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+            print(f'medicine pages by substance: {len(pages)} in {len(shards)} files')
+            # The page shows such a form in Finnish.
+            unnamed = sorted({f['fi'] for page in pages.values() for f in page['forms'] if f['fi'] and not f['en']})
+            if unnamed:
+                print(f'forms with no English name in form_names.py: {ascii(", ".join(unnamed))}')
+            return codes
+    except Exception as error:
+        why = ['error']
+        print(f'::warning::Medicine pages by substance, error: {type(error).__name__}: {ascii(str(error))}')
+        for old in folder.glob('*.json') if folder.is_dir() else ():
+            old.unlink(missing_ok=True)
+    print(f'::warning::Medicine pages by substance withheld ({ascii(",".join(why))})')
+    return None

@@ -9,7 +9,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import medicine_map
-from medicine_map import build_map, differences, english_name, owners, publish_map, runs
+from medicine_map import before_comma, build_map, differences, english_name, owners, publish_map, register_names, runs
 from pages import PAGES, render_pages
 
 META = {'archive_start': '2026-12-01', 'snapshot_date': '2026-12-03', 'source_metadata': {}, 'generated_at': 'x', 'last_checked': None}
@@ -80,6 +80,10 @@ def test_the_english_name_is_shared_by_all_packs_or_the_finnish_one_is_used():
     assert english_name({'Nicotine', 'Nicotine resinate'}) == 'Nicotine'
     assert english_name({'Sodium chloride', 'Sodium lactate'}) == '' and english_name({'Levodopa + Carbidopa', 'Levodopa + Benserazide'}) == ''
     assert english_name({'Codeine + Paracetamol', 'Paracetamol + Codeine'}) == 'Codeine + Paracetamol'
+    assert english_name({'Hepatitis A virus, inactivated', 'Hepatitis A virus'}) == 'Hepatitis A virus'
+    # What follows a comma in a long name is a description, unless it is a number of a chemical name.
+    assert [before_comma(s) for s in ('Hepatitis A virus, inactivated', '2,4-Dichlorobenzylalcohol', 'B polysaccharide,tetanus toxoid')] == ['Hepatitis A virus', '2,4-Dichlorobenzylalcohol', 'B polysaccharide']
+    assert register_names({('Hepatitis B virus, surface antigen, rDNA',), ('Air, medicinal',), ()}) == {'Hepatitis B virus', 'Air, medicinal', ''}
     register = {'000001': pack(atc='N04BA02', atc_name='levodopa', substances=['Levodopa', 'Carbidopa']), '000002': pack(atc='N04BA02', atc_name='levodopa', substances=['Levodopa', 'Benserazide'])}
     assert build_map(days([], []), META, register)['atc'] == [['N04BA02', 'levodopa', 'levodopa', 'Benserazide Carbidopa Levodopa']]
 

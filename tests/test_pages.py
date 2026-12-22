@@ -12,7 +12,7 @@ from site_url import SITE_URL, page_url
 from sitemap import sitemap_urls
 
 ROOT = Path(__file__).resolve().parents[1]
-PAGE_FILES = ['index.html', 'professionals.html', 'shortages.html', 'medicine.html', 'group.html', 'my.html', 'research.html', 'map.html', 'stress.html', 'briefing.html', 'medicines.html', 'trends.html', 'about.html']
+PAGE_FILES = ['index.html', 'professionals.html', 'shortages.html', 'medicine.html', 'group.html', 'substance.html', 'my.html', 'research.html', 'map.html', 'stress.html', 'briefing.html', 'medicines.html', 'trends.html', 'about.html']
 
 
 def between(html, start, end):
@@ -61,11 +61,11 @@ def test_each_page_has_one_h1_a_skip_link_main_and_its_own_canonical_and_csp():
     for f in PAGE_FILES:
         html = out[f]
         # The medicine page draws its h1 (the package name) when the data is loaded.
-        assert html.count('<h1') == (0 if f in ('medicine.html', 'group.html', 'medicines.html') else 1), f
+        assert html.count('<h1') == (0 if f in ('medicine.html', 'group.html', 'substance.html', 'medicines.html') else 1), f
         assert 'class="skip-link" href="#main"' in html and '<main id="main"' in html
         assert 'name="referrer" content="no-referrer"' in html
         assert "default-src 'self'" in html and 'script-src \'self\'' in html and '<script>' not in html
-        if f not in ('medicine.html', 'group.html', 'medicines.html'):  # noindex: tests/test_search_visibility.py
+        if f not in ('medicine.html', 'group.html', 'substance.html', 'medicines.html'):  # noindex: tests/test_search_visibility.py
             expected = page_url(f)
             assert f'<link rel="canonical" href="{expected}">' in html
             assert f'property="og:url" content="{expected}"' in html

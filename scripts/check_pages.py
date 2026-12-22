@@ -117,6 +117,13 @@ def samples(site):
         if e.get('substitution_group') and e.get('impact') != 'vet':
             groups.setdefault(e.get('impact'), e['substitution_group'])
     out += [f'group.html?g={quote(g)}' for g in dict.fromkeys(groups.values())]
+    # The page of all packages of a medicine: one on the list, the one with the most rows, and one whose packages have all left the market.
+    rows = lambda page: sum(len(f['strengths']) for f in page['forms'])
+    pages = {code: page for path in sorted((site / 'a').glob('*.json')) for code, page in (read_json(path) or {}).get('pages', {}).items()}
+    if pages:
+        ended = next((code for code, page in pages.items() if page.get('ends') and not page['forms']), None)
+        out += [f'substance.html?atc={quote(code)}' for code in dict.fromkeys((max(pages, key=lambda code: rows(pages[code])), ended, f'{min(pages)[:3]}XX99')) if code]
+        out += [f"substance.html?atc={quote(e['atc'])}&vnr={e['NordicArticleNumber']}" for e in [longest] if e.get('atc') in pages]
     listed = {e.get('name') for e in (*current, *removed)}
     never = next((n.split('|')[0] for n in (read_json(site / 'names.json') or {}).get('names', []) if n.split('|')[0] not in listed and n[:1].isalpha()), None)
     out += [f'index.html?q={quote(q)}' for q in (longest.get('name'), never, 'zzzzzz') if q]

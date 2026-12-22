@@ -22,6 +22,8 @@ function latestPast(rows, listed) {
 // A trade name is "Name|strength|strength" in the index; its entry has the name and its strengths. A substance is shown only when nothing else was found,
 // because a substance that has packages on or near the list must not read as "not on the list".
 const registerEntryCache = new WeakMap();
+// The ATC code of the page that a name of the index opens (substance.html), '' without one.
+const pageOf = (names, key, i) => ((names.codes || [])[(names[key] || [])[i]]) || '';
 // The first letters of the words of a name: the entries of the index are grouped by them, so a search looks at the names that can start with the typed word and not at all of them.
 function wordStarts(name) {
   const hay = fold(name), starts = new Set();
@@ -36,8 +38,8 @@ function groupByStart(list) {
 function registerEntries(names) {
   let entries = registerEntryCache.get(names);
   if (!entries) registerEntryCache.set(names, entries = {
-    trade: groupByStart((names.names || []).map(row => { const [name, ...strengths] = row.split('|'); return {name, strengths}; })),
-    substances: groupByStart((names.substances || []).map(name => ({name, strengths: []})))
+    trade: groupByStart((names.names || []).map((row, i) => { const [name, ...strengths] = row.split('|'); return {name, strengths, atc: pageOf(names, 'name_pages', i)}; })),
+    substances: groupByStart((names.substances || []).map((name, i) => ({name, strengths: [], atc: pageOf(names, 'substance_pages', i)})))
   });
   return entries;
 }
@@ -133,7 +135,7 @@ function answerFor(text, now, past, names, pastFailed = false) {
   const trade = candidates(entries.trade, parsed).filter(e => !taken.has(fold(e.name))).map(match).filter(x => x.m).sort((x, y) => x.e.name.localeCompare(y.e.name, language));
   // A substance is shown only when nothing else matched the label exactly.
   const substances = a.length || b.length || trade.length ? [] : candidates(entries.substances, parsed).map(match).filter(x => x.m);
-  const registered = [...trade, ...substances].map(({e, m}) => ({state: 'registered', e: {name: m.strength ? `${e.name} ${strengthText({strength: m.strength})}`.trim() : e.name, base: e.name, matched: m.strength}}));
+  const registered = [...trade, ...substances].map(({e, m}) => ({state: 'registered', e: {name: m.strength ? `${e.name} ${strengthText({strength: m.strength})}`.trim() : e.name, base: e.name, matched: m.strength, atc: e.atc}}));
   const items = [...a.map(e => ({state: 'shortage', e})), ...b.map(e => ({state: 'notlisted', e})), ...registered];
   // A package number is looked up in the list and the earlier lists only. The name index has no numbers, so a miss says nothing about the register.
   if (!items.length && vnr) return [{state: pastFailed ? 'vnrunchecked' : 'vnrnotfound'}];
@@ -152,10 +154,16 @@ function packageHead(e, id) {
 const sourceLine = () => `<p class="pt-source">${esc(copy[language].ptSource(dateText(snapshotDate)))}</p>`;
 // The medicine page of a package, for an entry that has a package number.
 const medicineHref = e => /^\d{6}$/.test(e.NordicArticleNumber || '') ? `medicine.html?vnr=${e.NordicArticleNumber}` : '';
+const substanceHref = (atc, vnr = '') => `substance.html?atc=${encodeURIComponent(atc)}${/^\d{6}$/.test(vnr) ? `&vnr=${vnr}` : ''}`;
 const NOT_LISTED = ['notlisted', 'registered'];
+// The page with every package of the medicine that all the cards are of; '' when they are of several, so that a link never opens another medicine than the cards show.
+function pageFor(items, names) {
+  const codes = new Set(items.filter(item => item.e).map(item => item.e.atc || '')), [code] = codes;
+  return codes.size === 1 && names && Array.isArray(names.codes) && names.codes.includes(code) ? substanceHref(code, items.find(item => item.e).e.NordicArticleNumber) : '';
+}
 // One name of the "not on the list" answer: its own status, and for a package that left the list its own date. A package number makes the row a link.
 function notListedRow(item, i) {
-  const t = copy[language], e = item.e, id = `pt-card-${i}`, past = item.state === 'notlisted', href = past ? medicineHref(e) : '';
+  const t = copy[language], e = item.e, id = `pt-card-${i}`, past = item.state === 'notlisted', href = past ? medicineHref(e) : e.atc ? substanceHref(e.atc) : '';
   const body = `<div class="pt-row-body">${past ? packageHead(e, id) : `<h2 class="pt-name" id="${id}">${esc(e.name)}</h2>`}<p class="pt-tag">${esc(t.ptNotListed)}</p>`
     + (past ? `<p class="pt-earlier">${esc(t.ptEarlier(dateText(e.last_seen)))}</p>${endDateText(e) ? `<p class="pt-earlier">${esc(endDateText(e))}</p>` : ''}` : '') + '</div>';
   return `<li class="pt-row">${href ? `<a class="pt-row-link" href="${href}">${body}</a>` : body}</li>`;
@@ -300,7 +308,9 @@ function render() {
   }
   const items = answerFor(query, currentRows, pastRows, registerNames, pastFailed);
   const note = namesFailed && !registerNames ? `<p class="pt-note">${esc(copy[language].ptNamesLimited)}</p>` : '';
-  box.innerHTML = note + resultsMarkup(items.slice(0, shown));
+  // A name that was never on the list has the page behind its own row.
+  const page = items.some(item => ['shortage', 'notlisted'].includes(item.state)) ? pageFor(items, registerNames) : '';
+  box.innerHTML = note + (page ? `<p class="pt-all"><a href="${esc(page)}">${esc(copy[language].sbAll)}</a></p>` : '') + resultsMarkup(items.slice(0, shown));
   $('pt-more-row').hidden = shown >= items.length;
 }
 function readQuery(text, fromSubmit) {

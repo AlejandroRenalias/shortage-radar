@@ -1,0 +1,337 @@
+"""The data of the medicine page (scripts/substances.py), the English form names, and the links to the page."""
+import json
+import sys
+from collections import Counter
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+import build
+import substances
+from form_names import ENGLISH, english_form
+from pages import PAGES, render_pages
+from slices import package_shards
+from substances import brand, build_pages, differences, publish_pages, search_codes, shard_name
+from triage import market_state, medicine_name, none_left_since
+
+DAY = '2026-12-22'
+META = {'archive_start': '2026-12-20', 'snapshot_date': DAY, 'source_metadata': {}, 'generated_at': 'x', 'last_checked': None}
+
+
+def pack(exit_='', market=None, atc='N05AH04', substances=('Quetiapine fumarate',), human=True, old=(), **change):
+    records = [{'market': market or ('0' if exit_ and exit_ <= DAY else '1'), 'entry': '2020-01-01', 'exit': exit_}]
+    product = dict({'name': 'Ketipinor', 'strength': '25 mg', 'form': 'tabletti', 'atc': atc, 'atc_name': 'ketiapiini', 'substances': list(substances), 'human': human, 'group': '',
+                    'label': {'en': '100 tablets', 'fi': '100 tablettia'}}, **change)
+    return {'market': market_state(records, DAY), 'records': records, 'old': set(old), 'products': [product]}
+
+
+def notice(vnr, state='K', **change):
+    return dict({'NordicArticleNumber': vnr, 'Valid': state, 'atc': 'N05AH04', 'UnavailableFrom': '2026-12-01', 'EndingDate': '2027-01-31', 'DateOfTheNotification': '2026-11-20'}, **change)
+
+
+def made(register, *captures, since=None, known=()):
+    """(pages, days) with the last capture as the current list."""
+    captures = captures or ([],)
+    snapshots = [(f'2026-12-{23 - len(captures) + i}', list(rows)) for i, rows in enumerate(captures)]
+    days, pages = build_pages(snapshots, register, list(captures[-1]), set(known), since or {}, DAY)
+    return pages, days
+
+
+def numbers(page):
+    return [[p['vnr'] for p in s['packs']] for f in page['forms'] for s in f['strengths']]
+
+
+# ---- Which packages, and where
+def test_a_page_has_the_packages_on_the_market_and_those_on_the_list():
+    register = {'000001': pack(), '000002': pack(market='0'), '000003': pack(market='0'), '000004': pack(human=False), '000005': pack(human=None), '000006': pack(atc=''), '#1': pack()}
+    pages, _ = made(register, [notice('000002')])
+    assert list(pages) == ['N05AH04'] and sorted(sum(numbers(pages['N05AH04']), [])) == ['000001', '000002']
+
+
+def test_packages_are_by_form_and_strength_the_small_strength_first():
+    register = {'000001': pack(strength='100 mg'), '000002': pack(strength='25 mg'), '000003': pack(strength='25mg'), '000004': pack(form='Depottabletti', strength='50 mg'), '000005': pack(strength='')}
+    page = made(register)[0]['N05AH04']
+    assert [(f['fi'], f['en']) for f in page['forms']] == [('tabletti', 'Tablet'), ('Depottabletti', 'Prolonged-release tablet')]
+    # The two spellings of one strength are one row, and a package without a strength is last, not guessed.
+    assert [s['strength'] for s in page['forms'][0]['strengths']] == ['25 mg', '100 mg', ''] and numbers(page) == [['000002', '000003'], ['000001'], ['000005'], ['000004']]
+
+
+def test_products_of_one_package_that_disagree_leave_the_field_empty():
+    two = pack()
+    two['products'].append(dict(two['products'][0], strength='50 mg', label={'en': '30 tablets', 'fi': '30 tablettia'}))
+    page = made({'000001': two})[0]['N05AH04']
+    assert page['forms'][0]['strengths'][0]['strength'] == '' and page['forms'][0]['strengths'][0]['packs'][0]['label'] == ['', '']
+    two['products'][1]['atc'] = 'N05AH03'
+    assert made({'000001': two})[0] == {}
+
+
+def test_a_package_on_the_list_has_its_dates_and_days_and_comes_first():
+    register = {'000001': pack(name='A'), '000002': pack(name='B', old=['999999']), '000003': pack(name='C')}
+    pages, days = made(register, [notice('999999')], [], [notice('000002'), notice('000003', 'E', EndingDate='')], known=['000002'])
+    assert days == ['2026-12-20', '2026-12-21', DAY]
+    b, c, a = pages['N05AH04']['forms'][0]['strengths'][0]['packs']
+    # A notice with an old number counts for the package that has it now.
+    assert b == {'vnr': '000002', 'name': 'B', 'label': ['100 tablets', '100 tablettia'], 'runs': [0, 1, 1, 2, 3, 1], 'old': ['999999'], 'page': 1, 'on': 1, 'start': '2026-12-01', 'end': '2027-01-31'}
+    assert (c['on'], c['end'], c['runs']) == (2, '', [2, 3, 2]) and 'page' not in c and 'on' not in a and a['runs'] == []
+
+
+# ---- The market
+def test_a_coming_date_of_leaving_is_given_and_a_past_one_is_in_its_own_list():
+    register = {'000001': pack('2027-01-01'), '000002': pack(), '000003': pack('2026-12-01'), '000004': pack('2025-12-22'), '000005': pack('2025-12-23')}
+    page = made(register)[0]['N05AH04']
+    assert [p.get('leaves') for p in page['forms'][0]['strengths'][0]['packs']] == ['2027-01-01', None]
+    assert [(p['vnr'], p['leaves']) for p in page['gone']] == [('000005', '2025-12-23'), ('000003', '2026-12-01')] and 'ends' not in page
+
+
+def test_on_the_date_itself_the_market_flag_tells_whether_a_package_has_left():
+    page = made({'000001': pack(DAY, market='1')})[0]['N05AH04']
+    assert numbers(page) == [['000001']] and page['ends'] == DAY and 'gone' not in page
+    page = made({'000001': pack(DAY, market='0')})[0]['N05AH04']
+    assert page['forms'] == [] and [p['vnr'] for p in page['gone']] == ['000001']
+    # The day after, a package that still has the flag is neither: the register does not agree with itself.
+    page = made({'000001': pack('2026-12-21', market='1'), '000002': pack('2026-12-01')})[0]['N05AH04']
+    assert page['forms'] == [] and [p['vnr'] for p in page['gone']] == ['000002'] and page['unclear'] == 1 and 'ends' not in page
+
+
+def test_a_package_that_left_the_market_and_is_still_on_the_list_says_so():
+    register = {'000001': pack('2026-12-20'), '000002': pack(DAY, market='0')}
+    page = made(register, [notice('000001'), notice('000002')])[0]['N05AH04']
+    assert [(p['vnr'], p['on'], p['leaves'], p.get('left')) for p in page['forms'][0]['strengths'][0]['packs']] == [('000001', 1, '2026-12-20', 1), ('000002', 1, DAY, 1)]
+    assert page['ends'] == DAY and 'gone' not in page
+    # Another package that stays: the first two have left, the medicine has not. A coming date is not one of having left.
+    page = made(dict(register, **{'000003': pack(), '000004': pack('2027-01-01')}), [notice('000001'), notice('000002'), notice('000004')])[0]['N05AH04']
+    assert 'ends' not in page and {p['vnr']: p.get('left') for p in page['forms'][0]['strengths'][0]['packs']} == {'000001': 1, '000002': 1, '000003': None, '000004': None}
+
+
+def test_a_package_that_cannot_be_placed_is_counted_and_not_guessed():
+    torn = pack()
+    torn['market'] = None
+    page = made({'000001': pack(), '000002': torn, '#1': pack(), '#2': pack('2026-12-01'), '#3': pack(market='0'), '000003': pack(market='0')})[0]['N05AH04']
+    assert numbers(page) == [['000001']] and (page['unclear'], page['unnumbered']) == (2, 1)
+    assert not {'unclear', 'unnumbered'} & set(made({'000001': pack()})[0]['N05AH04']) and made({'000002': torn})[0] == {}
+    # On the list it has its row, whatever the register says about the market.
+    assert numbers(made({'000002': torn}, [notice('000002')])[0]['N05AH04']) == [['000002']]
+
+
+def test_the_end_of_the_medicine_needs_a_date_on_every_package_of_the_substance():
+    assert made({'000001': pack('2027-01-01'), '000002': pack('2027-02-01')})[0]['N05AH04']['ends'] == '2027-02-01'
+    assert 'ends' not in made({'000001': pack('2027-01-01'), '000002': pack()})[0]['N05AH04']
+    # Another code with the same substance, or a package whose records do not tell, is still a package.
+    assert 'ends' not in made({'000001': pack('2027-01-01'), '000002': pack(atc='N05AH99', substances=('Quetiapine hemifumarate',))})[0]['N05AH04']
+    unclear = pack(substances=('Quetiapine',), atc='')
+    unclear['market'] = None
+    assert 'ends' not in made({'000001': pack('2027-01-01'), '000002': unclear})[0]['N05AH04']
+    # When the last package has left, the page stays and says when.
+    page = made({'000001': pack('2026-12-01'), '000002': pack('2026-12-22')})[0]['N05AH04']
+    assert page['forms'] == [] and page['ends'] == DAY and [p['vnr'] for p in page['gone']] == ['000001', '000002']
+
+
+# ---- The last interchangeable package
+def test_the_day_without_another_interchangeable_package_is_shown_only_while_it_is_true():
+    register = {'000001': pack(group='1234'), '000002': pack(group='1234'), '000003': pack(group='5678'), '000004': pack(), '000005': pack(group='9999')}
+    rows = [notice('000001', substitution_group='1234', impact='no_alternative'), notice('000005', substitution_group='9999', impact='no_alternative'), notice('000003', substitution_group='5678', impact='substitute')]
+    packs = {p['vnr']: p for p in made(register, rows, since={'1234': '2026-11-17', '5678': '2026-10-01', '9999': ''})[0]['N05AH04']['forms'][0]['strengths'][0]['packs']}
+    # The day of the group is on its packages on the list, '' when it is not known; never for a group that has an alternative.
+    assert {v: p.get('alone') for v, p in packs.items()} == {'000001': '2026-11-17', '000002': None, '000003': None, '000004': None, '000005': ''}
+
+
+def test_the_day_begins_again_when_the_group_had_an_alternative_in_between():
+    members = {'1': [{'vnr': v, 'old': set(), 'market': '1', 'entry': '2020-01-01', 'exit': ''} for v in ('000001', '000002')]}
+    none, one_left = [notice('000001'), notice('000002')], [notice('000001')]
+    days = lambda *rows: [(f'2026-12-{23 - len(rows) + i}', list(r)) for i, r in enumerate(rows)]
+    assert none_left_since(days(one_left, none, none, none), members) == {'1': '2026-12-20'}
+    # One day with an alternative is enough, and a stretch from the first capture or after a long gap can be older than it looks.
+    assert none_left_since(days(one_left, none, none, one_left, none), members) == {'1': DAY}
+    assert none_left_since(days(none, none), members) == {'1': ''} and none_left_since(days(none, one_left), members) == {} == none_left_since([], members)
+    assert none_left_since([('2026-10-01', one_left), ('2026-12-21', none), (DAY, none)], members) == {'1': ''}
+
+
+# ---- Names
+def test_a_name_keeps_the_words_that_it_needs():
+    assert medicine_name('Dimethyl fumarate') == 'Dimethyl fumarate' and medicine_name('Ferrous sulfate') == 'Ferrous sulfate' and medicine_name('Quetiapine fumarate') == 'Quetiapine'
+    assert medicine_name('Sodium dihydrogen phosphate') == 'Sodium dihydrogen phosphate' and medicine_name('Trisodium citrate') == 'Trisodium citrate'
+    # A comma parts the substances of a notice, and is a part of a name in the register.
+    assert medicine_name('Charcoal, activated') == 'Charcoal + activated' and medicine_name(['Charcoal, activated']) == 'Charcoal, activated' and medicine_name([]) == medicine_name('') == ''
+    assert medicine_name(['A', 'B', 'C']) == '' and medicine_name(['A', 'B', 'C'], most=3) == 'A + B + C'
+
+
+def test_a_heading_names_the_medicine_and_not_a_class():
+    title = lambda *packs: [made({f'{i:06}': p for i, p in enumerate(packs)})[0]['N05AH04'][k] for k in ('fi', 'en', 'finnish', 'brand')]
+    many = [f'Acid {i}' for i in range(9)]
+    assert title(pack(atc_name='yhdistelmävalmisteet', substances=('Lidocaine', 'Prilocaine'), name='Emla')) == ['Lidocaine + Prilocaine', 'Lidocaine + Prilocaine', 0, 'Emla']
+    assert title(*(pack(atc_name='yhdistelmävalmisteet', substances=many, name=n) for n in ('Olimel N9', 'Kabiven', 'Omegaven', 'Numeta'))) == ['Kabiven, Numeta, Olimel …'] * 2 + [0, '']
+    assert title(pack(atc_name='MUUT LÄÄKKEET', substances=many)) == ['muut lääkkeet', 'muut lääkkeet', 1, 'Ketipinor']
+    # A page with a package that left the market has a heading for that one too.
+    assert title(pack(atc_name='rokotteet', substances=('Alphavax',), name='A'), pack('2026-12-01', atc_name='rokotteet', substances=('Betavax',), name='B')) == ['rokotteet', 'rokotteet', 1, '']
+    # What follows the comma is left out of a long name.
+    long = [f'{x} virus (strain {x} 12345), live attenuated, produced in cells' for x in ('Measles', 'Mumps', 'Rubella')]
+    assert [medicine_name([s]) for s in ('Tiotropium bromide, anhydrous', 'Doxylamine hydrogen succinate')] == ['Tiotropium', 'Doxylamine']
+    assert title(pack(atc_name='rokote', substances=long))[1:3] == ['rokote', 1] and title(pack(atc_name='rokote', substances=long[:2]))[1:3] == ['Measles virus (strain Measles 12345) + Mumps virus (strain Mumps 12345)', 0]
+
+
+def test_medicines_of_one_code_have_their_own_sections():
+    drops = lambda *substances, form='silmätipat, liuos': pack(atc='S01ED51', atc_name='timololi, yhdistelmävalmisteet', substances=substances, form=form, strength='5 mg/ml')
+    page = made({'000001': drops('Timolol maleate', 'Latanoprost'), '000002': drops('Dorzolamide', 'Timolol'), '000003': drops('Timolol', 'Dorzolamide hydrochloride'), '000004': drops('Timolol', 'Dorzolamide', form='geeli')})[0]['S01ED51']
+    assert [(f['en'], f.get('of')) for f in page['forms']] == [('Eye drops, solution', 'Dorzolamide + Timolol'), ('Gel', None), ('Eye drops, solution', 'Timolol + Latanoprost')]
+    assert numbers(page) == [['000002', '000003'], ['000004'], ['000001']] and page['finnish'] == 1
+    # A salt is not another medicine. A Finnish name that has one substance of two gets the names.
+    assert not any('of' in f for f in made({'000001': pack(), '000002': pack(substances=('Quetiapine hemifumarate',))})[0]['N05AH04']['forms'])
+    of = lambda *packs: [f.get('of') for f in made({f'{i:06}': p for i, p in enumerate(packs)})[0]['N05AH04']['forms']]
+    assert of(pack(atc_name='hydrokortisoni', substances=('Hydrocortisone', 'Dexpanthenol'))) == ['Hydrocortisone + Dexpanthenol'] and of(pack(atc_name='a ja b', substances=('A', 'B'))) == [None]
+
+
+def test_packages_that_the_register_calls_interchangeable_are_of_one_medicine_whatever_their_names():
+    of = lambda *packs: [f.get('of') for f in made({f'{i:06}': p for i, p in enumerate(packs)})[0]['N05AH04']['forms']]
+    assert of(pack(substances=('Alpha',), group='1234'), pack(substances=('Beta',), group='1234')) == [None] and len(of(pack(substances=('Alpha',), group='1234'), pack(substances=('Beta',), group='5678'))) == 2
+    # Two names of one substance, and a third package that joins two others.
+    for names in (('Iron carboxymaltose', 'Ferric carboxymaltose'), ('Chlorhexidine gluconate', 'Chlorhexidine digluconate'), ('Glyceryl trinitrate', 'Glycerol trinitrate'), ('Ibandronic acid', 'Ibandronate sodium')):
+        assert of(*(pack(substances=(n,)) for n in names)) == [None], names
+    assert of(pack(substances=('Alpha',), group='1'), pack(substances=('Beta',), group='2'), pack(substances=('Alpha',), group='2')) == [None]
+
+
+def test_medicines_whose_substances_are_too_many_or_alike_are_told_apart_by_trade_name():
+    of = lambda *packs: [f.get('of') for f in made({f'{i:06}': p for i, p in enumerate(packs)})[0]['N05AH04']['forms']]
+    many = lambda letter: [f'{letter}acid {i}' for i in range(9)]
+    assert of(pack(substances=many('Gamma'), name='Olimel N9'), pack(substances=many('Delta'), name='Kabiven Peri'), pack(substances=(), name='Numeta')) == ['Olimel N9', 'Kabiven Peri', 'Numeta']
+    # The parts of a vaccine are described in long texts that begin alike.
+    types = lambda n: [f'Pneumococcal polysaccharide serotype {n} conjugated to CRM197 carrier protein and adsorbed on aluminium phosphate']
+    assert of(pack(substances=types(1), name='Prevenar'), pack(substances=types(2), name='Capvaxive')) == ['Prevenar', 'Capvaxive']
+    # A pegylated substance is another one, and a name in capital letters is written like the others.
+    assert of(pack(substances=('TUROCTOCOG ALFA',)), pack(substances=('Turoctocog alfa pegol',))) == ['Turoctocog alfa', 'Turoctocog alfa pegol']
+
+
+def test_the_trade_name_is_in_the_heading_only_when_all_packages_share_it():
+    assert brand({'Levemir Flexpen', 'Levemir Penfill'}, ['detemirinsuliini', 'Insulin detemir']) == 'Levemir' and brand({'Levemir Flexpen'}, []) == 'Levemir Flexpen'
+    assert brand({'SEROQUEL XR', 'Seroquel Prolong'}, []) == brand({'Seroquel Prolong', 'SEROQUEL XR'}, []) == 'SEROQUEL'
+    assert brand({'Ketipinor', 'Seroquel'}, []) == '' and brand({'Deflazacort XGX'}, ['deflatsakortti', 'Deflazacort']) == ''
+
+
+def test_a_trade_name_that_other_medicines_have_too_is_not_in_the_heading():
+    register = {'000001': pack(name='Oftan Chlora', atc='S01AA01', substances=('Chloramphenicol',)), '000002': pack(name='Oftan Syklo', atc='S01FA04', substances=('Cyclopentolate',)),
+                '000003': pack(name='Xalatan', atc='S01EE01', substances=('Latanoprost',)), '000004': pack(name='Xalatan', atc='S01EE99', substances=('Latanoprost',))}
+    assert {code: page['brand'] for code, page in made(register)[0].items()} == {'S01AA01': 'Oftan Chlora', 'S01FA04': 'Oftan Syklo', 'S01EE01': 'Xalatan', 'S01EE99': 'Xalatan'}
+    register['000005'] = pack(name='Oftan Dexa', atc='S01AA01', substances=('Chloramphenicol',))
+    assert made(register)[0]['S01AA01']['brand'] == ''
+
+
+def test_other_codes_of_the_same_substance_are_linked_from_each_other():
+    register = {'000001': pack(), '000002': pack(), '000003': pack(atc='X01AA01', form='geeli', name='Ketigel'), '000004': pack(atc='X02AA01', form='geeli', name='A'), '000005': pack(atc='X02AA01', form='geeli', name='B'), '000006': pack(atc='X03AA01', substances=('Other',))}
+    pages, _ = made(register)
+    assert pages['N05AH04']['also'] == [{'atc': 'X02AA01', 'brand': '', 'form': {'fi': 'geeli', 'en': 'Gel'}, 'strengths': ['25 mg']}, {'atc': 'X01AA01', 'brand': 'Ketigel', 'form': {'fi': '', 'en': ''}, 'strengths': []}]
+    assert [x['atc'] for x in pages['X01AA01']['also']] == ['N05AH04', 'X02AA01'] and 'also' not in pages['X03AA01']
+    # Two other pages with one trade name are told apart by their form as well.
+    two = dict(register, **{'000007': pack(atc='X04AA01', form='tabletti', name='Ketigel')})
+    assert [(x['atc'], x['brand'], x['form']['en']) for x in made(two)[0]['N05AH04']['also'] if x['brand']] == [('X01AA01', 'Ketigel', 'Gel'), ('X04AA01', 'Ketigel', 'Tablet')]
+    # A page of several medicines is linked for each of them; a combination is not the same medicine as its parts.
+    register = {'000001': pack(atc='A01', substances=('Insulin human',)), '000002': pack(atc='A02', substances=('Human insulin',)), '000003': pack(atc='A02', substances=('Other',)), '000004': pack(atc='A03', substances=('Human insulin', 'Other'))}
+    assert {code: [x['atc'] for x in page.get('also', [])] for code, page in made(register)[0].items()} == {'A01': ['A02'], 'A02': ['A01'], 'A03': []}
+
+
+def test_every_english_form_name_is_a_plain_name_and_an_unknown_form_has_none():
+    assert english_form(' Tabletti,  kalvopäällysteinen') == 'Film-coated tablet' and english_form('uusi lääkemuoto') == english_form('') == ''
+    for finnish, english in ENGLISH.items():
+        assert finnish == ' '.join(finnish.split()).casefold() and english[0].isupper() and english == english.strip(), finnish
+
+
+def test_a_name_opens_the_largest_page_and_a_substance_one_where_it_is_alone():
+    register = {'000001': pack(name='Kombi', atc='C09BB04', substances=('Amlodipine', 'Perindopril')), '000002': pack(name='Kombi', atc='C09BB04', substances=('Amlodipine', 'Perindopril')),
+                '000003': pack(name='Norvasc', atc='C08CA01', substances=('Amlodipine',)), '000004': pack(name='Kombi', atc='C08CA01', substances=('Amlodipine',)), '000005': pack('2026-12-01', name='Gone', atc='C08CA01', substances=('Amlodipine',))}
+    codes = search_codes(made(register)[0], register)
+    assert codes['names'] == {'kombi': 'C08CA01', 'norvasc': 'C08CA01', 'gone': 'C08CA01'} and codes['substances'] == {'amlodipine': 'C08CA01', 'perindopril': 'C09BB04'}
+    assert codes['packages']['000001'] == 'C09BB04' and codes['packages']['000005'] == 'C08CA01'
+    # A salt opens the page of the substance itself, a name that is only in several combinations opens none, and an earlier number has the page of its package.
+    more = dict(register, **{'000006': pack(atc='C09BA04', substances=('Perindopril', 'Indapamide')), '000007': pack(atc='C08CA02', substances=('Indapamide hydrochloride',), old=['999999'])})
+    found = search_codes(made(more)[0], more)
+    assert found['substances'] == {'amlodipine': 'C08CA01', 'indapamide': 'C08CA02', 'indapamide hydrochloride': 'C08CA02'} and found['packages']['999999'] == 'C08CA02' and found['codes'] == ['C08CA01', 'C08CA02', 'C09BA04', 'C09BB04']
+    names = {'trade': Counter(['Norvasc', 'Zyx']), 'substances': Counter(['Perindopril']), 'strengths': {'Norvasc': {'5 mg'}}}
+    out = build.name_index(names, DAY, codes)
+    assert out['codes'] == ['C08CA01', 'C09BB04'] and out['name_pages'] == [0, -1] and out['substance_pages'] == [1] and out['names'] == ['Norvasc|5 mg', 'Zyx']
+    assert set(build.name_index(names, DAY)) == {'register_date', 'names', 'substances'}
+
+
+def test_the_file_of_a_package_has_the_code_of_its_page():
+    shards = package_shards([], {}, substance={'100001': 'N05AH04'})
+    assert shards['01']['substance'] == {'100001': 'N05AH04'} and shards['02']['substance'] == {} and package_shards([], {})['01']['substance'] == {}
+
+
+# ---- The published files
+@pytest.fixture
+def ready(tmp_path, monkeypatch):
+    monkeypatch.setattr(substances, 'MIN_CODES', 1)
+    register = {'000001': pack(name='A'), '000002': pack(name='B'), '000003': pack(atc='V03AB')}
+    rows = [notice('000001')]
+    (tmp_path / 'current.json').write_text(json.dumps(dict(META, events=rows)), encoding='utf-8')
+    return tmp_path, register, rows
+
+
+def publish(ready):
+    site, register, rows = ready
+    return publish_pages(site, [(DAY, rows)], META, register, rows, {'000001'}, {}, DAY)
+
+
+def test_the_files_are_written_by_the_first_three_characters_of_the_code(ready, capsys):
+    codes, out = publish(ready), capsys.readouterr().out
+    assert sorted(p.name for p in (ready[0] / 'a').iterdir()) == ['N05.json', 'V03.json'] and shard_name('V03AB') == 'V03'
+    doc = json.loads((ready[0] / 'a/N05.json').read_text(encoding='utf-8'))
+    assert 'no English name' not in out
+    assert (doc['v'], doc['days'], doc['snapshot_date'], list(doc['pages'])) == (1, [DAY], DAY, ['N05AH04']) and codes['packages']['000003'] == 'V03AB'
+
+
+@pytest.mark.parametrize('change, reason', [
+    (lambda d: d['events'][0].update(EndingDate='2027-02-01'), 'list'), (lambda d: d['events'][0].update(Valid='E'), 'list'), (lambda d: d['events'].append(notice('000002')), 'list'),
+    (lambda d: d['events'].clear(), 'list'), (lambda d: d.update(generated_at='y'), 'meta')])
+def test_a_difference_from_the_published_list_withholds_every_file(ready, change, reason, capsys):
+    publish(ready)
+    path = ready[0] / 'current.json'
+    data = json.loads(path.read_text(encoding='utf-8'))
+    change(data)
+    path.write_text(json.dumps(data), encoding='utf-8')
+    assert publish(ready) is None and list((ready[0] / 'a').iterdir()) == [] and f"withheld ('{reason}')" in capsys.readouterr().out
+
+
+def test_too_few_pages_or_an_error_never_stop_the_build(ready, monkeypatch, capsys):
+    monkeypatch.setattr(substances, 'MIN_CODES', 500)
+    assert publish(ready) is None and "withheld ('packs')" in capsys.readouterr().out
+    monkeypatch.setattr(substances, 'build_pages', lambda *a: 1 / 0)
+    assert publish(ready) is None and 'ZeroDivisionError' in capsys.readouterr().out
+
+
+def test_a_form_without_an_english_name_is_named_in_the_build(ready, capsys):
+    ready[1]['000002'] = pack(form='uusi muoto')
+    assert publish(ready) and "no English name in form_names.py: 'uusi muoto'" in capsys.readouterr().out
+
+
+def test_the_days_of_the_lines_agree_with_the_list(ready):
+    _, register, rows = ready
+    days, pages = build_pages([(DAY, rows)], register, rows, set(), {}, DAY)
+    current = dict(META, events=rows)
+    assert differences(days, pages, META, current, register) == []
+    pages['N05AH04']['forms'][0]['strengths'][0]['packs'][0]['runs'] = []
+    assert differences(days, pages, META, current, register) == ['days']
+
+
+# ---- The page
+def test_the_page_is_not_indexed_and_is_not_in_the_menu():
+    page = render_pages(749)['substance.html']
+    assert PAGES['substance']['nav'] is None and '<meta name="robots" content="noindex' in page and 'data-page="substance"' in page and 'src="assets/substance.' in page and '<noscript>' in page
+
+
+# ---- The built site
+BUILT = sorted((ROOT / 'site/a').glob('*.json')) if (ROOT / 'site/a').is_dir() else []
+
+
+@pytest.mark.skipif(not BUILT, reason='the site is not built')
+def test_the_built_pages_and_the_search_agree():
+    docs = {path.stem: json.loads(path.read_text(encoding='utf-8')) for path in BUILT}
+    pages = {code: page for doc in docs.values() for code, page in doc['pages'].items()}
+    current = json.loads((ROOT / 'site/current.json').read_text(encoding='utf-8'))
+    assert all(code[:3] == name for name, doc in docs.items() for code in doc['pages']) and {doc['generated_at'] for doc in docs.values()} == {current['generated_at']}
+    rows = [p for page in pages.values() for p in substances.packs_of(page)]
+    listed = {e['NordicArticleNumber'] for e in current['events'] if e.get('atc') and not e['atc'].startswith('Q')}
+    # An old number on the list is on the page under the number that the package has now, so the numbers can differ and the count cannot grow.
+    assert len(rows) == len({p['vnr'] for p in rows}) and 0 < len([p for p in rows if 'on' in p]) <= len(listed)
+    names = json.loads((ROOT / 'site/names.json').read_text(encoding='utf-8'))
+    assert names['codes'] == sorted(pages)
+    assert all(len(names[key]) == len(names[place]) and all(-1 <= i < len(names['codes']) for i in names[place]) for key, place in (('names', 'name_pages'), ('substances', 'substance_pages')))
