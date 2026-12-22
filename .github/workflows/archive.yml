@@ -41,6 +41,7 @@ jobs:
       vnr_check: ${{ steps.vnr_check.outcome == 'failure' && 'error' || steps.vnr_check.outputs.status }}
       kanta_check: ${{ steps.kanta_check.outputs.status }}
       check_date: ${{ steps.record_date.outcome }}
+      register_history: ${{ steps.register_history.outcome }}
     steps:
       # The tip of the branch, not the commit that started the run: a queued run or a rerun must build on the data that earlier
       # runs pushed. Without `ref`, checkout takes the triggering commit.
@@ -75,7 +76,7 @@ jobs:
           python scripts/fetch_register.py --check-next --update-baseline
           python scripts/record_triage.py
       - name: Record daily ledger
-        # LEDGER_DAY (this step and the two after it) is the day of the successful check above (its output `date`), chosen once for the run.
+        # LEDGER_DAY (this step and the later ones that have it) is the day of the successful check above (its output `date`), chosen once for the run.
         # Appends the day's rows once; a second run on the same day adds nothing. A failure here does not stop the archive.
         continue-on-error: true
         timeout-minutes: 5
@@ -91,6 +92,18 @@ jobs:
           TZ: Europe/Helsinki
           LEDGER_DAY: ${{ steps.check.outputs.date }}
         run: python scripts/counts.py
+      - name: Record the daily register copy
+        # Adds a small copy of the register to data/register-history/, once for each run date of the register. Fimea replaces its file, so a day that is not
+        # recorded is lost. A failure here stops nothing; the alert job opens the register-history entry.
+        # The condition is the status that fetch_register.py writes once a checked register and its metadata are on disk: `ok` (downloaded) or `fallback` (the
+        # committed copy). The outcome of that step is not used: it is also a failure when only the triage counts failed. With no register this step is skipped.
+        id: register_history
+        if: steps.register.outputs.register_status == 'ok' || steps.register.outputs.register_status == 'fallback'
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          TZ: Europe/Helsinki
+        run: python scripts/register_history.py
       - name: Check the Kanta release for pack sizes
         # Whether the saved Kanta release can be used today (scripts/pack_size.py). It only reads. A failure stops nothing: the pack-size
         # values are then `unknown`, and the alert job opens the kanta-pack-size entry.
@@ -188,6 +201,19 @@ jobs:
             fi
           fi
           # register copy guard end
+          # register history guard start
+          # A committed register day is never changed or deleted: whatever happened to it in this run is undone. A new file whose day cannot be rebuilt, or
+          # whose check does not finish, is removed, never staged. Temporary files are never staged.
+          rm -f data/register-history/.tmp-*
+          git ls-files --modified data/register-history | while read -r f; do git checkout -- "$f"; done
+          git ls-files --others data/register-history | while read -r f; do
+            if ! python scripts/register_history.py --check "$f"; then
+              echo "::error::$f is not a usable register day and is not committed"
+              rm -f "$f"
+            fi
+          done
+          if [ -d data/register-history ]; then git add data/register-history; fi
+          # register history guard end
           # `changed` (which asks for a GitHub Pages deployment) means changed data, not the check date alone.
           data_changed=false
           git diff --cached --quiet || data_changed=true
@@ -307,6 +333,9 @@ jobs:
               invalid) PIPELINE=register-new-invalid RESULT=failure python scripts/pipeline_alert.py; PIPELINE=register-new-ready RESULT=success python scripts/pipeline_alert.py ;;
               none) PIPELINE=register-new-ready RESULT=success python scripts/pipeline_alert.py; PIPELINE=register-new-invalid RESULT=success python scripts/pipeline_alert.py ;;
             esac
+            # A register day that was not recorded, or a recorded day that cannot be rebuilt, opens the entry; a skipped or cancelled step leaves it as it is.
+            if [ '${{ needs.archive.outputs.register_history }}' = failure ]; then PIPELINE=register-history RESULT=failure python scripts/pipeline_alert.py; fi
+            if [ '${{ needs.archive.outputs.register_history }}' = success ]; then PIPELINE=register-history RESULT=success python scripts/pipeline_alert.py; fi
             # A date that could not be stored leaves the Cloudflare Pages site with an old check date; a skipped step changes nothing.
             if [ '${{ needs.archive.outputs.check_date }}' = failure ]; then PIPELINE=check-date RESULT=failure python scripts/pipeline_alert.py; fi
             if [ '${{ needs.archive.outputs.check_date }}' = success ]; then PIPELINE=check-date RESULT=success python scripts/pipeline_alert.py; fi
