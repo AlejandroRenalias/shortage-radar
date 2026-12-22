@@ -188,13 +188,13 @@ def substance_words(names):
 
 def check_atc(current, medicines):
     """The ATC codes of Kanta are used to find other packs: they must be the register's for the listed packages."""
-    pairs = [(e['atc'], med['atc']) for e in current if e.get('atc') and (med := _medicine_of(medicines, e))]
+    pairs = [(e['atc'], med['atc']) for e in current if e.get('atc') and (med := medicine_of(medicines, e))]
     same = sum(a == b for a, b in pairs)
     if not pairs or same < MIN_ATC_AGREEMENT * len(pairs):
         raise ValueError(f'The ATC code of Kanta is the register\'s for only {same} of {len(pairs)} listed notices')
 
 
-def _medicine_of(medicines, event):
+def medicine_of(medicines, event):
     """The Kanta entry of the listed package: by its own number, or by the number that the register has checked to be the same package."""
     return medicines.get(event.get('package_vnr') or event['NordicArticleNumber']) or medicines.get(event['NordicArticleNumber'])
 
@@ -276,7 +276,7 @@ def question_a(current, register_packs, members, medicines):
     for e in one_per_vnr(current):
         if e.get('Valid') != 'K' or (e.get('atc') or '').startswith('Q'):
             continue
-        med = _medicine_of(medicines, e)
+        med = medicine_of(medicines, e)
         if not med or med['human'] is not True or not med['substances'] or not med['form'] or strength_signature(med['strength']) is None:
             continue    # the data does not tell which medicine this is
         key = (med['substances'], strength_signature(med['strength']), med['form'])
@@ -379,7 +379,7 @@ def question_c(events, snapshots, history, medicines, no_other=()):
         out = {}
         for e in chosen:
             facts = describe(e)
-            row = dict(_row(e, _medicine_of(medicines, e)), **facts)
+            row = dict(_row(e, medicine_of(medicines, e)), **facts)
             if not row['strength']:
                 continue
             key = (row['name']['fi'], row['name']['en'], row['strength'], row['form'], *facts.values())
@@ -494,7 +494,7 @@ def question_e(snapshots, events, medicines):
     away = [max(days_between(days[a[-1]], days[b[0]]) - 1 for a, b in zip(p, p[1:])) for p in back.values()]
     rows = {}
     for vnr, p in sorted(back.items()):
-        row = dict(_row(latest[vnr], _medicine_of(medicines, latest[vnr])), times=len(p), now=p[-1][-1] == len(days) - 1, since=days[p[-1][0]])
+        row = dict(_row(latest[vnr], medicine_of(medicines, latest[vnr])), times=len(p), now=p[-1][-1] == len(days) - 1, since=days[p[-1][0]])
         if not row['strength']:
             continue
         key = (row['name']['fi'], row['name']['en'], row['strength'], row['form'], row['times'], row['now'])

@@ -91,6 +91,12 @@ def week_events(es, snapshots, history):
     return (base, *_arrivals_and_exits(es, snapshots, base['date']))
 
 
+def day_events(es, snapshots, before, day):
+    """(new, left) of one capture: what changed from the capture `before` to the next one, `day`, by the rule of the week."""
+    new, left = _arrivals_and_exits(es, snapshots, before)
+    return [e for e in new if e['first_seen'] == day], [e for e in left if e['removed_on'] == day]
+
+
 def week_summary(es, snapshots, history):
     """The counts of week_events, in packages (VNR); None when there are too few captures. `left_on_end` is how many of `left` were still listed on
     their last seen estimated end date (end_date.py): Fimea removes a notice after that date by itself, and many estimates share one date, so

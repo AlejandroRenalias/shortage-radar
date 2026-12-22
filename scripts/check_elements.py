@@ -34,6 +34,7 @@ SAFETY_KEYS = (
     'factNewNote', 'factLeftNote', 'fallNote', 'longestNote', 'byGroupNote', 'newCritIntro', 'citeIntro', 'aboutCite', 'rsLead', 'rsStock',
     'rsBNotProof', 'rsCShort', 'rsDShort', 'rsDApprox', 'rsUnavailable', 'mmSafety', 'mmUnavailable', 'mmNotSame',
     'sxSafety', 'sxUnavailable', 'sxNotTreatment', 'sxMakerNote', 'sxWho', 'sxProof', 'sxLimits',
+    'bfSafety', 'bfUnavailable', 'bfLostNote', 'bfHowDays', 'bfHowMoved', 'bfHowLost',
     # Medicine, group and history pages, My medicines
     'medUnknown', 'tlNoEnd', 'tlEarlierNote', 'tlKeyUnconfirmed', 'tlKeyUnknown', 'whatText', 'whatTextRest', 'whatTextVet', 'whatUrgent', 'noStock',
     'estCanChange', 'altNoReport', 'sizeSameNote', 'sizeOtherNote', 'sizeOtherAsk', 'altSumNone', 'altSumNogroup', 'altSumNoRegister', 'altNote',
