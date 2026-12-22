@@ -137,6 +137,17 @@ def test_a_group_that_was_back_in_the_next_capture_is_not_shown():
     assert numbers(made(snapshots, MEMBERS, {'000001': 'substitute'})[0], 'lost') == [[], []]
 
 
+# ---- The two blocks of the newest day
+def test_the_month_block_has_rows_with_the_date_that_the_page_shows():
+    first = [notice(f'00000{i}', end='2026-12-31') for i in (1, 2, 3, 4)]
+    now = [notice('000001', end='2026-12-31'), notice('000002', end='2027-01-31'), notice('000003', end='2027-12-31')]
+    doc, _, _ = made([('2026-12-04', first), ('2026-12-18', now)])
+    month = doc['month']
+    assert (month['end'], month['from']) == ('2026-12-31', '2026-12-04') and [(r['vnr'], r['end'], r['days']) for r in month['later']] == [('000003', '2027-12-31', 365), ('000002', '2027-01-31', 31)]
+    assert [(r['vnr'], r['on']) for r in month['left']] == [('000004', '2026-12-18')] and [r['vnr'] for r in month['same']] == ['000001'] and month['earlier'] == month['renewed'] == []
+    assert made(captures(d1=[notice('000001')], d2=[notice('000001')]))[0]['month'] is None
+
+
 # ---- The checks before the file is written
 @pytest.fixture
 def ready(tmp_path):
@@ -163,6 +174,10 @@ def test_the_file_is_written_when_it_agrees_with_the_published_list(ready, tmp_p
     for days, why in (([], 'empty'), ([older], 'newest'), ([dict(newest, new=[])], 'counts'), ([dict(newest, new=[dict(row, vnr='000009')])], 'listed'), ([dict(newest, left=[dict(newest['left'][0], vnr='000001')])], 'listed'),
                       ([dict(newest, lost=[dict(newest['lost'][0], vnr='000009')])], 'lost'), ([newest, dict(older, date='2026-12-03')], 'days')):
         assert why in differences({**doc, 'days': days}, tmp_path), why
+    month = {'end': '2026-12-31', 'from': '2026-12-01', **{name: [] for name in ('same', 'later', 'earlier', 'renewed', 'left')}}
+    for extra, why in (({'month': dict(month, same=[row])}, []), ({'month': dict(month, left=[row])}, ['month']), ({'month': dict(month, later=[dict(row, vnr='000009')])}, ['month']),
+                       ({'leaving': {'ahead': [{'end': None}], 'past': []}}, []), ({'leaving': {'ahead': [], 'past': [{'end': '2029-01-01'}]}}, ['leaving'])):
+        assert differences({**doc, **extra}, tmp_path) == why
 
 
 @pytest.mark.parametrize('current, why', [([{'NordicArticleNumber': '000001', 'impact': 'no_alternative'}], 'newest'),
@@ -171,6 +186,17 @@ def test_a_difference_from_the_published_list_withholds_the_file(ready, capsys, 
     ready.out.write_text('old')
     assert why in ready(current) and not ready.out.exists()
     assert f'::warning::Daily briefing withheld (' in capsys.readouterr().out
+
+
+def test_an_error_or_a_difference_in_a_block_of_the_newest_day_leaves_out_the_block_only(ready, capsys, monkeypatch):
+    monkeypatch.setattr('briefing.month_end', lambda *_: 1 / 0)
+    assert ready() == [] and json.loads(ready.out.read_text(encoding='utf-8'))['month'] is None
+    assert 'Daily briefing without month: ZeroDivisionError' in capsys.readouterr().out
+    row = {'vnr': '000001', 'end': '2029-01-01'}
+    monkeypatch.setattr('briefing.month_end', lambda *_: None)
+    monkeypatch.setattr('briefing.month_rows', lambda _: {'end': '2026-12-31', 'from': '2026-12-01', **{name: [row] if name == 'left' else [] for name in ('same', 'later', 'earlier', 'renewed', 'left')}})
+    assert ready() == [] and json.loads(ready.out.read_text(encoding='utf-8'))['month'] is None
+    assert 'Daily briefing without month: it differs from the list' in capsys.readouterr().out
 
 
 def test_another_build_or_an_error_withholds_the_file_and_never_stops_the_build(ready, capsys):
@@ -189,6 +215,13 @@ def test_the_built_file_agrees_with_the_other_files_of_the_build():
     assert differences(doc, site) == []
     counts = {h['date']: h['count'] for h in data['history']}
     assert all(counts[d['date']] == d['listed'] and counts[d['after']] == d['before'] for d in doc['days'])
+    # The packages of the month's last day are those that had it on the first capture of the month.
+    if doc['month']:
+        events = {(e['NordicArticleNumber'], c['date']) for e in data['events'] for c in e['end_changes'] if c['seen'] <= doc['month']['from']}
+        assert all((r['vnr'], doc['month']['end']) in events for name in ('same', 'later', 'earlier', 'left') for r in doc['month'][name])
+    # A package listed under an old number has its number of now in the row.
+    listed = {e[key] for e in data['events'] if not e['removed_on'] for key in ('NordicArticleNumber', 'current_vnr') if key in e}
+    assert not doc['leaving'] or all(r['vnr'] in listed for r in doc['leaving']['ahead'] if r['end'])
     # The older days have the groups of the Trends page, the same number for each day.
     trends = [c['date'] for c in data['newly_critical']]
     assert all(len(d['lost']) == trends.count(d['date']) for d in doc['days'][1:])
@@ -208,7 +241,7 @@ def test_the_briefing_is_in_the_menu_and_two_pages_link_to_it():
 
 def strings(lang):
     part = (ROOT / 'site/i18n.js').read_text(encoding='utf-8').split('\n  fi: {', 1)[lang == 'fi']
-    return dict(re.findall(r'^    (bf[A-Za-z]+): (.+),\s*$', part, re.M))
+    return dict(re.findall(r'^    (bf[A-Za-z_]+): (.+),\s*$', part, re.M))
 
 
 def test_both_languages_have_the_same_strings_and_the_safety_sentences():
@@ -217,6 +250,7 @@ def test_both_languages_have_the_same_strings_and_the_safety_sentences():
     assert 'does not show that supply returned' in en['bfSafety'] and 'does not show pharmacy stock' in en['bfSafety'] and 'does not mean that there is no treatment' in en['bfLostNote']
     assert 'ei osoita, että saatavuus on palautunut' in fi['bfSafety'] and 'ei näytä apteekkien varastoja' in fi['bfSafety'] and 'ei tarkoita, ettei hoitoa ole' in fi['bfLostNote']
     assert 'in the data' in en['bfLost'] and 'Aineistosta' in fi['bfLost']
+    assert 'ask your pharmacist' in en['bfLeavingNote'] and 'kysy apteekista' in fi['bfLeavingNote'] and 'does not mean that there is no treatment' in en['bfHowLeaving'] and 'can still be short' in en['bfHowMonth']
     page = render_pages(749)['briefing.html']
     shown = [key for key in en if f'data-i18n="{key}"' in page]
-    assert shown == ['bfTitle', 'bfSafety', 'bfUnavailable', 'bfQuiet', 'bfHowDays', 'bfHowMoved', 'bfHowLost'] and all(en[key].strip('"') in page for key in shown)
+    assert shown == ['bfTitle', 'bfSafety', 'bfUnavailable', 'bfQuiet', 'bfHowDays', 'bfHowMoved', 'bfHowLost', 'bfHowMonth', 'bfHowLeaving'] and all(en[key].strip('"') in page for key in shown)

@@ -28,7 +28,7 @@ from site_url import SITE_URL
 from removed import removed_index
 from slices import package_shards, summary
 from source_age import register_date
-from triage import UNKNOWN, is_available_alternative, level, market_dates_apply, market_state, medicine_name, newly_critical, register_flag
+from triage import UNKNOWN, is_available_alternative, leaves_on, level, market_dates_apply, market_state, medicine_name, newly_critical, register_flag
 
 ROOT = Path(__file__).resolve().parents[1]
 # MAX_GAP_DAYS (scripts/gaps.py): captures further apart than this are not joined into one continuous series,
@@ -206,12 +206,12 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
 
     When `members` is a dict, it is filled with {group: [package]} for every package with a substitution group, for the
     history of the groups and for the list of alternatives on the medicine page.
-    When `details` is a dict, it is filled with {vnr: {'routes', 'eu_flag', 'form_id', 'substances', 'market'}} for the wanted VNRs:
+    When `details` is a dict, it is filled with {vnr: {'routes', 'eu_flag', 'form_id', 'substances', 'market', 'leaves'}} for the wanted VNRs:
     what the critical medicines join and the medicine page need and the other files do not. Exact VNRs use the records whose market dates
     allow them on `day`, or all exact records if none apply. When records disagree, only their shared fields are published.
     When `names` is a dict, it is filled with {'trade': Counter of every trade name, 'substances': Counter of every active substance name,
     'strengths': {trade name: set of the strengths the register writes for it}} for the name index (`name_index`).
-    When `packs` is a dict, it is filled for every package record with {vnr: {'market': triage.market_state, 'old': set of old VNRs,
+    When `packs` is a dict, it is filled for every package record with {vnr: {'market': triage.market_state, 'records': [{'market', 'entry', 'exit'}], 'old': set of old VNRs,
     'agreed': False, only when the records that apply on `day` disagree on group,
     market flag, shortage flag or holder, 'one_label': False, only when they disagree on name, strength or pack label (pack_size.unsettled_numbers reads both), 'products': [{'substances', 'atc', 'form', 'form_id', 'strength', 'human', 'group', 'name', 'atc_name', 'eu_flag', 'label',
     'free': is this record an available alternative on `day` (triage.is_available_alternative; the substitution group is not asked)}]}} for the research page
@@ -292,8 +292,10 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
                                              (' '.join(product.get('name', '').split()), ' '.join(product.get('strength', '').split()), label['en'], label['fi'])))
         for i, (c, refs) in enumerate(zip(candidates, candidate_substances)):
             ref, vnr = c[0], c[1]
-            record = packs.setdefault(vnr or f'#{i}', {'old': set(), 'products': [],
-                                                       'market': market_state(own_records[vnr] if vnr else [{'market': c[3], 'entry': c[5], 'exit': c[6]}], day)})
+            if (key := vnr or f'#{i}') not in packs:
+                records = own_records[vnr] if vnr else [{'market': c[3], 'entry': c[5], 'exit': c[6]}]
+                packs[key] = {'old': set(), 'products': [], 'market': market_state(records, day), 'records': records}
+            record = packs[key]
             record['old'].update(x for x in c[2] if x)
             # The same date rule as for a listed number: records whose market dates apply, or all if none do.
             if vnr:
@@ -365,7 +367,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
             product.update(package_vnr=current_vnr, package_aliases=aliases[current_vnr])
         result[vnr] = product
         if details is not None:
-            details[vnr] = dict(detail, market=market_state(records, day))
+            details[vnr] = dict(detail, market=market_state(records, day), leaves=leaves_on(records, day))
     return result
 
 
@@ -616,12 +618,13 @@ def build():
     shard_dir = ROOT / 'site/p'
     shard_dir.mkdir(exist_ok=True)
     market = {v: d['market'] for v, d in details.items() if d.get('market')}
+    leaves = {v: d['leaves'] for v, d in details.items() if d.get('leaves')}
     classes = size_classes(release, current_vnrs, products, members, group_key, unsettled_numbers(register_packs))
     named = named_prices(release, current_vnrs, products, members, group_key, unsettled_numbers(register_packs), ROOT / 'data/kanta')
     prices = {v: cents for v, (_, cents) in named.items()}
     units = unit_prices(release, named, products, members, details, ROOT / 'data/kanta')
     period = {'from': release.valid_from, 'to': release.valid_to} if prices else None
-    for name, shard in package_shards(es, meta, group_lists(current, members, current_vnrs), market, classes, prices, period, units).items():
+    for name, shard in package_shards(es, meta, group_lists(current, members, current_vnrs), market, classes, prices, period, units, leaves).items():
         (shard_dir / f'{name}.json').write_text(json.dumps(shard, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     # The group pages (group.html?g=<code>) (group_pages.py): built from main's notices and the p/NN.json just written; whatever happens there, the build goes on.
     try:
@@ -686,7 +689,8 @@ def build():
     # The newest capture is given twice, so that a group whose last alternative is missing only in that capture is in the list too.
     try:
         from briefing import publish_briefing
-        publish_briefing(ROOT / 'site', es, history, snapshots, meta, critical_events([*snapshots, snapshots[-1]], members, products, register_day), release, end_date_changes)
+        publish_briefing(ROOT / 'site', es, history, snapshots, meta, critical_events([*snapshots, snapshots[-1]], members, products, register_day), release, end_date_changes,
+                         register_packs, day)
     except Exception as error:
         print(f'::warning::Daily briefing not built: {type(error).__name__}: {ascii(str(error))}')
     for name, text in feeds(es, snapshots, history, critical).items():

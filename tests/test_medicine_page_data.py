@@ -59,6 +59,7 @@ def test_the_register_reads_the_market_flag_of_the_vnr_itself(tmp_path):
 
 
 def test_the_package_files_carry_both_by_the_vnr_of_the_listed_package():
-    shards = package_shards([], {}, market={'100001': 'yes', '200002': 'no'}, pack_sizes={'100001': {'100002': 'same'}})
+    shards = package_shards([], {}, market={'100001': 'yes', '200002': 'no'}, pack_sizes={'100001': {'100002': 'same'}}, leaves={'100001': '2027-01-01'})
+    assert shards['01']['leaves'] == {'100001': '2027-01-01'} and shards['02']['leaves'] == {}
     assert shards['01']['market'] == {'100001': 'yes'} and shards['02']['market'] == {'200002': 'no'}
     assert shards['01']['pack_sizes'] == {'100001': {'100002': 'same'}} and shards['02']['pack_sizes'] == {}

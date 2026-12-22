@@ -9,6 +9,10 @@ Every list comes from a rule that another page already uses; this module only so
   would count if the next capture says the same is in it. For the newest capture a group is kept only when the shortage list of the site also
   says `no_alternative` for each listed package of it, because that label reads the register's own flags.
 
+Two blocks belong to the newest day only:
+- `month`: what happened to the shortages that were estimated to end on the last day of the month (month_end.py), None when it cannot be told.
+- `leaving`: the packages that leave the market in the next two weeks, and those that left in the last (leaving.py), by the register's own date.
+
 The captures are used, not the ledger: the ledger keeps the first file of a day, and Fimea can change the file later on the same day.
 
 A day is a capture and the one before it, at most MAX_GAP_DAYS apart (gaps.py); nothing older than a long gap is shown. Numbers are packages (VNR).
@@ -25,6 +29,8 @@ import kanta
 from changes import day_events
 from gaps import days_between, is_gap
 from history_cards import counted_changes
+from leaving import leaving
+from month_end import STATES, month_end
 from research import kanta_medicines, medicine_of, names
 from triage import one_per_vnr
 
@@ -32,6 +38,7 @@ V = 1
 DAYS = 14
 META_KEYS = ('archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked')
 LISTS = ('new', 'moved', 'left')
+OPTIONAL = {'month', 'leaving'}
 
 
 def day_pairs(history):
@@ -85,7 +92,29 @@ def lost_groups(critical, events, medicines, newest, labels):
     return {day: sorted(found, key=lambda r: (r['name']['fi'].casefold(), r['strength'], r['vnr'])) for day, found in out.items()}
 
 
-def build_briefing(events, history, snapshots, meta, critical, medicines, end_date_changes):
+def month_rows(found):
+    """The rows of month_end.month_end: the furthest new date first; the last to leave the list first."""
+    if not found:
+        return None
+    end = found['end']
+    facts = {'same': lambda e: {}, 'left': lambda e: {'on': e['removed_on']}, 'renewed': lambda e: {'end': e['EndingDate']}}
+    moved = lambda e: {'end': e['EndingDate'], 'days': days_between(end, e['EndingDate'])}
+    out = {name: rows(found[name], facts.get(name, moved)) for name in STATES}
+    for name, key in (('later', 'end'), ('earlier', 'end'), ('renewed', 'end'), ('left', 'on')):
+        out[name].sort(key=lambda r: r[key], reverse=True)
+    return dict({'end': end, 'from': found['from']}, **out)
+
+
+def optional(name, make):
+    """A block that the briefing can do without: an error in it leaves out the block and not the day."""
+    try:
+        return make()
+    except Exception as error:
+        print(f'::warning::Daily briefing without {name}: {type(error).__name__}: {ascii(str(error))}')
+        return None
+
+
+def build_briefing(events, history, snapshots, meta, critical, medicines, end_date_changes, register_packs=None, register_day=None):
     """The document of site/briefing.json; `days` is empty when the newest capture has no capture near enough before it."""
     pairs = day_pairs(history)
     moved = moves(events, history, end_date_changes, [after['date'] for _, after in pairs])
@@ -103,7 +132,8 @@ def build_briefing(events, history, snapshots, meta, critical, medicines, end_da
         found['left'].sort(key=lambda r: r['end'], reverse=True)
         found['moved'].sort(key=lambda r: r['days'], reverse=True)
         days.append({'date': day, 'after': before['date'], 'listed': after['count'], 'before': before['count'], 'lost': lost.get(day, []), **found})
-    return dict({'v': V}, **{k: meta[k] for k in META_KEYS}, days=days)
+    return dict({'v': V}, **{k: meta[k] for k in META_KEYS}, days=days, month=optional('month', lambda: month_rows(month_end(events, snapshots))),
+                leaving=optional('leaving', lambda: leaving(register_packs, events, register_day) if register_packs else None))
 
 
 def differences(doc, site):
@@ -127,10 +157,16 @@ def differences(doc, site):
         why.append('counts')
     if any((a['after'], a['before']) != (b['date'], b['listed']) for a, b in zip(days, days[1:])):
         why.append('days')
+    month, going = doc['month'], doc['leaving']
+    if month and (any(r['vnr'] not in labels for name in STATES if name != 'left' for r in month[name]) or any(r['vnr'] in labels for r in month['left'])):
+        why.append('month')
+    ends = {e.get('EndingDate') for e in current['events']}
+    if going and any(r['end'] and r['end'] not in ends for name in ('ahead', 'past') for r in going[name]):
+        why.append('leaving')
     return why
 
 
-def publish_briefing(site, events, history, snapshots, meta, critical, release, end_date_changes, folder=kanta.FOLDER):
+def publish_briefing(site, events, history, snapshots, meta, critical, release, end_date_changes, register_packs=None, register_day=None, folder=kanta.FOLDER):
     """Write site/briefing.json, or nothing when it differs from the published list (reason codes returned, a warning printed). Never raises; an old
     file is removed first. Without a usable Kanta release a group has its product name in Finnish."""
     out = Path(site) / 'briefing.json'
@@ -141,8 +177,13 @@ def publish_briefing(site, events, history, snapshots, meta, critical, release, 
         except Exception as error:
             medicines = {}
             print(f'::warning::Daily briefing without Finnish substance names: {type(error).__name__}: {ascii(str(error))}')
-        doc = json.loads(json.dumps(build_briefing(events, history, snapshots, meta, critical, medicines, end_date_changes)))
+        doc = json.loads(json.dumps(build_briefing(events, history, snapshots, meta, critical, medicines, end_date_changes, register_packs, register_day)))
         why = differences(doc, site)
+        # A block that disagrees with the published list is left out; the days are checked by themselves.
+        for name in OPTIONAL & set(why):
+            doc[name] = None
+            why.remove(name)
+            print(f'::warning::Daily briefing without {name}: it differs from the list')
         if not why:
             temp = out.with_suffix('.tmp')
             temp.write_text(json.dumps(doc, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')

@@ -139,6 +139,18 @@ def market_state(records, day):
     return states.pop() if len(states) == 1 else None
 
 
+def exit_date(records):
+    """The date of leaving the market that all register records of a package give, '' when they give none or do not agree."""
+    dates = {p.get('exit') or '' for p in records}
+    return dates.pop() if len(dates) == 1 else ''
+
+
+def leaves_on(records, day):
+    """The coming date on which a package that is on the market leaves it, by its register records, or None."""
+    gone = exit_date(records)
+    return gone if gone > day and market_state(records, day) == 'yes' else None
+
+
 def is_available_alternative(p, listed, day, register_day=False):
     """The one definition of an available alternative, used by the impact levels, the medicine page and the history of newly critical groups.
 

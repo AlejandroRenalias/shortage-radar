@@ -157,10 +157,13 @@ function topDatesMarkup(e, left) {
 }
 // The register's marketing flag of the package (scripts/triage.py market_state). 'yes' is not a statement about pharmacy stock.
 // The register is dated only when its date is not the data date at the top of the page.
+// `leaves` is the coming date on which it leaves the market by the register (scripts/triage.py leaves_on).
 function marketText(state, registerDate, snapshotDate) {
   const t = copy[language], date = registerDate && registerDate !== snapshotDate ? dateText(registerDate) : '';
   return (state === 'yes' ? t.mktYes : state === 'no' ? t.mktNo : t.mktUnknown)(date);
 }
+// The coming date on which a package on the market leaves it, by the register, or ''.
+const leavesText = (state, leaves) => state === 'yes' && parsedDate(leaves) ? copy[language].mktLeaves(dateText(leaves)) : '';
 // The name, strength and pack size, form and medicine group, and the date of the data used.
 function headMarkup(e, snapshotDate) {
   const t = copy[language], spec = [strengthShown(e), packText(e)].filter(Boolean);
@@ -178,14 +181,14 @@ function sizeLine(e, known) {
   const {main, note} = sizeTexts(c);
   return `<p class="status-line size-line">${c.key === 'none' ? `<strong class="size-zero">${esc(main)}</strong>` : esc(main)}${note ? ` · ${esc(note)}` : ''}</p>`;
 }
-function labelMarkup(e, status, market = '', sizes = false) {
+function labelMarkup(e, status, market = '', sizes = false, leaves = '') {
   const t = copy[language], left = status === 'left';
   const tab = left ? esc(t.medLeft) : `<span>${esc(statusLabel(status))}</span>`;
   const end = parsedDate(e.EndingDate), model = left ? null : timelineModel(e);
   const passed = !model ? '' : model.late ? lateText(e, t) : model.estimatePast ? t.estimatePassed : '';
   const estimate = left ? '' : `<p class="status-end">${end ? `${esc(t.tlEnd)}: <span>${esc(dateText(e.EndingDate))}</span>` : esc(t.tlNoEnd)}</p>${passed ? `<p class="status-passed">${esc(passed)}</p>` : ''}`;
   const line = [statusText(e, status), !left && end ? t.estCanChange : ''].filter(Boolean).join(' ');
-  return `<article class="label pkg-${left ? 'ended' : status}"><div class="status-box"><p class="pkg-tab">${tab}</p>${estimate}${left ? '' : sizeLine(e, sizes)}<p class="status-line">${esc(line)}</p>${left && endDateText(e) ? `<p class="status-line">${esc(endDateText(e))}</p>` : ''}`
+  return `<article class="label pkg-${left ? 'ended' : status}"><div class="status-box"><p class="pkg-tab">${tab}</p>${estimate}${left ? '' : sizeLine(e, sizes)}<p class="status-line">${esc(line)}</p>${left && endDateText(e) ? `<p class="status-line">${esc(endDateText(e))}</p>` : ''}${leaves ? `<p class="status-line leaves-line">${esc(leaves)}</p>` : ''}`
     + `<p class="status-register">${market ? `<span class="market-line">${esc(market)}</span> ` : ''}<span class="no-stock">${esc(t.noStock)}</span></p></div></article>`;
 }
 // The main action (stock at pharmacies, on Apteekki.fi) and the view to show at the counter, under the advice.
@@ -564,11 +567,11 @@ function render() {
   const events = found.events, e = events[0], left = found.state === 'left', status = found.state, now = todayUTC();
   document.title = `${e.name || t.unavailable} | ${t.brand}`;
   const pharmacyOk = !staleData(shard), meta = shard.source_metadata || {}, registerDate = sourceDays(meta).register, vnrOf = e.NordicArticleNumber;
-  const marketState = (shard.market || {})[vnrOf], market = marketText(marketState, registerDate, shard.snapshot_date);
+  const marketState = (shard.market || {})[vnrOf], market = marketText(marketState, registerDate, shard.snapshot_date), leaves = leavesText(marketState, (shard.leaves || {})[vnrOf]);
   const extra = {classes: (shard.pack_sizes || {})[vnrOf], registerDate, snapshotDate: shard.snapshot_date, kanta: meta.kanta, price: priceData(e, shard)};
   // Top to bottom: the package, the status, the timeline, what to do with the main action, the alternatives; then the key facts and the
   // secondary actions (a side column on wide screens, style.css), and what is read less often.
-  root.innerHTML = `<div class="med-flow"><a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(t.medBack)}</span></a>${headMarkup(e, shard.snapshot_date)}${labelMarkup(e, status, market, sizesKnown(meta))}`
+  root.innerHTML = `<div class="med-flow"><a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(t.medBack)}</span></a>${headMarkup(e, shard.snapshot_date)}${labelMarkup(e, status, market, sizesKnown(meta), leaves)}`
     + timelineMarkup(e, left, {foldEarlier: true, key: true, noRange: true, ago: true})
     + `${whatMarkup(e, primaryAction(packageNumber(e), pharmacyOk))}${left ? '' : impactMarkup(e, shard.groups, extra)}`
     + (events.length > 1 ? otherNotices(events, now) : '')
