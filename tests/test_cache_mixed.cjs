@@ -56,8 +56,8 @@ test('D6: shared set-up alone does not mark a page ready', () => {
 
 test('D6: every page script marks its page ready when it starts', async () => {
   for (const [script, name] of [['patient.js', 'index'], ['home.js', 'professionals'], ['shortages.js', 'shortages'], ['trends.js', 'trends'], ['medicine.js', 'medicine'], ['medicines.js', 'medicines'],
-    ['group.js', 'group'], ['my.js', 'my'], ['research.js', 'research'], ['map.js', 'map'], ['stress.js', 'stress'], ['about.js', 'about'], ['critical.js', 'critical'], ['common.js', '404']]) {
-    const page = load(script === 'stress.js' ? ['map.js', script] : [script], {page: name});
+    ['group.js', 'group'], ['my.js', 'my'], ['research.js', 'research'], ['map.js', 'map'], ['stress.js', 'stress'], ['briefing.js', 'briefing'], ['about.js', 'about'], ['critical.js', 'critical'], ['common.js', '404']]) {
+    const page = load([...({'stress.js': ['map.js'], 'briefing.js': ['research.js']}[script] || []), script], {page: name});
     const get = page.document.getElementById;
     if (script === 'critical.js') page.document.getElementById = id => id === 'eu-q' ? null : get(id);
     page.run(); await settle();

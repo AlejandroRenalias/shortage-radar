@@ -41,6 +41,9 @@ PAGES = {
     # map.js: the stress test draws its picture with the functions of the medicine map.
     'stress': {'file': 'stress.html', 'nav': None, 'icon': None, 'script': ('map.js', 'stress.js'), 'title': 'Stress test: what if a medicine company stopped delivering? | Shortage Radar',
                'description': 'Take a company away and see which medicines in Finland would have no pack left. Calculated from Fimea’s register and Kela’s data.', 'form_action': "'none'"},
+    # research.js: the briefing uses its checks and its lists.
+    'briefing': {'file': 'briefing.html', 'nav': None, 'icon': None, 'script': ('research.js', 'briefing.js'), 'title': 'Daily briefing: what changed on the shortage list | Shortage Radar',
+                 'description': 'New on Fimea’s shortage list, left the list, and estimated ends that moved, one day at a time.', 'form_action': "'none'"},
     'medicines': {'file': 'medicines.html', 'nav': None, 'icon': None, 'noindex': True, 'title': 'Medicine and its packages | Shortage Radar',
                   'description': 'One medicine on Fimea’s shortage list, with the notices and history of each package.', 'form_action': "'self'"},
 }
@@ -290,6 +293,7 @@ def home(count, impact=None, soon=0, as_of=''):
 <section class="pro-sec needs-js" aria-labelledby="facts-title">
 <h2 id="facts-title">This week</h2><p class="note" id="facts-since"></p>
 <dl class="pro-facts" id="facts"></dl>
+<p><a class="pg-tap" href="briefing.html" data-i18n="bfLink">What changed day by day</a></p>
 </section>
 <p><a class="pg-tap" href="data.html" data-i18n="prosData">Data for researchers: downloads and fields</a></p>
 </div>
@@ -430,7 +434,7 @@ def stress():
 <div class="mm-find"><label for="sx-q" data-i18n="sxFind">Find a company or a medicine</label><input type="search" id="sx-q" maxlength="100" autocomplete="off" spellcheck="false"><p class="note" id="sx-found" role="status"></p><div id="sx-medicines"></div></div><p class="note" id="sx-companies-note"></p><div id="sx-companies"></div></section>
 <section class="pg-panel" id="sx-list"></section>
 </div>
-<div class="wrap sx-folds">
+<div class="wrap pg-folds">
 <details id="sx-settings"><summary><h2 data-i18n="sxSettings">Change what is counted</h2></summary>
 <fieldset class="sx-count"><legend data-i18n="sxCountTitle">What is one medicine?</legend><label><input type="radio" name="sx-count" id="sx-count-atc" checked><span data-i18n="sxCount_atc">All packs with the same active substance and use (ATC code)</span></label><label><input type="radio" name="sx-count" id="sx-count-group"><span data-i18n="sxCount_group">Only packs that a pharmacy can change for one another</span></label><p class="note" data-i18n="mmNotSame">The same active substance does not mean that packs are interchangeable. Ask your pharmacist.</p></fieldset>
 <fieldset class="sx-count"><label><input type="checkbox" id="sx-maker"><span data-i18n="sxMaker">Count a parallel import as a pack of the company that sells the same product directly</span></label><p id="sx-second"></p><p class="note" data-i18n="sxMakerNote">This is an assumption: the product of an import is matched by trade name, ATC code, form and strength. Without one clear match the pack stays with its importer. If the product itself runs out, the import can run out too.</p></fieldset></details>
@@ -440,6 +444,18 @@ def stress():
 <table class="tr-table"><thead><tr><th scope="col" data-i18n="mmGroup">Medicine group</th><th scope="col" class="pg-n" data-i18n="sxThGone">No pack left</th><th scope="col" class="pg-n" data-i18n="sxThOne">On one company</th><th scope="col" class="pg-n" data-i18n="sxThAll">All</th></tr></thead><tbody id="sx-groups"></tbody></table></details>
 <details><summary><h2 data-i18n="sxWhat">How this is counted</h2></summary><p id="sx-scope"></p><p data-i18n="sxWho">The company is the one that markets the pack in Finland, by Kela’s Pharmaceutical Database, not the licence holder in Fimea’s register. Companies of one corporate group are counted apart.</p><p id="sx-unknown"></p><p data-i18n="sxProof">The worst case is proven, not estimated: no other choice of as many companies would leave more without a pack. Another choice can be as bad.</p><p data-i18n="sxLimits">The test does not know stocks, such as Finland’s mandatory reserve supplies, medicines with a special permit, or how likely a company is to stop. It does not know where a medicine is made either. One factory can make it for many companies, so the real dependence can be greater.</p><p class="note" id="sx-source"></p></details>
 </div>
+</div><div class="wrap">{load_error(link=False)}</div></div>'''
+
+
+def briefing():
+    return f'''<div class="pg bf"><div class="wrap pg-head"><h1 data-i18n="bfTitle">Daily briefing</h1><p class="pg-lead" data-i18n="bfLead">What changed on Fimea’s shortage list.</p><p class="note" data-i18n="bfSafety">Leaving the list does not show that supply returned. This page does not show pharmacy stock.</p></div>
+<div class="wrap needs-js"><p class="state" id="loading" data-i18n="rsLoading">Loading…</p><p class="state" id="bf-none" data-i18n="bfUnavailable" hidden>The briefing cannot be shown now. Try again later.</p></div>
+<div class="needs-js wrap" id="bf-app" hidden>
+<div class="bf-day"><label for="bf-day" data-i18n="bfDay">Day</label><select id="bf-day"></select></div>
+<div role="status"><p class="bf-total" id="bf-total"></p><p id="bf-quiet" data-i18n="bfQuiet" hidden>No package came onto the list or left it, and no estimated end moved.</p></div>
+<div id="bf-lists"></div>
+<div class="pg-folds"><details><summary><h2 data-i18n="rsHow">How is this counted?</h2></summary><p data-i18n="bfHowDays">Each day is compared with the copy of the list saved before it. Fimea’s list is checked four times a day, so the newest day can still change. Numbers are packages; in the first list they are substitution groups.</p><p data-i18n="bfHowMoved">The estimated end is the company’s own estimate and can move again. Dates are shown as they were on that day.</p><p data-i18n="bfHowLost">The first list has the groups in which no other package is on the market and off the shortage list. An older day counts only when the next copy says the same. For the newest day that is not known yet. The groups and market dates are today’s.</p><p><a class="pg-tap" href="about.html#impact" data-i18n="impactLink">What the impact label means</a></p><p class="note" id="bf-source"></p></details></div>
+<p class="bf-links"><a class="pg-tap" href="feed.xml" data-feed data-i18n="feedLink">Follow changes (feed)</a></p>
 </div><div class="wrap">{load_error(link=False)}</div></div>'''
 
 
@@ -457,7 +473,7 @@ def trends():
 <div class="wrap pg-cols pg-main-side">
 <section class="pg-panel pg-top" aria-labelledby="chart-title"><h2 id="chart-title" data-i18n="chartTitle">Packages on the list over time</h2><div id="chart" class="tr-chart"></div>
 <details class="data-table"><summary id="chart-table-title" data-i18n="tableToggle">Show the chart data as a table</summary><div id="chart-table" role="region" aria-labelledby="chart-table-title" tabindex="0"></div></details><p id="history-note" class="note"></p><p id="rss-note" class="note"></p></section>
-<section class="pg-panel" id="week" aria-labelledby="week-title"><h2 id="week-title" data-i18n="weekTitle">This week</h2><dl class="tr-week" id="week-facts"></dl><p id="week-window" class="note"></p><p><a class="pg-tap" id="feed-link" href="feed.xml" data-feed data-i18n="feedLink">Follow changes (feed)</a></p></section>
+<section class="pg-panel" id="week" aria-labelledby="week-title"><h2 id="week-title" data-i18n="weekTitle">This week</h2><dl class="tr-week" id="week-facts"></dl><p id="week-window" class="note"></p><p><a class="pg-tap" href="briefing.html" data-i18n="bfLink">What changed day by day</a></p><p><a class="pg-tap" id="feed-link" href="feed.xml" data-feed data-i18n="feedLink">Follow changes (feed)</a></p></section>
 </div>
 <div class="wrap pg-cols pg-half">
 <section class="pg-sec" aria-labelledby="longest-title"><h2 id="longest-title" data-i18n="longestTitle">Earliest reported starts</h2><p class="note" data-i18n="longestNote">Current shortages ranked by the start date the company reported. Days since that date are not days observed on the list: the archive has gaps.</p>
@@ -521,7 +537,7 @@ def render_pages(count, impact=None, critical=None, soon=0, as_of=''):
     for key, meta in PAGES.items():
         if meta.get('own'):
             continue
-        body = {'index': patient_home, 'professionals': lambda: home(count, impact, soon, as_of), 'shortages': shortages, 'trends': trends, 'about': about, 'medicine': medicine, 'group': group, 'my': my, 'research': research, 'map': medicine_map, 'stress': stress, 'medicines': medicines}[key]()
+        body = {'index': patient_home, 'professionals': lambda: home(count, impact, soon, as_of), 'shortages': shortages, 'trends': trends, 'about': about, 'medicine': medicine, 'group': group, 'my': my, 'research': research, 'map': medicine_map, 'stress': stress, 'briefing': briefing, 'medicines': medicines}[key]()
         meta = dict(meta, script=meta.get('script') or {'index': 'patient.js', 'professionals': 'home.js'}.get(key, f'{key}.js'))
         out[meta['file']] = document(key, body, meta=meta)
     # The 404 page is served at any depth, so its addresses are absolute. SITE_PATH is the folder the site is served from:

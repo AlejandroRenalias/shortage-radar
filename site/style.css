@@ -1583,10 +1583,28 @@ html[data-page="shortages"] .size-note{max-width:72ch;margin:0 0 var(--gap-2);fo
 .sx .sx-count input,.sx #sx-companies input{flex:none;width:22px;height:22px;margin:2px 0 0;accent-color:var(--link)}
 .sx #sx-companies li{align-items:center;padding:2px 0}
 .sx .sx-main{gap:var(--gap-4);align-items:start;margin-bottom:var(--gap-4)}
-.sx-folds{margin-bottom:var(--s6)}
-.sx-folds>details{border-top:1px solid var(--line)}
-.sx-folds>details:last-child{border-bottom:1px solid var(--line)}
-.sx-folds>details[open]{padding-bottom:var(--s5)}
-.sx-folds>details>summary{min-height:56px;margin-left:22px;padding:14px 0;list-style-position:outside;color:var(--link);cursor:pointer}
-.sx-folds .sx-count{margin-top:var(--s2)}
-.sx-folds>details>summary h2{display:inline;font-size:20px;color:var(--ink)}
+.pg-folds{margin-bottom:var(--s6)}
+.pg-folds>details{border-top:1px solid var(--line)}
+.pg-folds>details:last-child{border-bottom:1px solid var(--line)}
+.pg-folds>details[open]{padding-bottom:var(--s5)}
+.pg-folds>details>summary{min-height:56px;margin-left:22px;padding:14px 0;list-style-position:outside;color:var(--link);cursor:pointer}
+.pg-folds .sx-count{margin-top:var(--s2)}
+.pg-folds>details>summary h2{display:inline;font-size:20px;color:var(--ink)}
+
+/* Daily briefing (briefing.html): one day, its lists as folds with their numbers on the right; two columns of folds from 900 px. */
+.bf-day{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);margin-bottom:var(--s4)}
+.bf-day label{font-weight:700}
+.bf-day select{flex:0 1 12em;min-width:0;min-height:48px}
+.bf-total{font-family:var(--head);font-size:23px;line-height:1.4;margin:0 0 var(--s4)}
+.bf .pg-folds{margin-bottom:0}
+.bf .pg-folds>details,.bf .pg-folds>details:last-child{border-bottom:0}
+.bf .pg-folds>details>summary h2,.bf-zero h2{display:flex;justify-content:space-between;gap:var(--s3);margin:0;font-size:20px}
+.bf-n{font-variant-numeric:tabular-nums}
+.bf-zero{min-height:56px;padding:14px 0 14px 22px;border-top:1px solid var(--line)}
+.bf-zero h2{font-weight:400;color:var(--muted)}
+.bf .rs-lh{max-width:none;margin-top:0}
+.bf .rs-val small{display:block;font-size:16px;color:var(--muted)}
+.bf-links{margin:var(--s4) 0 var(--s5)}
+@media(min-width:900px){
+  #bf-lists{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 var(--gap-5);margin-bottom:var(--gap-4)}
+}

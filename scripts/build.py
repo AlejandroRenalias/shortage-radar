@@ -682,6 +682,13 @@ def build():
         publish_stress(ROOT / 'site', meta, register_packs, release, current_vnrs, products, members, ROOT / 'data/kanta')
     except Exception as error:
         print(f'::warning::Stress test not built: {type(error).__name__}: {ascii(str(error))}')
+    # The daily briefing (briefing.json) (briefing.py): checked against current.json just written; whatever happens there, the build goes on.
+    # The newest capture is given twice, so that a group whose last alternative is missing only in that capture is in the list too.
+    try:
+        from briefing import publish_briefing
+        publish_briefing(ROOT / 'site', es, history, snapshots, meta, critical_events([*snapshots, snapshots[-1]], members, products, register_day), release, end_date_changes)
+    except Exception as error:
+        print(f'::warning::Daily briefing not built: {type(error).__name__}: {ascii(str(error))}')
     for name, text in feeds(es, snapshots, history, critical).items():
         (ROOT / 'site' / name).write_text(text, encoding='utf-8', newline='\n')
     eu = eu_list.load_eu_list()
