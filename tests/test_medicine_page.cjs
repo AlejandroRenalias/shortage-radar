@@ -141,11 +141,12 @@ test('the market line says what the register marks, dated when its date is not t
   const same = {source_metadata: {register_date: '2026-11-30'}};
   assert.equal(line('en', 'yes', same), 'Marked on the market in the register.');
   assert.doesNotMatch(panel(page('en', EVENT, GROUPS, same)), /Register of/);
-  // The coming date on which the package leaves the market, only for a package that is on it.
-  const leaves = date => ({leaves: {'011111': date}});
-  assert.equal(line('en', 'yes', {...same, ...leaves('2027-01-01')}), 'Marked on the market in the register. By the register, it leaves the market on 1 Jan 2027.');
-  assert.equal(line('fi', 'yes', leaves('2027-01-01')), 'Perusrekisteri 29.11.2026: merkitty kaupan olevaksi. Rekisterin mukaan se poistuu kaupasta 1.1.2027.');
-  assert.equal(line('en', 'no', {...same, ...leaves('2027-01-01')}), line('en', 'no', same)); assert.equal(line('en', 'yes', {...same, ...leaves('soon')}), line('en', 'yes', same));
+  // The coming date on which the package leaves the market is a line of its own, only for a package that is on it; the market line and the safety sentence stay as they are.
+  const leaves = (lang, state, date) => { const html = page(lang, EVENT, GROUPS, {market: {'011111': state}, leaves: {'011111': date}}), found = html.match(/<p class="status-line leaves-line">([^<]*)<\/p>/);
+    assert.equal(text(html.match(/<p class="status-register">[\s\S]*?<\/p>/)[0]), text(page(lang, EVENT, GROUPS, {market: {'011111': state}}).match(/<p class="status-register">[\s\S]*?<\/p>/)[0])); return found && text(found[1]); };
+  assert.equal(leaves('en', 'yes', '2027-01-01'), 'By Fimea’s register, this package leaves the market on 1 Jan 2027.');
+  assert.equal(leaves('fi', 'yes', '2027-01-01'), 'Fimean rekisterin mukaan pakkaus poistuu kaupasta 1.1.2027.');
+  assert.equal(leaves('en', 'no', '2027-01-01'), null); assert.equal(leaves('en', 'yes', 'soon'), null); assert.doesNotMatch(page('en'), /leaves-line/);
 });
 
 const ANSWERS = [
