@@ -363,10 +363,46 @@ def test_search_names_use_only_whole_name_pairs_of_the_register():
     # Gastrografin (sodium and meglumine amidotrizoate) is not gadopentate; a class word is not an ingredient; a prodrug is not its drug.
     assert find('Meglumine amidotrizoate') == '' and 'gadopenteettihappo' not in find('Sodium amidotrizoate', 'Meglumine amidotrizoate')
     assert find('Sodium hydrogen carbonate') == '' and find('Fosaprepitant dimeglumine') == ''
-    # The Finnish name must spell like a word of the English name, so an acid or a wrong code is dropped. One product is not enough.
-    assert find('Insulin glargine') == '' and find('Insulin lispro') == '' and find('Meglumine gadopentate') == ''
-    assert find('Progesterone') == '' and find('Odd substance') == '' and find('') == '' and find() == ''
+    # Two words written as one. The spelling is the proof, so one product is enough; a wrong code or two different names are dropped.
+    assert find('Insulin glargine') == 'glargininsuliini' and find('Insulin lispro') == 'lisproinsuliini' and find('Progesterone') == 'progesteroni'
+    assert find('Meglumine gadopentate') == '' and find('Odd substance') == '' and find('') == '' and find() == ''
     assert find('Paracetamol', 'Tadalafil') == 'tadalafiili'
+
+
+def test_finnish_names_are_confirmed_by_their_spelling():
+    from build import _spells_like
+    # Pairs of the register of 21 Dec 2026.
+    right = """quetiapine fumarate = ketiapiini; mirtazapine = mirtatsapiini; cefalexin monohydrate = kefaleksiini; cefotaxime sodium = kefotaksiimi
+        iohexol = joheksoli; warfarin sodium = varfariini; acetylcysteine = asetyylikysteiini; carbocysteine = karbosisteiini; mefloquine hydrochloride = meflokiini
+        dihydrotachysterol = dihydrotakysteroli; chlorhexidine digluconate = klooriheksidiini; hydrochlorothiazide = hydroklooritiatsidi; lithium carbonate = litium
+        chloroquine phosphate = klorokiini; bromhexine hydrochloride = bromiheksiini; vecuronium bromide = vekuroni; sodium chloride = natriumkloridi
+        potassium chloride = kaliumkloridi; levothyroxine sodium = levotyroksiininatrium; dabigatran etexilate mesilate = dabigatraanieteksilaatti
+        tiotropium bromide monohydrate = tiotropiumbromidi; insulin aspart = aspartinsuliini; folic acid = foolihappo; tranexamic acid = traneksaamihappo
+        zoledronic acid monohydrate = tsoledronihappo; acetylsalicylic acid = asetyylisalisyylihappo; sodium valproate = valproiinihappo
+        gadoxetate disodium = gadoksetiinihappo; sodium fusidate = fusidiinihappo; mycophenolate mofetil = mykofenolihappo"""
+    for pair in right.replace('\n', ';').split(';'):
+        english, finnish = pair.strip().split(' = ')
+        assert _spells_like(finnish, english), pair
+    # A prodrug, another medicine (the register gives cycloserine the code of ciclosporin), another salt or acid, a class, a word too short to prove anything.
+    wrong = """fosaprepitant dimeglumine = aprepitantti; cycloserine = siklosporiini; enalaprilat = enalapriili; boric acid = natriumboraatti
+        meglumine gadopentate = gadopenteettihappo; aminosalicylic acid = mesalatsiini; ibuprofen s form = deksibuprofeeni; quetiapine fumarate = ketamiini
+        prednisone = prednisoloni; isophane insulin human = ihmisinsuliini; sodium hydrogen carbonate = elektrolyytit; sodium chloride = kaliumkloridi
+        calcium folinate = foolihappo; clobetasone butyrate = klobetasoli; hydroxyzine = hydralatsiini; urea = urea; cyclosporine = sykloseriini"""
+    for pair in wrong.replace('\n', ';').split(';'):
+        english, finnish = pair.strip().split(' = ')
+        assert not _spells_like(finnish, english), pair
+
+
+def test_a_stray_atc_name_does_not_hide_a_finnish_name():
+    import build
+    code = ('N06AX11', 'mirtazapine')
+    pairs = build.finnish_pairs([('Mirtazapine', 'N06AX11', 'mirtatsapiini')] * 4 + [('Mirtazapine', *code)]
+                                + [('Telmisartan', 'C09CA07', 'telmisartan')] * 9 + [('Telmisartan', 'C09CA07', 'telmisartaani')]
+                                + [('Budesonide', 'R03BA02', 'budesonidi')] * 4 + [('Budesonide', 'R03BA01', 'beklometasoni')]
+                                + [('Iopamidol', 'V08AB04', 'jopamidoli')] * 3 + [('Iopamidol', 'V08AB02', 'joheksoli')]
+                                + [('Oclacitinib maleate', 'QD11AH90', 'oclacitinib')])
+    # A name left in English says nothing. At least 80% of the other products must agree.
+    assert pairs == {'mirtazapine': 'mirtatsapiini', 'telmisartan': 'telmisartaani', 'budesonide': 'budesonidi', 'oclacitinib maleate': 'oclacitinib'}
 
 
 def test_the_credit_says_what_the_impact_field_is():
