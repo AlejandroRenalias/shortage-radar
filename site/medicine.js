@@ -157,9 +157,10 @@ function topDatesMarkup(e, left) {
 }
 // The register's marketing flag of the package (scripts/triage.py market_state). 'yes' is not a statement about pharmacy stock.
 // The register is dated only when its date is not the data date at the top of the page.
-function marketText(state, registerDate, snapshotDate) {
+// `leaves` is the coming date on which it leaves the market by the register (scripts/triage.py leaves_on).
+function marketText(state, registerDate, snapshotDate, leaves) {
   const t = copy[language], date = registerDate && registerDate !== snapshotDate ? dateText(registerDate) : '';
-  return (state === 'yes' ? t.mktYes : state === 'no' ? t.mktNo : t.mktUnknown)(date);
+  return (state === 'yes' ? t.mktYes : state === 'no' ? t.mktNo : t.mktUnknown)(date) + (state === 'yes' && parsedDate(leaves) ? ' ' + t.mktLeaves(dateText(leaves)) : '');
 }
 // The name, strength and pack size, form and medicine group, and the date of the data used.
 function headMarkup(e, snapshotDate) {
@@ -564,7 +565,7 @@ function render() {
   const events = found.events, e = events[0], left = found.state === 'left', status = found.state, now = todayUTC();
   document.title = `${e.name || t.unavailable} | ${t.brand}`;
   const pharmacyOk = !staleData(shard), meta = shard.source_metadata || {}, registerDate = sourceDays(meta).register, vnrOf = e.NordicArticleNumber;
-  const marketState = (shard.market || {})[vnrOf], market = marketText(marketState, registerDate, shard.snapshot_date);
+  const marketState = (shard.market || {})[vnrOf], market = marketText(marketState, registerDate, shard.snapshot_date, (shard.leaves || {})[vnrOf]);
   const extra = {classes: (shard.pack_sizes || {})[vnrOf], registerDate, snapshotDate: shard.snapshot_date, kanta: meta.kanta, price: priceData(e, shard)};
   // Top to bottom: the package, the status, the timeline, what to do with the main action, the alternatives; then the key facts and the
   // secondary actions (a side column on wide screens, style.css), and what is read less often.

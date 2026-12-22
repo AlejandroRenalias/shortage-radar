@@ -141,6 +141,11 @@ test('the market line says what the register marks, dated when its date is not t
   const same = {source_metadata: {register_date: '2026-11-30'}};
   assert.equal(line('en', 'yes', same), 'Marked on the market in the register.');
   assert.doesNotMatch(panel(page('en', EVENT, GROUPS, same)), /Register of/);
+  // The coming date on which the package leaves the market, only for a package that is on it.
+  const leaves = date => ({leaves: {'011111': date}});
+  assert.equal(line('en', 'yes', {...same, ...leaves('2027-01-01')}), 'Marked on the market in the register. By the register, it leaves the market on 1 Jan 2027.');
+  assert.equal(line('fi', 'yes', leaves('2027-01-01')), 'Perusrekisteri 29.11.2026: merkitty kaupan olevaksi. Rekisterin mukaan se poistuu kaupasta 1.1.2027.');
+  assert.equal(line('en', 'no', {...same, ...leaves('2027-01-01')}), line('en', 'no', same)); assert.equal(line('en', 'yes', {...same, ...leaves('soon')}), line('en', 'yes', same));
 });
 
 const ANSWERS = [

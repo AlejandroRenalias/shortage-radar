@@ -79,6 +79,51 @@ test('the arrows go one saved day back or on and stop at both ends', async () =>
   p.press('bf-next', 2); assert.equal(day(), 'Tue 22 Dec 2026'); assert.deepEqual(p.moves, ['#2026-12-21', '#2026-12-19', '#2026-12-21', '/briefing.html']);
 });
 
+// ---- The two blocks of the newest day
+const going = (vnr, more) => ({vnr, name: 'Tuote ' + vnr, strength: '5 mg', form: 'tabletti', pack: {en: '30 tablets', fi: '30 tablettia'}, substance: {fi: 'testiini', en: 'Testine'}, packs: 1, exit: '2026-12-31', end: null, last: false, page: true, ...more});
+const full = () => ({...sample(),
+  month: {end: '2026-12-31', from: '2026-12-01', same: many(14).map((r, i) => ({...r, packs: i ? 1 : 3, pack: i ? r.pack : null})), later: [product('500000', {end: '2027-12-31', days: 365}), product('500001', {end: '2027-01-31', days: 31})], earlier: [],
+    renewed: [product('500002', {end: '2027-06-01'})], left: [product('500003', {on: '2026-12-16'}), product('500004', {on: '2026-12-10'})]},
+  leaving: {day: '2026-12-22', until: '2027-01-05', since: '2026-12-15', ahead: [going('600000', {last: true, page: false}), going('600001', {last: true, exit: '2027-01-01', end: '2027-01-31'}), ...['02', '03', '04', '05'].map(n => going('6000' + n, {exit: '2027-01-02'}))],
+    past: [going('600010', {exit: '2026-12-16'})]}});
+
+test('the month block has a square for each package and a line for each answer that opens its packages', async () => {
+  const p = await open(full()), block = p.list('month'), states = block.byClass('bf-state');
+  assert.equal(block.find('h2')[0].textContent, 'What happened to the 31 December dates?'); assert.match(block.textContent, /On 1 December, 21 packages had 31 December as the estimated end/);
+  assert.deepEqual(block.byClass('bf-squares')[0].kids.map(i => i.className), [...Array(16).fill('bf-same'), 'bf-later', 'bf-later', 'bf-renewed', 'bf-left', 'bf-left']); assert.equal(block.byClass('bf-squares')[0].attrs['aria-hidden'], 'true');
+  assert.deepEqual(states.map(s => s.find('summary')[0].textContent), ['16 still have 31 December', '2 have a later date now', '1 has another notice now', '2 are no longer on the list']);
+  assert.equal(states[0].find('ul')[0].kids.length, 10); assert.equal(states[0].byClass('rs-more')[0].find('summary')[0].textContent, 'Show all 16');
+  assert.match(states[1].find('li')[0].textContent, /Tuote 500000 5 mg 30 tablets, Firma Oy 31 Dec 2027 \+365 days/); assert.match(states[3].find('li')[0].textContent, /16 Dec 2026$/);
+});
+
+test('the packages that leave the market: the last of their substance are open, one without a page has no link', async () => {
+  const p = await open(full()), block = p.list('leaving'), [first, rest] = block.find('ul');
+  assert.equal(block.find('h2')[0].textContent, 'Leaving the market by 5 January 6'); assert.equal(first.kids.length, 2); assert.equal(rest.kids.length, 4);
+  assert.equal(block.byClass('rs-lh')[0].textContent, 'Last packages of the active ingredient Date in the register');
+  assert.deepEqual(first.kids.map(li => [li.textContent, li.find('a').length]), [['Tuote 600000 5 mg 30 tablets, Testine 31 Dec 2026', 0], ['Tuote 600001 5 mg 30 tablets, Testine, shortage estimated to end 31 Jan 2027 1 Jan 2027', 1]]);
+  assert.equal(block.byClass('bf-gone')[0].find('summary')[0].textContent, 'Left the market after 15 December 1'); assert.match(block.textContent, /ask your pharmacist in good time/);
+  const file = full(); file.leaving.ahead.forEach(r => { r.last = false; }); file.leaving.past = [];
+  const q = (await open(file)).list('leaving'); assert.equal(q.byClass('rs-lh')[0].textContent, 'Medicine Date in the register'); assert.equal(q.find('ul')[0].kids.length, 3); assert.equal(q.byClass('bf-gone').length, 0);
+});
+
+test('the two blocks stand on the newest day only, before its lists', async () => {
+  const p = await open(full()), order = () => p.lists().map(n => n.attrs['data-list']);
+  assert.deepEqual(order(), ['lost', 'month', 'leaving', 'new', 'moved', 'left']); p.press('bf-prev'); assert.deepEqual(order(), ['new', 'moved', 'left']);
+  const none = full(); none.month = none.leaving = null; assert.deepEqual((await open(none)).lists().map(n => n.attrs['data-list']), ['lost', 'new', 'moved', 'left']);
+  const fi = await open(full(), {lang: 'fi'}); assert.equal(fi.list('month').find('h2')[0].textContent, 'Mitä tapahtui 31.12. päättymisarvioille?'); assert.equal(fi.list('leaving').find('h2')[0].textContent, 'Poistuu kaupasta viimeistään 5.1. 6');
+  assert.deepEqual(fi.list('month').byClass('bf-state').map(s => s.find('summary')[0].textContent), ['16 pakkauksella arvio on yhä 31.12.', '2 pakkauksella arvio on siirtynyt myöhemmäksi', '1 pakkauksesta on nyt toinen ilmoitus', '2 pakkausta ei ole enää listalla']);
+  // On the date itself a package that the register still has on the market is one that leaves.
+  const today = full(); today.leaving.ahead[0].exit = '2026-12-22'; assert.equal((await open(today)).list('leaving').find('ul')[0].kids.length, 2);
+});
+
+test('a block that is not as expected is left out, and the day stays', async () => {
+  for (const change of [d => { d.month.later[0].days = 364; }, d => { d.month.extra = 1; }, d => { d.month.left[0].on = ''; }, d => { d.month.same = d.month.later = d.month.renewed = d.month.left = []; }, d => { d.leaving.ahead[0].exit = '2026-12-21'; },
+    d => { d.leaving.past[0].exit = '2026-12-15'; }, d => { d.leaving.ahead[1].end = '2026-12-31'; }, d => { d.leaving.ahead[0].last = 1; }, d => { d.leaving.ahead[0].substance = 'x'; }]) {
+    const file = full(); change(file); const p = await open(file), block = String(change).includes('d.month') ? 'month' : 'leaving';
+    assert.deepEqual(p.lists().map(n => n.attrs['data-list']), ['lost', 'month', 'leaving', 'new', 'moved', 'left'].filter(x => x !== block), String(change)); assert.equal(p.get('bf-none').hidden, true);
+  }
+});
+
 test('a day without changes says so, and a list without rows is a line with 0', async () => {
   const p = await open(sample()); p.press('bf-prev');
   assert.equal(p.get('bf-quiet').hidden, false); assert.equal(p.get('bf-headline').textContent, 'The number of packages on the shortage list did not change');

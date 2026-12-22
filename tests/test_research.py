@@ -249,7 +249,7 @@ def test_the_register_gives_the_identity_of_every_package(tmp_path):
     build.register(path, set(), packs=found, day='2026-12-05')
     identity = {'substances': ['Isotretinoin'], 'atc': 'D10BA01', 'form': 'kapseli, pehmeä', 'form_id': '1', 'strength': '20 mg', 'human': True, 'group': '',
                 'name': 'N', 'atc_name': '', 'eu_flag': '', 'label': {'en': '', 'fi': ''}, 'free': False}
-    assert found['838112'] == {'old': set(), 'market': 'yes', 'products': [identity]}
+    assert found['838112'] == {'old': set(), 'market': 'yes', 'records': [{'market': '1', 'entry': None, 'exit': None}], 'products': [identity]}
     assert [r['market'] for k, r in found.items() if k.startswith('#')] == ['no']
 
 
