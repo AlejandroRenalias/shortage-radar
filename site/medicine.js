@@ -340,13 +340,15 @@ function wireCalendar() {
   });
 }
 let followMessage = '';
+// The number of this page first, then the other numbers of the package: it can be followed under any of them.
+const followNumbers = () => { const e = lookup(vnr, shard).events[0]; return [...new Set([vnr, ...(e ? [packageNumber(e), ...(Array.isArray(e.package_aliases) ? e.package_aliases : [])] : [])])]; };
 let followBuildId;   // the build time of this visit (source.json): undefined while loading, null when it could not be read
 
 // Sets the button from what is saved on this device. Called after every draw, when another tab changes the list and when the window gets focus.
 function syncFollow() {
   const button = $('follow-btn'), t = copy[language];
   if (!button || !shard) return;
-  const saved = readFollow(), following = saved.items.some(x => x.vnr === vnr);
+  const saved = readFollow(), following = followHas(saved.items, followNumbers());
   const blocked = saved.status === 'blocked';
   // A package whose state cannot be verified (a notice row that is incomplete or not valid) cannot be followed: say so, never leave a button that does nothing.
   const view = followBuildId === undefined ? undefined : followView(vnr, shard, followBuildId || ''), unverified = !following && view !== undefined && (!view || !view.found);
@@ -358,7 +360,8 @@ function syncFollow() {
   $('follow-note').textContent = blocked ? t.followBlocked : followMessage === 'full' ? t.followFull : unverified ? t.followUnverified : followMessage === 'limit' ? t.followLimit : t.followNote;
 }
 function toggleFollow() {
-  followMessage = followSwitch([vnr], followBuildId === undefined ? null : followView(vnr, shard, followBuildId || ''));
+  const numbers = followNumbers();
+  followMessage = followHas(readFollow().items, numbers) ? followStop(numbers) : followAdd(numbers, followBuildId === undefined ? null : followView(vnr, shard, followBuildId || ''));
   syncFollow();
 }
 // Why a package is not offered as an alternative: its notice on the list (upcoming ones named apart) or, off the list, the register's flag.

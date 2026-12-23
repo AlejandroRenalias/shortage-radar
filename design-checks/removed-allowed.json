@@ -682,5 +682,17 @@
     "kind": "warning",
     "text": "*No longer on Fimea’s list in the capture of * This does not show that supply has returned.*",
     "reason": "The change of a followed package in words. It is in the sheet that a tap on the box opens. The note under the heading, that a package off the list may still not be in a pharmacy, stands open."
+  },
+  {
+    "page": "my.html*",
+    "kind": "warning",
+    "text": "Dates are estimates that the companies report. They are not a promise.",
+    "reason": "The note stands under boxes that can also have dates of leaving the market from the register, so it names the dates that are estimates: \"Estimated ends are what the companies report. They are not a promise.\""
+  },
+  {
+    "page": "my.html*",
+    "kind": "warning",
+    "text": "Päivät ovat yritysten ilmoittamia arvioita. Ne eivät ole lupaus.",
+    "reason": "The note stands under boxes that can also have dates of leaving the market from the register, so it names the dates that are estimates: \"Arvioidut päättymispäivät ovat yritysten ilmoittamia. Ne eivät ole lupaus.\""
   }
 ]

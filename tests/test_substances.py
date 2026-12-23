@@ -271,13 +271,25 @@ def test_the_file_of_a_package_has_the_code_of_its_page():
 
 def test_my_medicines_gets_a_row_of_every_package_also_under_an_earlier_number():
     register = {'000001': pack('2027-01-01', name='A', old=['999999']), '000002': pack('2026-12-01', name='B', strength='50 mg')}
-    rows = follow_rows(made(register)[0], register)
+    rows = follow_rows(made(register)[0], register, DAY)
     assert rows == {'000001': ['A', '25 mg', '100 tablets', '100 tablettia', 'N05AH04', '2027-01-01', 0, '2027-01-01'], '999999': rows['000001'], '000002': ['B', '50 mg', '100 tablets', '100 tablettia', 'N05AH04', '2026-12-01', 1, '2027-01-01']}
     # Off the market and still on the list.
-    assert follow_rows(made(register, [notice('000002')])[0], register)['000002'][5:] == ['2026-12-01', 1, '2027-01-01']
+    assert follow_rows(made(register, [notice('000002')])[0], register, DAY)['000002'][5:] == ['2026-12-01', 1, '2027-01-01']
     # The day from which there is no package of the medicine is told while it is to come. After it the number says so, and nothing is said while another package stays.
-    assert follow_rows(made({'000002': register['000002']})[0], register)['000002'][5:] == ['2026-12-01', 2, '']
-    assert follow_rows(made(dict(register, **{'000003': pack()}))[0], dict(register, **{'000003': pack()}))['000001'][5:] == ['2027-01-01', 0, '']
+    assert follow_rows(made({'000002': register['000002']})[0], {'000002': register['000002']}, DAY)['000002'][5:] == ['2026-12-01', 2, '']
+    assert follow_rows(made(dict(register, **{'000003': pack()}))[0], dict(register, **{'000003': pack()}), DAY)['000001'][5:] == ['2027-01-01', 0, '']
+    # What the register does not settle is None: a date that passed with the flag still on, as in a copy of the register from before the date, a flag that is off without a date, and
+    # records that differ. A package keeps its row then, also without a page.
+    lone = lambda p: follow_rows({}, {'000001': p}, DAY)
+    assert lone(pack('2026-12-21', '1'))['000001'][5:] == ['', None, ''] == lone(pack('', '0'))['000001'][5:]
+    torn = pack(); torn['records'] = torn['records'] + [dict(torn['records'][0], exit='2027-01-01')]
+    assert lone(torn)['000001'][5:] == ['', None, ''] and lone(pack())['000001'][5:] == ['', 0, '']
+    listed = {'000001': pack('2026-12-21', '1')}
+    assert follow_rows(made(listed, [notice('000001')])[0], listed, DAY)['000001'][5:] == ['', None, '']
+    # One that left before packages could be followed has a row only while its page shows it; one that left later keeps its row.
+    assert lone(pack('2025-12-01')) == {} and follow_rows(made({'000001': pack('2026-05-01')})[0], {'000001': pack('2026-05-01')}, DAY)['000001'][5:] == ['2026-05-01', 2, '']
+    assert follow_rows({}, {'000001': pack('2026-12-31', '0')}, '2028-02-01')['000001'][5:] == ['2026-12-31', 1, '']
+    assert lone(pack(human=False)) == {} and follow_rows({}, {'#1': pack()}, DAY) == {}
     assert package_shards([], {}, packs=rows)['01']['packs'] == {'000001': rows['000001']} and package_shards([], {})['01']['packs'] == {}
 
 

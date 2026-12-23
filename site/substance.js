@@ -61,13 +61,14 @@ function sbDate(p) {
   if (!p.on) return `<span class="sp-off">${esc(t.sbNot)}</span>`;
   if (p.on === 2) return `${esc(t.sbStarts)} <b>${esc(p.start ? sbShort(p.start) : t.notKnown)}</b>`;
   const passed = p.end && parsedDate(p.end).valueOf() < todayUTC(), was = (p.was || []).map(day => `<s><span class="sr-only">${esc(t.sbEarlier)} </span>${esc(nearDate(day))}</s> `), last = was.pop() || '';
-  return `<span>${was.length ? `<span class="sp-older" hidden>${was.join('')}</span>` : ''}${last}<span class="sr-only">${esc(t.sbEnd)} </span><b>${esc(p.end ? sbShort(p.end) : t.notKnown)}</b>${passed ? ` ${esc(t.sbPassed)}` : ''}</span>`
-    + (was.length ? `<button type="button" class="sp-moved" data-n="${was.length + 1}">${esc(t.sbMoved(was.length + 1))}</button>` : '');
+  return (was.length ? `<button type="button" class="sp-moved" aria-expanded="false" data-n="${was.length + 1}">${esc(t.sbMoved(was.length + 1))}</button>` : '')
+    + `<span>${was.length ? `<span class="sp-older" hidden>${was.join('')}</span>` : ''}${last}<span class="sr-only">${esc(t.sbEnd)} </span><b>${esc(p.end ? sbShort(p.end) : t.notKnown)}</b>${passed ? ` ${esc(t.sbPassed)}` : ''}</span>`;
 }
-function sbPack(p, days, gone = false) {
-  const t = copy[language], label = p.label[language === 'fi' ? 1 : 0], name = esc(p.name);
-  return `<li class="sp-pack"><div class="sp-what">${p.page ? `<a href="medicine.html?vnr=${p.vnr}">${name}</a>` : `<b>${name}</b>`}${label ? ` <small>${esc(label)}</small>` : ''}${!gone && p.leaves ? `<small class="sp-leaves">${esc((p.left ? t.sbLeft : t.sbLeaves)(sbShort(p.leaves)))}</small>` : ''}</div>`
-    + (gone ? `<div class="sp-when">${esc(sbShort(p.leaves))}</div></li>` : `<button type="button" class="sp-follow" aria-pressed="false" data-vnrs="${[p.vnr, ...(p.old || [])].join(' ')}" data-name="${esc([p.name, label].filter(Boolean).join(', '))}">${esc(t.sbFollow)}</button><p class="sp-date">${sbDate(p)}</p>${sbLine(p, days)}</li>`);
+// `twin`: another package of the strength has the same name and pack size, so the row and its button also say the number that is on the box.
+function sbPack(p, days, gone = false, twin = false) {
+  const t = copy[language], label = p.label[language === 'fi' ? 1 : 0], name = esc(p.name), number = twin ? t.mdVnr(p.vnr) : '';
+  return `<li class="sp-pack"><div class="sp-what">${p.page ? `<a href="medicine.html?vnr=${p.vnr}">${name}</a>` : `<b>${name}</b>`}${label ? ` <small>${esc(label)}</small>` : ''}${number ? `<small class="sp-vnr">${esc(number)}</small>` : ''}${!gone && p.leaves ? `<small class="sp-leaves">${esc((p.left ? t.sbLeft : t.sbLeaves)(sbShort(p.leaves)))}</small>` : ''}</div>`
+    + (gone ? `<div class="sp-when">${esc(sbShort(p.leaves))}</div></li>` : `<button type="button" class="sp-follow" aria-pressed="false" data-vnrs="${[p.vnr, ...(p.old || [])].join(' ')}" data-name="${esc([p.name, label, number].filter(Boolean).join(', '))}">${esc(t.sbFollow)}</button><p class="sp-date">${sbDate(p)}</p>${sbLine(p, days)}<p class="sp-say" role="status"></p></li>`);
 }
 // A group of these packages that has no other interchangeable package in the data, and since when ('' when that is not known). The names are written only when it is not true for all rows.
 function sbAlone(packs) {
@@ -76,10 +77,10 @@ function sbAlone(packs) {
   return [...dates].map(([day, names]) => `<p class="sp-alone">${esc(`${packs.every(p => p.alone === day) ? '' : `${[...names].join(', ')}: `}${day ? t.sbAlone(sbShort(day)) : t.sbAloneNow}`)}</p>`).join('');
 }
 function sbStrength(s, days, open) {
-  const t = copy[language], on = s.packs.filter(p => p.on).length, all = s.packs.length;
+  const t = copy[language], on = s.packs.filter(p => p.on).length, all = s.packs.length, same = p => JSON.stringify([p.name, p.label]), twin = p => s.packs.filter(x => same(x) === same(p)).length > 1;
   const squares = s.packs.map(p => `<i class="${p.on === 1 ? 'mm-on' : p.on === 2 ? 'mm-soon' : 'mm-off'}"></i>`).join('');
   return `<details class="sp-strength"${open ? ' open' : ''}><summary><strong>${esc(s.strength ? strengthText(s) : t.sbNoStrength)}</strong><span class="sp-squares" aria-hidden="true">${squares}</span><span class="sp-n">${esc(t.mmOf(numberText(on), numberText(all)))}<span class="sr-only"> ${esc(t.sbOnList)}</span></span></summary>`
-    + `${sbAlone(s.packs)}${s.packs.some(p => p.on === 1) ? `<p class="sp-head">${esc(t.sbRowHead)}</p>` : ''}<ul>${s.packs.map(p => sbPack(p, days)).join('')}</ul><p class="sp-say" role="status"></p></details>`;
+    + `${sbAlone(s.packs)}${s.packs.some(p => p.on === 1) ? `<p class="sp-head">${esc(t.sbRowHead)}</p>` : ''}<ul>${s.packs.map(p => sbPack(p, days, false, twin(p))).join('')}</ul><p class="sp-say" role="status"></p></details>`;
 }
 // The end of the medicine: it is still to come while the page has packages on the market. A package that has left stays on the page while it is on the list; without any, the line
 // under the name has already said that none is left.
@@ -143,37 +144,39 @@ function sbRender() {
   sbSync();
 }
 
-// ---- Follow a package from its row (the "Follow" code in lib.js). `sbTold`: why the last tap changed nothing, and for which package.
-let sbTold = {vnr: '', why: ''}, sbAsked = '';
+// ---- Follow a package from its row (the "Follow" code in lib.js). `sbTold`: the package of the last tap, and why it changed nothing. `sbAsked`: the packages whose data file is loading.
+let sbTold = {vnr: '', why: ''};
+const sbAsked = new Set();
 const sbVnrs = button => button.dataset.vnrs.split(' ');
-// Sets every button from what is saved on this device. Under the packages of a strength: why a tap changed nothing, or, when one of them is followed, where the list is kept and the way to it.
+// Sets every button from what is saved on this device. One line in each strength says why a tap changed nothing, or, when one of its packages is followed, where the list is kept and the
+// way to it: in the row that was tapped, else under all rows.
 function sbSync() {
-  const root = $('substance'), t = copy[language], saved = readFollow(), have = new Set(saved.items.map(x => x.vnr)), blocked = saved.status === 'blocked';
+  const root = $('substance'), t = copy[language], saved = readFollow(), blocked = saved.status === 'blocked';
   root.querySelectorAll('.sp-follow').forEach(b => {
-    const on = sbVnrs(b).some(v => have.has(v));
+    const on = followHas(saved.items, sbVnrs(b));
     b.textContent = on ? t.followingButton : t.sbFollow; b.disabled = blocked;
-    b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-label', `${b.textContent}: ${b.dataset.name}`);
+    b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-busy', String(sbAsked.has(sbVnrs(b)[0]))); b.setAttribute('aria-label', `${b.textContent}: ${b.dataset.name}`);
   });
   root.querySelectorAll('.sp-strength').forEach(row => {
-    const say = row.querySelector('.sp-say'), mine = [...row.querySelectorAll('.sp-follow')]; if (!say) return;
-    const why = mine.some(b => sbVnrs(b)[0] === sbTold.vnr) ? {limit: t.followLimit, full: t.followFull, unverified: t.followUnverified}[sbTold.why] : blocked && mine.length ? t.followBlocked : '';
-    const html = why ? esc(why) : mine.some(b => sbVnrs(b).some(v => have.has(v))) ? `<a href="my.html">${esc(t.followMyLink)}</a> ${esc(t.followNote)}` : '';
-    if (say.innerHTML !== html) say.innerHTML = html;
+    const lines = [...row.querySelectorAll('.sp-say')], mine = [...row.querySelectorAll('.sp-follow')], tapped = mine.findIndex(b => sbVnrs(b)[0] === sbTold.vnr); if (!lines.length) return;
+    const why = tapped > -1 ? {limit: t.followLimit, full: t.followFull, unverified: t.followUnverified}[sbTold.why] : blocked && mine.length ? t.followBlocked : '';
+    const html = why ? esc(why) : mine.some(b => followHas(saved.items, sbVnrs(b))) ? `<a href="my.html">${esc(t.followMyLink)}</a> ${esc(t.followNote)}` : '', place = tapped > -1 ? tapped : lines.length - 1;
+    lines.forEach((line, i) => { const text = i === place ? html : ''; if (line.innerHTML !== text) line.innerHTML = text; });
   });
 }
-// What a package is followed from comes from its own data file, by the rule of the medicine page. Stopping needs no file.
+// What a package is followed from comes from its own data file, by the rule of the medicine page. Stopping needs no file. A second tap while the file loads does nothing.
 function sbFollowTap(vnrs) {
-  const done = why => { sbAsked = ''; sbTold = {vnr: why ? vnrs[0] : '', why}; sbSync(); };
-  if (readFollow().items.some(x => vnrs.includes(x.vnr))) return done(followSwitch(vnrs, null));
-  if (sbAsked === vnrs[0]) return undefined;
-  sbAsked = vnrs[0];
-  return loadFollowViews([vnrs[0]]).then(views => { const view = views.get(vnrs[0]); done(view && view.found ? followSwitch(vnrs, view) : 'unverified'); }, () => done('unverified'));
+  const [vnr] = vnrs, done = (why, tapped = vnr) => { sbAsked.delete(vnr); sbTold = {vnr: tapped, why}; sbSync(); };
+  if (sbAsked.has(vnr)) return undefined;
+  if (followHas(readFollow().items, vnrs)) { const why = followStop(vnrs); return done(why, why ? vnr : ''); }
+  sbAsked.add(vnr); sbSync();
+  return loadFollowViews([vnr]).then(views => { const view = views.get(vnr); done(view && view.found ? followAdd(vnrs, view) : 'unverified'); }, () => done('unverified'));
 }
 function sbTap(event) {
   const button = event.target.closest('button'), t = copy[language];
   if (!button) return;
   if (button.classList.contains('sp-follow')) sbFollowTap(sbVnrs(button));
-  if (button.classList.contains('sp-moved')) { const older = button.parentNode.querySelector('.sp-older'); older.hidden = !older.hidden; button.textContent = older.hidden ? t.sbMoved(+button.dataset.n) : t.sbMovedHide; }
+  if (button.classList.contains('sp-moved')) { const older = button.parentNode.querySelector('.sp-older'); older.hidden = !older.hidden; button.setAttribute('aria-expanded', String(!older.hidden)); button.textContent = older.hidden ? t.sbMoved(+button.dataset.n) : t.sbMovedHide; }
 }
 if (typeof document !== 'undefined' && document.documentElement.dataset && document.documentElement.dataset.page === 'substance') {
   sbAtc = sbCode(location.search); sbVnr = sbParam(location.search, 'vnr', 6);

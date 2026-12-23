@@ -803,6 +803,8 @@ const loadCurrent = () => currentPromise || (currentPromise = fetchJson('current
 // The small file with the source dates of this build, for pages that load no other data (the EU critical medicines pages).
 let sourcePromise;
 const loadSource = () => sourcePromise || (sourcePromise = fetchJson('source.json'));
+// After a failed check the next one asks again: the visitor was offline, or the site was updated while the page was open.
+const forgetSource = () => { sourcePromise = undefined; };
 let summaryPromise;
 const loadSummary = () => summaryPromise || (summaryPromise = fetchJson('summary.json'));
 function showLoadError() {
@@ -930,40 +932,42 @@ function followView(vnr, shard, build) {
   if (!usableShard(shard, vnr, build)) return null;
   const found = lookup(vnr, shard);
   // A package that was never on the list has no notice: it is known from `packs`, the register's packages of the substance pages.
-  const pack = followPack(shard, vnr), market = pack ? {leaves: pack.leaves, gone: pack.gone} : {};
+  const pack = followPack(shard, vnr), market = pack && pack.gone !== null ? {leaves: pack.leaves, gone: pack.gone} : {};
   if (found.state === 'missing') return {found: !!pack, listed: false, end: null, date: shard.snapshot_date, event: null, pack, alone: null, ...market};
   const listed = found.state !== 'left', event = found.events[0];
   const alone = listed && ['no_alternative', 'substitute'].includes(event.impact) ? event.impact === 'no_alternative' : null;
   return {found: true, listed, end: listed && event.EndingDate ? event.EndingDate : null, date: shard.snapshot_date, event, pack, alone, ...market};
 }
 // The register's row of a package: {name, strength, label: {en, fi}, atc, leaves, gone, ends, ended}, or null when the file has none or it cannot be read. `leaves` is the date of leaving the market
-// or null, `gone` whether the register says that it has left. `ends` is the coming day from which no package of the medicine is on the market, or null; `ended`: none is now.
+// or null, `gone` whether the register says that it has left, or null when the register does not settle it (then nothing is known about `leaves` either). `ends` is the coming day from which no package of the medicine is on the market, or null; `ended`: none is now.
 function followPack(shard, vnr) {
   const row = fwObject(shard.packs) ? shard.packs[vnr] : undefined;
   if (!Array.isArray(row) || row.length !== 8) return null;
   const [name, strength, en, fi, atc, leaves, left, ends] = row;
-  return [name, strength, en, fi, atc].every(x => typeof x === 'string') && name !== '' && atc !== '' && [leaves, ends].every(x => x === '' || fwDate(x)) && (left === 0 || ([1, 2].includes(left) && leaves !== ''))
-    ? {name, strength, label: {en, fi}, atc, leaves: leaves || null, gone: left > 0, ends: ends || null, ended: left === 2} : null;
+  return [name, strength, en, fi, atc].every(x => typeof x === 'string') && name !== '' && atc !== '' && [leaves, ends].every(x => x === '' || fwDate(x)) && (left === 0 || (left === null && leaves === '') || ([1, 2].includes(left) && leaves !== ''))
+    ? {name, strength, label: {en, fi}, atc, leaves: leaves || null, gone: left === null ? null : left > 0, ends: ends || null, ended: left === 2} : null;
 }
 // The changes between the saved state of a followed package and what the file says now, at most one of each part (fwPart). What either side does not know is not a change.
+// The other interchangeable packages are told only of a package that was on the list when it was last seen and is on it now: `alone` is not known of others.
 function followChanges(item, view) {
   if (!view || !view.found) return [];
   const out = [], add = (kind, from = null, to = null) => out.push({vnr: item.vnr, kind, date: view.date, from, to});
   if (item.listed !== view.listed) view.listed ? add('entered', null, view.end) : add('left', item.end);
   else if (view.listed && item.end !== view.end) add('estimate', item.end, view.end);
-  if (view.alone === true && item.alone !== undefined && item.alone !== true) add('alone');
-  if (view.alone === false && item.alone === true) add('other');
+  if (item.listed && view.listed && item.alone === false && view.alone === true) add('alone');
+  if (item.listed && view.listed && item.alone === true && view.alone === false) add('other');
   if (view.leaves !== undefined && item.leaves !== undefined) {
     if (view.gone && !item.gone) add('gone', null, view.leaves);
     else if (!view.gone && item.leaves !== view.leaves) add('leaves', item.leaves, view.leaves);
   }
   return out;
 }
-// What of the file's answer is not a change to tell: the parts that the saved state did not have yet, and `alone` that begins or ends with the package's own time on the list.
+// What of the file's answer is not a change to tell: the parts that the saved state did not have yet, and `alone` until the visitor has seen that the package is on the list. What was seen
+// is kept while the file does not say.
 function followFill(item, view) {
   if (!view || !view.found) return item;
   const kinds = followChanges(item, view).map(p => fwPart(p.kind)), next = {...item};
-  if (!kinds.includes('others') && item.alone !== view.alone) next.alone = view.alone;
+  if (!item.listed || item.alone === undefined || (view.alone !== null && !kinds.includes('others'))) next.alone = view.alone;
   if (!kinds.includes('market') && view.leaves !== undefined) { next.leaves = view.leaves; next.gone = view.gone; }
   return next;
 }
@@ -979,24 +983,27 @@ function loadFollowViews(vnrs, cache = new Map()) {
     return cache.get(s);
   }))).then(([build, ...answers]) => {
     const byShard = new Map(shards.map((s, i) => [s, answers[i].d]));
-    return new Map(vnrs.map(v => { let view = null; try { if (build) view = followView(v, byShard.get(v.slice(-2)), build); } catch (_) {} return [v, view]; }));
+    const views = new Map(vnrs.map(v => { let view = null; try { if (build) view = followView(v, byShard.get(v.slice(-2)), build); } catch (_) {} return [v, view]; }));
+    for (const [v, view] of views) if (!view) { cache.delete(v.slice(-2)); forgetSource(); }
+    return views;
   });
 }
 // An answer older than what the visitor already saw (the saved `seen` date) is not compared and not written: it counts as "could not check".
 const fwFresh = (item, view) => view && view.date >= item.seen ? view : null;
 // Stores what the comparison found, as the pending changes of each package that could be checked. A package that could not be checked keeps its pending change.
 // The saved state is not touched here: it changes only when changes are marked as seen (markSeen) or on first follow. The list is read again first, so an answer that is older than
-// what another tab saved (seen) writes nothing. When the write fails the change is still returned in `shown` (and `unsaved` is true) so the page can show it for this visit;
+// what another tab saved (seen, or a change of a later day) writes nothing. When the write fails the change is still returned in `shown` (and `unsaved` is true) so the page can show it for this visit;
 // an earlier pending entry that could not be replaced stays, on disk and in `shown`.
 function storeChanges(views) {
   let intended = [], disk = [];
   const one = p => [p.vnr, p.kind, p.date, p.from, p.to].join('|');
   const result = updateFollow(({items, pending}) => {
     disk = pending;
-    const next = pending.filter(p => { const item = items.find(i => i.vnr === p.vnr), v = item && fwFresh(item, views.get(p.vnr)); return item && p.date >= item.seen && !(v && v.found); });
-    for (const item of items) next.push(...followChanges(item, fwFresh(item, views.get(item.vnr))));
+    const fresh = item => { const v = fwFresh(item, views.get(item.vnr)); return v && pending.some(p => p.vnr === item.vnr && p.date > v.date) ? null : v; };
+    const next = pending.filter(p => { const item = items.find(i => i.vnr === p.vnr), v = item && fresh(item); return item && p.date >= item.seen && !(v && v.found); });
+    for (const item of items) next.push(...followChanges(item, fresh(item)));
     intended = next;
-    const key = list => JSON.stringify(list.map(one).sort()), filled = items.map(item => followFill(item, fwFresh(item, views.get(item.vnr))));
+    const key = list => JSON.stringify(list.map(one).sort()), filled = items.map(item => followFill(item, fresh(item)));
     return key(next) === key(pending) && followText(filled, []) === followText(items, []) ? null : {items: filled, pending: next};
   });
   const failed = !result.ok && result.status === 'full';
@@ -1012,16 +1019,22 @@ function markSeen(shown) {
 }
 // What a change makes of the saved state.
 function followSeen({kind, to}) {
-  return {entered: {listed: true, end: to}, left: {listed: false, end: null}, estimate: {listed: true, end: to}, alone: {alone: true}, other: {alone: false},
+  return {entered: {listed: true, end: to}, left: {listed: false, end: null, alone: null}, estimate: {listed: true, end: to}, alone: {alone: true}, other: {alone: false},
     leaves: {leaves: to, gone: false}, gone: {leaves: to, gone: true}}[kind];
 }
 // A package as it is saved when the visitor starts to follow it: everything that the file says now, so that the next change is one.
 const followNew = (vnr, view) => ({vnr, listed: view.listed, end: view.end, seen: view.date, since: followToday(), alone: view.alone, leaves: view.leaves, gone: view.gone});
-// Starts to follow the first of `vnrs` (a package and its earlier numbers) or, when one of them is followed, stops. Returns '' or why it could not: 'limit' or 'full'.
-function followSwitch(vnrs, view) {
+// Whether one of `vnrs` (a package and its earlier numbers) is followed; stops following it; and follows the first of them, unless one is followed already.
+// The last two return '' or why it could not: 'limit' or 'full'.
+const followHas = (items, vnrs) => items.some(x => vnrs.includes(x.vnr));
+function followStop(vnrs) {
+  const keep = x => !vnrs.includes(x.vnr);
+  return updateFollow(({items, pending}) => ({items: items.filter(keep), pending: pending.filter(keep)})).ok ? '' : 'full';
+}
+function followAdd(vnrs, view) {
   let why = '';
-  const keep = x => !vnrs.includes(x.vnr), result = updateFollow(({items, pending}) => {
-    if (!items.every(keep)) return {items: items.filter(keep), pending: pending.filter(keep)};
+  const result = updateFollow(({items, pending}) => {
+    if (followHas(items, vnrs)) return null;
     why = !view || !view.found ? 'full' : items.length >= FOLLOW_MAX ? 'limit' : '';
     return why ? null : {items: items.concat(followNew(vnrs[0], view)), pending};
   });

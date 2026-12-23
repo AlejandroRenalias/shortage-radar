@@ -35,6 +35,8 @@ from triage import exit_date, one_per_vnr
 
 V = 1
 GONE_DAYS = 365
+# The first day a package that was never on the list could be followed (My medicines).
+FOLLOWED_FROM = '2026-12-23'
 MIN_CODES = 500
 SAME_START = 5
 # A heading names this many substances in this many characters; above it, a section has the trade names.
@@ -328,17 +330,25 @@ def search_codes(pages, register_packs):
     return {'codes': sorted(pages), 'names': {name: largest(codes, pages) for name, codes in trade.items()}, 'substances': substances, 'packages': packages}
 
 
-def follow_rows(pages, register_packs):
-    """{number: [name, strength, pack size in English, in Finnish, ATC code, date of leaving the market or '', left, ends]} of every package on the pages, also under its
-    earlier numbers: what My medicines needs of a package that was never on the list. `left` is 1 when it has left, and 2 when no package of the medicine is on the market any more.
-    `ends` is the day from which none is, while that is still to come, else ''."""
+def follow_rows(pages, register_packs, day):
+    """{number: [name, strength, pack size in English, in Finnish, ATC code, date of leaving the market or '', left, ends]} of every package for people that can be followed or could be
+    since FOLLOWED_FROM, also under its earlier numbers: what My medicines needs of a package that was never on the list. `left` is 1 when it has left, and 2 when no package of the
+    medicine is on the market any more. It is None while the register does not settle it: a date that has passed with the market flag still on (as in a register copy from before the
+    date), a flag that is off without a date, or records that differ. `ends` is the day from which no package is on the market, while that is still to come, else ''."""
+    ended = {code for code, page in pages.items() if 'ends' in page and all('left' in p for p in packs_of(page))}
     rows = {}
-    for code, page in pages.items():
-        left = {p['vnr'] for p in page.get('gone', [])} | {p['vnr'] for p in packs_of(page) if 'left' in p}
-        ended = 'ends' in page and all(p['vnr'] in left for p in packs_of(page))
-        for p in packs_of(page) + page.get('gone', []):
-            strength = one(clean(x['strength']) for x in register_packs[p['vnr']]['products'])
-            rows[p['vnr']] = [p['name'], strength, *p['label'], code, p.get('leaves', ''), 0 if p['vnr'] not in left else 2 if ended else 1, '' if ended else page.get('ends', '')]
+    for vnr, pack in register_packs.items():
+        code = one(p['atc'] for p in pack['products'])
+        if vnr.startswith('#') or not code or not all(p['human'] for p in pack['products']):
+            continue
+        state, on = exit_state(pack, day)
+        page = pages.get(code, {'forms': []})
+        if state == 'left' and on < FOLLOWED_FROM and not any(p['vnr'] == vnr for p in packs_of(page) + page.get('gone', [])):
+            continue
+        settled = state or not any(r['exit'] for r in pack['records']) and one(r['market'] for r in pack['records']) == '1'
+        label = one((p['label']['en'], p['label']['fi']) for p in pack['products']) or ('', '')
+        rows[vnr] = [' / '.join(sorted({clean(p['name']) for p in pack['products']})), one(clean(p['strength']) for p in pack['products']), *label, code, on if state else '',
+                     None if not settled else 0 if state != 'left' else 2 if code in ended else 1, '' if code in ended else page.get('ends', '')]
     rows.update({number: rows[vnr] for number, vnr in owners(register_packs).items() if vnr in rows})
     return rows
 
@@ -389,7 +399,7 @@ def publish_pages(site, snapshots, meta, register_packs, notices, known, since, 
             unnamed = sorted({f['fi'] for page in pages.values() for f in page['forms'] if f['fi'] and not f['en']})
             if unnamed:
                 print(f'forms with no English name in form_names.py: {ascii(", ".join(unnamed))}')
-            return dict(codes, rows=follow_rows(pages, register_packs))
+            return dict(codes, rows=follow_rows(pages, register_packs, day))
     except Exception as error:
         why = ['error']
         print(f'::warning::Medicine pages by substance, error: {type(error).__name__}: {ascii(str(error))}')

@@ -44,13 +44,16 @@ function changeText(p) {
     alone: () => t.myChAlone(day), other: () => t.myChOther(day), leaves: () => t.myChLeaves(or(p.from), or(p.to)), gone: () => t.myGone(or(p.to))}[p.kind]();
 }
 const pendingOf = vnr => shownPending().filter(p => p.vnr === vnr);
-// The band of a box: [colour, words, the date, the date that the visitor saw before it, when the saved change is the one to this date]. Red: on the list. Black: the date of leaving the market of a package that is not on the list.
+// The date that the visitor saw before `date`, when the saved change of that kind is the one to `date`; and how it is shown.
+const before = (vnr, kind, date) => (pendingOf(vnr).find(p => p.kind === kind && p.to === date) || {}).from;
+const struck = date => date ? node('s', '', node('span', 'sr-only', `${copy[language].sbEarlier} `), shownDate(date)) : null;
+// The band of a box: [colour, words, the date, the date that the visitor saw before it]. Red: on the list. Black: the date of leaving the market of a package that is not on the list.
 function band(vnr) {
-  const t = copy[language], v = viewOf(vnr), before = (kind, date) => (pendingOf(vnr).find(p => p.kind === kind && p.to === date) || {}).from;
+  const t = copy[language], v = viewOf(vnr);
   if (!v || !v.found) return ['unknown', v === undefined ? t.myLoading : v === null ? t.myUnchecked : t.myNotFound];
   if (v.listed && statusOf(v.event) === 'soon') return ['soon', t.sbStarts, v.event.UnavailableFrom];
-  if (v.listed) return ['on', v.end && parsedDate(v.end).valueOf() < todayUTC() ? t.sbPassed : t.sbEnd, v.end || t.notKnown, before('estimate', v.end)];
-  return v.leaves ? ['go', v.gone ? t.myLeft : t.myLeaves, v.leaves, before('leaves', v.leaves)] : ['off', t.sbNot];
+  if (v.listed) return ['on', v.end && parsedDate(v.end).valueOf() < todayUTC() ? t.sbPassed : t.sbEnd, v.end || t.notKnown, before(vnr, 'estimate', v.end)];
+  return v.leaves ? ['go', v.gone ? t.myLeft : t.myLeaves, v.leaves, before(vnr, 'leaves', v.leaves)] : ['off', t.sbNot];
 }
 // The name, what the name does not say yet of the strength (nameWithStrength), and the pack size.
 function nameParts(vnr) { const e = factsOf(vnr), all = nameOf(vnr), name = (e && e.name) || all; return [name, all.startsWith(name) ? all.slice(name.length).trim() : '', e ? packText(e) : '']; }
@@ -62,9 +65,9 @@ function box(item) {
   const b = control('', `my-box my-${color}`, id, () => { opened = isOpen ? '' : item.vnr; focusId = id; render(); });
   b.setAttribute('aria-expanded', String(isOpen));
   // A package on the list that also leaves the market has both dates: the band is of the shortage.
-  const leaves = v && v.listed && v.leaves ? node('span', 'my-goes', `${v.gone ? t.myLeft : t.myLeaves} ${shownDate(v.leaves)}`) : null;
+  const old = struck(v && before(item.vnr, 'leaves', v.leaves)), leaves = v && v.listed && v.leaves ? node('span', 'my-goes', `${v.gone ? t.myLeft : t.myLeaves} `, old, old ? ' ' : '', shownDate(v.leaves)) : null;
   b.appendChild(node('span', 'my-what', pendingOf(item.vnr).length ? node('span', 'my-new', t.myNew) : null, nameNode(name), ...small.filter(Boolean).map(x => node('span', '', x)), leaves));
-  b.appendChild(node('span', 'my-band', node('span', '', words), was ? node('s', '', node('span', 'sr-only', `${t.sbEarlier} `), shownDate(was)) : null, date ? node('strong', '', shownDate(date)) : null));
+  b.appendChild(node('span', 'my-band', node('span', '', words), struck(was), date ? node('strong', '', shownDate(date)) : null));
   return b;
 }
 // A package that was on the list has its own page; one that never was opens the page of its medicine.
@@ -82,9 +85,10 @@ function sheet(item) {
     if (v.alone && !told('alone')) lines.push(t.sbAloneNow);
     if (pack && pack.ended) lines.push(`${t.sbEndedText} ${t.sbEndedAsk}`); else if (pack && pack.ends && v.leaves) lines.push(t.myEnds(dateText(pack.ends)));
   }
-  const spec = e ? [packText(e), e.Company].filter(Boolean).join(', ') : '', un = control(t.myUnfollow, 'my-act', '', () => onUnfollow(item.vnr));
+  const spec = e ? [packText(e), e.Company, t.mdVnr(item.vnr)].filter(Boolean).join(', ') : '', un = control(t.myUnfollow, 'my-act', `my-stop-${item.vnr}`, () => onUnfollow(item.vnr));
+  const open = e ? link(pageOf(item.vnr), t.myOpen, 'my-act') : null; if (open) open.setAttribute('id', `my-page-${item.vnr}`);
   un.setAttribute('aria-label', t.myUnfollowLabel(nameOf(item.vnr)));
-  return node('div', 'my-sheet', node('h2', '', nameOf(item.vnr)), spec ? node('p', 'my-spec', spec) : null, ...lines.map(x => node('p', '', x.endsWith('.') ? x : `${x}.`)), node('div', 'my-acts', e ? link(pageOf(item.vnr), t.myOpen, 'my-act') : null, un));
+  return node('div', 'my-sheet', node('h2', '', nameOf(item.vnr)), spec ? node('p', 'my-spec', spec) : null, ...lines.map(x => node('p', '', x.endsWith('.') ? x : `${x}.`)), node('div', 'my-acts', open, un));
 }
 // The changed packages come first. An open box is followed by its sheet, which the grid puts under the whole row.
 function boxes() {
@@ -146,6 +150,8 @@ function footSection() {
 function render() {
   const root = $('my'), t = copy[language];
   if (!root) return;
+  // What had the focus keeps it, also when the data files arrive or another tab changes the list.
+  const active = document.activeElement; if (!focusId && active && active.id && root.contains(active)) focusId = active.id;
   root.textContent = '';
   head();
   const parts = [];
@@ -193,12 +199,14 @@ function check() {
     sync();
   });
 }
-// Re-reads the list. A change from another tab, or the window getting focus again, redraws only when the saved list is different from what is shown.
+// Re-reads the list. A change from another tab, or the window getting focus again, redraws only when the saved list is different from what is shown. The data files are asked only for a
+// package that is new here: with two tabs of different builds each comparison would otherwise answer the other one, without end.
 function refresh() {
   const next = readFollow();
   if (followText(next.items, next.pending) + next.status === shownKey) return;
   memory = null; unsaved = false;
-  sync(); check();
+  sync();
+  if (saved.items.some(x => !views.has(x.vnr))) check();
 }
 if (typeof document !== 'undefined' && document.documentElement.dataset && document.documentElement.dataset.page === 'my') {
   saved = readFollow(); shownKey = followText(saved.items, saved.pending) + saved.status;
