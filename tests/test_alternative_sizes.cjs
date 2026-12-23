@@ -40,7 +40,7 @@ async function listPage(events, {lang = 'en', search = '', meta = KANTA} = {}) {
   const ctx = vm.createContext({Intl, Date, URL, URLSearchParams, setTimeout, clearTimeout, matchMedia: () => ({matches: false}), document, navigator: {language: lang},
     localStorage: {getItem: () => lang, setItem() {}}, fetch: () => Promise.resolve({ok: true, json: () => Promise.resolve({events, snapshot_date: day(0), source_metadata: meta})}),
     location: {search, href: 'http://x/shortages.html' + search}, history: {replaceState(_, __, url) { urls.push(url.search); }}});
-  vm.runInContext(['i18n.js', 'lib.js', 'shortages.js'].map(read).join('\n'), ctx);
+  vm.runInContext(['i18n.js', 'lib.js', 'words.js', 'shortages.js'].map(read).join('\n'), ctx);
   await new Promise(resolve => setTimeout(resolve, 20));
   const html = () => get('list').innerHTML.replace(/ /g, ' ');
   const cell = vnr => {

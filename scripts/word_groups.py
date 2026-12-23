@@ -21,7 +21,7 @@ CODE = re.compile(r'[A-Z](\d\d([A-Z]([A-Z](\d\d)?)?)?)?')
 
 
 def key(text):
-    """A word as the search compares it (wordKey in site/patient.js): lower case, no accents or apostrophes, one space for spaces and hyphens."""
+    """A word as the search compares it (wordKey in site/words.js): lower case, no accents or apostrophes, one space for spaces and hyphens."""
     plain = ''.join(c for c in unicodedata.normalize('NFD', text.lower()) if not '\u0300' <= c <= '\u036f')
     return ' '.join(re.sub(r"[’'`´]", '', plain).replace('-', ' ').split())
 
@@ -73,8 +73,9 @@ def tell_apart(rows, medicines, pages):
 def build(groups, pages, meta):
     """The document of site/words.json. A medicine is a page with a package on the market: [code, Finnish name, English name, trade name in brackets,
     1 when the English name is missing, 2 when the Finnish one is, packages on the shortage list, packages, and what tells it from a medicine with the same name
-    in its group (tell_apart)]. A group without medicines is left out."""
-    medicines, place, out = [], {}, []
+    in its group (tell_apart)]. `names` has the trade names of a medicine of a code with two uses: {place: [the beginning of its names, [beginnings of the names left out]]}.
+    A group without medicines is left out."""
+    medicines, place, names, out = [], {}, {}, []
     for group in groups:
         rows = []
         for code in sorted(pages):
@@ -86,12 +87,14 @@ def build(groups, pages, meta):
                 page, place[code, only, without] = pages[code], len(medicines)
                 medicines.append([code, page['fi'], page['en'], only or page['brand'], 1 if page['finnish'] else 2 if page['english'] else 0,
                                   sum('on' in p for p in packs), len(packs)])
+                if only or without:
+                    names[str(place[code, only, without])] = [only, list(without)]
             rows.append(place[code, only, without])
         if rows:
             tell_apart(rows, medicines, pages)
             out.append({'id': group['id'], 'fi': group['fi']['title'], 'en': group['en']['title'], 'fi_words': group['fi']['words'],
                         'en_words': group['en']['words'], 'rows': rows})
-    return dict({'v': V}, **{k: meta[k] for k in META_KEYS}, medicines=medicines, groups=out)
+    return dict({'v': V}, **{k: meta[k] for k in META_KEYS}, medicines=medicines, names=names, groups=out)
 
 
 def publish_words(site, meta):

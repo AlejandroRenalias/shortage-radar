@@ -64,7 +64,7 @@ test('the list note of the pages with cards holds each safety statement once, in
 });
 
 async function listPage(events, lang = 'en') {
-  const [ctx, get] = env(['shortages.js'], lang, {events, snapshot_date: day(0), generated_at: 'x', source_metadata: {}});
+  const [ctx, get] = env(['words.js', 'shortages.js'], lang, {events, snapshot_date: day(0), generated_at: 'x', source_metadata: {}});
   await new Promise(resolve => setTimeout(resolve, 20));
   return [ctx, get];
 }
@@ -106,7 +106,7 @@ function oldPage(files, current, cached = {}) {
   const fetch = url => url === 'current.json' && current ? Promise.resolve({ok: true, json: () => Promise.resolve(current)}) : new Promise(() => {});
   const ctx = vm.createContext({Intl, Date, URL, URLSearchParams, setTimeout, clearTimeout, matchMedia: () => ({matches: false}), document, navigator: {language: 'en'},
     localStorage: {getItem: () => 'en', setItem() {}}, fetch, location: {search: '', href: 'http://x/shortages.html'}, history: {replaceState() {}}});
-  vm.runInContext(['i18n.js', 'lib.js', ...files].map(source).join('\n'), ctx);
+  vm.runInContext(['i18n.js', 'lib.js', 'words.js', ...files].map(source).join('\n'), ctx);
   return [ctx, get, inserted];
 }
 
@@ -182,7 +182,7 @@ test('new page and kept lib.js: the note of the page is shown, with the passed-s
 
 test('search results ask the pharmacy, give the source and speak of past listings once, however many rows', () => {
   for (const lang of ['en', 'fi']) {
-    const [ctx] = env(['patient.js'], lang);
+    const [ctx] = env(['words.js', 'boxes.js', 'patient.js'], lang);
     run(ctx, `snapshotDate='${day(0)}'`);
     ctx.items = [notice('111111'), notice('222222', PASSED), notice('333333', PASSED)].map(e => ({state: 'shortage', e}))
       .concat(['444444', '555555'].map(v => ({state: 'notlisted', e: notice(v, {removed_on: day(-1), last_seen: day(-2)})})));

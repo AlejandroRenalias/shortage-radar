@@ -203,6 +203,9 @@ function labelMatch(e, parsed) {
   return null;
 }
 const labelMatches = (e, parsed) => labelMatch(e, parsed) !== null;
+// Whether a trade name is `head` or begins with it as whole words: "Marevan Forte" and "Burana-Caps" begin with "Marevan" and "Burana", "Buranagel" does not. Names that share it are of one
+// medicine only when they also share the ATC code.
+const nameStarts = (name, head) => { const n = fold(name), h = fold(head); return n === h || (n.startsWith(h) && /^[\s-]/.test(n.slice(h.length))); };
 // How many mistakes a typed word may have: none for short words, one for 5-7 letters, two from 8.
 const typoLimit = word => word.length >= 8 ? 2 : word.length >= 5 ? 1 : 0;
 const nameWords = new WeakMap(), closeCache = new Map();
@@ -953,6 +956,15 @@ function followPack(shard, vnr) {
   const [name, strength, en, fi, atc, leaves, left, ends] = row;
   return [name, strength, en, fi, atc].every(x => typeof x === 'string') && name !== '' && atc !== '' && [leaves, ends].every(x => x === '' || fwDate(x)) && (left === 0 || (left === null && leaves === '') || ([1, 2].includes(left) && leaves !== ''))
     ? {name, strength, label: {en, fi}, atc, leaves: leaves || null, gone: left === null ? null : left > 0, ends: ends || null, ended: left === 2} : null;
+}
+// The band of a followed package: [colour, words, date, what the date is ('estimate' or 'leaves')]. Red: on the list. Amber: on the list, starts later. Black: the date of leaving the market of a
+// package that is not on the list.
+function followBand(v) {
+  const t = copy[language];
+  if (!v || !v.found) return ['unknown', v === undefined ? t.myLoading : v === null ? t.myUnchecked : t.myNotFound];
+  if (v.listed && statusOf(v.event) === 'soon') return ['soon', t.sbStarts, v.event.UnavailableFrom];
+  if (v.listed) return ['on', v.end && parsedDate(v.end).valueOf() < todayUTC() ? t.sbPassed : t.sbEnd, v.end || t.notKnown, 'estimate'];
+  return v.leaves ? ['go', v.gone ? t.myLeft : t.myLeaves, v.leaves, 'leaves'] : ['off', t.sbNot];
 }
 // The changes between the saved state of a followed package and what the file says now, at most one of each part (fwPart). What either side does not know is not a change.
 // The other interchangeable packages are told only of a package that was on the list when it was last seen and is on it now: `alone` is not known of others.

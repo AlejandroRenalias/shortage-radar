@@ -796,5 +796,101 @@
     "kind": "button",
     "text": "syanokobalamiini",
     "reason": "The word \"sydän\" (heart) was taken for a mistyped medicine name. It now gives a choice between the groups of heart medicines."
+  },
+  {
+    "page": "index.html*",
+    "kind": "button",
+    "text": "Search",
+    "reason": "The button beside the field now adds the typed medicine to the boxes of this device, and its text is \"Add\" (Finnish \"Lisää\"). The search answers while the visitor types, as before, and the button also shows the answer."
+  },
+  {
+    "page": "index.html*",
+    "kind": "button",
+    "text": "Hae",
+    "reason": "The button beside the field now adds the typed medicine to the boxes of this device, and its text is \"Add\" (Finnish \"Lisää\"). The search answers while the visitor types, as before, and the button also shows the answer."
+  },
+  {
+    "page": "index.html*",
+    "kind": "field",
+    "text": "Medicine name",
+    "reason": "The same field is now labelled \"Add a medicine\" (Finnish \"Lisää lääke\")."
+  },
+  {
+    "page": "index.html*",
+    "kind": "field",
+    "text": "Lääkkeen nimi",
+    "reason": "The same field is now labelled \"Add a medicine\" (Finnish \"Lisää lääke\")."
+  },
+  {
+    "page": "index.html?q=*",
+    "kind": "button",
+    "text": "Show more",
+    "reason": "A name is answered with one box for all its packages in place of one card or row for each, so the answer fits without the button. The button stays for an answer with more than six boxes."
+  },
+  {
+    "page": "index.html?q=*",
+    "kind": "button",
+    "text": "Näytä lisää",
+    "reason": "A name is answered with one box for all its packages in place of one card or row for each, so the answer fits without the button. The button stays for an answer with more than six boxes."
+  },
+  {
+    "page": "index.html?q=*",
+    "kind": "warning",
+    "text": "Not on Fimea’s list now.",
+    "reason": "The box of the medicine says \"Not on the list\", and the note under the boxes says that this does not mean that a pharmacy has it."
+  },
+  {
+    "page": "index.html?q=*",
+    "kind": "warning",
+    "text": "Ei Fimean listalla nyt.",
+    "reason": "The box of the medicine says \"Not on the list\", and the note under the boxes says that this does not mean that a pharmacy has it."
+  },
+  {
+    "page": "index.html*",
+    "kind": "warning",
+    "text": "Reported shortage",
+    "reason": "This status was on the rows of the latest shortages, which left the home page, and on the search cards, which are now boxes. A box says how many packages are on the list, for example \"3 of 5 on the list\", with the dates of each strength."
+  },
+  {
+    "page": "index.html*",
+    "kind": "warning",
+    "text": "Ilmoitettu häiriö",
+    "reason": "This status was on the rows of the latest shortages, which left the home page, and on the search cards, which are now boxes. A box says how many packages are on the list, for example \"3 of 5 on the list\", with the dates of each strength."
+  },
+  {
+    "page": "index.html*",
+    "kind": "warning",
+    "text": "Packages added to the list.",
+    "reason": "These notes explained the two numbers of the week, which left the home page. The numbers and their notes are on the page for professionals, and the daily briefing has the packages that came and left."
+  },
+  {
+    "page": "index.html*",
+    "kind": "warning",
+    "text": "Listalle lisätyt pakkaukset.",
+    "reason": "These notes explained the two numbers of the week, which left the home page. The numbers and their notes are on the page for professionals, and the daily briefing has the packages that came and left."
+  },
+  {
+    "page": "index.html*",
+    "kind": "warning",
+    "text": "Packages removed from the list. This does not show that supply returned.*",
+    "reason": "These notes explained the two numbers of the week, which left the home page. The numbers and their notes are on the page for professionals, and the daily briefing has the packages that came and left."
+  },
+  {
+    "page": "index.html*",
+    "kind": "warning",
+    "text": "Listalta poistuneet pakkaukset. Tämä ei osoita, että saatavuus on palautunut.*",
+    "reason": "These notes explained the two numbers of the week, which left the home page. The numbers and their notes are on the page for professionals, and the daily briefing has the packages that came and left."
+  },
+  {
+    "page": "about.html*",
+    "kind": "warning",
+    "text": "The site code adds no tracking, analytics, ads or cookies. The main address, shortage-radar.pages.dev, is hosted on Cloudflare Pages, and a copy is on GitHub Pages. So Cloudflare (main address) or GitHub (copy) receives the usual technical data of each page request, such as your IP address. On the main address, Cloudflare also adds a visit counter, Cloudflare Web Analytics. It counts visits, for example the pages viewed. Cloudflare states that it uses no cookies or other browser storage to count visits and collects no personal data of visitors. The copy on GitHub Pages has no such counter. On the main address, your browser may send Cloudflare technical reports about failed requests. Your language choice and the list of packages you follow are stored in your browser. If you follow packages, your browser asks the site host for public package data files based on that list. A search link that you open or reload contains the search text, so the host receives it.",
+    "reason": "The same text now also names the medicines that a visitor adds on the home page, among what is stored in the browser."
+  },
+  {
+    "page": "about.html*",
+    "kind": "warning",
+    "text": "Sivuston oma koodi ei lisää seurantaa, analytiikkaa, mainoksia tai evästeitä. Pääosoite shortage-radar.pages.dev toimii Cloudflare Pages -palvelussa, ja sivustosta on kopio GitHub Pages -palvelussa. Siksi Cloudflare (pääosoite) tai GitHub (kopio) saa jokaisesta sivupyynnöstä tavanomaiset tekniset tiedot, kuten IP-osoitteesi. Pääosoitteella Cloudflare lisää sivuille myös kävijälaskurin, Cloudflare Web Analyticsin. Se laskee käyntejä, esimerkiksi katsottuja sivuja. Cloudflare ilmoittaa, ettei se käytä evästeitä eikä muuta selaimen tallennustilaa käyntien laskemiseen eikä kerää kävijöiden henkilötietoja. GitHub Pagesin kopiossa ei ole tällaista laskuria. Kun käytät pääosoitetta, selaimesi voi lähettää Cloudflarelle teknisiä raportteja epäonnistuneista verkkopyynnöistä. Kielivalintasi ja seuraamiesi pakkausten lista tallennetaan selaimeesi. Jos seuraat pakkauksia, selaimesi pyytää sivuston palvelimelta julkisia pakkaustietotiedostoja listan perusteella. Avaamasi tai uudelleen lataamasi hakulinkki sisältää hakutekstin, joten palvelin saa sen.",
+    "reason": "The same text now also names the medicines that a visitor adds on the home page, among what is stored in the browser."
   }
 ]

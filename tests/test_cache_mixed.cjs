@@ -5,6 +5,8 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 const read = name => fs.readFileSync('site/' + name, 'utf8');
+// The scripts that a page loads before its own one (scripts/pages.py).
+const NEEDS = {'patient.js': ['words.js', 'boxes.js'], 'shortages.js': ['words.js'], 'my.js': ['boxes.js'], 'stress.js': ['map.js'], 'briefing.js': ['research.js']};
 function load(scripts, {search = '', page = '', files = {}, shared = s => s} = {}) {
   const elements = {};
   const get = id => elements[id] ||= {textContent: '', innerHTML: '', hidden: true, href: '', value: '', checked: false, open: false, clientWidth: 400, dataset: {}, parentElement: {},
@@ -16,7 +18,7 @@ function load(scripts, {search = '', page = '', files = {}, shared = s => s} = {
   const env = vm.createContext({Intl, Date, URLSearchParams, URL, setTimeout, clearTimeout, requestAnimationFrame: f => f(), addEventListener() {}, matchMedia: () => ({matches: false}), document,
     navigator: {language: 'en'}, localStorage: {getItem: () => null, setItem() {}}, fetch, location: {search, href: 'https://example.test/page' + search}, history: {replaceState() {}}, window: {addEventListener() {}}});
   vm.runInContext([read('i18n.js'), shared(read('lib.js'))].join('\n'), env);
-  const run = () => vm.runInContext(scripts.map(read).join('\n'), env);
+  const run = () => vm.runInContext(scripts.flatMap(x => [...(NEEDS[x] || []), x]).map(read).join('\n'), env);
   return {env, get, document, run};
 }
 const settle = () => new Promise(resolve => setTimeout(resolve, 30));
@@ -57,7 +59,7 @@ test('D6: shared set-up alone does not mark a page ready', () => {
 test('D6: every page script marks its page ready when it starts', async () => {
   for (const [script, name] of [['patient.js', 'index'], ['home.js', 'professionals'], ['shortages.js', 'shortages'], ['trends.js', 'trends'], ['medicine.js', 'medicine'], ['medicines.js', 'medicines'],
     ['group.js', 'group'], ['substance.js', 'substance'], ['my.js', 'my'], ['research.js', 'research'], ['map.js', 'map'], ['stress.js', 'stress'], ['briefing.js', 'briefing'], ['about.js', 'about'], ['critical.js', 'critical'], ['common.js', '404']]) {
-    const page = load([...({'stress.js': ['map.js'], 'briefing.js': ['research.js']}[script] || []), script], {page: name});
+    const page = load([script], {page: name});
     const get = page.document.getElementById;
     if (script === 'critical.js') page.document.getElementById = id => id === 'eu-q' ? null : get(id);
     page.run(); await settle();
@@ -102,14 +104,9 @@ test('D5: the week panel closes with the count of week.json itself, and files of
   for (const id of ['week-window', 'history-note', 'new-crit-method']) assert.notEqual(get(id).textContent, en.mixedBuild, id);
 });
 
-test('D5: the home page and the professional page show no week counts of another build', async () => {
+test('D5: the professional page shows no week counts of another build', async () => {
   for (const w of [old.week, fresh.week]) {
     const mixed = w === old.week;
-    const home = await open('patient.js', {page: 'index', files: {'summary.json': fresh.summary, 'week.json': w, 'current.json': {...meta(NEW, '2026-12-02'), events: []}, 'removed.json': {...meta(NEW, '2026-12-02'), events: []}}});
-    assert.equal(home.get('pt-week-new').textContent, mixed ? '' : '31');
-    assert.equal(home.get('pt-week-left').textContent, mixed ? '' : '41');
-    assert.equal(home.get('pt-week-since').textContent === en.mixedBuild, mixed);
-    assert.equal(home.get('pt-week-list').hidden, mixed);
     const pros = load(['home.js'], {page: 'professionals', files: {'summary.json': fresh.summary, 'week.json': w}});
     pros.get('hero-line').dataset = {count: '1', soon: '0'};
     pros.run(); await settle();
@@ -119,14 +116,14 @@ test('D5: the home page and the professional page show no week counts of another
   }
 });
 
-test('the packages that left on their estimated end date are named under "Left the list" on all three pages', async () => {
+test('the packages that left on their estimated end date are named under "Left the list"', async () => {
   const open_ = async (scripts, options) => { const page = load(scripts, options); if (options.page === 'professionals') page.get('hero-line').dataset = {count: '1', soon: '0'}; page.run(); await settle(); return page; };
   const lists = {'current.json': {...meta(NEW, '2026-12-02'), events: []}, 'removed.json': {...meta(NEW, '2026-12-02'), events: []}};
   // An older week file has no such number, and a number above the total is not shown.
   for (const [value, text] of [[30, '30 of them were still listed'], [1, '1 of them was still listed'], [0, ''], [undefined, ''], [42, ''], ['30', '']]) {
     const files = {'summary.json': fresh.summary, 'week.json': {...fresh.week, left_on_end: value}, ...lists};
-    const home = await open_(['patient.js'], {page: 'index', files}), pros = await open_(['home.js'], {page: 'professionals', files});
-    for (const shown of [home.get('pt-week-note').textContent, pros.get('facts').innerHTML]) {
+    const pros = await open_(['home.js'], {page: 'professionals', files});
+    for (const shown of [pros.get('facts').innerHTML]) {
       assert.ok(shown.includes('This does not show that supply returned.'), shown);
       assert.equal(shown.includes('estimated end date'), text !== '', `${value}: ${shown}`);
       assert.ok(shown.includes(text));
@@ -191,20 +188,17 @@ test('D6: with an older lib.js kept by the browser, the home search shows the lo
   assert.equal(page.get('pt-results').innerHTML, '');
 });
 
-test('a home page kept from before has no week note: the new script still answers the search and keeps the removed-supply explanation', async () => {
+test('a home page kept from before has no place for the boxes: the new script still answers the search', async () => {
   const page = load(['patient.js'], {page: 'index', search: '?q=lixiana',
     files: {'summary.json': fresh.summary, 'week.json': fresh.week, 'current.json': listFile(NEW, [notice()]), 'removed.json': listFile(NEW, []), 'names.json': {names: [], substances: []}}});
   const get = page.document.getElementById;
-  // Such a page has none of the newer elements either: no week note, no week numbers, no block of the latest shortages.
-  page.document.getElementById = id => ['pt-week-note', 'pt-week-new', 'pt-week-left', 'pt-week-list', 'pt-latest', 'pt-latest-rows'].includes(id) ? null : get(id);
+  page.document.getElementById = id => ['pt-boxes', 'pt-said'].includes(id) ? null : get(id);
   page.get('loading').hidden = false;
   page.run(); await settle();
   assert.equal(page.document.documentElement.dataset.appReady, 'true');
   assert.ok(page.get('pt-results').innerHTML.includes(en.ptShortage), page.get('pt-results').innerHTML);
   assert.equal(page.get('loading').hidden, true);
   assert.equal(page.get('load-error').hidden, true);
-  assert.equal(page.get('pt-week').hidden, false);
-  assert.equal(page.get('pt-week-facts').textContent, `${en.factNew}: 31. ${en.factLeft}: 41. ${en.factLeftNote}`);
 });
 
 test('the new text is in English and Finnish', () => {

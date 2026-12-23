@@ -41,7 +41,7 @@ const ITEMS = {listed: {state: 'shortage', e: LISTED}, upcoming: {state: 'shorta
 
 test('search results keep every sentence, link only where a medicine page exists, and say the shared sentence once', () => {
   for (const lang of ['en', 'fi']) {
-    const [ctx] = env(['patient.js'], lang);
+    const [ctx] = env(['words.js', 'boxes.js', 'patient.js'], lang);
     run(ctx, "snapshotDate='2026-11-30'");
     ctx.items = ITEMS;
     for (const state of Object.keys(ITEMS)) {

@@ -71,7 +71,7 @@ const gone = [
 // A trade name is "Name|strength|strength", as scripts/build.py writes it.
 const index = {names: ['Burana|400 mg|600 mg', 'Burana Comp', 'Buranagel|50 mg/g', 'Lantus|100 U/ml', 'Panadol|125 mg|250 mg|500 mg', 'Panadol Forte|500 mg', 'Äkkiä'], substances: ['Hyoscyamine sulfate', 'Ibuprofen', 'Insulin glargine', 'Paracetamol', 'Galantamine', 'parasetamoli']};
 function patientEnv() {
-  const [env, get] = pageEnv(['patient.js']);
+  const [env, get] = pageEnv(['words.js', 'boxes.js', 'patient.js']);
   vm.runInContext("snapshotDate='2026-11-25'", env);
   return [env, get];
 }
@@ -237,7 +237,7 @@ test('a label that is in the register is never called absent: "Panadol 500 mg" h
 
 test('without names.json the shortage cards still show, with a note that name search is limited; a later success clears it', async () => {
   let fail = true;
-  const [env, get] = pageEnv(['patient.js'], url => url === 'names.json' ? (fail ? Promise.resolve({ok: false, status: 503, json: () => Promise.reject(Error('503'))}) : Promise.resolve({ok: true, json: () => Promise.resolve(rindex)})) : new Promise(() => {}));
+  const [env, get] = pageEnv(['words.js', 'boxes.js', 'patient.js'], url => url === 'boxes.json' ? Promise.reject(Error('boxes.json')) : url === 'names.json' ? (fail ? Promise.resolve({ok: false, status: 503, json: () => Promise.reject(Error('503'))}) : Promise.resolve({ok: true, json: () => Promise.resolve(rindex)})) : new Promise(() => {}));
   vm.runInContext(`snapshotDate='2026-11-25'; currentRows=${JSON.stringify(rnow)}; pastRows=[]; query='buranagel'; ensureNames();`, env);
   await new Promise(r => setTimeout(r, 20));
   let html = get('pt-results').innerHTML.replace(/<[^>]+>/g, ' ').replace(/ /g, ' ');
@@ -1392,7 +1392,7 @@ async function listPage(search, {failRemoved = false, lang = 'en', gate = null, 
   const root = {dataset:{}, classList:{remove(){}}};
   const document = {getElementById:get, documentElement:root, querySelector:() => ({checked:false, value:''}), querySelectorAll:() => []};
   const env = vm.createContext({Intl, Date, URLSearchParams, matchMedia:() => ({matches:false}), document, navigator:{language:lang}, localStorage:{getItem:() => lang, setItem(){}}, fetch, location:{search}, history:{replaceState(){}}, URL, setTimeout, clearTimeout});
-  vm.runInContext(shared + '\n' + read('shortages.js'), env);
+  vm.runInContext(shared + '\n' + read('words.js') + '\n' + read('shortages.js'), env);
   const settle = async () => { for (let i = 0; i < 8; i++) await new Promise(resolve => setTimeout(resolve, 0)); };
   await settle();
   if (after) { await after(get); await settle(); }
@@ -1437,11 +1437,11 @@ test('Finnish and English names find past packages (Elvanse, Ozempic, parasetamo
 
 test('the earlier packages are read only when the current list has no match', async () => {
   const hit = await listPage('?q=burana');
-  assert.deepEqual(hit.requested, ['current.json']);
+  assert.deepEqual(hit.requested, ['current.json', 'words.json']);
   assert.match(hit.list, /Buranagel/);
   assert.equal(hit.count, '1 package');
   const miss = await listPage('?q=elvanse');
-  assert.deepEqual(miss.requested, ['current.json', 'removed.json']);
+  assert.deepEqual(miss.requested, ['current.json', 'words.json', 'removed.json']);
   assert.match(miss.list, /Elvanse[\s\S]*Earlier on the list: last seen 15 Sep 2026 \(capture\)/);
   assert.equal(miss.count, 'Not on the list now. 1 package was on it earlier.');
   // Packages that left the list carry the line that leaving the list does not show that supply returned; a current match does not need it.
@@ -1460,7 +1460,7 @@ test('Finnish names fall back to earlier packages in Finnish', async () => {
   assert.equal(page.count, 'Ei listalla nyt. 1 pakkaus oli listalla aiemmin.');
   const ibu = await listPage('?q=ibuprofeeni', {lang:'fi'});
   assert.match(ibu.list, /Buranagel/);
-  assert.deepEqual(ibu.requested, ['current.json']);
+  assert.deepEqual(ibu.requested, ['current.json', 'words.json']);
 });
 
 test('the empty state keeps "not on the list" apart from "not available" and survives a failed load', async () => {
@@ -1504,7 +1504,7 @@ test('nothing is answered, and the archive is not read, while current.json is st
   assert.equal(early.count, '');
   release();
   await early.settle();
-  assert.deepEqual(early.requested, ['current.json']);
+  assert.deepEqual(early.requested, ['current.json', 'words.json']);
   assert.match(early.get('list').innerHTML, /Buranagel/);
   assert.doesNotMatch(early.get('list').innerHTML, /Ibutabs|Earlier on the list/);
   assert.equal(early.get('search').value, 'ibuprofeeni');
@@ -1515,7 +1515,7 @@ test('a search that a filter limits says so, keeps the query and offers to clear
   assert.match(page.list, /No package on the current list matches this search with these filters\./);
   assert.match(page.list, /id="clear-inline">Clear filters</);
   assert.doesNotMatch(page.list, /No match on the current list for this search\./);
-  assert.deepEqual(page.requested, ['current.json']);
+  assert.deepEqual(page.requested, ['current.json', 'words.json']);
   assert.equal(page.get('search').value, 'burana');
   const fi = await listPage('?q=burana&status=soon', {lang:'fi'});
   assert.match(fi.list, /Nykyisellä listalla ei ole tähän hakuun sopivaa pakkausta näillä suodattimilla\./);
@@ -1669,7 +1669,7 @@ test('an unknown medicine address shows a helpful state, and the copy of both la
 });
 
 test('search results open the medicine page when the build made one, else the package page; past shortages keep working', () => {
-  const [env] = pageEnv(['shortages.js']);
+  const [env] = pageEnv(['words.js', 'shortages.js']);
   vm.runInContext("language='en'", env);
   const paged = mdEvent('111111', {medicine_page: 'm0123456789ab'}), plain = mdEvent('333333');
   const now = Date.UTC(2026, 10, 24);
@@ -1980,27 +1980,19 @@ test('the third count is named as all listed notices, including starts after two
   assert.match(html, /id="strip-asof" data-asof="2026-11-24">Counts are as of 24 Nov 2026\./);
 });
 
-test('home status line and week facts show the numbers of summary.json and week.json, in English and Finnish', () => {
-  const [env, get] = pageEnv(['patient.js']);
-  const week = {from: '2026-11-23', to: '2026-11-30', new: 56, left: 41};
-  vm.runInContext(`summary=${JSON.stringify({short_now: 736, expected_soon: 36})}; week=${JSON.stringify(week)}; renderExtra();`, env);
+test('the home status line shows the numbers of summary.json, in English and Finnish', () => {
+  const [env, get] = pageEnv(['words.js', 'boxes.js', 'patient.js']);
+  vm.runInContext(`summary=${JSON.stringify({short_now: 736, expected_soon: 36})}; renderExtra();`, env);
   assert.equal(withoutTags(get('pt-count').innerHTML), 'Fimea’s list: 736 packages with a reported shortage now, 36 more expected to start within 2 weeks.');
   // The two numbers are marked in the sentence, each with the word after it; the words are those of the string.
   assert.deepEqual([...get('pt-count').innerHTML.matchAll(/<b class="(\w+)">([^<]+)<\/b>/g)].map(m => [m[1], m[2]]), [['short', '736 packages'], ['soon', '36 more']]);
-  assert.equal(get('pt-week').hidden, false);
-  assert.equal(get('pt-week-since').textContent, 'Since 23 Nov 2026');
-  assert.deepEqual([get('pt-week-new').textContent, get('pt-week-left').textContent, get('pt-week-list').hidden], ['56', '41', false]);
   vm.runInContext("language='fi'; renderExtra();", env);
   assert.match(withoutTags(get('pt-count').innerHTML), /736 pakkauksella.*36 lisää/);
-  assert.match(get('pt-week-since').textContent, /23\.11\.2026/);
-  // No week.json: the week block stays hidden.
-  vm.runInContext("week=null; renderExtra();", env);
-  assert.equal(get('pt-week').hidden, true);
 });
 
 test('home status numbers equal summary.json when it is built', { skip: !fs.existsSync('site/summary.json') }, () => {
   const s = JSON.parse(fs.readFileSync('site/summary.json', 'utf8'));
-  const [env, get] = pageEnv(['patient.js']);
+  const [env, get] = pageEnv(['words.js', 'boxes.js', 'patient.js']);
   vm.runInContext(`summary=${JSON.stringify(s)}; renderExtra();`, env);
   assert.ok(withoutTags(get('pt-count').innerHTML).includes(numberOf(s.short_now)) && (!s.expected_soon || withoutTags(get('pt-count').innerHTML).includes(numberOf(s.expected_soon))));
   const html = fs.readFileSync('site/index.html', 'utf8');
@@ -2014,7 +2006,7 @@ function indexEnv(fetchImpl) {
   const get = id => elements[id] ||= {textContent:'', innerHTML:'', hidden:true, href:'', value:'', clientWidth:400, dataset:{}, addEventListener(){}, setAttribute(){}, scrollIntoView(){}, classList:{toggle(){}}};
   const document = {getElementById:get, documentElement:{dataset:{page:'index'}, classList:{remove(){}, add(){}}}, querySelector:()=>({}), querySelectorAll:()=>[]};
   const env = vm.createContext({Intl, Date, URLSearchParams, matchMedia: () => ({matches: false}), window: {addEventListener() {}}, document, navigator:{language:'en'}, localStorage:{getItem:()=>null,setItem(){}}, fetch:(url)=>fetchImpl(url), location:{search:'', href:'https://example.test/index.html'}, history:{replaceState(){}}});
-  vm.runInContext(shared + '\n' + read('patient.js'), env);
+  vm.runInContext(shared + '\n' + read('words.js') + '\n' + read('boxes.js') + '\n' + read('patient.js'), env);
   return [env, get];
 }
 const settle = async () => { for (let i = 0; i < 50; i++) await new Promise(resolve => setImmediate(resolve)); };
@@ -2032,15 +2024,6 @@ test('the home status card is filled from summary.json, and the numbers equal th
   assert.equal(get('pt-status').hidden, false);
 });
 
-test('week.json failing: the card shows the count and no week block', { skip: !fs.existsSync('site/summary.json') }, async () => {
-  const fromSite = url => url !== 'week.json' && fs.existsSync('site/' + url) ? reply(JSON.parse(fs.readFileSync('site/' + url, 'utf8'))) : reply(null, false);
-  const [env, get] = indexEnv(fromSite);
-  await settle();
-  assert.equal(get('pt-status').hidden, false);
-  assert.notEqual(get('pt-count').innerHTML, '');
-  assert.equal(get('pt-week').hidden, true);
-});
-
 test('with current.json and summary.json both failing, the status card shows no count and is hidden', async () => {
   const failing = url => url === 'current.json' || url === 'summary.json' ? reply(null, false) : reply({events: [], snapshot_date: '2026-11-30', last_checked: '2026-11-30', source_metadata: {}, names: [], substances: []});
   const [env, get] = indexEnv(failing);
@@ -2051,7 +2034,7 @@ test('with current.json and summary.json both failing, the status card shows no 
 });
 
 test('a search hides the extra home content and the answer cards still draw', async () => {
-  const [env, get] = pageEnv(['patient.js']);
+  const [env, get] = pageEnv(['words.js', 'boxes.js', 'patient.js']);
   const section = {classList: {on: false, toggle(name, on) { this.on = on; }}};
   get('pt-page'); Object.assign(get('pt-page'), section);
   vm.runInContext(`snapshotDate='2026-11-25'; currentRows=${JSON.stringify(names)}; pastRows=[]; registerNames=${JSON.stringify(index)}; query='buranagel'; render();`, env);

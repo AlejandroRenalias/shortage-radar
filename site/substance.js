@@ -4,6 +4,8 @@
 const sbParam = (search, name, size) => { try { return (new URLSearchParams(search).get(name) || '').trim().slice(0, size); } catch (_) { return ''; } };
 const sbCode = search => sbParam(search, 'atc', 10).toUpperCase();
 const sbValidCode = code => /^[A-Z][0-9]{2}([A-Z]([A-Z]([0-9]{2})?)?)?$/.test(code);
+// #name=Concerta&strength=18 mg: the box that the visitor came from. What follows # is not sent to the host.
+let sbBox = {name: '', strength: ''};
 let sbAtc = '', sbVnr = '', sbDoc = null, sbReady = false;   // sbReady: the one request has settled; nothing is shown before
 
 // ---- The file. Anything that does not fit withholds the page, so that no status is ever guessed from a missing field.
@@ -76,7 +78,8 @@ function sbAlone(packs) {
   for (const p of packs) if (p.alone !== undefined) { if (!dates.has(p.alone)) dates.set(p.alone, new Set()); dates.get(p.alone).add(p.name); }
   return [...dates].map(([day, names]) => `<p class="sp-alone">${esc(`${packs.every(p => p.alone === day) ? '' : `${[...names].join(', ')}: `}${day ? t.sbAlone(sbShort(day)) : t.sbAloneNow}`)}</p>`).join('');
 }
-function sbStrength(s, days, open) {
+function sbStrength(s0, days, open) {
+  const s = sbBox.name ? {...s0, packs: [...s0.packs.filter(sbOwn), ...s0.packs.filter(p => !sbOwn(p))]} : s0;
   const t = copy[language], on = s.packs.filter(p => p.on).length, all = s.packs.length, same = p => JSON.stringify([p.name, p.label]), twin = p => s.packs.filter(x => same(x) === same(p)).length > 1;
   const squares = s.packs.map(p => `<i class="${p.on === 1 ? 'mm-on' : p.on === 2 ? 'mm-soon' : 'mm-off'}"></i>`).join('');
   return `<details class="sp-strength"${open ? ' open' : ''}><summary><strong>${esc(s.strength ? strengthText(s) : t.sbNoStrength)}</strong><span class="sp-squares" aria-hidden="true">${squares}</span><span class="sp-n">${esc(t.mmOf(numberText(on), numberText(all)))}<span class="sr-only"> ${esc(t.sbOnList)}</span></span></summary>`
@@ -89,8 +92,15 @@ function sbEnds(page) {
   const t = copy[language], packs = sbPacks(page), coming = packs.some(p => !p.left), day = dateText(page.ends), text = coming ? t.sbEndsText : packs.length ? t.sbEndedText : '';
   return `<section class="pg-panel sp-ends"><h2>${esc(coming ? t.sbEnds(day) : t.sbEnded(day))}</h2>${text ? `<p>${esc(text)}</p>` : ''}<p>${esc(coming ? t.sbEndsAsk : t.sbEndedAsk)}</p></section>`;
 }
-// Whether the visitor came from a package of this strength, also by its earlier number.
-const sbCame = s => s.packs.some(p => p.vnr === sbVnr || (p.old || []).includes(sbVnr));
+// Whether the visitor came from a package of this strength, also by its earlier number, or from a box with its name or strength.
+const sbOwn = p => Boolean(sbBox.name) && nameStarts(p.name, sbBox.name);
+const sbCame = s => s.packs.some(p => p.vnr === sbVnr || (p.old || []).includes(sbVnr))
+  || Boolean(sbBox.name || sbBox.strength) && (!sbBox.name || s.packs.some(sbOwn)) && (!sbBox.strength || normalizeStrength(s.strength) === normalizeStrength(sbBox.strength));
+// The heading is the substance. A visitor who came from a trade name also sees that name, with its own count.
+function sbNamed(packs) {
+  const t = copy[language], own = packs.filter(sbOwn), on = own.filter(p => p.on).length;
+  return own.length && own.length < packs.length ? `<p class="sp-named"><b>${esc(sbBox.name)}</b>: ${esc(!on ? t.sbNot : own.length === 1 ? t.sbOnList : t.bxOn(numberText(on), numberText(own.length)))}</p>` : '';
+}
 // The packages by medicine: a code can have several ("timolol, combinations"), and `of` on a form begins the next one. What the visitor came from is first.
 function sbGroups(page) {
   const groups = [], has = f => f.strengths.some(sbCame);
@@ -110,7 +120,7 @@ function sbGone(page, d, closed) {
 function sbMarkup(d, page) {
   const t = copy[language], packs = sbPacks(page), on = packs.filter(p => p.on).length, only = page.forms.reduce((n, f) => n + f.strengths.length, 0) === 1;
   const foreign = language !== 'fi' && page.finnish ? ' lang="fi"' : language === 'fi' && page.english ? ' lang="en"' : '', small = text => `<p class="sp-key">${esc(text)}</p>`;
-  return `<div class="wrap pg-head"><h1${/[^\s/-]{17}/.test(sbName(page)) ? ' class="sp-long"' : ''}><span${foreign}>${esc(sbName(page))}</span>${page.brand ? ` (${esc(page.brand)})` : ''}</h1><p class="pg-lead sp-lead${on ? '' : ' sp-none'}">${packs.length ? `<b>${esc(t.sbCount(on, packs.length, !page.also && !page.unclear))}</b> ${esc(t.sbCountText(on, packs.length))}` : esc(page.ends ? t.sbEndedText : t.sbNoPack)}</p>${packs.length || page.unclear ? `<p class="note">${esc(packs.length ? t.sbNote : t.sbUnclear(page.unclear))}</p>` : ''}</div>`
+  return `<div class="wrap pg-head"><h1${/[^\s/-]{17}/.test(sbName(page)) ? ' class="sp-long"' : ''}><span${foreign}>${esc(sbName(page))}</span>${page.brand ? ` (${esc(page.brand)})` : ''}</h1><p class="pg-lead sp-lead${on ? '' : ' sp-none'}">${packs.length ? `<b>${esc(t.sbCount(on, packs.length, !page.also && !page.unclear))}</b> ${esc(t.sbCountText(on, packs.length))}` : esc(page.ends ? t.sbEndedText : t.sbNoPack)}</p>${sbNamed(packs)}${packs.length || page.unclear ? `<p class="note">${esc(packs.length ? t.sbNote : t.sbUnclear(page.unclear))}</p>` : ''}</div>`
     + `<div class="wrap sp-body">${sbEnds(page)}`
     + sbGroups(page).map(g => sbGroup(g, page, d.days, only)).join('')
     + (page.gone ? sbGone(page, d, packs.length > 0) : '')
@@ -180,6 +190,7 @@ function sbTap(event) {
 }
 if (typeof document !== 'undefined' && document.documentElement.dataset && document.documentElement.dataset.page === 'substance') {
   sbAtc = sbCode(location.search); sbVnr = sbParam(location.search, 'vnr', 6);
+  sbBox = {name: sbParam((location.hash || '').slice(1), 'name', 200), strength: sbParam((location.hash || '').slice(1), 'strength', 200)};
   start(sbRender);
   $('substance').addEventListener('click', sbTap);
   window.addEventListener('storage', e => { if (e.key === null || e.key === FOLLOW_KEY) sbSync(); });

@@ -1,9 +1,12 @@
-// My medicines: the packages the visitor follows on this device (the "Follow" code in lib.js) and what changed on Fimea's list since the visitor last looked.
-// Nothing leaves the device: the list is in localStorage and the only requests are the page's own data files (p/NN.json, the same files and the same rule as the medicine page).
+// My medicines: the packages the visitor follows on this device (the "Follow" code in lib.js) and what changed on Fimea's list since the visitor last looked, and the names that were added
+// on the home page (boxes.js).
+// Nothing leaves the device: the lists are in localStorage and the only requests are the page's own data files (p/NN.json, the same files and the same rule as the medicine page; for the names
+// boxes.json and current.json, which are the same for every visitor).
 // Each package is a box with its date on a coloured band; a tap opens what changed and what else is known. Every text that comes from a data file is put in with textContent /
-// createTextNode, never as markup.
+// createTextNode, never as markup. The boxes of the names come from boxes.js, which escapes every text.
 let saved = {status: 'ok', items: [], pending: []};   // what is saved on this device: {status: 'ok' | 'corrupt' | 'blocked', items, pending}
 let views = new Map();                                // vnr -> what its data file says now (view), or null (could not check); a vnr that is not in the map is still loading
+let names = [];                                       // the names that were added on the home page
 let asking = false, failed = false, focusId = '', shownKey = '', run = 0, opened = '';   // opened: the number of the package whose box is open
 let memory = null, unsaved = false;                  // changes found in this visit that could not be saved: shown anyway (memory), with a line saying so
 const viewCache = new Map();
@@ -47,13 +50,10 @@ const pendingOf = vnr => shownPending().filter(p => p.vnr === vnr);
 // The date that the visitor saw before `date`, when the saved change of that kind is the one to `date`; and how it is shown.
 const before = (vnr, kind, date) => (pendingOf(vnr).find(p => p.kind === kind && p.to === date) || {}).from;
 const struck = date => date ? node('s', '', node('span', 'sr-only', `${copy[language].sbEarlier} `), shownDate(date)) : null;
-// The band of a box: [colour, words, the date, the date that the visitor saw before it]. Red: on the list. Black: the date of leaving the market of a package that is not on the list.
+// The band of a box (followBand in lib.js), with the date that the visitor saw before the one on it.
 function band(vnr) {
-  const t = copy[language], v = viewOf(vnr);
-  if (!v || !v.found) return ['unknown', v === undefined ? t.myLoading : v === null ? t.myUnchecked : t.myNotFound];
-  if (v.listed && statusOf(v.event) === 'soon') return ['soon', t.sbStarts, v.event.UnavailableFrom];
-  if (v.listed) return ['on', v.end && parsedDate(v.end).valueOf() < todayUTC() ? t.sbPassed : t.sbEnd, v.end || t.notKnown, before(vnr, 'estimate', v.end)];
-  return v.leaves ? ['go', v.gone ? t.myLeft : t.myLeaves, v.leaves, before(vnr, 'leaves', v.leaves)] : ['off', t.sbNot];
+  const v = viewOf(vnr), [color, words, date, kind] = followBand(v);
+  return [color, words, date, kind ? before(vnr, kind, kind === 'leaves' ? v.leaves : v.end) : undefined];
 }
 // The name, what the name does not say yet of the strength (nameWithStrength), and the pack size.
 function nameParts(vnr) { const e = factsOf(vnr), all = nameOf(vnr), name = (e && e.name) || all; return [name, all.startsWith(name) ? all.slice(name.length).trim() : '', e ? packText(e) : '']; }
@@ -90,12 +90,20 @@ function sheet(item) {
   un.setAttribute('aria-label', t.myUnfollowLabel(nameOf(item.vnr)));
   return node('div', 'my-sheet', node('h2', '', nameOf(item.vnr)), spec ? node('p', 'my-spec', spec) : null, ...lines.map(x => node('p', '', x.endsWith('.') ? x : `${x}.`)), node('div', 'my-acts', open, un));
 }
-// The changed packages come first. An open box is followed by its sheet, which the grid puts under the whole row.
+// The changed packages come first, then the names and the other packages. An open box is followed by its sheet, which the grid puts under the whole row.
 function boxes() {
   const ul = node('ul', 'my-boxes'), fresh = item => pendingOf(item.vnr).length > 0;
   ul.setAttribute('role', 'list');
-  for (const item of [...saved.items.filter(fresh), ...saved.items.filter(x => !fresh(x))]) ul.appendChild(node('li', '', box(item), opened === item.vnr ? sheet(item) : null));
+  const add = items => { for (const item of items) ul.appendChild(node('li', '', box(item), opened === item.vnr ? sheet(item) : null)); };
+  add(saved.items.filter(fresh));
+  if (names.length) { bxPut(ul, names, 'my-name'); ul.addEventListener('click', onName); }
+  add(saved.items.filter(x => !fresh(x)));
   return ul;
+}
+function onName(e) {
+  const button = e.target.closest('button'), data = button ? button.dataset : {};
+  if (data.bxOpen) { bxOpen = bxOpen === data.bxOpen ? '' : data.bxOpen; focusId = button.id; render(); }
+  if (data.bxRemove) { failed = Boolean(bxRemove(data.bxRemove)); bxOpen = ''; focusId = 'my-title'; sync(); }
 }
 function seenSection() {
   const t = copy[language], list = shownPending();
@@ -105,10 +113,10 @@ function seenSection() {
   if (unsaved) { const p = node('p', 'note my-unsaved', t.myUnsaved); p.setAttribute('role', 'status'); section.appendChild(p); }
   return section;
 }
-// The heading says how many of the followed packages have changed. The limit that they all share is written once, under it.
+// The heading says how many of the followed packages have changed, and of how many when no names are among the boxes: a change of a name is not looked for. The limit that they all share is written once, under it.
 function head() {
-  const t = copy[language], title = $('my-title'), lead = $('my-lead'), n = new Set(shownPending().map(p => p.vnr)).size, some = saved.status === 'ok' && saved.items.length > 0;
-  if (title) title.textContent = some && n ? t.myHead(n, saved.items.length) : t.myTitle;
+  const t = copy[language], title = $('my-title'), lead = $('my-lead'), n = new Set(shownPending().map(p => p.vnr)).size, some = saved.status === 'ok' && saved.items.length + names.length > 0;
+  if (title) title.textContent = some && n ? t.myHead(n, names.length ? 0 : saved.items.length) : t.myTitle;
   if (lead) { lead.textContent = some ? t.sbNote : t.myLead; lead.className = some ? 'note' : 'lead'; }
 }
 function emptySection() {
@@ -134,7 +142,7 @@ function footSection() {
   const t = copy[language], foot = node('section', 'my-foot');
   foot.appendChild(node('p', 'note my-storage', t.myStorage));
   if (failed) { const p = node('p', 'note my-failed', t.followFull); p.setAttribute('role', 'alert'); foot.appendChild(p); }
-  if (!saved.items.length && saved.status !== 'corrupt') return foot;
+  if (!saved.items.length && !names.length && saved.status !== 'corrupt') return foot;
   if (asking) {
     const box = node('div', 'my-confirm');
     box.setAttribute('role', 'group'); box.setAttribute('aria-labelledby', 'my-ask');
@@ -158,7 +166,7 @@ function render() {
   if (saved.status === 'blocked') parts.push(blockedSection());
   else {
     if (saved.status === 'corrupt') parts.push(node('p', 'state my-corrupt', t.myCorrupt));
-    if (saved.items.length) parts.push(boxes(), seenSection()); else parts.push(emptySection());
+    if (saved.items.length || names.length) parts.push(boxes(), seenSection()); else parts.push(emptySection());
     parts.push(footSection());
   }
   parts.filter(Boolean).forEach(p => root.appendChild(p));
@@ -168,7 +176,9 @@ function render() {
 }
 
 // ---- Actions. Each one reads the list again, changes it and writes it (updateFollow), so a change made in another tab is not lost.
-function sync() { saved = readFollow(); shownKey = followText(saved.items, saved.pending) + saved.status; render(); }
+const savedKey = (list, added) => followText(list.items, list.pending) + list.status + JSON.stringify(added);
+function read() { saved = readFollow(); names = bxRead().items; shownKey = savedKey(saved, names); if (names.length && bxState === 'idle') bxLoad(loadCurrent(), render); }
+function sync() { read(); render(); }
 function afterWrite(result, focus) {
   failed = !result.ok && result.status !== 'blocked';
   if (result.ok) { memory = null; unsaved = false; }
@@ -177,12 +187,12 @@ function afterWrite(result, focus) {
 function onSeen() { afterWrite(markSeen(memory), 'my-title'); }
 function onUnfollow(vnr) {
   const result = updateFollow(({items, pending}) => ({items: items.filter(x => x.vnr !== vnr), pending: pending.filter(x => x.vnr !== vnr)}));
-  afterWrite(result, result.items.length > 0 ? 'my-title' : 'my-empty-title');
+  afterWrite(result, result.items.length + names.length > 0 ? 'my-title' : 'my-empty-title');
 }
 function onRemoveAll() {
   asking = false;
   let ok = true;
-  try { localStorage.removeItem(FOLLOW_KEY); } catch (_) { ok = false; }
+  try { localStorage.removeItem(FOLLOW_KEY); localStorage.removeItem(BX_KEY); } catch (_) { ok = false; }
   failed = !ok; if (ok) { memory = null; unsaved = false; }
   focusId = 'my-empty-title'; sync();
 }
@@ -203,17 +213,17 @@ function check() {
 // package that is new here: with two tabs of different builds each comparison would otherwise answer the other one, without end.
 function refresh() {
   const next = readFollow();
-  if (followText(next.items, next.pending) + next.status === shownKey) return;
+  if (savedKey(next, bxRead().items) === shownKey) return;
   memory = null; unsaved = false;
   sync();
   if (saved.items.some(x => !views.has(x.vnr))) check();
 }
 if (typeof document !== 'undefined' && document.documentElement.dataset && document.documentElement.dataset.page === 'my') {
-  saved = readFollow(); shownKey = followText(saved.items, saved.pending) + saved.status;
+  read();
   start(render);
   check();
   loadSource().then(renderChrome).catch(() => {});
-  window.addEventListener('storage', e => { if (e.key === null || e.key === FOLLOW_KEY) refresh(); });
+  window.addEventListener('storage', e => { if (e.key === null || e.key === FOLLOW_KEY || e.key === BX_KEY) refresh(); });
   window.addEventListener('focus', refresh);
   markReady();
 }

@@ -18,7 +18,7 @@ async function listPage(events, {lang = 'en', search = ''} = {}) {
   const ctx = vm.createContext({Intl, Date, URL, URLSearchParams, setTimeout, clearTimeout, matchMedia: () => ({matches: false}), document, navigator: {language: lang},
     localStorage: {getItem: () => lang, setItem() {}}, fetch: () => Promise.resolve({ok: true, json: () => Promise.resolve({events, snapshot_date: day(0)})}),
     location: {search, href: 'http://x/shortages.html'}, history: {replaceState() {}}});
-  vm.runInContext(['i18n.js', 'lib.js', 'shortages.js'].map(read).join('\n'), ctx);
+  vm.runInContext(['i18n.js', 'lib.js', 'words.js', 'shortages.js'].map(read).join('\n'), ctx);
   await new Promise(resolve => setTimeout(resolve, 20));
   return get('list').innerHTML.replace(/\u00a0/g, ' ');
 }

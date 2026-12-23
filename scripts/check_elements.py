@@ -29,7 +29,7 @@ SAFETY_KEYS = (
     'footerTag', 'footerTransform', 'footerNote', 'footerEma', 'stale', 'staleBuild', 'mixedBuild', 'historyError',
     # Home, list, professionals, trends, research
     'ptInfoStock', 'ptInfoSource', 'ptNotListed', 'ptNotOnMarket', 'ptLeftAsk', 'ptNotListedNote', 'ptAnimalNote', 'ptNotFound', 'ptNotFoundNote', 'ptNotFoundNext', 'ptUnchecked', 'ptNamesLimited', 'ptWordNote', 'ptWordMissing',
-    'ptShortageNext', 'ptVnrNext', 'pastNote', 'empty', 'emptyFilteredSearch', 'heroReading', 'heroSub', 'stripSubNote', 'triageVetNote', 'triageHint',
+    'ptShortageNext', 'ptVnrNext', 'bxSaved', 'bxCannot', 'pastNote', 'empty', 'emptyFilteredSearch', 'heroReading', 'heroSub', 'stripSubNote', 'triageVetNote', 'triageHint',
     'triageNote_substitute', 'triageNote_no_alternative', 'triageNote_nogroup', 'listIntro', 'listNote', 'startPassed', 'startPassedShort',
     'factNewNote', 'factLeftNote', 'fallNote', 'longestNote', 'byGroupNote', 'newCritIntro', 'citeIntro', 'aboutCite', 'rsLead', 'rsStock',
     'rsBNotProof', 'rsCShort', 'rsDShort', 'rsDApprox', 'rsUnavailable', 'mmSafety', 'mmUnavailable', 'mmNotSame',
@@ -47,7 +47,7 @@ SAFETY_KEYS = (
 SAFETY_WORDS = (r'no reported|not a stock|not medical|pharmac|doctor|veterinar|does not (show|mean|confirm|tell)|not necessarily|out of date|'
                 r'ei ilmoitettu|apteek|lääkär|farmaseut|varasto|ei tarkoita|ei kerro|vanhentu|\\bstock\\b|not proof|ei todista')
 NOTICES = ('.note, .hint, .state, .stale, .list-note p, .source-note, .stock-note, .path-note, .alt-note, .follow-note, .pt-note, .top-note, '
-           '.pro-safety, .el-safety, .el-hint, .fact-note, .eu-advice-short, .crit-callout, .crit-intro, .pt-week-note, .pt-once, .pharm-note, '
+           '.pro-safety, .el-safety, .el-hint, .fact-note, .eu-advice-short, .crit-callout, .crit-intro, .pt-once, .pharm-note, '
            '.md-shared, .md-ours, .md-notice-source, .hist-n, .pt-fresh, .hero-fresh, .data-date, .foot-times, .st, .late, .ab-three li, '
            '.eu-notes p, .el-info-body p, .eu-tile, #limits li, #limits p, .grp-stock, .grp-summary, .rs-warn, [role=alert], [role=note], [role=status]')
 
