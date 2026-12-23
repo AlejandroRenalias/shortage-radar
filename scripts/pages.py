@@ -46,6 +46,9 @@ PAGES = {
     # map.js: the stress test draws its picture with the functions of the medicine map.
     'stress': {'file': 'stress.html', 'nav': None, 'script': ('map.js', 'stress.js'), 'title': 'Stress test: what if a medicine company stopped delivering? | Shortage Radar',
                'description': 'Take a company away and see which medicines in Finland would have no pack left. Calculated from Fimea’s register and Kela’s data.', 'form_action': "'none'"},
+    # research.js: the page uses its checks and its list styles.
+    'gone': {'file': 'gone.html', 'nav': None, 'script': ('research.js', 'gone.js'), 'title': 'Medicines that are gone from the Finnish market | Shortage Radar',
+             'description': 'Active ingredients once sold in Finland that have no package on the market now, in one picture. From Fimea’s medicine register.', 'form_action': "'none'"},
     'medicines': {'file': 'medicines.html', 'nav': None, 'noindex': True, 'title': 'Medicine and its packages | Shortage Radar',
                   'description': 'One medicine on Fimea’s shortage list, with the notices and history of each package.', 'form_action': "'self'"},
 }
@@ -454,6 +457,17 @@ def briefing():
 </div>{load_error(link=False)}</div>'''
 
 
+def gone():
+    return f'''<div class="pg gn"><div class="wrap pg-head"><h1 data-i18n="gnTitle">Medicines that are gone</h1><p class="pg-lead" id="gn-lead" data-i18n="gnLead">Active ingredients once sold in Finland that have no package on the market now.</p></div>
+<div class="wrap needs-js"><p class="state" id="loading" data-i18n="rsLoading">Loading…</p><p class="state" id="gn-none" data-i18n="gnUnavailable" hidden>The medicines cannot be shown now. Try again later.</p></div>
+<div class="needs-js" id="gn-app" hidden>
+<div class="wrap pg-cols pg-half"><div><div id="gn-picture"></div><p class="gn-point" id="gn-point" role="status"></p></div>
+<div><label for="gn-year" data-i18n="gnYear">Your birth year</label><input type="text" id="gn-year" inputmode="numeric" maxlength="4" autocomplete="off"><p id="gn-then" role="status"></p>
+<section aria-labelledby="gn-list-title"><h2 id="gn-list-title"></h2><p class="note" data-i18n="gnSafety">Some medicines can still be got with a special permit: ask your pharmacy. This page does not show pharmacy stock.</p><div id="gn-list"></div></section></div></div>
+<div class="wrap pg-folds"><details><summary><h2 data-i18n="rsHow">How is this counted?</h2></summary><p data-i18n="gnHowGone">The dates are from Fimea’s register. An active ingredient is gone when all its packages have left the market and no other package has the same ingredient. A combination counts as one.</p><p data-i18n="gnHowEarly">The register has few packages that left before 1996. So a medicine can have been sold before its first day here, and older losses are missing.</p><p data-i18n="gnHowBy">“Gone by 2020”: on 6 October 2020 the register gave many old packages the same last day. They had left by then.</p><p class="note" id="gn-source"></p></details></div>
+</div><div class="wrap">{load_error(link=False)}</div></div>'''
+
+
 def medicines():
     return f'''<div class="wrap needs-js" id="medicines"><p class="state" id="loading">Loading…</p></div>
 <div class="wrap">{load_error()}</div>'''
@@ -464,7 +478,8 @@ def trends():
 <div class="needs-js">
 <div class="wrap"><a class="tr-research" href="research.html"><svg class="uicon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false"><path d="M4 20h16M7 16v-5M12 16V5M17 16V9"/></svg><span class="tr-research-text"><strong data-i18n="trendsResearchTitle">Research</strong><span data-i18n="trendsResearchText">Medicines with no other pack, estimated end dates and this week’s changes.</span></span><span class="btn"><span data-i18n="trendsResearchCta">Open research</span><span aria-hidden="true">→</span></span></a>
 <a class="tr-research" href="map.html"><svg class="uicon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false"><path d="M4 4h16v16H4zM4 12h16M12 4v16"/></svg><span class="tr-research-text"><strong data-i18n="mmTitle">The medicine map</strong><span data-i18n="trendsMapText">Medicine packs in Finland in one picture, and how the shortage list has moved.</span></span><span class="btn"><span data-i18n="trendsMapCta">Open the map</span><span aria-hidden="true">→</span></span></a>
-<a class="tr-research" href="stress.html"><svg class="uicon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false"><path d="M4 20h16M6 20V9M12 20V9M4 9h16M18 14v6"/></svg><span class="tr-research-text"><strong data-i18n="trendsStressTitle">The stress test</strong><span data-i18n="trendsStressText">Take a company away and see which medicines would have no pack left.</span></span><span class="btn"><span data-i18n="trendsStressCta">Open the test</span><span aria-hidden="true">→</span></span></a></div>
+<a class="tr-research" href="stress.html"><svg class="uicon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false"><path d="M4 20h16M6 20V9M12 20V9M4 9h16M18 14v6"/></svg><span class="tr-research-text"><strong data-i18n="trendsStressTitle">The stress test</strong><span data-i18n="trendsStressText">Take a company away and see which medicines would have no pack left.</span></span><span class="btn"><span data-i18n="trendsStressCta">Open the test</span><span aria-hidden="true">→</span></span></a>
+<a class="tr-research" href="gone.html"><svg class="uicon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false"><path d="M4 6h9M4 10h13M4 14h7M4 18h16"/></svg><span class="tr-research-text"><strong data-i18n="gnTitle">Medicines that are gone</strong><span data-i18n="trendsGoneText">Active ingredients that have left the Finnish market, in one picture.</span></span><span class="btn"><span data-i18n="trendsGoneCta">See them</span><span aria-hidden="true">→</span></span></a></div>
 <div class="wrap pg-cols pg-main-side">
 <section class="pg-panel pg-top" aria-labelledby="chart-title"><h2 id="chart-title" data-i18n="chartTitle">Packages on the list over time</h2><div id="chart" class="tr-chart"></div>
 <details class="data-table"><summary id="chart-table-title" data-i18n="tableToggle">Show the chart data as a table</summary><div id="chart-table" role="region" aria-labelledby="chart-table-title" tabindex="0"></div></details><p id="history-note" class="note"></p><p id="rss-note" class="note"></p></section>
@@ -532,7 +547,7 @@ def render_pages(count, impact=None, critical=None, soon=0, as_of=''):
     for key, meta in PAGES.items():
         if meta.get('own'):
             continue
-        body = {'index': patient_home, 'professionals': lambda: home(count, impact, soon, as_of), 'shortages': shortages, 'trends': trends, 'about': about, 'medicine': medicine, 'group': group, 'substance': substance, 'my': my, 'research': research, 'map': medicine_map, 'stress': stress, 'briefing': briefing, 'medicines': medicines}[key]()
+        body = {'index': patient_home, 'professionals': lambda: home(count, impact, soon, as_of), 'shortages': shortages, 'trends': trends, 'about': about, 'medicine': medicine, 'group': group, 'substance': substance, 'my': my, 'research': research, 'map': medicine_map, 'stress': stress, 'briefing': briefing, 'gone': gone, 'medicines': medicines}[key]()
         meta = dict(meta, script=meta.get('script') or {'index': 'patient.js', 'professionals': 'home.js'}.get(key, f'{key}.js'))
         out[meta['file']] = document(key, body, meta=meta)
     # The 404 page is served at any depth, so its addresses are absolute. SITE_PATH is the folder the site is served from:

@@ -1586,6 +1586,28 @@ html[data-page="shortages"] .size-note{max-width:72ch;margin:0 0 var(--gap-2);fo
 .pg-folds .sx-count{margin-top:var(--s2)}
 .pg-folds>details>summary h2{display:inline;font-size:20px;color:var(--ink)}
 
+/* Medicines that are gone: one thin line for each, from its first day on the market to its last. */
+.gn .pg-head{padding-bottom:var(--s3)}
+#gn-picture{cursor:pointer;touch-action:manipulation}
+#gn-picture svg{display:block;width:100%;height:auto}
+#gn-picture path{fill:none;stroke:var(--red)}
+#gn-picture .gn-grid{stroke:var(--line)}
+#gn-picture .gn-off{stroke:#cdbf9f}
+#gn-picture .gn-pick{stroke:var(--ink);stroke-width:5}
+#gn-picture text{font-size:16px;fill:var(--muted)}
+.gn .gn-point{min-height:3em;margin:var(--s2) 0 var(--s5);font-size:16px;color:var(--muted)}
+.gn-point b{color:var(--ink)}
+.gn label{display:block;font-weight:700}
+.gn input{display:block;width:7.5em;min-height:52px;margin:var(--s2) 0 0;padding:8px 14px;font:inherit;color:var(--ink);background:var(--field);border:2px solid var(--line-strong);border-radius:var(--r-ctl)}
+#gn-then{margin:var(--s3) 0 0}
+#gn-then:empty{display:none}
+.gn section{margin:var(--gap-5) 0}
+.gn section h2{margin-bottom:var(--s1)}
+.gn .rs-rows li{column-gap:var(--s4);padding:var(--s3) 0}
+.gn .rs-rows li>*{min-width:0}
+.gn-bar{grid-column:1/-1;display:block;width:100%;height:6px;background:var(--mm-b,#e0d6c2)}
+.gn-bar path{fill:none;stroke:var(--red);stroke-width:6}
+
 /* Medicine (substance.html): a row for each strength with a square for each package; a tap opens its packages, each with the line of its days on the list. */
 .sp{--mm-b:#dcd1b6;font-variant-numeric:tabular-nums}
 .sp .pg-head{padding-bottom:var(--s3)}
