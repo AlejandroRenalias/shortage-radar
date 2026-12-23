@@ -77,6 +77,19 @@ def test_a_package_on_the_list_has_its_dates_and_days_and_comes_first():
     assert (c['on'], c['end'], c['runs']) == (2, '', [2, 3, 2]) and 'page' not in c and 'on' not in a and a['runs'] == []
 
 
+def test_the_earlier_estimates_are_those_seen_to_move_in_the_days_of_the_lines():
+    moves = [{'seen': '2026-09-01', 'date': '2026-10-31'}, {'seen': '2026-12-20', 'date': '2026-11-30'}, {'seen': '2026-12-21', 'date': '2026-12-31'}, {'seen': DAY, 'date': '2027-01-31'}]
+    row = lambda *captures, **change: made({'000001': pack()}, *captures, [notice('000001', **change)])[0]['N05AH04']['forms'][0]['strengths'][0]['packs'][0].get('was')
+    # The lines begin on 20 December: the move seen on that day was somewhere before it.
+    assert row([], [], end_changes=moves) == ['2026-11-30', '2026-12-31'] and row([], end_changes=moves) == ['2026-12-31']
+    assert row([], [], end_changes=moves[3:]) is None and row([], []) is None
+    # A date that comes back counts each time; one that was only missing for a while did not move.
+    assert row([], [], end_changes=[moves[0], moves[2], dict(moves[3], date='2026-10-31')]) == ['2026-10-31', '2026-12-31']
+    assert row([], [], end_changes=[moves[0], dict(moves[2], date=''), dict(moves[3], date='2026-10-31')]) is None
+    # The dates are of an ongoing shortage with an estimate.
+    assert row([], [], end_changes=moves, EndingDate='') is None and row([], [], state='E', end_changes=moves) is None
+
+
 # ---- The market
 def test_a_coming_date_of_leaving_is_given_and_a_past_one_is_in_its_own_list():
     register = {'000001': pack('2027-01-01'), '000002': pack(), '000003': pack('2026-12-01'), '000004': pack('2025-12-22'), '000005': pack('2025-12-23')}
@@ -259,9 +272,12 @@ def test_the_file_of_a_package_has_the_code_of_its_page():
 def test_my_medicines_gets_a_row_of_every_package_also_under_an_earlier_number():
     register = {'000001': pack('2027-01-01', name='A', old=['999999']), '000002': pack('2026-12-01', name='B', strength='50 mg')}
     rows = follow_rows(made(register)[0], register)
-    assert rows == {'000001': ['A', '25 mg', '100 tablets', '100 tablettia', 'N05AH04', '2027-01-01', 0], '999999': rows['000001'], '000002': ['B', '50 mg', '100 tablets', '100 tablettia', 'N05AH04', '2026-12-01', 1]}
+    assert rows == {'000001': ['A', '25 mg', '100 tablets', '100 tablettia', 'N05AH04', '2027-01-01', 0, '2027-01-01'], '999999': rows['000001'], '000002': ['B', '50 mg', '100 tablets', '100 tablettia', 'N05AH04', '2026-12-01', 1, '2027-01-01']}
     # Off the market and still on the list.
-    assert follow_rows(made(register, [notice('000002')])[0], register)['000002'][5:] == ['2026-12-01', 1]
+    assert follow_rows(made(register, [notice('000002')])[0], register)['000002'][5:] == ['2026-12-01', 1, '2027-01-01']
+    # The day from which there is no package of the medicine is told while it is to come. After it the number says so, and nothing is said while another package stays.
+    assert follow_rows(made({'000002': register['000002']})[0], register)['000002'][5:] == ['2026-12-01', 2, '']
+    assert follow_rows(made(dict(register, **{'000003': pack()}))[0], dict(register, **{'000003': pack()}))['000001'][5:] == ['2027-01-01', 0, '']
     assert package_shards([], {}, packs=rows)['01']['packs'] == {'000001': rows['000001']} and package_shards([], {})['01']['packs'] == {}
 
 

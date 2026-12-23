@@ -382,7 +382,7 @@ def substance():
 
 
 def my():
-    return '''<div class="wrap page-head"><h1 data-i18n="myTitle">My medicines</h1><p class="lead" data-i18n="myLead">Packages you follow on this device, and what changed.</p></div>
+    return '''<div class="wrap page-head"><h1 id="my-title" tabindex="-1" data-i18n="myTitle">My medicines</h1><p class="lead" id="my-lead" data-i18n="myLead">Packages you follow on this device, and what changed.</p></div>
 <div class="wrap needs-js my" id="my"><p class="state" id="loading" data-i18n="myLoading">Loading your packages…</p></div>
 <div class="wrap">''' + load_error() + '</div>'
 

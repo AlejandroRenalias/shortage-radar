@@ -19,7 +19,8 @@ function sbValidPack(p, days) {
     at = to;
   }
   const last = p.runs.length && p.runs[p.runs.length - 2] === days ? p.runs[p.runs.length - 1] : undefined;
-  return p.on === last && (last === undefined || [p.start, p.end].every(x => x === '' || sbDay(x))) && (p.leaves === undefined || sbDay(p.leaves)) && (p.left === undefined || (p.left === 1 && p.leaves !== undefined)) && (p.old === undefined || Array.isArray(p.old)) && (p.alone === undefined || p.alone === '' || sbDay(p.alone));
+  return p.on === last && (last === undefined || [p.start, p.end].every(x => x === '' || sbDay(x))) && (p.leaves === undefined || sbDay(p.leaves)) && (p.left === undefined || (p.left === 1 && p.leaves !== undefined)) && (p.old === undefined || (Array.isArray(p.old) && p.old.every(x => /^\d{6}$/.test(x)))) && (p.alone === undefined || p.alone === '' || sbDay(p.alone))
+    && (p.was === undefined || (p.on === 1 && p.end !== '' && Array.isArray(p.was) && p.was.length > 0 && p.was.every(sbDay)));
 }
 function sbValid(d, code) {
   if (!sbObject(d) || d.v !== 1 || !sbDay(d.snapshot_date) || !Array.isArray(d.days) || !d.days.length || !d.days.every(sbDay) || d.days[d.days.length - 1] !== d.snapshot_date || !sbObject(d.pages)) return false;
@@ -54,18 +55,19 @@ function sbLine(p, days) {
   }
   return `<svg class="sp-line" viewBox="0 0 1000 8" preserveAspectRatio="none" role="img" aria-label="${esc(words.length ? words.join(', ') : t.sbNever)}">${spans.join('')}</svg>`;
 }
-// The right-hand side of a package: its estimate, or that it is not on the list.
-function sbState(p) {
+// The date of a package: its estimate with the one before it crossed out, or that it is not on the list. The older ones open with a tap.
+function sbDate(p) {
   const t = copy[language];
   if (!p.on) return `<span class="sp-off">${esc(t.sbNot)}</span>`;
-  if (p.on === 2) return `<b>${esc(p.start ? sbShort(p.start) : t.notKnown)}</b><small>${esc(t.sbStarts)}</small>`;
-  const passed = p.end && parsedDate(p.end).valueOf() < todayUTC();
-  return `<b>${esc(p.end ? sbShort(p.end) : t.notKnown)}</b><small>${esc(passed ? t.sbPassed : t.sbEnd)}</small>`;
+  if (p.on === 2) return `${esc(t.sbStarts)} <b>${esc(p.start ? sbShort(p.start) : t.notKnown)}</b>`;
+  const passed = p.end && parsedDate(p.end).valueOf() < todayUTC(), was = (p.was || []).map(day => `<s><span class="sr-only">${esc(t.sbEarlier)} </span>${esc(nearDate(day))}</s> `), last = was.pop() || '';
+  return `<span>${was.length ? `<span class="sp-older" hidden>${was.join('')}</span>` : ''}${last}<span class="sr-only">${esc(t.sbEnd)} </span><b>${esc(p.end ? sbShort(p.end) : t.notKnown)}</b>${passed ? ` ${esc(t.sbPassed)}` : ''}</span>`
+    + (was.length ? `<button type="button" class="sp-moved" data-n="${was.length + 1}">${esc(t.sbMoved(was.length + 1))}</button>` : '');
 }
 function sbPack(p, days, gone = false) {
   const t = copy[language], label = p.label[language === 'fi' ? 1 : 0], name = esc(p.name);
-  return `<li class="sp-pack"><div class="sp-what">${p.page ? `<a href="medicine.html?vnr=${p.vnr}">${name}</a>` : `<b>${name}</b>`}${label ? `<small>${esc(label)}</small>` : ''}${!gone && p.leaves ? `<small class="sp-leaves">${esc((p.left ? t.sbLeft : t.sbLeaves)(sbShort(p.leaves)))}</small>` : ''}</div>`
-    + `<div class="sp-when">${gone ? `<b>${esc(sbShort(p.leaves))}</b>` : sbState(p)}</div>${gone ? '' : sbLine(p, days)}</li>`;
+  return `<li class="sp-pack"><div class="sp-what">${p.page ? `<a href="medicine.html?vnr=${p.vnr}">${name}</a>` : `<b>${name}</b>`}${label ? ` <small>${esc(label)}</small>` : ''}${!gone && p.leaves ? `<small class="sp-leaves">${esc((p.left ? t.sbLeft : t.sbLeaves)(sbShort(p.leaves)))}</small>` : ''}</div>`
+    + (gone ? `<div class="sp-when">${esc(sbShort(p.leaves))}</div></li>` : `<button type="button" class="sp-follow" aria-pressed="false" data-vnrs="${[p.vnr, ...(p.old || [])].join(' ')}" data-name="${esc([p.name, label].filter(Boolean).join(', '))}">${esc(t.sbFollow)}</button><p class="sp-date">${sbDate(p)}</p>${sbLine(p, days)}</li>`);
 }
 // A group of these packages that has no other interchangeable package in the data, and since when ('' when that is not known). The names are written only when it is not true for all rows.
 function sbAlone(packs) {
@@ -77,7 +79,7 @@ function sbStrength(s, days, open) {
   const t = copy[language], on = s.packs.filter(p => p.on).length, all = s.packs.length;
   const squares = s.packs.map(p => `<i class="${p.on === 1 ? 'mm-on' : p.on === 2 ? 'mm-soon' : 'mm-off'}"></i>`).join('');
   return `<details class="sp-strength"${open ? ' open' : ''}><summary><strong>${esc(s.strength ? strengthText(s) : t.sbNoStrength)}</strong><span class="sp-squares" aria-hidden="true">${squares}</span><span class="sp-n">${esc(t.mmOf(numberText(on), numberText(all)))}<span class="sr-only"> ${esc(t.sbOnList)}</span></span></summary>`
-    + `${sbAlone(s.packs)}<p class="sp-axis" aria-hidden="true"><span>${esc(sbShort(days[0]))}</span><span>${esc(sbShort(days[days.length - 1]))}</span></p><ul>${s.packs.map(p => sbPack(p, days)).join('')}</ul></details>`;
+    + `${sbAlone(s.packs)}${s.packs.some(p => p.on === 1) ? `<p class="sp-head">${esc(t.sbRowHead)}</p>` : ''}<ul>${s.packs.map(p => sbPack(p, days)).join('')}</ul><p class="sp-say" role="status"></p></details>`;
 }
 // The end of the medicine: it is still to come while the page has packages on the market. A package that has left stays on the page while it is on the list; without any, the line
 // under the name has already said that none is left.
@@ -111,7 +113,7 @@ function sbMarkup(d, page) {
     + `<div class="wrap sp-body">${sbEnds(page)}`
     + sbGroups(page).map(g => sbGroup(g, page, d.days, only)).join('')
     + (page.gone ? sbGone(page, d, packs.length > 0) : '')
-    + (packs.length ? small([t.sbKey, packs.some(p => p.on === 2) ? t.sbKeySoon : ''].filter(Boolean).join(' ')) + small(t.sbNotSame) + (page.unclear ? small(t.sbUnclear(page.unclear)) : '') : '')
+    + (packs.length ? small([t.sbKey, packs.some(p => p.on === 2) ? t.sbKeySoon : '', t.sbKeyDays(sbShort(d.days[0]))].filter(Boolean).join(' ')) + small(t.sbNotSame) + (page.unclear ? small(t.sbUnclear(page.unclear)) : '') : '')
     + (page.unnumbered ? small(t.sbUnnumbered(page.unnumbered)) : '') + `${sbAlso(page)}${sbFoot(d)}</div>`;
 }
 // The other pages of the same substance, told apart by the trade name, or by the form and its strengths.
@@ -138,10 +140,47 @@ function sbRender() {
   root.innerHTML = page ? sbMarkup(sbDoc, page) : sbShortMarkup(usable || !sbValidCode(sbAtc) ? sbDoc : null);
   // A change of language keeps the open rows open.
   if (had) root.querySelectorAll('details').forEach((x, i) => { x.open = open.has(i); });
+  sbSync();
+}
+
+// ---- Follow a package from its row (the "Follow" code in lib.js). `sbTold`: why the last tap changed nothing, and for which package.
+let sbTold = {vnr: '', why: ''}, sbAsked = '';
+const sbVnrs = button => button.dataset.vnrs.split(' ');
+// Sets every button from what is saved on this device. Under the packages of a strength: why a tap changed nothing, or, when one of them is followed, where the list is kept and the way to it.
+function sbSync() {
+  const root = $('substance'), t = copy[language], saved = readFollow(), have = new Set(saved.items.map(x => x.vnr)), blocked = saved.status === 'blocked';
+  root.querySelectorAll('.sp-follow').forEach(b => {
+    const on = sbVnrs(b).some(v => have.has(v));
+    b.textContent = on ? t.followingButton : t.sbFollow; b.disabled = blocked;
+    b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-label', `${b.textContent}: ${b.dataset.name}`);
+  });
+  root.querySelectorAll('.sp-strength').forEach(row => {
+    const say = row.querySelector('.sp-say'), mine = [...row.querySelectorAll('.sp-follow')]; if (!say) return;
+    const why = mine.some(b => sbVnrs(b)[0] === sbTold.vnr) ? {limit: t.followLimit, full: t.followFull, unverified: t.followUnverified}[sbTold.why] : blocked && mine.length ? t.followBlocked : '';
+    const html = why ? esc(why) : mine.some(b => sbVnrs(b).some(v => have.has(v))) ? `<a href="my.html">${esc(t.followMyLink)}</a> ${esc(t.followNote)}` : '';
+    if (say.innerHTML !== html) say.innerHTML = html;
+  });
+}
+// What a package is followed from comes from its own data file, by the rule of the medicine page. Stopping needs no file.
+function sbFollowTap(vnrs) {
+  const done = why => { sbAsked = ''; sbTold = {vnr: why ? vnrs[0] : '', why}; sbSync(); };
+  if (readFollow().items.some(x => vnrs.includes(x.vnr))) return done(followSwitch(vnrs, null));
+  if (sbAsked === vnrs[0]) return undefined;
+  sbAsked = vnrs[0];
+  return loadFollowViews([vnrs[0]]).then(views => { const view = views.get(vnrs[0]); done(view && view.found ? followSwitch(vnrs, view) : 'unverified'); }, () => done('unverified'));
+}
+function sbTap(event) {
+  const button = event.target.closest('button'), t = copy[language];
+  if (!button) return;
+  if (button.classList.contains('sp-follow')) sbFollowTap(sbVnrs(button));
+  if (button.classList.contains('sp-moved')) { const older = button.parentNode.querySelector('.sp-older'); older.hidden = !older.hidden; button.textContent = older.hidden ? t.sbMoved(+button.dataset.n) : t.sbMovedHide; }
 }
 if (typeof document !== 'undefined' && document.documentElement.dataset && document.documentElement.dataset.page === 'substance') {
   sbAtc = sbCode(location.search); sbVnr = sbParam(location.search, 'vnr', 6);
   start(sbRender);
+  $('substance').addEventListener('click', sbTap);
+  window.addEventListener('storage', e => { if (e.key === null || e.key === FOLLOW_KEY) sbSync(); });
+  window.addEventListener('focus', sbSync);
   fetchJson(sbValidCode(sbAtc) ? `a/${sbAtc.slice(0, 3)}.json` : 'source.json').then(d => {
     sbDoc = d; if (sbObject(d)) { try { renderChrome(d); } catch (_) {} }
     sbReady = true; sbRender();

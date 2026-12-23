@@ -252,6 +252,8 @@ function parsedDate(s) { if (!/^\d{4}-\d{2}-\d{2}$/.test(s || '')) return null; 
 const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function formatDate(d) { return language === 'fi' ? `${d.getUTCDate()}.${d.getUTCMonth()+1}.${d.getUTCFullYear()}` : `${d.getUTCDate()} ${months[d.getUTCMonth()]} ${d.getUTCFullYear()}`; }
 function dateText(s) { const d=parsedDate(s); return d ? formatDate(d) : '—'; }
+// The day without its year, when it is less than half a year away in either direction and so cannot be of another year.
+function nearDate(s) { const d = parsedDate(s); return !d || Math.abs(d - todayUTC()) > 182 * 864e5 ? dateText(s) : language === 'fi' ? `${d.getUTCDate()}.${d.getUTCMonth() + 1}.` : `${d.getUTCDate()}\u00a0${months[d.getUTCMonth()]}`; }
 function timestampText(s) { const d=new Date(s); if (Number.isNaN(d.valueOf())) return ''; const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Helsinki',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(d); const get=k=>parts.find(p=>p.type===k).value; const local=new Date(Date.UTC(+get('year'),+get('month')-1,+get('day'))); return language==='fi' ? `${formatDate(local)} klo ${+get('hour')}.${get('minute')} Suomen aikaa` : `${formatDate(local)}, ${get('hour')}:${get('minute')} Helsinki time`; }
 function todayUTC() { const parts = new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Helsinki',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()); const get = type => parts.find(p=>p.type===type).value; return Date.UTC(+get('year'),+get('month')-1,+get('day')); }
 function freshnessInfo(d, now = Date.now(), today = todayUTC()) {
@@ -934,14 +936,14 @@ function followView(vnr, shard, build) {
   const alone = listed && ['no_alternative', 'substitute'].includes(event.impact) ? event.impact === 'no_alternative' : null;
   return {found: true, listed, end: listed && event.EndingDate ? event.EndingDate : null, date: shard.snapshot_date, event, pack, alone, ...market};
 }
-// The register's row of a package: {name, strength, label: {en, fi}, atc, leaves, gone}, or null when the file has none or it cannot be read. `leaves` is the date of leaving the market
-// or null, `gone` whether the register says that it has left.
+// The register's row of a package: {name, strength, label: {en, fi}, atc, leaves, gone, ends, ended}, or null when the file has none or it cannot be read. `leaves` is the date of leaving the market
+// or null, `gone` whether the register says that it has left. `ends` is the coming day from which no package of the medicine is on the market, or null; `ended`: none is now.
 function followPack(shard, vnr) {
   const row = fwObject(shard.packs) ? shard.packs[vnr] : undefined;
-  if (!Array.isArray(row) || row.length !== 7) return null;
-  const [name, strength, en, fi, atc, leaves, gone] = row;
-  return [name, strength, en, fi, atc].every(x => typeof x === 'string') && name !== '' && atc !== '' && (leaves === '' || fwDate(leaves)) && (gone === 0 || (gone === 1 && leaves !== ''))
-    ? {name, strength, label: {en, fi}, atc, leaves: leaves || null, gone: gone === 1} : null;
+  if (!Array.isArray(row) || row.length !== 8) return null;
+  const [name, strength, en, fi, atc, leaves, left, ends] = row;
+  return [name, strength, en, fi, atc].every(x => typeof x === 'string') && name !== '' && atc !== '' && [leaves, ends].every(x => x === '' || fwDate(x)) && (left === 0 || ([1, 2].includes(left) && leaves !== ''))
+    ? {name, strength, label: {en, fi}, atc, leaves: leaves || null, gone: left > 0, ends: ends || null, ended: left === 2} : null;
 }
 // The changes between the saved state of a followed package and what the file says now, at most one of each part (fwPart). What either side does not know is not a change.
 function followChanges(item, view) {
@@ -1015,4 +1017,14 @@ function followSeen({kind, to}) {
 }
 // A package as it is saved when the visitor starts to follow it: everything that the file says now, so that the next change is one.
 const followNew = (vnr, view) => ({vnr, listed: view.listed, end: view.end, seen: view.date, since: followToday(), alone: view.alone, leaves: view.leaves, gone: view.gone});
+// Starts to follow the first of `vnrs` (a package and its earlier numbers) or, when one of them is followed, stops. Returns '' or why it could not: 'limit' or 'full'.
+function followSwitch(vnrs, view) {
+  let why = '';
+  const keep = x => !vnrs.includes(x.vnr), result = updateFollow(({items, pending}) => {
+    if (!items.every(keep)) return {items: items.filter(keep), pending: pending.filter(keep)};
+    why = !view || !view.found ? 'full' : items.length >= FOLLOW_MAX ? 'limit' : '';
+    return why ? null : {items: items.concat(followNew(vnrs[0], view)), pending};
+  });
+  return result.ok ? why : 'full';
+}
 const followToday = () => new Date(todayUTC()).toISOString().slice(0, 10);

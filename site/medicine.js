@@ -358,15 +358,7 @@ function syncFollow() {
   $('follow-note').textContent = blocked ? t.followBlocked : followMessage === 'full' ? t.followFull : unverified ? t.followUnverified : followMessage === 'limit' ? t.followLimit : t.followNote;
 }
 function toggleFollow() {
-  const view = followBuildId === undefined ? null : followView(vnr, shard, followBuildId || '');
-  followMessage = '';
-  const result = updateFollow(({items, pending}) => {
-    if (items.some(x => x.vnr === vnr)) return {items: items.filter(x => x.vnr !== vnr), pending: pending.filter(x => x.vnr !== vnr)};
-    if (!view || !view.found) { followMessage = 'full'; return null; }
-    if (items.length >= FOLLOW_MAX) { followMessage = 'limit'; return null; }
-    return {items: items.concat(followNew(vnr, view)), pending};
-  });
-  if (!result.ok) followMessage = 'full';
+  followMessage = followSwitch([vnr], followBuildId === undefined ? null : followView(vnr, shard, followBuildId || ''));
   syncFollow();
 }
 // Why a package is not offered as an alternative: its notice on the list (upcoming ones named apart) or, off the list, the register's flag.
