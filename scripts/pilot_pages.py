@@ -33,7 +33,7 @@ from pilot_list import FOLDER, INDEX_FILE, PILOT, check_list, path
 from site_url import SITE_URL, page_url
 from sitemap import sitemap_xml
 from source_age import HELSINKI, iso_day, stale_reasons
-from triage import one_per_vnr
+from triage import one_per_vnr, shown_exit
 
 SHARED = {
     'brand': 'Saatavuustutka',
@@ -56,6 +56,8 @@ SHARED = {
     'fromLabel': 'Ilmoitettu alkamispäivä',
     'startsLabel': 'Arvioitu alkamispäivä',
     'backLabel': 'Yrityksen arvioima päättymispäivä',
+    'leavesLabel': 'Poistuu kaupasta',
+    'leftLabel': 'Poistui kaupasta',
     'startPassed': 'Ilmoitettu alkamispäivä on ohi. Aineisto ei vahvista, että häiriö on alkanut.',
     'startPassedShort': 'Ilmoitettu alkamispäivä on ohi',
     'estimatePassed': 'Arviopäivä on ohi',
@@ -262,11 +264,13 @@ def notice_html(e, day):
     # The short label for each notice; the sentence about what it means is written once, at the top of the page (listed_body).
     if soon and start < day:
         notes.append(T['startPassedShort'])
-    if end < day:
+    gone = shown_exit(e)
+    if end < day and not gone:
         notes.append(T['estimatePassed'])
+    last = row(T['leftLabel'] if gone[1] else T['leavesLabel'], fi_date(gone[0])) if gone else row(T['backLabel'], fi_date(end))
     return (f'<p class="grp-mark {"grp-off" if soon else "grp-on"}">{T["soon"] if soon else T["out"]}</p>'
             '<dl class="pt-dates">' + row(T['company'], company) + row(T['startsLabel'] if soon else T['fromLabel'], fi_date(start))
-            + row(T['backLabel'], fi_date(end)) + '</dl>' + ''.join(f'<p class="note">{escape(n)}</p>' for n in notes))
+            + last + '</dl>' + ''.join(f'<p class="note">{escape(n)}</p>' for n in notes))
 
 
 def package_html(vnr, notices, day):

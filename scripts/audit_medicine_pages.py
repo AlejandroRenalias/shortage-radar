@@ -6,7 +6,7 @@ Notification and observation dates are source facts only on these static pages.
 """
 from collections import Counter, defaultdict
 import csv
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from html import unescape
 import json
 import re
@@ -125,6 +125,14 @@ def fields(dl):
     return [(text(dt), text(dd)) for dt, dd in zip(dl.iter('dt'), dl.iter('dd'), strict=True)]
 
 
+def last_date(e):
+    """(label, date) of the last date in the row of a notice: the estimated end, or the date of leaving the market when the first day after that end is already without the package."""
+    gone = e.get('market_exit')
+    if gone and (e['market_left'] or date.fromisoformat(e['EndingDate']) + timedelta(days=1) >= date.fromisoformat(gone)):
+        return 'Poistui kaupasta' if e['market_left'] else 'Poistuu kaupasta', gone
+    return 'Yrityksen arvioima päättymispäivä', e['EndingDate']
+
+
 def check_panel(audit, file, panel, notices, day):
     details, *dates = panel.findall('dl')
     e = notices[0]
@@ -154,11 +162,12 @@ def check_panel(audit, file, panel, notices, day):
         future = soon(notice, day)
         status = 'Ilmoitettu alkavaksi' if future else 'Ilmoitettu häiriö'
         start = 'Arvioitu alkamispäivä:' if future else 'Ilmoitettu alkamispäivä:'
+        label, last = last_date(notice)
         expected_rows.append((status, ('Yritys:', notice['Company'].strip()), (start, fi(notice['UnavailableFrom'])),
-                              ('Yrityksen arvioima päättymispäivä:', fi(notice['EndingDate']))))
+                              (label + ':', fi(last))))
         if future and notice['UnavailableFrom'] < day:
             notes.append('Ilmoitettu alkamispäivä on ohi')
-        if notice['EndingDate'] < day:
+        if notice['EndingDate'] < day and last == notice['EndingDate']:
             notes.append('Arviopäivä on ohi')
     actual_rows = [(text(mark), *fields(dl)) for mark, dl in zip(marks, dates)]
     for i, (row, wanted) in enumerate(zip(sorted(actual_rows), sorted(expected_rows)), 1):
@@ -211,7 +220,7 @@ def check_page(audit, entry, html, current, removed, identities, day, warnings):
     audit.check(file, 'current VNRs', Counter(seen), Counter(packages.keys()), 'structure')
     links = main.findall('.//section[@class="panel"]/ul/li/a')
     archive = [] if mine else past
-    expected_dates = [fi(day)] * 2 + [fi(e[k]) for e in mine for k in ('UnavailableFrom', 'EndingDate')]
+    expected_dates = [fi(day)] * 2 + [fi(shown) for e in mine for shown in (e['UnavailableFrom'], last_date(e)[1])]
     audit.check(file, 'visible dates', Counter(re.findall(r'\d+\.\d+\.\d{4}|\d{4}-\d{2}-\d{2}', text(main))), Counter(expected_dates), 'structure')
     expected_vnrs = list(packages) * 2 + [e[VNR] for e in archive]
     audit.check(file, 'visible VNRs', Counter(re.findall(r'(?<!\d)\d{6}(?!\d)', text(main))), Counter(expected_vnrs), 'structure')
@@ -260,7 +269,8 @@ def audit_site(site):
     audit.check('removed.json', 'archive VNRs', Counter(e[VNR] for e in removed['events']), Counter(previous.keys()), 'source')
     register = build.ROOT / 'data/source/register.xml'
     identities = register_identities(register)
-    products = build.register(register, {e[VNR] for e in data['events']}, day=built.isoformat())
+    details = {}
+    products = build.register(register, {e[VNR] for e in data['events']}, details=details, day=built.isoformat())
     release = pack_size.load(built.isoformat())
     # Between two price periods no saved release may cover the day. The build then uses none and says so; with nothing to compare, the audit checks that.
     audit.check('data.json', 'Kanta version', data['source_metadata']['kanta']['version'], release.version if release.ok else None, 'source')
@@ -304,7 +314,9 @@ def audit_site(site):
         source = previous.get(v, {}) if old else latest.get(notice_key(e), {})
         keys = ['name', 'atc', 'strength', 'form', 'pack_label', 'substances', 'first_seen', 'last_seen', 'removed_on', 'Company']
         if not old:
-            keys.extend(('Valid', 'UnavailableFrom', 'EndingDate', 'DateOfTheNotification'))
+            keys.extend(('Valid', 'UnavailableFrom', 'EndingDate', 'DateOfTheNotification', 'market_exit', 'market_left'))
+            state, gone = details.get(v, {}).get('exit') or (None, '')
+            audit.check(pages[v], f'{v} register date of leaving the market', (e.get('market_exit'), e.get('market_left')), (gone, state == 'left') if state else (None, None), 'source')
         for key in keys:
             audit.check(pages[v], f'{v} {key} vs data.json', e.get(key), source.get(key), 'source')
         for key in ('strength', 'form', 'pack_label', 'substances'):

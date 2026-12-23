@@ -19,8 +19,9 @@ from changes import _shift, feeds, week_summary
 from end_date import vs_end
 from gaps import MAX_GAP_DAYS, add_capture, days_between, gaps_of, is_gap
 from group_pages import discard_groups, publish_groups
+from leaving import exit_state
 from medicine_pages import build_pages
-from pack_size import FIELDS as PACK_SIZE_FIELDS, assess as assess_pack_sizes, named_prices, size_classes, unit_prices, unsettled_numbers
+from pack_size import FIELDS as PACK_SIZE_FIELDS, assess as assess_pack_sizes, dispensing_fee, named_prices, size_classes, unit_prices, unsettled_numbers
 from packs import pack_label
 from periods import continued, notice_key
 from pages import render_pages
@@ -206,7 +207,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
 
     When `members` is a dict, it is filled with {group: [package]} for every package with a substitution group, for the
     history of the groups and for the list of alternatives on the medicine page.
-    When `details` is a dict, it is filled with {vnr: {'routes', 'eu_flag', 'form_id', 'substances', 'market', 'leaves'}} for the wanted VNRs:
+    When `details` is a dict, it is filled with {vnr: {'routes', 'eu_flag', 'form_id', 'substances', 'market', 'leaves', 'exit'}} for the wanted VNRs:
     what the critical medicines join and the medicine page need and the other files do not. Exact VNRs use the records whose market dates
     allow them on `day`, or all exact records if none apply. When records disagree, only their shared fields are published.
     When `names` is a dict, it is filled with {'trade': Counter of every trade name, 'substances': Counter of every active substance name,
@@ -254,6 +255,11 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
                 # Every strength the register writes for the name, so a label such as "Panadol 500 mg" is found as a label, not only its name.
                 names['strengths'].setdefault(trade, set()).add(' '.join(el.findtext('Vahvuus', '').split()))
             human[el.get('id')] = {'1': True, '0': False}.get((el.findtext('HUM') or '').strip())
+            if names is not None and el.findtext('Kauppanimi', '').strip():
+                # A name is of animal medicines only when every product of that name is.
+                key = ' '.join(el.findtext('Kauppanimi', '').split()).casefold()
+                animals = names.setdefault('animals', {})
+                animals[key] = animals.get(key, True) and human[el.get('id')] is False
             products[el.get('id')] = {'routes': routes, 'eu_flag': (el.findtext('EUKriittinenValmiste') or '').strip(), 'form_id': form.get('id', '') if form is not None else '', 'name': el.findtext('Kauppanimi', ''), 'strength': el.findtext('Vahvuus', ''), 'form': form.get('value', '') if form is not None else '', 'atc': atc.get('id', '') if atc is not None else '', 'atc_name': atc.get('value', '') if atc is not None else '', 'substitution_group': group.get('value', '') if group is not None else '', 'holder': el.findtext('Myyntilupa/Haltija', '')}
             el.clear()
         elif el.tag == 'Laakeaine':
@@ -367,7 +373,8 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
             product.update(package_vnr=current_vnr, package_aliases=aliases[current_vnr])
         result[vnr] = product
         if details is not None:
-            details[vnr] = dict(detail, market=market_state(records, day), leaves=leaves_on(records, day))
+            state = market_state(records, day)
+            details[vnr] = dict(detail, market=state, leaves=leaves_on(records, day), exit=exit_state({'records': records, 'market': state}, day))
     return result
 
 
@@ -381,7 +388,8 @@ def name_index(names, day='', pages=None):
     register has the name and strength: it says nothing about shortages or about whether a package is on the market.
 
     `pages` (substances.search_codes) adds the page that a name opens: `codes` has the ATC codes, and `name_pages` and `substance_pages` a place in it for each row of the
-    two lists, -1 for a name without a page."""
+    two lists, -1 for a name without a page. The titles of the pages are names too, so that each page is found by its own title. `leaving` has, for the row of a
+    trade name of which every package on the market leaves it, the last of the dates; `animals` the rows of the names that only animal medicines have."""
     def unique(counter):
         best = {}
         for name, n in sorted(counter.items(), key=lambda item: (-item[1], item[0])):
@@ -393,13 +401,21 @@ def name_index(names, day='', pages=None):
     for name, strength_set in strengths.items():
         joined.setdefault(name.casefold(), set()).update(x for x in strength_set if x)
     rows = [name + ''.join('|' + x for x in sorted(joined.get(key, ()))) for key, name in trade.items()]
+    substances = unique(names['substances'])
+    for title in (pages or {}).get('titles', ()):
+        substances.setdefault(title.casefold(), title)
     out = {'register_date': day, 'names': sorted(rows, key=lambda x: (x.casefold(), x)),
-           'substances': sorted(unique(names['substances']).values(), key=lambda x: (x.casefold(), x))}
+           'substances': sorted(substances.values(), key=lambda x: (x.casefold(), x))}
+    keys = [row.split('|')[0].casefold() for row in out['names']]
+    animals = [i for i, key in enumerate(keys) if names.get('animals', {}).get(key)]
+    if animals:
+        out['animals'] = animals
     if pages:
         out['codes'] = pages['codes']
         place = {code: i for i, code in enumerate(out['codes'])}
         for key, label in (('names', 'name_pages'), ('substances', 'substance_pages')):
             out[label] = [place.get(pages[key].get(row.split('|')[0].casefold()), -1) for row in out[key]]
+        out['leaving'] = {str(i): pages['leaving'][key] for i, key in enumerate(keys) if key in pages.get('leaving', {})}
     return out
 
 
@@ -547,7 +563,7 @@ def build():
     current_vnrs = {e['NordicArticleNumber'] for e in es if e['removed_on'] is None}
     members = {}
     details = {}
-    names = {'trade': Counter(), 'substances': Counter(), 'strengths': {}}
+    names = {'trade': Counter(), 'substances': Counter(), 'strengths': {}, 'animals': {}}
     day = helsinki_today()  # one day for the register's alternatives and for the choice of the Kanta release
     register_packs = {}
     products = register(ROOT / 'data/source/register.xml', {e['NordicArticleNumber'] for e in es}, current_vnrs, members, details, day, names, register_packs)
@@ -578,6 +594,10 @@ def build():
     pack_sizes, release = assess_pack_sizes(day, current_vnrs, products, members, group_key, register_packs, ROOT / 'data/kanta')
     for e in current:
         e.update(pack_sizes[e['NordicArticleNumber']])
+        # The date of leaving the market, where the register settles it (leaving.exit_state): the pages show it in place of an estimated end with no day on the market after it.
+        state, gone = (details.get(e['NordicArticleNumber']) or {}).get('exit') or (None, '')
+        if state:
+            e.update(market_exit=gone, market_left=state == 'left')
     metadata['kanta'] = {'used': release.ok, 'version': release.version if release.ok else None, 'valid_from': release.valid_from, 'valid_to': release.valid_to}
     if release.ok:
         metadata['source_credit'] += ' ' + kela_credit(release)
@@ -636,7 +656,7 @@ def build():
     prices = {v: cents for v, (_, cents) in named.items()}
     units = unit_prices(release, named, products, members, details, ROOT / 'data/kanta')
     period = {'from': release.valid_from, 'to': release.valid_to} if prices else None
-    for name, shard in package_shards(es, meta, group_lists(current, members, current_vnrs), market, classes, prices, period, units, leaves, pages and pages['packages'], pages and pages['rows']).items():
+    for name, shard in package_shards(es, meta, group_lists(current, members, current_vnrs), market, classes, prices, period, units, leaves, pages and pages['packages'], pages and pages['rows'], dispensing_fee(release, ROOT / 'data/kanta') if prices else None).items():
         (shard_dir / f'{name}.json').write_text(json.dumps(shard, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     # The group pages (group.html?g=<code>) (group_pages.py): built from main's notices and the p/NN.json just written; whatever happens there, the build goes on.
     try:

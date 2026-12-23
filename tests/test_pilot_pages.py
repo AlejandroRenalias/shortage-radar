@@ -163,6 +163,15 @@ def test_an_upcoming_notice_is_never_worded_as_started(tmp_path):
     assert 'Ilmoitettu häiriö' not in text
 
 
+def test_a_package_that_does_not_stay_until_its_estimated_end_has_the_date_of_leaving_the_market(tmp_path):
+    m = PILOT[0]
+    for change, shown, hidden in [({'EndingDate': '2027-01-20'}, 'Poistuu kaupasta: 1.1.2027', '20.1.2027'), ({'EndingDate': '2026-11-20', 'market_left': True}, 'Poistui kaupasta: 1.1.2027', '20.11.2026'),
+                                  ({'EndingDate': '2026-12-20'}, 'Yrityksen arvioima päättymispäivä: 20.12.2026', '1.1.2027')]:
+        events = [notice(m, m['vnrs'][0], **{'market_exit': '2027-01-01', 'market_left': False, **change})] + [e for e in fixture() if e['name'] != m['name']]
+        text = visible(build(tmp_path, events)[1][m['slug']])
+        assert shown in ' '.join(text.split()) and hidden not in text and 'Arviopäivä on ohi' not in text, change
+
+
 @pytest.mark.parametrize('change', [
     {'Company': ''}, {'EndingDate': 'soon'}, {'UnavailableFrom': ''}, {'strength': ''}, {'form': ''}, {'pack_label': None}, {'Valid': 'X'},
     {'atc': 'A00AA00'}, {'name': 'Estradot Uusi'}, {'name': ''},

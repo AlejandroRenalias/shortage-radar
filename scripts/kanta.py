@@ -180,6 +180,18 @@ def prescription_prices(data):
     return found
 
 
+def vat_is(data, permille):
+    """Whether every price of the saved zip `data` has this value added tax: `VerollinenMyyntihinta` is `VerotonHinta` with it, rounded half up to a cent."""
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        members = [info for info in archive.infolist() if info.filename.lower().endswith('.xml')]
+        if len(members) != 1 or members[0].file_size > MAX_XML_BYTES:
+            raise ValueError('Expected one XML file of a normal size in the zip')
+        root = ET.fromstring(archive.read(members[0]))
+    pairs = [(text(package, 'Hintatiedot/VerotonHinta'), text(package, 'Hintatiedot/VerollinenMyyntihinta')) for package in root.findall(NS + 'Laakepakkaus')]
+    pairs = [(int(net), int(gross)) for net, gross in pairs if re.fullmatch(r'[0-9]+', net) and re.fullmatch(r'[0-9]+', gross) and int(net) > 0 and int(gross) > 0]
+    return bool(pairs) and all((net * (1000 + permille) + 500) // 1000 == gross for net, gross in pairs)
+
+
 def pack_sizes(data):
     """{vnr: (KokoTeksti, Kokokerroin, Koko, Yksikko)} of the pack of every package with a VNR in the saved zip `data`, read from the original;
     '' for what the file does not say. Raises on a file that is not one XML of a normal size."""

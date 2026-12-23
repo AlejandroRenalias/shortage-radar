@@ -15,6 +15,8 @@ basic register:
 The register is current only, so the history of "newly critical" groups is rebuilt from the shortage
 captures with today's group membership and the market dates the register gives for each package.
 """
+from datetime import date, timedelta
+
 from gaps import is_gap
 
 LEVELS = ('substitute', 'no_alternative', 'nogroup', 'vet')
@@ -155,6 +157,19 @@ def leaves_on(records, day):
     """The coming date on which a package that is on the market leaves it, by its register records, or None."""
     gone = exit_date(records)
     return gone if gone > day and market_state(records, day) == 'yes' else None
+
+
+def shown_exit(notice):
+    """(the date of leaving the market, whether it has left) of a current notice whose package has no day on the market after the estimated end: it leaves by the day after that
+    end, the first day without it, or has left. None: the estimate is shown. The same rule as endShown in site/lib.js; the build puts `market_exit` and `market_left` on the notices (leaving.exit_state)."""
+    gone = notice.get('market_exit')
+    if not gone or notice.get('removed_on'):
+        return None
+    try:
+        stays = not notice.get('market_left') and date.fromisoformat(gone) - date.fromisoformat(notice.get('EndingDate') or '') > timedelta(days=1)
+    except ValueError:  # no estimated end, or one that is not a date
+        stays = False
+    return None if stays else (gone, bool(notice.get('market_left')))
 
 
 def is_available_alternative(p, listed, day, register_day=False):

@@ -37,8 +37,10 @@ function groupByStart(list) {
 }
 function registerEntries(names) {
   let entries = registerEntryCache.get(names);
-  if (!entries) registerEntryCache.set(names, entries = {
-    trade: groupByStart((names.names || []).map((row, i) => { const [name, ...strengths] = row.split('|'); return {name, strengths, atc: pageOf(names, 'name_pages', i)}; })),
+  if (entries) return entries;
+  const animals = new Set(names.animals || []), leaving = names.leaving || {};
+  registerEntryCache.set(names, entries = {
+    trade: groupByStart((names.names || []).map((row, i) => { const [name, ...strengths] = row.split('|'); return {name, strengths, atc: pageOf(names, 'name_pages', i), animal: animals.has(i), leaves: leaving[i] || ''}; })),
     substances: groupByStart((names.substances || []).map((name, i) => ({name, strengths: [], atc: pageOf(names, 'substance_pages', i)})))
   });
   return entries;
@@ -52,6 +54,15 @@ function candidates(group, parsed) {
   }
   return [...found];
 }
+// The active substance whose name is the whole typed text, also in a Finnish case form ("varfariinia"), when it has a page: {name, atc}, else null.
+function typedSubstance(text, names) {
+  const q = fold(String(text || '').trim()).replace(/\s+/g, ' ');
+  if (q.length < 3 || !names) return null;
+  const same = name => name === q || (name.endsWith('i') && q.startsWith(name.slice(0, -1)) && FI_ENDINGS.includes(q.slice(name.length - 1)));
+  return candidates(registerEntries(names).substances, {parts: [{words: q.split(' ')}]}).find(e => e.atc && same(fold(e.name))) || null;
+}
+// The six digits of a typed package number, also as a box or a page writes it ("37 13 05", "Vnr 371305"), else ''.
+const typedNumber = text => /^(?:vnr[\s.:-]*)?\d(?:[\s-]?\d){5}$/i.test(text) ? text.replace(/\D/g, '') : '';
 const SUGGESTED = 5;
 // The label of a near entry: its name, with the typed strength when the entry has it.
 const labelOf = (e, parsed) => parsed.strength && matchedStrength(e, parsed.strength) ? `${e.name} ${strengthText({strength: matchedStrength(e, parsed.strength)})}`.trim() : e.name;
@@ -118,12 +129,19 @@ function suggestionsForText(text, rows, entries) {
 // When it is not (a typing mistake, a word from the middle of another name, a strength that does not exist), the answer is "Did you mean" with near names, and no statement about the typed text.
 // A typed package number (VNR) with no card gets its own answer; `pastFailed` (removed.json did not load) makes it "could not check".
 // `names` is the name index ({names, substances}); without it (it could not load) a name that is not on the lists is neither "not on the list" nor "not in the register": the card says it could not be checked.
+// Of several names of one substance page ("Aclidinium", "Aclidinium bromide") the typed one, else the shortest. A name without a page stays.
+function onePerPage(found, q) {
+  const best = new Map(), rank = x => fold(x.e.name) === fold(q) ? 0 : x.e.name.length;
+  for (const x of found) if (x.e.atc && !(rank(best.get(x.e.atc) || x) < rank(x))) best.set(x.e.atc, x);
+  return found.filter(x => !x.e.atc || best.get(x.e.atc) === x);
+}
 function answerFor(text, now, past, names, pastFailed = false) {
   const q = String(text || '').trim();
   if (!q) return [];
-  const parsed = parseLabel(q), listed = new Set(now.map(packageNumber)), ended = latestPast(past, listed);
+  const parsed = parseLabel(q), listed = new Set(now.map(packageNumber)), ended = latestPast(past, listed), named = typedSubstance(q, names);
   // Cards come only from an exact label (see above), or from a typed package number (VNR). A word from the middle of a name ("asmin" in "Yasmin") or a typing mistake gets no card.
-  const vnr = /^\d{6}$/.test(q), exact = vnr ? e => packageMatches(e, q) : e => labelMatches(e, parsed);
+  // The name of a substance also finds the listed packages of its page, so that it never reads as "not on the list" beside them.
+  const number = typedNumber(q), vnr = Boolean(number), exact = vnr ? e => packageMatches(e, number) : e => labelMatches(e, parsed) || Boolean(named && !e.removed_on && e.atc === named.atc);
   const a = onePerVnr(now, packageNumber).filter(exact).sort(byName), b = ended.filter(exact).sort(byName);
   // A conflicting register label can withhold an absence claim, but cannot identify a notice by name.
   if (!vnr && now.some(e => e.unresolved_search?.some(label => labelMatches(label, parsed)) && !exact(e))) {
@@ -134,10 +152,12 @@ function answerFor(text, now, past, names, pastFailed = false) {
   const match = e => ({e, m: labelMatch(e, parsed)});
   const trade = candidates(entries.trade, parsed).filter(e => !taken.has(fold(e.name))).map(match).filter(x => x.m).sort((x, y) => x.e.name.localeCompare(y.e.name, language));
   // A substance is shown only when nothing else matched the label exactly.
-  const substances = a.length || b.length || trade.length ? [] : candidates(entries.substances, parsed).map(match).filter(x => x.m);
-  const registered = [...trade, ...substances].map(({e, m}) => ({state: 'registered', e: {name: m.strength ? `${e.name} ${strengthText({strength: m.strength})}`.trim() : e.name, base: e.name, matched: m.strength, atc: e.atc}}));
+  const substances = a.length || b.length || trade.length ? [] : onePerPage(candidates(entries.substances, parsed).map(match).filter(x => x.m), q);
+  // A page with listed packages: the row of the substance does not say "not on the list", it sends to the page.
+  const listedPages = new Set(now.map(e => e.atc)), see = new Set(substances.filter(x => x.e.atc && listedPages.has(x.e.atc)).map(x => x.e));
+  const registered = [...trade, ...substances].map(({e, m}) => ({state: 'registered', e: {name: m.strength ? `${e.name} ${strengthText({strength: m.strength})}`.trim() : e.name, base: e.name, matched: m.strength, atc: e.atc, animal: e.animal, leaves: e.leaves, see: see.has(e)}}));
   const items = [...a.map(e => ({state: 'shortage', e})), ...b.map(e => ({state: 'notlisted', e})), ...registered];
-  // A package number is looked up in the list and the earlier lists only. The name index has no numbers, so a miss says nothing about the register.
+  // A package number is looked up in the list and the earlier lists. The name index has no numbers: on a miss the page asks the file of the package (numberRow).
   if (!items.length && vnr) return [{state: pastFailed ? 'vnrunchecked' : 'vnrnotfound'}];
   if (!items.length) {
     const labels = suggestionsForText(q, [...now, ...ended], entries);
@@ -161,16 +181,24 @@ function pageFor(items, names) {
   const codes = new Set(items.filter(item => item.e).map(item => item.e.atc || '')), [code] = codes;
   return codes.size === 1 && names && Array.isArray(names.codes) && names.codes.includes(code) ? substanceHref(code, items.find(item => item.e).e.NordicArticleNumber) : '';
 }
+// The row of a package number that is on no list, from the file of the package (p/NN.json): its name, its status and the page of its medicine.
+function numberRow(vnr, pack) {
+  return {state: 'registered', e: {name: nameWithStrength(pack), pack_label: pack.label, atc: pack.atc, vnr, leaves: pack.leaves || '', left: pack.gone}};
+}
+// The date of leaving the market of a name or a package that is not on the list, by the register, or ''.
+const leavingText = e => parsedDate(e.leaves) ? (e.left ? copy[language].sbEnded : copy[language].sbEnds)(dateText(e.leaves)) : '';
 // One name of the "not on the list" answer: its own status, and for a package that left the list its own date. A package number makes the row a link.
 function notListedRow(item, i) {
-  const t = copy[language], e = item.e, id = `pt-card-${i}`, past = item.state === 'notlisted', href = past ? medicineHref(e) : e.atc ? substanceHref(e.atc) : '';
-  const body = `<div class="pt-row-body">${past ? packageHead(e, id) : `<h2 class="pt-name" id="${id}">${esc(e.name)}</h2>`}<p class="pt-tag">${esc(t.ptNotListed)}</p>`
+  const t = copy[language], e = item.e, id = `pt-card-${i}`, past = item.state === 'notlisted', href = past ? medicineHref(e) : e.atc ? substanceHref(e.atc, e.vnr) : '';
+  const body = `<div class="pt-row-body">${past || e.vnr ? packageHead(e, id) : `<h2 class="pt-name" id="${id}">${esc(e.name)}</h2>`}<p class="pt-tag">${esc(e.see ? t.ptSeePage : t.ptNotListed)}</p>`
+    + (leavingText(e) ? `<p class="pt-tag pt-leaves">${esc(leavingText(e))}</p>` : '')
     + (past ? `<p class="pt-earlier">${esc(t.ptEarlier(dateText(e.last_seen)))}</p>${endDateText(e) ? `<p class="pt-earlier">${esc(endDateText(e))}</p>` : ''}` : '') + '</div>';
   return `<li class="pt-row">${href ? `<a class="pt-row-link" href="${href}">${body}</a>` : body}</li>`;
 }
 // Names that are not on the list now: the sentences they share once, above a compact list.
 function notListedMarkup(items, first = 0) {
-  const t = copy[language], shared = [t.ptNotListedNote, items.some(item => item.state === 'notlisted') ? t.pastNote : ''].filter(Boolean).join(' ');
+  const t = copy[language], animal = items.some(item => item.e.animal || isVet(item.e));
+  const shared = [t.ptNotListedNote, items.some(item => item.state === 'notlisted') ? t.pastNote : '', animal ? t.ptAnimalNote : ''].filter(Boolean).join(' ');
   const left = items.some(item => item.state === 'notlisted') ? `<p class="pt-once">${esc(t.mdLeftNote)}</p>` : '';
   return `<section class="pt-card pt-notlisted"><p class="pt-once">${esc(shared)}</p>${left}<ul class="pt-rows">${items.map((item, i) => notListedRow(item, first + i)).join('')}</ul></section>`;
 }
@@ -191,10 +219,10 @@ function cardMarkup(item, i) {
   if (item.state === 'vnrunchecked') return `<article class="pt-card pt-notfound">${stateLine(t.ptVnrUnchecked)}<p class="pt-next">${esc(t.ptVnrNext)}</p></article>`;
   if (item.state === 'vnrnotfound') return `<article class="pt-card pt-notfound">${stateLine(t.ptVnrNotFound)}<p class="pt-earlier">${esc(t.ptNotFoundNote)}</p><p class="pt-next">${esc(t.ptVnrNext)}</p></article>`;
   if (item.state === 'notfound') return `<article class="pt-card pt-notfound">${stateLine(t.ptNotFound)}<p class="pt-earlier">${esc(t.ptNotFoundNote)}</p><p class="pt-next">${esc(t.ptNotFoundNext)}</p></article>`;
-  const e = item.e, soon = statusOf(e) === 'soon', href = medicineHref(e);
+  const e = item.e, soon = statusOf(e) === 'soon', href = medicineHref(e), last = endShown(e, t.ptEndLabel);
   const sign = `<p class="pt-sign"><span class="st ${soon ? 'soon' : 'short'}">${esc(soon ? t.soon : t.out)}</span></p>`;
   return `<article class="pt-card pt-shortage${soon ? ' pt-upcoming' : ''}" aria-labelledby="${id}"><div class="pt-head">${packageHead(e, id)}${sign}${stateLine(soon ? t.ptShortageSoon : t.ptShortage)}</div>`
-    + `<div class="pt-when"><dl class="pt-dates"><div><dt>${esc(soon ? t.startsLabel : t.ptStartLabel)}</dt><dd>${esc(dateText(e.UnavailableFrom))}</dd></div><div><dt>${esc(t.ptEndLabel)}</dt><dd>${e.EndingDate ? esc(dateText(e.EndingDate)) : esc(t.notKnown)}</dd></div></dl>`
+    + `<div class="pt-when"><dl class="pt-dates"><div><dt>${esc(soon ? t.startsLabel : t.ptStartLabel)}</dt><dd>${esc(dateText(e.UnavailableFrom))}</dd></div><div><dt>${esc(last.label)}</dt><dd>${esc(last.date)}</dd></div></dl>`
     + (startPassed(e) ? `<p class="pt-earlier">${esc(t.startPassedShort)}</p>` : '') + '</div>'
     + (href ? `<a class="pt-open" href="${href}" aria-describedby="${id}">${esc(t.ptOpen)}</a>` : '')
     + '</article>';
@@ -211,6 +239,13 @@ function ensureNames() {
     if (currentRows && $('load-error')) $('load-error').hidden = true;
     render();
   }).catch(() => { namesStarted = false; namesFailed = true; render(); });
+}
+// The packages behind typed numbers that no list has: {number: pack, null when the file has none or could not be read}. One request for a number, and none while it is asked.
+const numberPacks = new Map();
+function askNumber(vnr) {
+  if (numberPacks.has(vnr)) return;
+  numberPacks.set(vnr, undefined);
+  loadFollowViews([vnr]).then(views => { const view = views.get(vnr); numberPacks.set(vnr, view && view.pack || null); }).catch(() => numberPacks.set(vnr, null)).then(render);
 }
 // The count sentence with its two numbers and the word after each marked: the words and the order are those of heroLine.
 function countMarkup(line, now, soon) {
@@ -231,10 +266,11 @@ function latestShortages(rows, now = todayUTC()) {
 }
 function latestRow(e, now = todayUTC()) {
   const t = copy[language], end = parsedDate(e.EndingDate), spec = [strengthShown(e), packText(e)].filter(Boolean).join(', ');
-  const dates = end ? t.ptLatestDates(dateText(e.UnavailableFrom), dateText(e.EndingDate)) : t.ptLatestNoEnd(dateText(e.UnavailableFrom));
+  const last = endShown(e, t.ptEndLabel), from = dateText(e.UnavailableFrom);
+  const dates = last.exit ? t.ptLatestExit(from, last.label.toLowerCase(), last.date) : end ? t.ptLatestDates(from, dateText(e.EndingDate)) : t.ptLatestNoEnd(from);
   return `<li><a class="pt-latest-name" href="${esc(resultHref(e))}">${esc(e.name || t.unavailable)}</a><span class="pt-latest-spec">${esc(spec)}</span>`
     + `<span class="st short">${esc(t.out)}</span><span class="pt-latest-dates">${esc(dates)}</span>`
-    + (end && end.valueOf() < now ? `<span class="pt-latest-late">${esc(lateText(e, t))}</span>` : '') + '</li>';
+    + (end && end.valueOf() < now && !last.exit ? `<span class="pt-latest-late">${esc(lateText(e, t))}</span>` : '') + '</li>';
 }
 // A browser can keep the home page of before this script, which has no such block, or the older texts: then nothing is drawn.
 function renderLatest() {
@@ -306,11 +342,19 @@ function render() {
     $('pt-more-row').hidden = true;
     return;
   }
-  const items = answerFor(query, currentRows, pastRows, registerNames, pastFailed);
+  let items = answerFor(query, currentRows, pastRows, registerNames, pastFailed);
+  if (items.length === 1 && items[0].state === 'vnrnotfound') {
+    const vnr = typedNumber(query), pack = numberPacks.get(vnr);
+    askNumber(vnr);
+    if (pack === undefined) { $('loading').hidden = false; box.innerHTML = ''; $('pt-more-row').hidden = true; return; }
+    if (pack) items = [numberRow(vnr, pack)];
+  }
   const note = namesFailed && !registerNames ? `<p class="pt-note">${esc(copy[language].ptNamesLimited)}</p>` : '';
   // A name that was never on the list has the page behind its own row.
-  const page = items.some(item => ['shortage', 'notlisted'].includes(item.state)) ? pageFor(items, registerNames) : '';
-  box.innerHTML = note + (page ? `<p class="pt-all"><a href="${esc(page)}">${esc(copy[language].sbAll)}</a></p>` : '') + resultsMarkup(items.slice(0, shown));
+  // The typed name of a substance has its page above the results, by its name, unless its own row already links there.
+  const named = typedSubstance(query, registerNames), own = named && !(items.length === 1 && items[0].state === 'registered' && items[0].e.atc === named.atc);
+  const page = own ? substanceHref(named.atc) : items.some(item => ['shortage', 'notlisted'].includes(item.state)) ? pageFor(items, registerNames) : '';
+  box.innerHTML = note + (page ? `<p class="pt-all"><a href="${esc(page)}">${esc(own ? copy[language].ptPacksOf(named.name) : copy[language].sbAll)}</a></p>` : '') + resultsMarkup(items.slice(0, shown));
   $('pt-more-row').hidden = shown >= items.length;
 }
 function readQuery(text, fromSubmit) {

@@ -20,7 +20,7 @@ from xml.sax.saxutils import escape
 from changes import date_text
 from gaps import MAX_GAP_DAYS, days_between as _days, is_gap
 from periods import first_key
-from triage import one_per_vnr
+from triage import one_per_vnr, shown_exit
 from site_url import SITE_URL, page_url
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -181,13 +181,14 @@ def match_all(events, products, details, eu, table, forms, rules=None):
 
 
 def current_rows(events, matches):
-    """One row per current shortage VNR that has a match record; the representative notice of the VNR (triage.one_per_vnr) supplies status and dates."""
+    """One row per current shortage VNR that has a match record; the representative notice of the VNR (triage.one_per_vnr) supplies status and dates.
+    `exit` is the date of leaving the market that the pages show in place of the estimated end, when there is one (triage.shown_exit). It is for the pages only."""
     rows = []
     for e in one_per_vnr(e for e in events if e['removed_on'] is None and e['NordicArticleNumber'] in matches):
         vnr = e['NordicArticleNumber']
         # Fimea's Voimassa: K = ongoing (Kyllä), E = not started yet (Ei). Upcoming notices are not counted as current shortages.
         rows.append(dict(matches[vnr], company=e['Company'], start=e['UnavailableFrom'], end=e['EndingDate'], notified=e['DateOfTheNotification'], first_seen=e['first_seen'],
-                         status='ongoing' if e['Valid'] == 'K' else 'upcoming'))
+                         status='ongoing' if e['Valid'] == 'K' else 'upcoming', **({'exit': shown_exit(e)} if shown_exit(e) else {})))
     return sorted(rows, key=lambda r: (r['status'] != 'ongoing', ORDER[r['match_type']], r['atc'], r['name'], r['vnr']))
 
 
@@ -235,7 +236,7 @@ def json_data(rows, meta, source_metadata, snapshot_date):
                         'fimea': {'licence': 'CC BY 4.0', 'licence_url': CC_BY, 'changed': 'Shortage Radar selected, joined and changed the data',
                                   'files': [{'name': 'Shortages.txt', 'also_published_as': 'Saatavuushairiot.txt', 'file_modified': sources['shortages_last_modified'], 'file_modified_is': 'HTTP Last-Modified'},
                                             {'name': sources['register_file'], 'file_modified': sources['register_last_modified'], 'file_modified_is': 'HTTP Last-Modified'}]}},
-            'matches': [dict({k: v for k, v in r.items() if k not in ('first_seen', 'form')}, list_version=meta['version'], source_credit=text) for r in rows]}
+            'matches': [dict({k: v for k, v in r.items() if k not in ('first_seen', 'form', 'exit')}, list_version=meta['version'], source_credit=text) for r in rows]}
 
 
 def shortages(events, capture_days=()):
