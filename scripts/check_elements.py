@@ -41,7 +41,7 @@ SAFETY_KEYS = (
     'estCanChange', 'altNoReport', 'sizeSameNote', 'sizeOtherNote', 'sizeOtherAsk', 'altSumNone', 'altSumNogroup', 'altSumNoRegister', 'altNote',
     'linkStockNote', 'linkInfoNote', 'impactText_substitute', 'impactText_no_alternative', 'impactText_nogroup', 'impactText_unknown', 'impactText_vet',
     'histLeftNote', 'histFirstArchive', 'histFirstSeries', 'histTimesNote', 'histUnknown', 'mdReading', 'mdPackagesNote', 'mdLeftNote', 'grpStock',
-    'grpWithheld', 'followNote', 'calNote', 'calPrivacy', 'calMissing', 'pharmNotShown', 'myNever', 'myChOther', 'myChNote', 'myStorage',
+    'grpWithheld', 'followNote', 'calNote', 'calPrivacy', 'calMissing', 'pharmNotShown', 'myChNote', 'myStorage',
 )
 # Words that make a sentence a safety or data statement, so it is kept whatever its class is.
 SAFETY_WORDS = (r'no reported|not a stock|not medical|pharmac|doctor|veterinar|does not (show|mean|confirm|tell)|not necessarily|out of date|'
