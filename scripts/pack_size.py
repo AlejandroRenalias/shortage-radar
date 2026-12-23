@@ -54,6 +54,10 @@ CONFIRMED = 'same_size_confirmed'
 # All 705 listed human packages were found in release 2026.024; the same limit as for the register join.
 MIN_MATCHED = 0.95
 
+# The dispensing fee that a pharmacy adds to the price of a prescription medicine: 2.17 EUR without VAT (Government Decree on the medicine tariff 713/2013, section 3),
+# 2.46 EUR with the VAT of 13.5%. In cents, and the VAT in thousandths.
+FEE_NET, FEE_VAT = 217, 135
+
 # ok False: `reason` says why and `packages` is empty. Else `packages` is {vnr: (substitution group, substitution code)}.
 Release = namedtuple('Release', 'ok reason version valid_from valid_to sha256 packages')
 
@@ -173,6 +177,23 @@ def named_prices(release, listed, products, members, group_key, unsettled=(), fo
     except Exception as error:  # never stop the shortage data
         print(f'::warning::No prices: {type(error).__name__}: {ascii(str(error))}')
         return {}
+
+
+def dispensing_fee(release, folder=kanta.FOLDER):
+    """The dispensing fee with VAT in cents for the medicine page, or None when the prices of the accepted release do not have the VAT that the fee was read with:
+    the fee is not known then. Never raises."""
+    if not release.ok:
+        return None
+    try:
+        data = (folder / kanta.manifest(folder)[release.version]['file']).read_bytes()
+        if hashlib.sha256(data).hexdigest() != release.sha256:
+            raise ValueError('the saved release does not match the accepted one')
+        if kanta.vat_is(data, FEE_VAT):
+            return (FEE_NET * (1000 + FEE_VAT) + 500) // 1000
+        raise ValueError('the prices have another VAT than the fee')
+    except Exception as error:  # never stop the shortage data
+        print(f'::warning::No dispensing fee: {type(error).__name__}: {ascii(str(error))}')
+        return None
 
 
 def prices(release, listed, products, members, group_key, unsettled=(), folder=kanta.FOLDER):

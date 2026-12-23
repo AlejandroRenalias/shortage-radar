@@ -1504,8 +1504,16 @@ html[data-page="shortages"] .size-note{max-width:72ch;margin:0 0 var(--gap-2);fo
 .price-list dt{flex:1 1 14rem;font-size:1rem}
 .price-list dd{margin:0 0 0 auto;font-size:1.25rem;font-weight:700;white-space:nowrap}
 .price-list dd.price-unknown{white-space:normal;font-size:1rem;font-weight:400;color:var(--muted)}
+.price-list dd .price-fee{display:block;margin-top:var(--s1);font-size:1rem;font-weight:400}
 .price-list dd .price-unit{display:block;margin-top:var(--s1);font-size:1rem;font-weight:400;color:var(--muted)}
 .price-list dt .price-count{display:block;margin-top:var(--s1);color:var(--muted)}
+@media (max-width:719px){
+  .price-list>div{display:block}
+  .price-list dd{margin-top:var(--s1);white-space:normal}
+}
+@media (min-width:720px){
+  .price-list dd{text-align:right}
+}
 .price-note{margin:var(--gap-2) 0 0;font-size:1rem;line-height:1.5}
 [data-page="medicine"] .alt-table .alt-price{white-space:nowrap}
 [data-page="medicine"] .alt-table td.price-unknown{white-space:normal;color:var(--muted)}

@@ -245,12 +245,48 @@ test('a name that was never on the list opens the page of its packages, only whe
 });
 
 test('one link above the results opens all packages of the medicine of the cards, and never another one', () => {
-  const html = search('ibuprofen', index);
-  assert.match(html, /<p class="pt-all"><a href="substance\.html\?atc=M02AA13&(amp;)?vnr=036934">All packages of this medicine<\/a><\/p>/); assert.match(words(search('ibuprofen', index, 'fi')), /Lääkkeen kaikki pakkaukset/);
+  const html = search('buranagel', index);
+  assert.match(html, /<p class="pt-all"><a href="substance\.html\?atc=M02AA13&(amp;)?vnr=036934">All packages of this medicine<\/a><\/p>/); assert.match(words(search('buranagel', index, 'fi')), /Lääkkeen kaikki pakkaukset/);
   assert.ok(html.indexOf('pt-all') < html.indexOf('Buranagel'));
   // Cards of two medicines, or a medicine without a page: no link.
-  assert.doesNotMatch(search('ibuprofen', index, 'en', [{NordicArticleNumber: '000002', name: 'Ibumax', atc: 'M01AE01'}]), /pt-all/);
-  assert.doesNotMatch(search('ibuprofen', {...index, codes: ['M01AE01', 'X01AA01', 'N02BE01']}), /pt-all/);
+  assert.doesNotMatch(search('buranagel', index, 'en', [{NordicArticleNumber: '000002', atc: 'M01AE01'}]), /pt-all/);
+  assert.doesNotMatch(search('buranagel', {...index, codes: ['M01AE01', 'X01AA01', 'N02BE01']}), /pt-all/);
+});
+
+test('the typed name of a substance has the link to its page by its name, also in a Finnish case form, and never as "not on the list" beside its listed packages', () => {
+  const names = {...index, names: [...index.names, 'Warfarin Orion|5 mg'], name_pages: [...index.name_pages, 3], codes: [...index.codes, 'B01AA03'], substances: [...index.substances, 'varfariini', 'ibuprofeeni'], substance_pages: [...index.substance_pages, 3, 0]};
+  assert.match(search('Ibuprofen', names), /<p class="pt-all"><a href="substance\.html\?atc=M01AE01">Packages: Ibuprofen<\/a><\/p>/);
+  for (const q of ['ibuprofeeni', 'ibuprofeenia', 'ibuprofeenin']) assert.match(search(q, names, 'fi'), /<p class="pt-all"><a href="substance\.html\?atc=M01AE01">Pakkaukset: ibuprofeeni<\/a><\/p>/, q);
+  const listed = search('varfariini', names, 'fi', [{NordicArticleNumber: '000002', name: 'Marevan', strength: '3 mg', substances: 'Warfarin sodium', atc: 'B01AA03'}]);
+  assert.match(listed, /Pakkaukset: varfariini/); assert.match(listed, /medicine\.html\?vnr=000002/); assert.doesNotMatch(listed, /vnr=036934/);
+  // One name that is not on the list has the link in its own row, and the start of a name is not the name.
+  assert.equal(search('varfariini', names, 'fi').match(/substance\.html\?atc=B01AA03/g).length, 1);
+  assert.doesNotMatch(search('ibuprof', names), /Packages:/);
+});
+
+test('a substance has one row for each page, and a page with listed packages never has the row "not on the list"', () => {
+  const names = {names: [], name_pages: [], substances: ['Aclidinium', 'Aclidinium + Formoterol', 'Aclidinium bromide', 'Aclidinium x'], codes: ['R03AL05', 'R03BB05'], substance_pages: [1, 0, 1, -1]};
+  const rows = (q, more) => [...search(q, names, 'en', [{NordicArticleNumber: '000002', name: 'Eklira', substances: 'Other', atc: 'R03AL05', ...more}]).matchAll(/<h2 class="pt-name"[^>]*>(.*?)<\/h2><p class="pt-tag">(.*?)<\/p>/g)].map(m => [m[1], m[2]]);
+  assert.deepEqual(rows('aclid'), [['Aclidinium', 'Not on Fimea’s list now.'], ['Aclidinium + Formoterol', 'See which packages are on Fimea’s list.'], ['Aclidinium x', 'Not on Fimea’s list now.']]);
+  assert.deepEqual(rows('aclidinium bromide').map(r => r[0]), ['Aclidinium bromide']);
+  assert.match(search('aclidinium + formoterol', names, 'en', [{NordicArticleNumber: '000002', name: 'Eklira', substances: 'Other', atc: 'R03AL05'}]), /medicine\.html\?vnr=000002/);
+});
+
+test('a name says when its last package leaves the market, and a name of animal medicines that their shortages can be missing', () => {
+  const html = words(search('panadol', {...index, leaving: {2: '2027-01-01'}, animals: [3]}));
+  assert.match(html, /Panadol Not on Fimea’s list now\. Leaves the market on 1 Jan 2027 Panadol Duo/);
+  assert.equal(html.match(/Shortages of animal medicines do not have to be reported, so the list can miss them\./g).length, 1);
+  assert.doesNotMatch(words(search('panadol', index)), /animal medicines|Leaves the market/);
+});
+
+test('a card and a row have the date of leaving the market in place of an estimated end that has no day on the market after it', () => {
+  const card = more => words(search('buranagel', index, 'en', [{NordicArticleNumber: '000002', name: 'Buranagel Forte', ...more}])).replace(/^.*Buranagel Forte/, '');
+  assert.match(card({market_exit: '2027-01-15', market_left: false}), /Leaves the market 15 Jan 2027/); assert.doesNotMatch(card({market_exit: '2027-01-15', market_left: false}), /estimated end|1 Feb 2027/);
+  assert.match(card({market_exit: '2027-02-02', market_left: false}), /Leaves the market 2 Feb 2027/);
+  assert.match(card({market_exit: '2027-02-03', market_left: false}), /estimated end 1 Feb 2027/);
+  assert.match(card({market_exit: '2026-12-01', market_left: true}), /Left the market 1 Dec 2026/);
+  const e = env(); e.row = {...listed('000001'), NordicArticleNumber: '000001', Valid: 'K', UnavailableFrom: '2026-11-01', EndingDate: '2026-12-01', market_exit: '2026-12-02', market_left: true};
+  for (const [name, row] of [['pkgCard', 'pkgCard(row)'], ['listRow', 'listRow(row)']]) { const html = words(vm.runInContext(row, e)); assert.match(html, /Left the market 2 Dec 2026/, name); assert.doesNotMatch(html, /1 Dec 2026|estimated end|estimate/i, name); }
 });
 
 test('the search works with an index of an earlier build, without links to the page', () => {

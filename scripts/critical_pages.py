@@ -165,6 +165,12 @@ def row_facts(r):
             f'<div><dt>{t("row.vnr")}</dt><dd>{E(r["vnr"])}</dd></div></dl>')
 
 
+def last_date(r, key):
+    """(label, date) of the last date of a row: the date of leaving the market where the package does not stay until its estimated end, else that estimate under the label `key`."""
+    gone = r.get('exit')
+    return (t('row.left' if gone[1] else 'row.leaves'), bday(gone[0])) if gone else (t(key), bday(r.get('end')))
+
+
 def list_row(r, number, packs, search_words=''):
     """The row of one package and the row of its details, which site/critical.js keeps closed until the button opens it."""
     name = ' '.join(x for x in (r.get('name'), r.get('strength')) if x) or f"VNR {r['vnr']}"
@@ -177,13 +183,13 @@ def list_row(r, number, packs, search_words=''):
     route_en, route_fi = ', '.join(routes), ', '.join(ROUTE_FI.get(x, x) for x in routes)
     meta = ' · '.join(x for x in (whole(r.get('company', '')), words(form_en, form_fi) if form_en or form_fi else '', words(route_en, route_fi) if routes else '') if x)
     pack = f' <span class="el-pack">{words(pack_en, pack_fi)}</span>' if pack_en or pack_fi else ''
-    detail_id = f'eu-d-{number}'
+    detail_id, (phone_label, last) = f'eu-d-{number}', last_date(r, 'phone.end')
     button = (f'<button type="button" class="el-open needs-js" aria-expanded="false" aria-controls="{detail_id}"'
               f'{swap_attr("aria-label", "row.open", medicine=name, company=r.get("company", ""))}></button>')
     return (f'<tr class="el-row" data-type="{E(r["match_type"])}" data-status="{r["status"]}" data-text="{E(text)}" data-fi="{E(search_words)}">'
             f'<td class="el-med"><p class="el-line"><span class="el-name">{whole(shown)}</span>{pack}{status_sign(r)}</p><p class="el-meta">{meta}</p>'
-            f'<p class="el-dates"><span>{t("phone.start")} <b>{bday(r["start"])}</b></span> <span>{t("phone.end")} <b>{bday(r.get("end"))}</b></span></p></td>'
-            f'<td class="el-date">{bday(r["start"])}</td><td class="el-date">{bday(r.get("end"))}</td><td class="el-more">{button}</td></tr>'
+            f'<p class="el-dates"><span>{t("phone.start")} <b>{bday(r["start"])}</b></span> <span>{phone_label} <b>{last}</b></span></p></td>'
+            f'<td class="el-date">{bday(r["start"])}</td><td class="el-date">{f"{phone_label} " if r.get("exit") else ""}{last}</td><td class="el-more">{button}</td></tr>'
             f'<tr class="el-detail" id="{detail_id}"><td colspan="4">{row_facts(r)}</td></tr>')
 
 
@@ -363,7 +369,7 @@ def code_page(code, row, data):
     current = ''.join(
         f'<li class="eu-card"><div class="eu-card-head"><div>{name_cell(r)}</div>{chip(r["match_type"])}</div><p class="eu-step-line">{bi(E(STATUS_NAMES[r["status"]]), E(STATUS_NAMES_FI[r["status"]]))} · {E(r["company"])} · {charts.route_tag(r["product_routes"], routes_text(r))}</p>'
         f'<details class="eu-fold"><summary>{t("row.details")}</summary><p class="note">{row_note(r)}</p>'
-        f'<dl class="eu-facts"><dt>{t("row.start")}</dt><dd>{bday(r["start"])}</dd><dt>{t("dl.end")}</dt><dd>{bday(r["end"])}</dd>'
+        f'<dl class="eu-facts"><dt>{t("row.start")}</dt><dd>{bday(r["start"])}</dd><dt>{last_date(r, "dl.end")[0]}</dt><dd>{last_date(r, "dl.end")[1]}</dd>'
         f'<dt>{t("dl.notified")}</dt><dd>{bday(r["notified"])}</dd><dt>{t("row.vnr")}</dt><dd>{E(r["vnr"])}</dd><dt>{t("row.product_route")}</dt><dd>{routes_text(r)}</dd></dl></details></li>'
         for r in notices)
     current = f'<ul class="eu-cards">{current}</ul>' if current else f'<p>{t("nonotice", date=day(data["snapshot_date"]))}</p>'

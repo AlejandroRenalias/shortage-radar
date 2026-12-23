@@ -70,6 +70,32 @@ def test_an_unusable_release_or_a_changed_file_gives_no_price(tmp_path, capsys):
     assert 'No prices' in capsys.readouterr().out
 
 
+def fee_of(tmp_path, pairs, sha=None):
+    data = release_zip({})
+    body = ''.join(f'<Laakepakkaus><Hintatiedot><VerotonHinta>{net}</VerotonHinta><VerollinenMyyntihinta>{gross}</VerollinenMyyntihinta></Hintatiedot></Laakepakkaus>' for net, gross in pairs)
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as old, zipfile.ZipFile(out, 'w') as new:
+        new.writestr('export.xml', old.read('export.xml').decode().replace('</Laaketietokanta>', body + '</Laaketietokanta>'))
+    (tmp_path / 'r.zip').write_bytes(out.getvalue())
+    (tmp_path / 'manifest.json').write_text(json.dumps([{'version': VERSION, 'file': 'r.zip'}]), encoding='utf-8')
+    return ps.dispensing_fee(ps.Release(True, '', VERSION, '2026-12-01', '2026-12-14', sha or hashlib.sha256(out.getvalue()).hexdigest(), {}), tmp_path)
+
+
+def test_the_dispensing_fee_is_known_only_with_the_tax_that_it_was_read_with(tmp_path, capsys):
+    # 7.17 EUR and 13.5% are 8.14 EUR; the fee of 2.17 EUR is then 2.46 EUR. A package without a price says nothing about the tax.
+    assert fee_of(tmp_path, [(717, 814), (100, 114), (0, 0), ('', '')]) == 246
+    assert capsys.readouterr().out == ''
+    for pairs in ([(717, 814), (1000, 1140)], [(717, 817)], [], [(0, 0)]):
+        assert fee_of(tmp_path, pairs) is None and 'another VAT' in capsys.readouterr().out
+    assert fee_of(tmp_path, [(717, 814)], sha='0' * 64) is None and ps.dispensing_fee(ps.unusable('x')) is None
+
+
+def test_a_data_file_has_the_fee_only_with_prices():
+    period = {'from': '2026-12-01', 'to': '2026-12-14'}
+    assert package_shards([], {}, prices={'100001': 100}, price_period=period, fee=246)['01']['dispensing_fee'] == 246
+    assert package_shards([], {}, prices={}, price_period=period, fee=246)['01'].get('dispensing_fee') is None and package_shards([], {})['01'].get('dispensing_fee') is None
+
+
 def test_a_file_without_the_prescription_status_raises(tmp_path):
     try:
         kanta.prescription_prices(release_zip({'100001': (GROUP, '', '100')}))

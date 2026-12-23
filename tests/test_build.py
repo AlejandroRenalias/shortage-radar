@@ -430,6 +430,9 @@ def test_name_index_has_every_register_name_once_and_nothing_else(tmp_path):
     index = build.name_index(names, '2026-11-25')
     # A name carries every strength the register writes for it (the spellings of one name are joined), so "Panadol 500 mg" is a label of the register.
     assert index == {'register_date': '2026-11-25', 'names': ['Lantus Solostar', 'Panadol|500 mg|665 mg'], 'substances': ['Insulin glargine', 'Paracetamol']}
+    # A trade name is one of animal medicines only when every product of that name is.
+    names['animals'].update({'lantus solostar': True, 'panadol': False})
+    assert build.name_index(names, '2026-11-25')['animals'] == [0]
     # The same register gives the same file, whatever the order of the counts; the spelling used most often wins.
     assert build.name_index({'trade': Counter(['b', 'A', 'a', 'a']), 'substances': Counter()})['names'] == ['a', 'b']
     assert build.name_index({'trade': Counter(['A', 'A', 'a']), 'substances': Counter()})['names'] == ['A']

@@ -306,12 +306,20 @@ def link(code, page, enough=True):
     return {'atc': code, 'brand': page['brand'], 'form': {'fi': form['fi'], 'en': form['en']}, 'strengths': [s['strength'] for s in form['strengths'] if s['strength']]}
 
 
+def titles_of(page):
+    """The titles of a page, in Finnish and in English."""
+    return {clean(page[key]) for key in ('fi', 'en') if page[key]}
+
+
 def search_codes(pages, register_packs):
     """{'codes': all, 'names': {trade name: code}, 'substances': {substance name: code}, 'packages': {number: code}}: the page that a name (in lower case) or a package opens.
     A name of several pages opens the largest one, which has links to the others. A substance opens a page where it is alone; a name that is only in combinations opens a
-    page when that is the only one. A package has its page under its earlier numbers too."""
-    trade, alone, mixed, spelled = {}, {}, {}, {}
+    page when that is the only one. A package has its page under its earlier numbers too. `titles` has the titles of the
+    pages in Finnish and English, which open them as a substance name does."""
+    trade, alone, mixed, spelled, titled = {}, {}, {}, {}, {}
     for code, page in pages.items():
+        for title in titles_of(page):
+            titled.setdefault(title.casefold(), set()).add(code)
         for p in packs_of(page) + page.get('gone', []):
             for product in register_packs[p['vnr']]['products']:
                 trade.setdefault(clean(product['name']).casefold(), set()).add(code)
@@ -325,9 +333,24 @@ def search_codes(pages, register_packs):
             substances[name] = largest(alone[key], pages)
         elif len(mixed[key]) == 1:
             substances[name] = min(mixed[key])
+    for title, codes in titled.items():
+        substances.setdefault(title, largest(codes, pages))
     packages = {p['vnr']: code for code, page in pages.items() for p in packs_of(page) + page.get('gone', [])}
     packages.update({number: packages[vnr] for number, vnr in owners(register_packs).items() if vnr in packages})
-    return {'codes': sorted(pages), 'names': {name: largest(codes, pages) for name, codes in trade.items()}, 'substances': substances, 'packages': packages}
+    return {'codes': sorted(pages), 'names': {name: largest(codes, pages) for name, codes in trade.items()}, 'substances': substances, 'packages': packages,
+            'titles': sorted({title for page in pages.values() for title in titles_of(page)})}
+
+
+def leaving_names(register_packs, day):
+    """{trade name in lower case: date} of the names of which every package that is on the market leaves it by the register, with the last of the dates. A package of which the
+    register does not settle the date, or the market mark, stays: its name is not here."""
+    dates = {}
+    for pack in register_packs.values():
+        state, gone = exit_state(pack, day)
+        if state == 'leaves' or pack['market'] != 'no':
+            for name in {clean(product['name']).casefold() for product in pack['products']}:
+                dates.setdefault(name, []).append(gone if state == 'leaves' else '')
+    return {name: max(found) for name, found in dates.items() if all(found)}
 
 
 def follow_rows(pages, register_packs, day):
@@ -399,7 +422,7 @@ def publish_pages(site, snapshots, meta, register_packs, notices, known, since, 
             unnamed = sorted({f['fi'] for page in pages.values() for f in page['forms'] if f['fi'] and not f['en']})
             if unnamed:
                 print(f'forms with no English name in form_names.py: {ascii(", ".join(unnamed))}')
-            return dict(codes, rows=follow_rows(pages, register_packs, day))
+            return dict(codes, leaving=leaving_names(register_packs, day), rows=follow_rows(pages, register_packs, day))
     except Exception as error:
         why = ['error']
         print(f'::warning::Medicine pages by substance, error: {type(error).__name__}: {ascii(str(error))}')

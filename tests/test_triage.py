@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from triage import counts, with_aliases, is_available_alternative, level, medicine_name, newly_critical, on_market
+from triage import counts, with_aliases, is_available_alternative, level, medicine_name, newly_critical, on_market, shown_exit
 
 
 def test_levels_for_group_with_others_with_none_without_group_and_veterinary():
@@ -156,3 +156,13 @@ def test_market_flag_decides_a_package_without_an_entry_date_in_every_capture():
     """The public text says so: on_market reads the dates, and today's market flag only where there is no entry date."""
     assert on_market({'market': '1', 'entry': '', 'exit': ''}, '2026-01-01')
     assert not on_market({'market': '0', 'entry': '', 'exit': ''}, '2026-01-01')
+
+
+def test_the_date_of_leaving_stands_in_for_an_estimated_end_that_has_no_day_on_the_market_after_it():
+    notice = {'market_exit': '2027-01-01', 'market_left': False, 'EndingDate': '2027-04-19', 'removed_on': None}
+    assert shown_exit(notice) == ('2027-01-01', False)
+    # The exit date is the first day without the package, so an end on the day before it has no day on the market after it either.
+    assert shown_exit(dict(notice, EndingDate='2027-01-01')) == shown_exit(dict(notice, EndingDate='2026-12-31')) == shown_exit(dict(notice, EndingDate='')) == shown_exit(dict(notice, EndingDate='soon')) == ('2027-01-01', False)
+    assert shown_exit(dict(notice, EndingDate='2026-12-30')) is None
+    assert shown_exit(dict(notice, market_left=True, EndingDate='2026-11-30')) == ('2027-01-01', True)
+    assert shown_exit(dict(notice, removed_on='2026-12-20')) is None and shown_exit({'EndingDate': '2027-04-19'}) is None

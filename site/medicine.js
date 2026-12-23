@@ -368,12 +368,12 @@ function toggleFollow() {
 const altReason = (p, t) => !p.listed ? t.altRegister : p.upcoming_start ? t.altUpcoming(dateText(p.upcoming_start)) : t.altListed;
 // The sign of a table row: a notice or a register flag, an upcoming notice, or plain text for no reported shortage.
 const altSign = (p, short) => !short ? 'ok' : p.listed && p.upcoming_start ? 'soon' : 'short';
-// List prices (p/NN.json `prices`, `price_period`): only for a current prescription package of a human medicine, and only on the days of their
+// List prices (p/NN.json `prices`, `price_period`, and `dispensing_fee`, which a pharmacy adds once for each medicine it dispenses on a prescription): only for a current prescription package of a human medicine, and only on the days of their
 // period, by the clock of the visit, so a page built before a price change shows no old price. Null: nothing about prices is shown.
 const todayIso = () => new Date(todayUTC()).toISOString().slice(0, 10);
 const periodOpen = p => !!p && realDate(p.from) && realDate(p.to) && p.from <= todayIso() && todayIso() <= p.to;
 function priceData(e, data) {
-  return !isVet(e) && periodOpen(data.price_period) && data.prices && e.NordicArticleNumber in data.prices ? {prices: data.prices, period: data.price_period, units: data.units || {}} : null;
+  return !isVet(e) && periodOpen(data.price_period) && data.prices && e.NordicArticleNumber in data.prices ? {prices: data.prices, period: data.price_period, units: data.units || {}, fee: isPrice(data.dispensing_fee) ? data.dispensing_fee : 0} : null;
 }
 const isPrice = c => Number.isInteger(c) && c > 0;
 // The price per tablet or capsule of a package (p/NN.json `units`: [count, thousandths of a euro, kind], made by the build from the same price):
@@ -407,20 +407,21 @@ function priceMarkup(e, same, price) {
   if (!price) return '';
   const t = copy[language], own = price.prices[e.NordicArticleNumber], others = same.map(({p}) => price.prices[p.vnr]);
   const ownUnit = unitOf(price, e.NordicArticleNumber), otherUnits = same.map(({p}) => unitOf(price, p.vnr));
-  const row = (label, value, known, below = '', note = '') => `<div><dt>${esc(label)}${note ? `<span class="price-count">${esc(note)}</span>` : ''}</dt><dd${known ? '' : ' class="price-unknown"'}>${esc(value)}${below ? `<span class="price-unit">${esc(below)}</span>` : ''}</dd></div>`;
-  const mine = row([t.priceThis, packText(e)].filter(Boolean).join(', '), isPrice(own) ? euro(own) : t.priceUnknown, isPrice(own), ownUnit ? unitRange([ownUnit]) : '');
+  const row = (label, value, known, below = '', note = '', fee = '') => `<div><dt>${esc(label)}${note ? `<span class="price-count">${esc(note)}</span>` : ''}</dt><dd${known ? '' : ' class="price-unknown"'}>${esc(value)}${fee ? `<span class="price-fee">${esc(t.priceWithFee(fee))}</span>` : ''}${below ? `<span class="price-unit">${esc(below)}</span>` : ''}</dd></div>`;
+  const mine = row([t.priceThis, packText(e)].filter(Boolean).join(', '), isPrice(own) ? euro(own) : t.priceUnknown, isPrice(own), ownUnit ? unitRange([ownUnit]) : '', '', price.fee && isPrice(own) ? euro(own + price.fee) : '');
   const all = others.every(isPrice);
   // A unit range only when every package in it has a safe count and all are of one kind. The count line describes the same packages as the
   // euro range and the unit range beside it (the other packages), and shows only when their counts differ.
   const unitsOk = all && otherUnits.every(Boolean) && new Set([...otherUnits, ownUnit].filter(Boolean).map(u => u.kind)).size === 1;
   const counts = unitsOk ? otherUnits.map(u => u.count) : [], low = Math.min(...counts), high = Math.max(...counts);
   const range = others.length ? row(t.priceOthers(others.length), all ? euroRange(Math.min(...others), Math.max(...others)) : t.priceNoRange, all,
-    unitsOk ? unitRange(otherUnits) : '', unitsOk && low !== high ? t.unitCounts(low, high, otherUnits[0].kind) : '') : '';
+    unitsOk ? unitRange(otherUnits) : '', unitsOk && low !== high ? t.unitCounts(low, high, otherUnits[0].kind) : '',
+    price.fee && all ? euroRange(Math.min(...others) + price.fee, Math.max(...others) + price.fee) : '') : '';
   const noteKind = (ownUnit || (unitsOk && otherUnits[0] || {})).kind;
   const {from, to} = price.period;
   const period = `${from.slice(0, 4) === to.slice(0, 4) ? dayMonth(from) : dateText(from)}–${dateText(to)}`;
   return `<section class="panel price-box" data-price aria-labelledby="price-title"><h2 id="price-title">${esc(others.length ? t.priceTitleSame : t.priceTitle)}</h2><dl class="price-list">${mine}${range}</dl>`
-    + `<p class="price-note">${noteKind ? `${esc(t.unitNote)} ` : ''}${others.length ? `${esc(t.sizeSameNote)} ` : ''}${esc(t.priceNote(period))} ${esc(t.priceSource)} <a href="https://creativecommons.org/licenses/by/4.0/" ${OUTSIDE}>CC BY 4.0</a>${esc(t.priceSourceRest)}</p></section>`;
+    + `<p class="price-note">${noteKind ? `${esc(price.fee ? t.unitNoteFee : t.unitNote)} ` : ''}${others.length ? `${esc(t.sizeSameNote)} ` : ''}${esc((price.fee ? t.priceNoteFee : t.priceNote)(period))} ${esc(t.priceSource)} <a href="https://creativecommons.org/licenses/by/4.0/" ${OUTSIDE}>CC BY 4.0</a>${esc(t.priceSourceRest)}</p></section>`;
 }
 // A page that stays open past the end of the period loses its prices. The deadline is the Helsinki midnight that ends the period's last day:
 // 21:00 UTC that day in summer time, else 22:00 UTC (the clocks never change at midnight).
