@@ -687,7 +687,7 @@ test('each chart point has the same date, count and source in the table on phone
   }
 });
 
-test('daily captures on a phone keep every point, smaller, and the latest count sits above the last points', () => {
+test('daily captures keep every point apart at any width, and the latest count sits above the last points', () => {
   const [env, get] = pageEnv();
   const start = Date.parse('2026-11-01');
   const history = [{date:'2024-11-18',count:670,imported:true}]
@@ -698,12 +698,75 @@ test('daily captures on a phone keep every point, smaller, and the latest count 
     const circles = [...chart.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"/g)].map(m => m.slice(1).map(Number));
     assert.equal(circles.length, history.length);
     const daily = circles.slice(1);
-    // No two neighbouring points of the run overlap where there is room; on a narrow chart they shrink to the smallest size.
-    if (width === 1200) assert.ok(daily.every((c, i) => i === 0 || c[0] - daily[i - 1][0] >= c[2] + daily[i - 1][2]));
-    else assert.ok(daily.every(c => c[2] < 3.2 && c[2] >= 1.6));
+    // No two neighbouring points of the run overlap, and all have one size: a narrow chart scrolls instead of squeezing the days.
+    assert.ok(daily.every((c, i) => i === 0 || c[0] - daily[i - 1][0] >= c[2] + daily[i - 1][2]));
+    assert.deepEqual([...new Set(circles.map(c => c[2]))], [3.2]);
     const label = chart.match(/<text x="[\d.]+" y="([\d.]+)"[^>]*text-anchor="end">Latest <tspan/);
     assert.ok(label && Number(label[1]) < Math.min(...daily.map(c => c[1] - c[2])));
   }
+});
+
+test('a long history scrolls sideways beside a fixed value axis, from the latest capture, with the Mondays named', () => {
+  const [env, get] = pageEnv();
+  const start = Date.parse('2026-09-15');
+  const history = [{date:'2024-11-18',count:670,imported:true}]
+    .concat(Array.from({length:100}, (_, i) => ({date:new Date(start + i * 86400000).toISOString().slice(0, 10), count:740 + (i % 5), imported:false})));
+  const plotWidth = () => Number(get('chart').innerHTML.match(/<svg width="([\d.]+)" height="\d+" role="img"/)[1]);
+  env.drawChart(history, 14, 320);
+  let chart = get('chart').innerHTML;
+  const [axis, plot] = chart.split('id="chart-scroll"');
+  // The numbers of the value axis are outside the box that scrolls, and the box can be reached with the keyboard and has a name.
+  assert.match(axis, />650<\/text>/);
+  assert.doesNotMatch(plot, />650<\/text>/);
+  assert.match(plot, /^ role="group" aria-labelledby="chart-title" tabindex="0">/);
+  assert.match(chart, /<p class="tr-notes"><span>Scroll the chart sideways to see earlier dates\.<\/span>/);
+  assert.ok(plotWidth() > 100 * 9);
+  // About a month of days fits in the part of a phone chart that is seen at once.
+  const days = [...plot.matchAll(/<circle cx="([\d.]+)"/g)].map(m => Number(m[1])).filter(x => x > plotWidth() - (320 - 46));
+  assert.ok(days.length >= 25 && days.length <= 35, `${days.length} days`);
+  // Every named week is a Monday, and no two dates on a line touch.
+  const texts = [...plot.matchAll(/<text x="([\d.]+)" y="266"[^>]*?( text-anchor="(\w+)")?>([^<]+)<\/text>/g)].map(m => ({x:Number(m[1]), anchor:m[3] || 'start', text:m[4], width:m[4].length * 8}));
+  const weeks = texts.filter(m => m.anchor === 'middle');
+  assert.ok(weeks.length >= 8);
+  const mondays = new Set(history.filter(h => new Date(h.date).getUTCDay() === 1).map(h => env.nearDate(h.date)));
+  assert.ok(weeks.every(m => mondays.has(m.text)));
+  const spans = texts.map(m => m.anchor === 'middle' ? [m.x - m.width / 2, m.x + m.width / 2] : m.anchor === 'end' ? [m.x - m.width, m.x] : [m.x, m.x + m.width]).sort((a, b) => a[0] - b[0]);
+  assert.ok(spans.every((s, i) => i === 0 || s[0] >= spans[i - 1][1]));
+  // The latest capture is in view first; a second drawing keeps the place, counted from the latest day.
+  const box = get('chart-scroll');
+  Object.assign(box, {scrollWidth:1000, clientWidth:274, scrollLeft:726});
+  env.drawChart(history, 14, 320);
+  assert.equal(box.scrollLeft, 726);
+  box.scrollLeft = 400;
+  env.drawChart(history, 14, 320);
+  assert.equal(box.scrollLeft, 400);
+  // A history that fits has nothing to scroll: no note and no extra stop for the keyboard.
+  env.drawChart(history.slice(-20), 14, 1200);
+  chart = get('chart').innerHTML;
+  assert.equal(plotWidth(), 1200 - 46);
+  assert.doesNotMatch(chart, /tabindex|sideways/);
+  vm.runInContext("language='fi'", env);
+  env.drawChart(history, 14, 320);
+  assert.match(get('chart').innerHTML, /Vieritä kaaviota sivusuunnassa, niin näet aiemmat päivät\./);
+});
+
+test('one sentence above the chart compares the latest count with the capture about three months earlier, in both directions', () => {
+  const [env, get] = pageEnv();
+  const sentence = history => { env.drawChart(history, 14, 320); return nb((get('chart').innerHTML.match(/^<p class="tr-change">([^<]+)<\/p>/) || [])[1] || ''); };
+  const now = {date:'2026-12-23',count:777}, near = {date:'2026-12-01',count:900};
+  // 24 Sep is 90 days before 23 Dec, and 25 Sep is only 89: the last capture that is old enough is taken, never a later or a lower one.
+  const at = (date, count) => [{date:'2024-11-18',count:670}, {date:'2026-09-15',count:600}, {date,count}, {date:'2026-09-25',count:500}, near, now];
+  assert.equal(sentence(at('2026-09-23', 737)), '777 packages on 23 Dec 2026, 40 more than on 23 Sep 2026.');
+  assert.equal(sentence(at('2026-09-24', 780)), '777 packages on 23 Dec 2026, 3 fewer than on 24 Sep 2026.');
+  assert.equal(sentence(at('2026-09-24', 777)), '777 packages on 23 Dec 2026, the same number as on 24 Sep 2026.');
+  // Nothing is said without a capture near that day: 104 days is the limit.
+  assert.match(sentence([{date:'2026-09-10',count:700}, near, now]), /77 more than on 10 Sep 2026/);
+  assert.equal(sentence([{date:'2026-09-09',count:700}, near, now]), '');
+  assert.equal(sentence([near, now]), '');
+  vm.runInContext("language='fi'", env);
+  assert.equal(sentence(at('2026-09-23', 737)), 'Listalla oli 23.12.2026 yhteensä 777 pakkausta, 40 enemmän kuin 23.9.2026.');
+  assert.equal(sentence(at('2026-09-24', 780)), 'Listalla oli 23.12.2026 yhteensä 777 pakkausta, 3 vähemmän kuin 24.9.2026.');
+  assert.equal(sentence(at('2026-09-24', 777)), 'Listalla oli 23.12.2026 yhteensä 777 pakkausta, yhtä monta kuin 24.9.2026.');
 });
 
 test('history and end-date rendering uses translated dates and states one dated fact', () => {
