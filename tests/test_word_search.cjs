@@ -1,0 +1,184 @@
+// The search with everyday words on the home page: site/patient.js with a small words.json (scripts/word_groups.py).
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const read = name => fs.readFileSync('site/' + name, 'utf8');
+const BUILD = '2026-12-23T06:00:00Z';
+// Without a build the tests of the built file are skipped, except where REQUIRE_BUILD is set (the CI job that builds the site).
+const NOT_BUILT = !process.env.REQUIRE_BUILD && !fs.existsSync('site/words.json');
+const plain = value => JSON.parse(JSON.stringify(value));
+const rows = [['C07AB07', 'bisoprololi', 'Bisoprolol', '', 0, 7, 45], ['C09AA02', 'enalapriili', 'Enalapril', '', 0, 6, 29], ['C08CA01', 'amlodipiini', 'Amlodipine', '', 0, 0, 60],
+  ['N05CJ01', 'daridoreksantti', 'Daridorexant', 'QUVIVIQ', 0, 1, 3], ['R01AX06', 'mupirosiini', 'mupirosiini', '', 1, 0, 1], ['C01BD01', 'amiodaroni', 'Amiodarone', '', 0, 0, 3]];
+const doc = (more = {}) => Object.assign({v: 1, snapshot_date: '2026-12-23', generated_at: BUILD, medicines: rows, groups: [
+  {id: 'blood-pressure', fi: 'Verenpainelääkkeet', en: 'Blood pressure medicines', fi_words: ['verenpaine', 'verenpainelääke', 'sydän'], en_words: ['blood pressure', 'heart'], rows: [2, 1, 0]},
+  {id: 'sleep', fi: 'Unilääkkeet', en: 'Sleep medicines', fi_words: ['uni', 'unilääke', 'unettomuus', 'unettomuuteen'], en_words: ['sleeping pill', "can't sleep"], rows: [3]},
+  {id: 'nose', fi: 'Lääkkeet tukkoiseen nenään', en: 'Blocked nose medicines', fi_words: ['nuha'], en_words: ['cold'], rows: [4]},
+  {id: 'rhythm', fi: 'Lääkkeet sydämen rytmihäiriöihin', en: 'Medicines for an uneven heartbeat', fi_words: ['sydän'], en_words: ['heart'], rows: [5]}]}, more);
+const listed = {NordicArticleNumber: '100001', name: 'Coldrex', strength: '500 mg', substances: 'Paracetamol', atc: 'N02BE51', UnavailableFrom: '2026-11-01', EndingDate: '2027-02-01', Valid: 'Kyllä'};
+const names = {names: ['Burana|400 mg', 'Coldrex|500 mg'], substances: ['Ibuprofen']};
+
+function page(files, lang = 'en') {
+  const elements = {}, get = id => elements[id] ||= {textContent: '', innerHTML: '', hidden: true, value: '', dataset: {}, addEventListener() {}, setAttribute() {}};
+  const document = {getElementById: get, documentElement: {dataset: {}, classList: {remove() {}}}, querySelector: () => ({}), querySelectorAll: () => []};
+  const env = vm.createContext({Intl, Date, URLSearchParams, URL, document, matchMedia: () => ({matches: false}), navigator: {language: lang}, localStorage: {getItem: () => lang, setItem() {}}, location: {search: ''},
+    fetch: url => url in files ? Promise.resolve({ok: true, json: () => Promise.resolve(structuredClone(files[url]))}) : Promise.reject(Error(url))});
+  vm.runInContext(read('i18n.js') + '\n' + read('lib.js') + '\n' + read('patient.js'), env);
+  return [env, get];
+}
+async function search(text, {words = doc(), lang = 'en', current = [listed]} = {}) {
+  const [env, get] = page(Object.assign({'names.json': names}, words && {'words.json': words}), lang);
+  env.given = {generated_at: BUILD, rows: current};
+  vm.runInContext("currentBuild = given; currentRows = relevant(given.rows); pastRows = []; snapshotDate = '2026-12-23';", env);
+  env.text = text;
+  vm.runInContext('readQuery(text, true)', env);
+  for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve));
+  return get('pt-results').innerHTML;
+}
+const [env] = page({}), given = doc();
+const found = (text, words = given) => { env.text = text; env.words = words; return plain(vm.runInContext('wordGroups(text, words).map(g => g.id)', env)); };
+const near = (text, words = given) => { env.text = text; env.words = words; return plain(vm.runInContext('nearGroups(text, words).groups.map(g => g.id)', env)); };
+
+test('a word finds its group as people write it', () => {
+  for (const text of ['verenpaine', 'Verenpaine ', 'VERENPAINE', 'verenpainelääke', 'verenpainelaake', 'verenpainelääkkeet', 'verenpainelääkkeitä', 'verenpainelääkitys', 'verenpaine lääke', 'verenpaineeseen',
+    'verenpainetta', 'blood pressure', 'blood-pressure', 'blood pressure medicine', 'blood pressure tablets', 'Blood pressure medicines', 'medicine for blood pressure', 'lääke verenpaineeseen', 'lääkkeet verenpaineeseen']) assert.deepEqual(found(text), ['blood-pressure'], text);
+  for (const text of ['uni', 'unilääkkeen', 'unettomuuteen', 'sleeping pills', "can't sleep", 'can’t sleep', 'cant sleep']) assert.deepEqual(found(text), ['sleep'], text);
+});
+
+test('a longer or another word is not taken for a word of a group', () => {
+  for (const text of ['', 'u', 'unimedic', 'coldrex', 'coldycin', 'nuhasuihke', 'verenpainemittari', 'matala verenpaine', 'keuhkoverenpaine', 'blood', 'pill', 'lääke', 'medicine', 'tabletti', 'unia']) assert.deepEqual(found(text), [], text);
+});
+
+test('a word of several groups gives a choice, and each title opens its own group', async () => {
+  assert.deepEqual(found('heart'), ['blood-pressure', 'rhythm']);
+  const html = await search('heart');
+  assert.match(html, /Which medicines do you mean\?/);
+  assert.match(html, /data-pt-query="Blood pressure medicines"/);
+  assert.match(html, /data-pt-query="Medicines for an uneven heartbeat"/);
+  assert.doesNotMatch(html, /pt-group/);
+  for (const g of doc().groups) for (const title of [g.fi, g.en]) assert.deepEqual(found(title), [g.id], title);
+});
+
+test('the medicines with most packages on the list come first, and the others are under a fold', async () => {
+  const html = await search('blood pressure'), at = text => html.indexOf(text);
+  assert.match(html, /2 of 3 have a package on Fimea’s shortage list now\./);
+  assert.ok(at('Bisoprolol') < at('Enalapril') && at('Enalapril') < at('The other medicine') && at('The other medicine') < at('Amlodipine'));
+  assert.match(html, /<a class="rs-name" href="substance\.html\?atc=C07AB07"><span>Bisoprolol<\/span><\/a><span class="rs-val">7 of 45<\/span>/);
+  assert.match(html, /0 of 60/);
+});
+
+test('every group says that it shows neither stock nor what can replace what', async () => {
+  for (const [text, lang, note] of [['blood pressure', 'en', /This does not show if the pharmacy has it, or if one medicine can replace another\. Ask your pharmacy\./], ['nuha', 'fi', /Tämä ei kerro, onko lääkettä apteekissa tai voiko lääkkeen vaihtaa toiseen\. Kysy apteekista\./]]) {
+    const html = await search(text, {lang});
+    assert.match(html, note);
+    assert.match(html, lang === 'fi' ? /Puuttuuko lääkkeesi\? Hae sen nimellä\./ : /Is your medicine missing\? Search by its name\./);
+    assert.doesNotMatch(html, /\bavailable\b|saatavilla/i);
+  }
+});
+
+test('more than seven rows are cut to six and "Show all"', async () => {
+  const many = Array.from({length: 9}, (_, i) => [`C07AB0${i}`, `aine ${i}`, `Substance ${i}`, '', 0, 9 - i, 20]), words = doc();
+  const html = n => search('blood pressure', {words: {...words, medicines: many, groups: [{...words.groups[0], rows: many.slice(0, n).map((_, i) => i)}]}});
+  const all = await html(9), seven = await html(7);
+  assert.match(all, /Substance 5<.*<summary>Show all 9<\/summary>.*Substance 6</);
+  assert.match(all, /All 9 have a package/);
+  assert.doesNotMatch(seven, /<summary>/);
+});
+
+test('a group with nothing on the list says so and shows its medicines', async () => {
+  const html = await search('cold', {current: []});
+  assert.match(html, /This medicine has no package on Fimea’s shortage list now\./);
+  assert.match(html, /<span lang="fi">Mupirosiini<\/span>/);
+});
+
+test('a medicine whose name begins with the word stays, under a fold', async () => {
+  const html = await search('cold');
+  assert.match(html, /Blocked nose medicines.*<details class="rs-more pt-named"><summary>1 medicine name matches this word\. It is on the shortage list\.<\/summary>.*Coldrex.*<\/details><p class="pt-source">/);
+  assert.equal(html.split('pt-source').length, 2);
+  assert.match(await search('cold', {current: []}), /<summary>1 medicine name matches this word\.<\/summary>/);
+  assert.doesNotMatch(await search('coldrex'), /pt-group|pt-named/);
+});
+
+test('a word that is not finished or mistyped is offered', async () => {
+  assert.deepEqual(near('verenpain'), ['blood-pressure']);
+  assert.deepEqual(near('verenpiane'), ['blood-pressure']);
+  assert.deepEqual(near('unettomu'), ['sleep']);
+  assert.deepEqual(near('haert'), ['blood-pressure', 'rhythm']);
+  assert.deepEqual(near('sleping pills'), ['sleep']);
+  assert.deepEqual(near('blood presure'), ['blood-pressure']);
+  for (const text of ['ver', 'unet', 'medi', 'bleeding', 'zzzzzz']) assert.deepEqual(near(text), [], text);
+  assert.match(await search('verenpain', {lang: 'fi'}), /Tarkoititko:.*data-pt-query="Verenpainelääkkeet"/);
+});
+
+test('without the words, or with words of another build, the search answers names only', async () => {
+  for (const words of [null, doc({generated_at: 'another'}), doc({v: 2}), doc({medicines: rows.map((m, i) => i ? m : [...m.slice(0, 5), 5, 3])})]) {
+    assert.match(await search('blood pressure', {words}), /Search by illness does not work now\. Search by the name of the medicine\..*We did not find this name/);
+    assert.match(await search('coldrex', {words}), /Coldrex/);
+    assert.doesNotMatch(await search('coldrex', {words}), /Search by illness/);
+  }
+  assert.doesNotMatch(await search('zzzzzz'), /Search by illness/);
+});
+
+test('words that did not load are asked for again at the next search', async () => {
+  const [env, get] = page({'names.json': names}), load = vm.runInContext('fetch', env);
+  let asked = 0;
+  env.fetch = url => url === 'words.json' ? ++asked === 1 ? Promise.reject(Error(url)) : Promise.resolve({ok: true, json: () => Promise.resolve(doc())}) : load(url);
+  env.given = {generated_at: BUILD, rows: [listed]};
+  vm.runInContext("currentBuild = given; currentRows = relevant(given.rows); pastRows = []; snapshotDate = '2026-12-23';", env);
+  const type = async () => { vm.runInContext("readQuery('blood pressure', true)", env); for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve)); return get('pt-results').innerHTML; };
+  assert.match(await type(), /Search by illness does not work now/);
+  assert.match(await type(), /<h2 id="pt-group-title">Blood pressure medicines/);
+  await type();
+  assert.equal(asked, 2);
+});
+
+test('the near groups leave at least three near names', () => {
+  env.names = ['a', 'b', 'c', 'd', 'e'];
+  env.many = {begins: false, groups: [1, 2, 3, 4].map(i => ({fi: `${i}`, en: `${i}`}))};
+  assert.deepEqual(plain(vm.runInContext('suggestedLabels(names, many)', env)), ['a', 'b', 'c', '1', '2', '3', '4']);
+  assert.deepEqual(plain(vm.runInContext('suggestedLabels(names, {begins: true, groups: []})', env)), ['a', 'b', 'c', 'd', 'e']);
+});
+
+test('two medicines with the same name have what tells them apart', async () => {
+  const words = doc(), twins = [['D06BB03', 'asikloviiri', 'Aciclovir', '', 0, 1, 4, ['emulsiovoide', 'cream', 0]], ['J05AB01', 'asikloviiri', 'Aciclovir', '', 0, 0, 24, ['tabletti', 'tablet', 1]], ['A06AB02', 'bisakodyyli', 'Bisacodyl', 'Toilax', 0, 0, 3, ['enterotabletti', 'gastro-resistant tablet', 1]]];
+  const given = {...words, medicines: twins, groups: [{...words.groups[0], rows: [0, 1, 2]}]};
+  const en = await search('blood pressure', {words: given}), fi = await search('verenpaine', {words: given, lang: 'fi'});
+  for (const text of ['Aciclovir</span> (cream)', 'Aciclovir</span> (tablet and others)', 'Bisacodyl</span> (Toilax, gastro-resistant tablet and others)']) assert.ok(en.includes(text), text);
+  for (const text of ['Asikloviiri</span> (emulsiovoide)', 'Asikloviiri</span> (tabletti ym.)']) assert.ok(fi.includes(text), text);
+});
+
+test('medicine cards do not wait for the words, and "not found" does', async () => {
+  const [env, get] = page({'names.json': names}), load = vm.runInContext('fetch', env);
+  let settle;
+  env.fetch = url => url === 'words.json' ? new Promise(resolve => { settle = () => resolve({ok: true, json: () => Promise.resolve(doc())}); }) : load(url);
+  env.given = {generated_at: BUILD, rows: [listed]};
+  vm.runInContext("currentBuild = given; currentRows = relevant(given.rows); pastRows = []; snapshotDate = '2026-12-23';", env);
+  const type = async text => { env.text = text; vm.runInContext('readQuery(text, true)', env); for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve)); return get('pt-results').innerHTML; };
+  assert.match(await type('coldrex'), /Coldrex/);
+  assert.match(await type('123456'), /pt-notfound/);
+  assert.equal(await type('blood pressure'), '');
+  assert.equal(get('loading').hidden, false);
+  settle();
+  for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve));
+  assert.match(get('pt-results').innerHTML, /Blood pressure medicines/);
+  assert.equal(get('loading').hidden, true);
+});
+
+test('the built file passes the checks of the page', {skip: NOT_BUILT}, () => {
+  const [env] = page({}), built = JSON.parse(read('words.json'));
+  env.words = built;
+  assert.equal(vm.runInContext('wordValid(words)', env), true);
+  for (const g of built.groups) {
+    for (const title of [g.fi, g.en]) assert.deepEqual(found(title, built), [g.id], title);
+    for (const word of [...g.fi_words, ...g.en_words]) assert.ok(found(word, built).includes(g.id), `${g.id}: ${word}`);
+  }
+});
+
+// Words that stand for something else than the word they are near to, or for a possible emergency: neither a list nor a guess.
+test('the built file does not answer or guess for these words', {skip: NOT_BUILT}, () => {
+  const built = JSON.parse(read('words.json'));
+  for (const text of ['bleeding', 'verenvuoto', 'haava', 'ruusu', 'silmäkipu', 'raskaus', 'huimaus', 'dizzy', 'rintakipu', 'chest pain', 'heart attack', 'stroke', 'aivohalvaus', 'sydäninfarkti', 'hengenahdistus', 'anafylaksia',
+    'myrkytys', 'poisoning', 'overdose', 'itsemurha', 'suicide', 'medicine', 'medicines', 'lääke', 'lääkkeet', 'tabletti', 'matala verenpaine', 'keuhkoverenpaine', 'syöpä', 'cancer']) {
+    assert.deepEqual([...found(text, built), ...near(text, built)], [], text);
+  }
+});

@@ -718,5 +718,83 @@
     "kind": "warning",
     "text": "Ei Fimean listalla nyt.",
     "reason": "In Finnish a name that no package on the market has now says \"Poistunut kaupasta\" with the date, or \"Ei kaupan nyt\". The sentence stays for every other name."
+  },
+  {
+    "page": "index.html*",
+    "kind": "warning",
+    "text": "E.g. Burana, Panadol, Lantus",
+    "reason": "The example under the search field now has a name and an everyday word, because the search answers both: \"E.g. Burana, or a word like blood pressure\"."
+  },
+  {
+    "page": "index.html*",
+    "kind": "warning",
+    "text": "Esim. Burana, Panadol, Lantus",
+    "reason": "The example under the search field now has a name and an everyday word, because the search answers both: \"Esim. Burana tai sana kuten verenpaine\"."
+  },
+  {
+    "page": "index.html?q=verenpaine",
+    "kind": "warning",
+    "text": "We did not find this name in Fimea’s medicine register.",
+    "reason": "The word \"verenpaine\" was not found before. It now shows the blood pressure medicines, with a note that says that the list does not show if the pharmacy has a medicine and to ask the pharmacy."
+  },
+  {
+    "page": "index.html?q=verenpaine",
+    "kind": "warning",
+    "text": "This does not show if the medicine is available.",
+    "reason": "The word \"verenpaine\" was not found before. It now shows the blood pressure medicines, with a note that says that the list does not show if the pharmacy has a medicine and to ask the pharmacy."
+  },
+  {
+    "page": "index.html?q=verenpaine",
+    "kind": "warning",
+    "text": "Check the name on the box or ask your pharmacy.",
+    "reason": "The word \"verenpaine\" was not found before. It now shows the blood pressure medicines, with a note that says that the list does not show if the pharmacy has a medicine and to ask the pharmacy."
+  },
+  {
+    "page": "index.html?q=verenpaine",
+    "kind": "warning",
+    "text": "Emme löytäneet tätä nimeä Fimean lääkerekisteristä.",
+    "reason": "The word \"verenpaine\" was not found before. It now shows the blood pressure medicines, with a note that says that the list does not show if the pharmacy has a medicine and to ask the pharmacy."
+  },
+  {
+    "page": "index.html?q=verenpaine",
+    "kind": "warning",
+    "text": "Tämä ei kerro, onko lääke saatavilla.",
+    "reason": "The word \"verenpaine\" was not found before. It now shows the blood pressure medicines, with a note that says that the list does not show if the pharmacy has a medicine and to ask the pharmacy."
+  },
+  {
+    "page": "index.html?q=verenpaine",
+    "kind": "warning",
+    "text": "Katso nimi pakkauksesta tai kysy apteekista.",
+    "reason": "The word \"verenpaine\" was not found before. It now shows the blood pressure medicines, with a note that says that the list does not show if the pharmacy has a medicine and to ask the pharmacy."
+  },
+  {
+    "page": "index.html?q=syd%C3%A4n",
+    "kind": "button",
+    "text": "Hydantin",
+    "reason": "The word \"sydän\" (heart) was taken for a mistyped medicine name. It now gives a choice between the groups of heart medicines."
+  },
+  {
+    "page": "index.html?q=syd%C3%A4n",
+    "kind": "button",
+    "text": "Soluvit",
+    "reason": "The word \"sydän\" (heart) was taken for a mistyped medicine name. It now gives a choice between the groups of heart medicines."
+  },
+  {
+    "page": "index.html?q=syd%C3%A4n",
+    "kind": "button",
+    "text": "Synanthic Vet",
+    "reason": "The word \"sydän\" (heart) was taken for a mistyped medicine name. It now gives a choice between the groups of heart medicines."
+  },
+  {
+    "page": "index.html?q=syd%C3%A4n",
+    "kind": "button",
+    "text": "TrioBe",
+    "reason": "The word \"sydän\" (heart) was taken for a mistyped medicine name. It now gives a choice between the groups of heart medicines."
+  },
+  {
+    "page": "index.html?q=syd%C3%A4n",
+    "kind": "button",
+    "text": "syanokobalamiini",
+    "reason": "The word \"sydän\" (heart) was taken for a mistyped medicine name. It now gives a choice between the groups of heart medicines."
   }
 ]

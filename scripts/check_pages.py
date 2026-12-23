@@ -126,7 +126,7 @@ def samples(site):
         out += [f"substance.html?atc={quote(e['atc'])}&vnr={e['NordicArticleNumber']}" for e in [longest] if e.get('atc') in pages]
     listed = {e.get('name') for e in (*current, *removed)}
     never = next((n.split('|')[0] for n in (read_json(site / 'names.json') or {}).get('names', []) if n.split('|')[0] not in listed and n[:1].isalpha()), None)
-    out += [f'index.html?q={quote(q)}' for q in (longest.get('name'), never, 'zzzzzz') if q]
+    out += [f'index.html?q={quote(q)}' for q in (longest.get('name'), never, 'zzzzzz', 'verenpaine', 'sydän') if q]
     out += ['shortages.html?impact=no_alternative', 'shortages.html?q=zzzzzz']
     snapshot = read_json(site / 'current.json')['snapshot_date']
     follow = [{'vnr': v, 'listed': True, 'end': None, 'seen': snapshot, 'since': snapshot} for v in dict.fromkeys(
