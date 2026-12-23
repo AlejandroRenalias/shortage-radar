@@ -57,7 +57,7 @@ test('D2: a strength as the page shows it, in English or Finnish, is the same st
 });
 
 test('D2: the English suggestion opens its card instead of coming back', () => {
-  const [env] = load(['patient.js']);
+  const [env] = load(['words.js', 'boxes.js', 'patient.js']);
   env.rows = UNIT_STRENGTHS.map((strength, i) => ({NordicArticleNumber: String(100000 + i), name: `Product${'abcdefghijklm'[i]}`, strength}));
   env.index = {names: [], substances: []};
   for (const row of env.rows) {
@@ -69,7 +69,7 @@ test('D2: the English suggestion opens its card instead of coming back', () => {
 const CURRENT = {events: [{NordicArticleNumber: '111111', name: 'Listed', strength: '1 mg', Valid: 'K'}], snapshot_date: '2026-11-21', generated_at: 'x'};
 const PAGE_FILES = {'current.json': CURRENT, 'names.json': {names: [], substances: []}};
 async function home(search, files) {
-  const [env, get] = load(['patient.js'], {search, page: 'index', fetch: serve(files)});
+  const [env, get] = load(['words.js', 'boxes.js', 'patient.js'], {search, page: 'index', fetch: serve(files)});
   await settle();
   return [env, get('pt-results').innerHTML, vm.runInContext('copy.en', env)];
 }
@@ -112,7 +112,7 @@ test('D3: a listed package number keeps its card when the earlier lists do not l
 });
 
 test('a possible name of a listed package cannot produce a false absence', () => {
-  const [env] = load(['patient.js']);
+  const [env] = load(['words.js', 'boxes.js', 'patient.js']);
   env.rows = [
     {NordicArticleNumber: '018486', Valid: 'K', strength: '100 mg', substitution_group: null,
       unresolved_search: ['AuditFormerBrand', 'Topimax'].map(name => ({name, strength: '100 mg'}))},
@@ -147,7 +147,7 @@ const GROUPS = [medicine('1', 'Alpha', '2026-05-01', '2027-03-01'), medicine('2'
 test('D4: the grouped view is ordered by the best package of each medicine for the chosen date sort', async () => {
   const want = {'': 'Alpha Beta Delta Gamma', name: 'Alpha Beta Delta Gamma', end: 'Gamma Delta Alpha Beta', longest: 'Gamma Delta Beta Alpha'};
   for (const [sort, order] of Object.entries(want)) {
-    const [, get] = load(['shortages.js'], {search: '?impact=no_alternative' + (sort ? '&sort=' + sort : ''), fetch: serve({'current.json': {events: GROUPS, snapshot_date: '2026-11-21'}})});
+    const [, get] = load(['words.js', 'shortages.js'], {search: '?impact=no_alternative' + (sort ? '&sort=' + sort : ''), fetch: serve({'current.json': {events: GROUPS, snapshot_date: '2026-11-21'}})});
     await settle();
     assert.equal([...get('list').innerHTML.matchAll(/class="crit-name">(\w+)/g)].map(m => m[1]).join(' '), order, sort || 'default');
   }
@@ -156,7 +156,7 @@ test('D4: the grouped view is ordered by the best package of each medicine for t
 test('D4: "Current first" puts medicines with a current shortage before those with only upcoming ones', async () => {
   const rows = [medicine('1', 'Alpha', '2099-01-01', ''), medicine('2', 'Beta', '2026-03-01', ''), medicine('3', 'Delta', '2099-01-01', ''), medicine('4', 'Gamma', '2099-01-01', ''), medicine('5', 'Gamma', '2026-01-01', '')];
   for (const [sort, order] of [['', 'Beta Gamma Alpha Delta'], ['name', 'Alpha Beta Delta Gamma']]) {
-    const [, get] = load(['shortages.js'], {search: '?impact=no_alternative' + (sort ? '&sort=' + sort : ''), fetch: serve({'current.json': {events: rows, snapshot_date: '2026-11-21'}})});
+    const [, get] = load(['words.js', 'shortages.js'], {search: '?impact=no_alternative' + (sort ? '&sort=' + sort : ''), fetch: serve({'current.json': {events: rows, snapshot_date: '2026-11-21'}})});
     await settle();
     assert.equal([...get('list').innerHTML.matchAll(/class="crit-name">(\w+)/g)].map(m => m[1]).join(' '), order, sort || 'default');
   }

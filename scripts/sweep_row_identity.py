@@ -175,8 +175,8 @@ def kind_of(address):
     return 'laake/*.html' if path.startswith('laake/') else re.sub(r'^critical-.+\.html$', 'critical-*.html', path)
 
 
-async def sweep_page(browser, base_url, address, lang, load_width, widths, follow, snapshot, edits, probe, results):
-    context, page, errors = await check_pages.open_page(browser, base_url, address, '', lang, load_width, follow, snapshot)
+async def sweep_page(browser, base_url, address, lang, load_width, widths, saved, snapshot, edits, probe, results):
+    context, page, errors = await check_pages.open_page(browser, base_url, address, '', lang, load_width, saved, snapshot)
     try:
         await page.evaluate(check_pages.OPEN_FOLDS)
         for width in widths:
@@ -215,7 +215,7 @@ async def sweep(site, shard, patterns, edits, parallel):
     todo = check_pages.shard_of(todo, shard)
     if not todo:
         raise SystemExit(f'no pages in {site}')
-    _, follow = check_pages.samples(site)
+    _, saved = check_pages.samples(site)
     source = check_pages.read_json(site / 'source.json') or {}
     snapshot = max(source.get('snapshot_date') or '', source.get('last_checked') or '') or None
     server = check_pages.serve(site)
@@ -233,7 +233,7 @@ async def sweep(site, shard, patterns, edits, parallel):
             if not (site / (urlsplit(address).path or 'index.html')).is_file():
                 continue
             try:
-                await sweep_page(browser, base_url, address, lang, load_width, widths, follow, snapshot, edits, probe, results)
+                await sweep_page(browser, base_url, address, lang, load_width, widths, saved, snapshot, edits, probe, results)
             except Exception as error:  # a page that cannot be swept is a failure of the sweep, not a pass
                 failures.append(f'{address} [{lang} {load_width}]: {str(error)[:200]}')
 

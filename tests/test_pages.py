@@ -333,7 +333,7 @@ def test_phone_home_puts_the_extras_right_under_the_search_with_no_spacer():
     assert first and all('min-height' not in rule for rule in first)
     # No width hides a part of the home page: only the hidden attribute and a search do.
     hidden = [sel.strip() for sel in re.findall(r'([^{}\n]*\.pt[^{}\n]*)\{display:none\}', css)]
-    assert all(sel.endswith('[hidden]') or sel in ('.pt-searching .pt-extra', '.pt-results:empty', '.pt-fresh span:empty') for sel in hidden), hidden
+    assert all(sel.endswith('[hidden]') or sel in ('.pt-searching .pt-boxes', '.pt-searching .pt-extra', '.pt-results:empty', '.pt-fresh span:empty') for sel in hidden), hidden
 
 
 def test_home_has_no_decoration_and_a_labelled_search_field():
@@ -341,7 +341,7 @@ def test_home_has_no_decoration_and_a_labelled_search_field():
     main = html[html.index('<main'):html.index('</main>')]
     # No picture, icon, gradient art or visually hidden field label (docs/DESIGN.md).
     assert '<svg' not in main and 'pt-art' not in main
-    assert '<label for="q" data-i18n="ptLabel">Medicine name</label>' in main
+    assert '<label for="q" data-i18n="ptLabel">Add a medicine</label>' in main
 
 
 def test_home_styles_break_no_design_rule():

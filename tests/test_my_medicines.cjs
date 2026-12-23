@@ -18,6 +18,7 @@ class El {
   set textContent(v) { this.children = []; this._text = String(v); }
   get innerHTML() { return ''; }
   set innerHTML(v) { this.doc.htmlWrites.push(String(v)); }
+  insertAdjacentHTML(where, v) { this.doc.nameBoxes.push(String(v)); }   // only boxes.js uses it (bxPut)
   setAttribute(k, v) { this.attrs[k] = String(v); }
   getAttribute(k) { return this.attrs[k] ?? null; }
   addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
@@ -29,7 +30,7 @@ class El {
   all(pred) { const out = []; this.walk(e => pred(e) && out.push(e)); return out; }
 }
 function makePage({page, storage, files = {}, today = null}) {
-  const doc = {htmlWrites: [], activeElement: null, title: '', roots: {}};
+  const doc = {htmlWrites: [], nameBoxes: [], activeElement: null, title: '', roots: {}};
   doc.createElement = tag => new El(tag, doc);
   doc.createTextNode = t => new Text(t);
   doc.getElementById = id => { if (doc.roots[id]) return doc.roots[id]; for (const r of Object.values(doc.roots)) { const hit = r.all(e => e.attrs.id === id)[0]; if (hit) return hit; } return null; };
@@ -60,7 +61,7 @@ const myPage = async (opts = {}) => {
   const storage = opts.storage || storageOf();
   const page = makePage({page: 'my', storage, files: opts.files || {}});
   for (const id of ['my', 'loading', 'my-title', 'my-lead']) page.add(id);
-  load(page, ['i18n.js', 'lib.js', 'my.js']);
+  load(page, ['i18n.js', 'lib.js', 'boxes.js', 'my.js']);
   page.run(`todayUTC = () => Date.UTC(2026, 11, 2); language = '${opts.language || 'en'}'; render()`);
   await settle();
   return page;
@@ -460,16 +461,16 @@ test('Unfollow removes the package and its change; the last one gives the empty 
   assert.doesNotMatch(textOf(page), /Now on Fimea’s list/);
   stopFollowing(page, '222222'); stopFollowing(page, '333333');
   assert.deepEqual(saved(storage), {v: 1, items: [], pending: []});
-  assert.match(textOf(page), /You do not follow any package yet/);
+  assert.match(textOf(page), /You have not added any medicines yet/);
   assert.equal(page.doc.activeElement.attrs.id, 'my-empty-title');
 });
 
-test('empty state explains how to follow, links to the home page and is not an error', async () => {
+test('the empty state has one button, to add a medicine on the home page, and is not an error', async () => {
   const page = await myPage({storage: storageOf(), files: filesOf()});
   const text = textOf(page);
-  assert.match(text, /You do not follow any package yet/);
-  assert.match(text, /Search for your medicine on the home page/); assert.match(text, /Find the package that matches your box/); assert.match(text, /Tap “Follow”/);
-  assert.ok(page.doc.roots.my.all(e => e.tagName === 'A' && e.attrs.href === 'index.html').length === 1);
+  assert.match(text, /You have not added any medicines yet/);
+  assert.match(text, /the browser asks the site host for their public package data files/);
+  assert.deepEqual(page.doc.roots.my.all(e => e.tagName === 'A').map(e => [e.attrs.href, e.textContent]), [['index.html', 'Add a medicine']]);
   assert.equal(page.doc.roots.my.all(e => e.attrs.role === 'alert').length, 0);
   assert.doesNotMatch(text, /Could not|error|Error/);
   assert.equal(page.doc.roots.my.all(e => e.className === 'state').length, 0);
@@ -481,7 +482,7 @@ test('Remove all asks on the page (no confirm() dialog), can be cancelled, and r
   const storage = withStorage(SEED.slice(0, 2), []);
   const page = await myPage({storage, files: filesOf()});
   button(page, 'my-remove-all').click();
-  assert.match(textOf(page), /Remove every followed package from this device\?/);
+  assert.match(textOf(page), /Remove every medicine from this device\?/);
   assert.equal(page.doc.activeElement.attrs.id, 'my-remove-yes');
   button(page, 'my-remove-no').click();
   assert.equal(saved(storage).items.length, 2);
@@ -489,7 +490,52 @@ test('Remove all asks on the page (no confirm() dialog), can be cancelled, and r
   button(page, 'my-remove-all').click();
   button(page, 'my-remove-yes').click();
   assert.equal(storage.map.has(KEY), false);
-  assert.match(textOf(page), /You do not follow any package yet/);
+  assert.match(textOf(page), /You have not added any medicines yet/);
+});
+
+// ---- the names that were added on the home page (site/boxes.js; tests/test_boxes_page.cjs has the boxes themselves)
+
+const NAMES = 'sr-names-v1';
+const nameFiles = () => ({'current.json': {snapshot_date: DAY1, generated_at: 'B1', source_metadata: {}, events: [ev('999991', {name: 'Estradot', atc: 'G03CA03'})]},
+  'boxes.json': {v: 1, snapshot_date: DAY1, generated_at: 'B1', forms: [['laastari', 'patch']], unresolved: [], pages: {G03CA03: ['estradioli', 'estradiol', '', 0, {}, [['Estradot', 0, '50 mikrog/24 h', '10', ['999991']]], []]}}});
+const withNames = (storage, ...list) => { storage.map.set(NAMES, JSON.stringify({v: 1, items: list.map(name => ({atc: 'G03CA03', name, strength: ''}))})); return storage; };
+
+test('the names of the home page have their boxes here too, also when no package is followed', async () => {
+  const alone = await myPage({storage: withNames(storageOf(), 'Estradot'), files: nameFiles()});
+  assert.match(alone.doc.nameBoxes.at(-1), /Estradot[\s\S]*1 of 2 on the list/);
+  assert.doesNotMatch(faceOf(alone), /You have not added any medicines yet/);
+  assert.match(faceOf(alone), /^My medicines\nNot on the list does not mean that a pharmacy has it\./);
+  const both = await myPage({storage: withNames(withStorage(SEED.slice(0, 2), []), 'Estradot'), files: {...filesOf(), ...nameFiles()}});
+  assert.equal(boxesOf(both).length, 2);
+  assert.match(both.doc.nameBoxes.at(-1), /Estradot/);
+  // The number of all medicines is not said: a change of a name is not looked for.
+  assert.match(faceOf(both), /^News on 2 medicines\n/);
+  assert.deepEqual(both.doc.htmlWrites, []);
+});
+
+test('without names the page asks for no file of the boxes', async () => {
+  const page = await myPage({storage: withStorage(SEED.slice(0, 2), []), files: filesOf()});
+  assert.equal(page.requests.includes('boxes.json'), false);
+  assert.deepEqual(page.doc.nameBoxes, []);
+});
+
+test('names that cannot be read are said and stay as they are, and a list with boxes has the way to add another', async () => {
+  const map = new Map([['sr-names-v1', '{"v":2}']]), broken = await myPage({storage: storageOf(map), files: filesOf()});
+  assert.match(textOf(broken), /The medicines you added could not be read/);
+  assert.equal(map.get('sr-names-v1'), '{"v":2}');
+  assert.equal(buttonsWith(broken, 'Remove all').length, 1);
+  const page = await myPage({storage: storageOf(new Map([['sr-names-v1', JSON.stringify({v: 1, items: [{atc: 'G03CA03', name: 'Estradot', strength: ''}]})]])), files: filesOf()});
+  assert.deepEqual(page.doc.roots.my.all(e => e.tagName === 'A' && e.attrs.href === 'index.html').map(e => e.textContent), ['Add a medicine']);
+});
+
+test('Remove all also removes the names, and a name can be removed on its own', async () => {
+  const storage = withNames(withStorage(SEED.slice(0, 1), []), 'Estradot', 'Marevan'), page = await myPage({storage, files: {...filesOf(), ...nameFiles()}});
+  const list = page.doc.roots.my.all(e => e.className === 'my-boxes')[0], tap = {dataset: {bxRemove: 'G03CA03|marevan|'}};
+  for (const fn of list.listeners.click) fn({target: {closest: () => tap}});
+  assert.deepEqual(JSON.parse(storage.map.get(NAMES)).items.map(x => x.name), ['Estradot']);
+  button(page, 'my-remove-all').click(); button(page, 'my-remove-yes').click();
+  assert.equal(storage.map.has(NAMES), false); assert.equal(storage.map.has(KEY), false);
+  assert.match(faceOf(page), /You have not added any medicines yet/);
 });
 
 // ---- load failures
@@ -533,7 +579,7 @@ test('one request for each distinct data file, and nothing but the own data file
   assert.ok(page.requests.every(u => /^(p\/\d\d|source|current)\.json$/.test(u)), page.requests.join());
   const home = makePage({page: 'x', storage, files: filesOf()});
   home.add('pt-my-badge', {hidden: true});
-  load(home, ['i18n.js', 'lib.js', 'patient.js']);
+  load(home, ['i18n.js', 'lib.js', 'words.js', 'boxes.js', 'patient.js']);
   home.run('checkFollowed()'); await settle();
   assert.deepEqual(home.requests.filter(u => u.startsWith('p/')).sort(), ['p/11.json', 'p/22.json']);
 });
@@ -546,7 +592,7 @@ test('a corrupt value reads as empty and is not overwritten until the visitor ac
     const page = await myPage({storage, files: filesOf()});
     assert.equal(storage.map.get(KEY), bad);
     assert.match(textOf(page), /The saved list could not be read/);
-    assert.match(textOf(page), /You do not follow any package yet/);
+    assert.match(textOf(page), /You have not added any medicines yet/);
     // Storing the comparison writes nothing (there is nothing to compare).
     page.run('storeChanges(new Map())'); page.run('markSeen()');
     assert.equal(storage.map.get(KEY), bad);
@@ -624,7 +670,7 @@ test('another tab changing the list: the open page re-reads on the storage event
   // Tab B removes everything; the window of tab A gets focus.
   map.delete(KEY);
   a.fire('focus'); await settle();
-  assert.match(textOf(a), /You do not follow any package yet/);
+  assert.match(textOf(a), /You have not added any medicines yet/);
   // Storage cleared with storage.clear() fires an event with key null.
   map.set(KEY, stored([item('444444')], [])); a.fire('storage', {key: null}); await settle();
   assert.equal(stops(a), 1);
@@ -741,7 +787,7 @@ test('the markup of the button is in the actions panel, with the one short line 
 function homePage(storage, files = filesOf()) {
   const page = makePage({page: 'x', storage, files});
   page.add('pt-my-badge', {hidden: true});
-  load(page, ['i18n.js', 'lib.js', 'patient.js']);
+  load(page, ['i18n.js', 'lib.js', 'words.js', 'boxes.js', 'patient.js']);
   return page;
 }
 test('home badge: "N changes" only when something is followed and has changes', async () => {
@@ -1102,7 +1148,7 @@ test('which requests each page makes for the build binding: source.json only (my
   const home = makePage({page: 'index', storage, files: {'current.json': {snapshot_date: DAY1, generated_at: 'B1', events: [], source_metadata: {}}, 'removed.json': {events: []}, 'p/11.json': shardOf([ev('111111', {EndingDate: '2027-03-01'})]), 'source.json': {generated_at: 'B1'}}});
   for (const id of ['q', 'pt-form', 'pt-results', 'pt-more', 'pt-more-row', 'pt-page', 'loading', 'load-error', 'pt-count', 'pt-status', 'pt-week']) home.add(id);
   home.add('pt-my-badge', {hidden: true});
-  load(home, ['i18n.js', 'lib.js', 'patient.js']); await settle();
+  load(home, ['i18n.js', 'lib.js', 'words.js', 'boxes.js', 'patient.js']); await settle();
   assert.equal(home.requests.filter(u => u === 'current.json').length, 1);
   assert.equal(home.requests.filter(u => u === 'source.json').length, 0);
   assert.equal(home.requests.filter(u => u === 'p/11.json').length, 1);

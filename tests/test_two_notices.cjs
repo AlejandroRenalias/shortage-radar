@@ -14,7 +14,7 @@ test('the list counts a VNR once, by its latest notice', async () => {
   const events = [notice('104836', '2026-10-01', '2027-01-15'), notice('104836', '2026-11-25', '2026-12-04'), notice('222222', '2026-10-01', '2027-02-01')];
   const env = vm.createContext({Intl, Date, URLSearchParams, URL, setTimeout, clearTimeout, matchMedia: () => ({matches: false}), document, navigator: {language: 'en'}, localStorage: {getItem: () => null, setItem() {}},
     fetch: () => Promise.resolve({ok: true, json: () => Promise.resolve({events, snapshot_date: '2026-12-01'})}), location: {search: '', href: 'https://example.test/shortages.html'}, history: {replaceState() {}}, window: {addEventListener() {}}});
-  vm.runInContext(['i18n.js', 'lib.js', 'shortages.js'].map(read).join('\n'), env);
+  vm.runInContext(['i18n.js', 'lib.js', 'words.js', 'shortages.js'].map(read).join('\n'), env);
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(get('result-count').textContent, '2 packages');
   assert.equal(get('list').innerHTML.match(/<tr class="row /g).length, 2);

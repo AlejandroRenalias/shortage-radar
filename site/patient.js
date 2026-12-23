@@ -1,10 +1,11 @@
-// Home for everyone: one question, one search box and one answer card for each matching package.
+// Home for everyone: one question, one field to add a medicine, and a box for each medicine that was added (site/boxes.js).
+// A typed name is answered with its box, before it is added. What has no box keeps a card or a row: a package number, an animal medicine, a name that is not on the market.
 // A card has one of these states: Fimea lists a shortage, not on Fimea's list now, the name is not in the register, or (for a typing mistake) "Did you mean" with names only.
 // "Not on Fimea's list now" covers a package that left the list and a name that the register has but that was never on the list (names.json, built from the register).
 // The page says nothing about stock, other packages or what to do with a medicine; each card ends with one next step.
-const SHOWN = 5;
+const SHOWN = 5, SHOWN_BOXES = 6;
 let currentBuild = null, pastBuild = null;   // the two lists a search combines, for their build times
-let currentRows = null, pastRows = null, summary = null, week = null, registerNames = null, snapshotDate = '', query = '', shown = SHOWN, typing;
+let currentRows = null, pastRows = null, summary = null, registerNames = null, snapshotDate = '', query = '', shown = SHOWN, typing;
 
 const byName = (a, b) => (a.name || '').localeCompare(b.name || '', language) || (a.strength || '').localeCompare(b.strength || '', language, {numeric: true}) || (a.NordicArticleNumber || '').localeCompare(b.NordicArticleNumber || '');
 // The newest ended notice of each package (one card for a package, whatever its history), for packages that are not on the list now.
@@ -144,7 +145,8 @@ function answerFor(text, now, past, names, pastFailed = false) {
   // Cards come only from an exact label (see above), or from a typed package number (VNR). A word from the middle of a name ("asmin" in "Yasmin") or a typing mistake gets no card.
   // The name of a substance also finds the listed packages of its page, so that it never reads as "not on the list" beside them.
   const number = typedNumber(q), vnr = Boolean(number), exact = vnr ? e => packageMatches(e, number) : e => labelMatches(e, parsed) || Boolean(named && !e.removed_on && e.atc === named.atc);
-  const a = onePerVnr(now, packageNumber).filter(exact).sort(byName), b = ended.filter(exact).sort(byName);
+  // Medicines for people come before those for animals.
+  const order = (x, y) => isVet(x) - isVet(y) || byName(x, y), a = onePerVnr(now, packageNumber).filter(exact).sort(order), b = ended.filter(exact).sort(order);
   // A conflicting register label can withhold an absence claim, but cannot identify a notice by name.
   if (!vnr && now.some(e => e.unresolved_search?.some(label => labelMatches(label, parsed)) && !exact(e))) {
     return [{state: 'nameuncertain'}, ...a.map(e => ({state: 'shortage', e}))];
@@ -152,7 +154,7 @@ function answerFor(text, now, past, names, pastFailed = false) {
   const taken = new Set([...a, ...b].map(e => fold(e.name)));
   const entries = names ? registerEntries(names) : {trade: {all: [], groups: new Map()}, substances: {all: [], groups: new Map()}};
   const match = e => ({e, m: labelMatch(e, parsed)});
-  const trade = candidates(entries.trade, parsed).filter(e => !taken.has(fold(e.name))).map(match).filter(x => x.m).sort((x, y) => x.e.name.localeCompare(y.e.name, language));
+  const trade = candidates(entries.trade, parsed).filter(e => !taken.has(fold(e.name))).map(match).filter(x => x.m).sort((x, y) => x.e.animal - y.e.animal || x.e.name.localeCompare(y.e.name, language));
   // A substance is shown only when nothing else matched the label exactly.
   const substances = a.length || b.length || trade.length ? [] : onePerPage(candidates(entries.substances, parsed).map(match).filter(x => x.m), q);
   // A page with listed packages: the row of the substance does not say "not on the list", it sends to the page.
@@ -211,57 +213,13 @@ function notListedMarkup(items, first = 0) {
   const leftList = items.some(item => item.state === 'notlisted') ? `<p class="pt-once">${esc(t.mdLeftNote)}</p>` : '';
   return `<section class="pt-card pt-notlisted"><p class="pt-once">${esc(shared)}</p>${leftList}<ul class="pt-rows">${items.map((item, i) => notListedRow(item, first + i, left.length === 1 && item === left[0])).join('')}</ul></section>`;
 }
-// ---- Everyday words ("blood pressure", "verenpaine"): the medicines of the group behind the word (words.json, scripts/word_groups.py). The whole typed text must be the
-// word, so "flu" does not stand for fluconazole and a longer medicine name is never taken for a word.
-const wordKey = text => fold(text).replace(/[\u2019'`\u00b4]/g, '').replace(/[\s-]+/g, ' ').trim();
-// The case endings of a Finnish word that keeps its stem ("verenpaineeseen", "sarkyyn"), without accents. Forms with another stem are in the file.
-const WORD_ENDINGS = ['t', 'n', 'a', 'ta', 'ja', 'ia', 'in', 'an', 'en', 'on', 'un', 'yn', 'iin', 'een', 'seen', 'eseen', 'tta', 'essa', 'esta', 'ella', 'elle', 'ssa', 'sta', 'lla', 'lta', 'lle', 'ksi', 'jen', 'ien', 'iden', 'ihin', 'ita'];
-const WORD_TAIL = / ?(?:laake|tabletti|tabletit|pilleri|pillerit|medicines?|medications?|meds|drugs?|tablets?|pills?)$/;
-const WORD_HEAD = /^(?:laak(?:e|keet|keita|etta)|(?:medicines?|medications?|meds|drugs?|tablets?|pills?|something) for) /;
-const WORD_ROWS = 6, wordCache = new WeakMap();
-const wordValid = d => Boolean(d && d.v === 1 && Array.isArray(d.medicines) && Array.isArray(d.groups)
-  && d.medicines.every(m => Array.isArray(m) && /^[A-Z]\d\d/.test(m[0]) && m[1] && m[2] && Number.isInteger(m[5]) && Number.isInteger(m[6]) && m[5] >= 0 && m[5] <= m[6] && m[6] > 0 && (m[7] === undefined || Array.isArray(m[7])))
-  && d.groups.every(g => g && g.fi && g.en && Array.isArray(g.fi_words) && Array.isArray(g.en_words) && Array.isArray(g.rows) && g.rows.length && g.rows.every(i => d.medicines[i])));
-// {word: its groups} of the two languages. A title belongs to its own group only, because it is what a choice between groups searches for.
-function wordIndex(doc) {
-  let index = wordCache.get(doc);
-  if (index) return index;
-  index = {fi: new Map(), en: new Map()};
-  for (const lang of ['fi', 'en']) {
-    for (const g of doc.groups) for (const word of g[`${lang}_words`]) { const k = wordKey(word), list = index[lang].get(k) || []; if (!list.includes(g)) index[lang].set(k, [...list, g]); }
-    for (const g of doc.groups) index[lang].set(wordKey(g[lang]), [g]);
-  }
-  wordCache.set(doc, index);
-  return index;
-}
-// The groups of the typed word: as it is, with every form of "lääke" as that word, and without a general word around it ("allergy tablets", "medicine for allergy"); then without the ending.
-function wordGroups(text, doc) {
-  if (!doc) return [];
-  const {fi, en} = wordIndex(doc), typed = wordKey(text), one = typed.replace(/laak(?:k|e|i)\p{L}*$/u, 'laake'), words = [...new Set([typed, one, one.replace(WORD_TAIL, ''), typed.replace(WORD_HEAD, '')])].filter(k => k.length > 1);
-  const both = k => [...new Set([...(fi.get(k) || []), ...(en.get(k) || [])])];
-  for (const k of words) if (fi.has(k) || en.has(k)) return both(k);
-  for (const k of words) if (k.endsWith('s') && en.has(k.slice(0, -1))) return en.get(k.slice(0, -1));
-  for (const k of words) for (const ending of WORD_ENDINGS) { const stem = k.slice(0, -ending.length); if (k.endsWith(ending) && stem.length > 3 && fi.has(stem)) return fi.get(stem); }
-  return [];
-}
-// The groups for "Did you mean": most of a word is typed, or the whole word with one typing mistake after its first letter. A wider guess would answer another word:
-// "bleeding" is near "sleeping", and "haava" (a wound) begins the Finnish name of ulcerative colitis.
-function nearGroups(text, doc) {
-  const q = wordKey(text);
-  if (!doc || q.length < 4) return {begins: false, groups: []};
-  const {fi, en} = wordIndex(doc), all = [...fi, ...en], begins = all.filter(([k]) => k.startsWith(q) && q.length >= k.length * 0.6);
-  const forms = [q, q.replace(/s$/, '')].map(form => parseLabel(form));
-  const mistyped = k => k.length > 4 && k[0] === q[0] && forms.some(form => { const score = fuzzyScore({name: k}, form); return score > 0 && score <= 1; });
-  const found = begins.length ? begins : all.filter(([k]) => mistyped(k));
-  return {begins: begins.length > 0, groups: [...new Set(found.flatMap(([, groups]) => groups))].slice(0, 4)};
-}
 // "Did you mean" with the names and the groups: a word that begins as typed comes before near names, and a mistyped word after them. Three near names always stay.
 function suggestedLabels(names, near) {
   const titles = near.groups.map(groupTitle), kept = names.slice(0, Math.max(3, SUGGESTED - titles.length));
   return near.begins ? [...titles, ...kept] : [...kept, ...titles];
 }
-const groupTitle = g => language === 'fi' ? g.fi : g.en;
 const choiceMarkup = (lead, labels) => `<article class="pt-card pt-suggest">${stateLine(lead)}<ul class="pt-suggest-list">${labels.map(label => `<li><button type="button" class="pt-suggest-name" data-pt-query="${esc(label)}">${esc(label)}</button></li>`).join('')}</ul></article>`;
+const WORD_ROWS = 6;
 // `apart` ([Finnish, English, 1 when there are others]) tells a medicine from another one with the same name: its form, or the name of a package.
 function wordRow([code, fi, en, brand, foreign, on, all, apart]) {
   const t = copy[language], kind = apart ? apart[language === 'fi' ? 0 : 1] : '', extra = [brand, apart && apart[2] ? t.ptWordOthers(kind) : kind].filter(Boolean).join(', '), name = language === 'fi' ? fi : en, mark = language !== 'fi' && foreign === 1 ? ' lang="fi"' : language === 'fi' && foreign === 2 ? ' lang="en"' : '';
@@ -280,13 +238,14 @@ function groupMarkup(g, doc) {
     + (on.length && rest.length ? fold(t.ptWordRest(rest.length), rest) : '')
     + `<p class="pt-note">${esc(t.ptWordMissing)}</p><p class="pt-note">${esc(t.ptWordNote)}</p></section>`;
 }
-// The whole answer. What every card would repeat is written once: the ask (and the passed-start sentence) before the shortage cards, the source after all.
-function resultsMarkup(items, source = true) {
+// The whole answer. What every card would repeat is written once: the ask (and the passed-start sentence) before the shortage cards, the source after all. `from`: the number of the first card, when
+// others stand before these.
+function resultsMarkup(items, source = true, from = 0) {
   if (!items.length) return '';
   const t = copy[language], cards = items.filter(item => !NOT_LISTED.includes(item.state)), others = items.filter(item => NOT_LISTED.includes(item.state));
   const listed = cards.filter(item => item.state === 'shortage');
   const ask = listed.length ? `<p class="pt-note pt-ask">${esc([listed.some(item => startPassed(item.e)) ? t.startPassed : '', t.ptShortageNext].filter(Boolean).join(' '))}</p>` : '';
-  return ask + cards.map(cardMarkup).join('') + (others.length ? notListedMarkup(others, cards.length) : '') + (source ? sourceLine() : '');
+  return ask + cards.map((item, i) => cardMarkup(item, from + i)).join('') + (others.length ? notListedMarkup(others, from + cards.length) : '') + (source ? sourceLine() : '');
 }
 function cardMarkup(item, i) {
   if (NOT_LISTED.includes(item.state)) return notListedMarkup([item], i);
@@ -318,6 +277,7 @@ function ensureWords() {
 }
 function ensureNames() {
   ensureWords();
+  if (bxState !== 'failed' || adding) bxLoad(loadCurrent(), render);   // after a failure only Add asks again, so that no answer is taken away while the visitor types
   if (namesStarted) return;
   namesStarted = true;
   loadNames().then(d => {
@@ -346,57 +306,12 @@ function countMarkup(line, now, soon) {
   }
   return out + esc(rest);
 }
-// The latest started shortages: the packages on the list now whose reported start is newest, from current.json. A notice that has not started is never one.
-const LATEST = 4;
-function latestShortages(rows, now = todayUTC()) {
-  return onePerVnr(rows).filter(e => statusOf(e, now) === 'now').sort((a, b) => (b.UnavailableFrom || '').localeCompare(a.UnavailableFrom || '') || byName(a, b)).slice(0, LATEST);
-}
-function latestRow(e, now = todayUTC()) {
-  const t = copy[language], end = parsedDate(e.EndingDate), spec = [strengthShown(e), packText(e)].filter(Boolean).join(', ');
-  const last = endShown(e, t.ptEndLabel), from = dateText(e.UnavailableFrom);
-  const dates = last.exit ? t.ptLatestExit(from, last.label.toLowerCase(), last.date) : end ? t.ptLatestDates(from, dateText(e.EndingDate)) : t.ptLatestNoEnd(from);
-  return `<li><a class="pt-latest-name" href="${esc(resultHref(e))}">${esc(e.name || t.unavailable)}</a><span class="pt-latest-spec">${esc(spec)}</span>`
-    + `<span class="st short">${esc(t.out)}</span><span class="pt-latest-dates">${esc(dates)}</span>`
-    + (end && end.valueOf() < now && !last.exit ? `<span class="pt-latest-late">${esc(lateText(e, t))}</span>` : '') + '</li>';
-}
-// A browser can keep the home page of before this script, which has no such block, or the older texts: then nothing is drawn.
-function renderLatest() {
-  const box = $('pt-latest');
-  if (!box || !copy[language].ptLatestDates) return;
-  // The count above comes from summary.json: from another build than the list, the rows are not shown beside it.
-  const rows = currentRows && !(summary && !sameBuild(currentBuild, summary)) ? latestShortages(currentRows) : [];
-  box.hidden = !rows.length;
-  $('pt-latest-rows').innerHTML = rows.map(e => latestRow(e)).join('');
-}
-// The part under the search: today's counts, the latest started shortages, the week and the links. Counts come only from summary.json and week.json, the same files the other pages use.
+// The part under the boxes: today's counts and the links. The counts come only from summary.json, the same file the other pages use.
 // The static HTML has no count and the status text starts hidden: it is shown only when summary.json has loaded, so no build count is ever shown as current and no empty box is drawn.
 // A search hides it (see .pt-searching in style.css), so an answer is never pushed down.
 function renderExtra() {
   const t = copy[language], count = $('pt-count');
-  if (!count) return;
-  if (summary && Number.isFinite(summary.short_now)) { count.innerHTML = countMarkup(t.heroLine(summary.short_now, summary.expected_soon || 0), summary.short_now, summary.expected_soon || 0); $('pt-status').hidden = false; }
-  const box = $('pt-week');
-  // The week's counts are shown only beside the summary of the same build.
-  box.hidden = !week || !summary;
-  if (box.hidden) return;
-  const mixed = !sameBuild(week, summary), added = $('pt-week-new');
-  if (added) {
-    $('pt-week-since').textContent = mixed ? t.mixedBuild : t.factsSince(dateText(week.from));
-    $('pt-week-list').hidden = mixed;
-    added.textContent = mixed ? '' : numberText(week.new);
-    $('pt-week-left').textContent = mixed ? '' : numberText(week.left);
-    if ($('pt-week-note') && typeof leftNote === 'function') $('pt-week-note').textContent = mixed ? t.factLeftNote : leftNote(week, t.factLeftNote);
-    return;
-  }
-  // A home page kept from before: its week block is a title and one line of text.
-  $('pt-week-title').textContent = `${t.factsTitle}.`;
-  // A browser can keep the home page of before this script (the host serves a new file at the old address). It has no note element:
-  // the explanation of "Left the list" is then written after the numbers, in the old week container.
-  const note = $('pt-week-note');
-  if (note) note.hidden = mixed;   // the note explains "Left the list", so it goes with the numbers
-  if (mixed) { $('pt-week-since').textContent = t.mixedBuild; $('pt-week-facts').textContent = ''; return; }
-  $('pt-week-since').textContent = `${t.factsSince(dateText(week.from))}.`;
-  $('pt-week-facts').textContent = `${t.factNew}: ${numberText(week.new)}. ${t.factLeft}: ${numberText(week.left)}.${note ? '' : ` ${t.factLeftNote}`}`;
+  if (count && summary && Number.isFinite(summary.short_now)) { count.innerHTML = countMarkup(t.heroLine(summary.short_now, summary.expected_soon || 0), summary.short_now, summary.expected_soon || 0); $('pt-status').hidden = false; }
 }
 // The "My medicines" card: a badge with the number of changes waiting to be seen. It comes from what this device saved (and is checked again once per visit), and shows only when there is something.
 let unsavedChanges = null;   // changes found in this visit that could not be saved (storage full): the badge still counts them
@@ -407,25 +322,112 @@ function followBadge() {
   badge.hidden = !n;
   badge.textContent = n ? copy[language].myBadge(n) : '';
 }
+let checking = false;
+// This device can have changed in another tab, or on another page before a step back: the boxes are drawn again, and a package that was not followed when this page opened is checked.
+function deviceChanged() {
+  if (readFollow().items.some(x => !followViews.has(x.vnr))) checkFollowed();
+  render();
+}
 function checkFollowed() {
   const saved = readFollow();
-  if (saved.status !== 'ok' || !saved.items.length) return;
-  loadFollowViews(saved.items.map(x => x.vnr)).then(views => { const r = storeChanges(views); unsavedChanges = r.unsaved ? r.shown : null; followBadge(); }).catch(() => {});
+  if (checking || saved.status !== 'ok' || !saved.items.length) return;
+  checking = true;
+  loadFollowViews(saved.items.map(x => x.vnr)).then(views => { followViews = views; const r = storeChanges(views); unsavedChanges = r.unsaved ? r.shown : null; render(); }).catch(() => {}).then(() => { checking = false; });
+}
+// Writes markup only when it differs from what is there: a file that arrives late, or a return to the window, then changes nothing under a finger and takes no focus away.
+const filled = new WeakMap();
+function fill(box, html) { if (filled.get(box) !== html) { filled.set(box, html); box.innerHTML = html; } }
+// ---- The boxes of this device: the names that were added here, and the packages followed on their own pages, which open My medicines; those with a change first.
+let followViews = new Map(), adding = false, addNote = '', answeredFor = '', focusOn = '', opening = false, answerItems = new Map();   // adding: the visitor pressed Add and the answer is not here yet; addNote: the key of the text that says why nothing was added; focusOn: the id of the element that gets the focus after drawing; opening: it is a box that was opened just now
+function packageBox(item, changed) {
+  const t = copy[language], v = followViews.has(item.vnr) ? fwFresh(item, followViews.get(item.vnr)) : undefined, [color, words, date] = followBand(v);
+  const e = v && v.found ? v.event || {name: v.pack.name, strength: v.pack.strength, pack_label: v.pack.label} : null, small = e ? [strengthShown(e), packText(e)].filter(Boolean) : [];
+  return `<li><a class="my-box bx-box my-${color}" href="my.html"><span class="my-what">${changed ? `<span class="my-new">${esc(t.myNew)}</span>` : ''}<b>${esc(e ? e.name : t.myPackage(item.vnr))}</b>${small.map(x => `<span>${esc(x)}</span>`).join('')}</span>`
+    + `<span class="my-band"><span>${esc(words)}</span>${date ? `<strong>${esc(parsedDate(date) ? nearDate(date) : date)}</strong>` : ''}</span></a></li>`;
+}
+const whyNot = () => addNote ? `<p class="pt-note pt-why" role="status">${esc(copy[language][addNote])}</p>` : '';
+function renderBoxes() {
+  const box = $('pt-boxes'), t = copy[language];
+  if (!box) return;
+  const names = bxRead().items, saved = readFollow(), changed = new Set((unsavedChanges || saved.pending).map(p => p.vnr));
+  box.hidden = !names.length && !saved.items.length;
+  if (names.length && bxState === 'idle') bxLoad(loadCurrent(), render);
+  const packages = fresh => saved.items.filter(item => changed.has(item.vnr) === fresh).map(item => packageBox(item, fresh)).join('');
+  fill(box, box.hidden ? '' : `<h2 class="sr-only">${esc(t.myTitle)}</h2>${query ? '' : whyNot()}<ul class="my-boxes" role="list">${packages(true)}${query ? '' : bxBoxes(names, 'pt-mine', () => true)}${packages(false)}</ul>`
+    + `<p class="pt-note">${esc(t.sbNote)}</p><p class="pt-note">${esc(t.bxSaved)}</p>`);
+}
+// The boxes of a typed text, and what is left without one. Without boxes.json every name keeps its card.
+function splitAnswer(items) {
+  if (typedNumber(query) || items.some(item => item.state === 'nameuncertain')) return {boxes: [], rest: items};
+  const {words, strength} = parseLabel(query), substance = typedSubstance(query, registerNames) || (strength ? typedSubstance(words.join(' '), registerNames) : null);
+  const boxes = bxFind(query, substance, items.filter(item => item.state === 'shortage' && !isVet(item.e)).map(item => item.e));
+  if (!boxes.length) return {boxes, rest: items};
+  const has = ({state, e}) => state === 'shortage' ? boxes.some(({item}) => bxRowsOf(item).some(r => (r[4] || []).includes(packageNumber(e))))
+    : !leftMarket(e) && !e.animal && !isVet(e) && boxes.some(({item}) => item.name ? nameStarts(e.base || e.name, item.name) : item.atc === e.atc);
+  return {boxes, rest: items.filter(item => item.e && !has(item))};
+}
+// What the Add button takes without a question: only what was typed. That is the substance with this name when no other page has it, the name just as typed, or the only box when its name begins with the
+// typed text and no medicine is called just that ("Epanutin" has left the market, and Pro-Epanutin is another one). Everything else is a choice. Of a package number, the name and strength of the package.
+function boxToAdd(boxes, items) {
+  if (typedNumber(query)) { const e = items[0] && items[0].e; return e ? bxForPackage(e.vnr ? numberPacks.get(e.vnr) : e) : null; }
+  const exact = boxes.filter(x => x.exact).map(x => x.item), [first] = exact;
+  if (exact.length) return exact.length === 1 || (!first.name && exact.every(item => bxCovers(first, item))) ? first : null;
+  const typed = parseLabel(query).words.join(' '), only = boxes.length === 1 && registerNames ? boxes[0].item : null, called = group => group.some(e => fold(e.name) === typed);
+  return only && typed.length >= 3 && fold(only.name).startsWith(typed) && !called(registerEntries(registerNames).trade.groups.get(typed[0]) || []) && !called(bxNames(bxDoc).groups.get(typed[0]) || []) ? only : null;
+}
+// Saves a box and goes back to the boxes of this device. Returns whether it was saved.
+function addBox(item) {
+  const why = bxAdd(item), t = copy[language], input = $('q');
+  if (why && why !== 'limit') { addNote = 'followFull'; return false; }
+  // With the list full the visitor goes back to the boxes too, because one of them has to be removed first.
+  if (input) input.value = '';
+  setQuery('');
+  answeredFor = bxOpen = '';
+  if (why) addNote = 'bxLimit';
+  say(why ? t.bxLimit : t.bxAdded(bxTitle(item)));
+  focusOn = why ? 'pt-question' : 'pt-mine-0';
+  return !why;
+}
+// Read aloud by a screen reader, and not shown: the boxes show it.
+function say(text) { const said = $('pt-said'); if (said) said.textContent = text; }
+function boxTap(e) {
+  const button = e.target.closest && e.target.closest('button'), data = button ? button.dataset : {};
+  if (data.bxOpen) { opening = bxOpen !== data.bxOpen; bxOpen = opening ? data.bxOpen : ''; focusOn = button.id; render(); }
+  if (data.bxAdd && answerItems.has(data.bxAdd)) { addBox(answerItems.get(data.bxAdd)); render(); }
+  if (data.bxRemove) {
+    const item = bxRead().items.find(x => bxKey(x) === data.bxRemove), why = bxRemove(data.bxRemove);
+    addNote = why ? 'followFull' : ''; focusOn = button.id;
+    if (!why && item) say(copy[language].bxRemoved(bxTitle(item)));
+    if (!query) { bxOpen = ''; focusOn = bxRead().items.length ? 'pt-mine-0' : 'pt-question'; }
+    render();
+  }
+  if (data.bxMore) { focusOn = `pt-box-${data.bxMore}`; shown += SHOWN; render(); }
 }
 function render() {
   // At the first deployment of versioned addresses a browser can run this script with the older lib.js it kept: say that the data did not load (a reload fixes it).
   if (typeof sameBuild !== 'function') { showLoadError(); return; }
+  const active = document.activeElement, held = !focusOn && active && active.id && active.closest && active.closest('#pt-boxes, #pt-results') ? active.id : '';
   renderExtra();
-  renderLatest();
   followBadge();
+  // The boxes of another text are closed; the only box of an answer is open.
+  if (!query && answeredFor) { answeredFor = ''; bxOpen = ''; }
+  draw();
+  renderBoxes();
+  const target = focusOn ? $(focusOn) : held && document.activeElement !== active ? $(held) : null; focusOn = '';
+  if (target && target.focus) target.focus();
+  if (opening) bxShow(target);
+  opening = false;
+}
+function draw() {
   const section = $('pt-page');
   if (section && section.classList) section.classList.toggle('pt-searching', Boolean(query));
   const box = $('pt-results'), ready = Boolean(currentRows && pastRows && (registerNames || namesFailed));
   $('loading').hidden = !query || ready || !$('load-error').hidden;
-  if (!query || !ready) { box.innerHTML = ''; $('pt-more-row').hidden = true; return; }
+  if (!query || !ready) { fill(box, ''); $('pt-more-row').hidden = true; return; }
   // A card says what the current list and the earlier list say together, and the count above it comes from the summary: from different builds, no card.
   if ([pastBuild, summary].some(other => other && !sameBuild(currentBuild, other))) {
-    box.innerHTML = `<article class="pt-card pt-notfound">${stateLine(copy[language].mixedBuild)}<p class="pt-next">${esc(copy[language].ptNotFoundNext)}</p></article>`;
+    adding = false;
+    fill(box, `<article class="pt-card pt-notfound">${stateLine(copy[language].mixedBuild)}<p class="pt-next">${esc(copy[language].ptNotFoundNext)}</p></article>`);
     $('pt-more-row').hidden = true;
     return;
   }
@@ -434,11 +436,13 @@ function render() {
   if (items.length === 1 && items[0].state === 'vnrnotfound') {
     const vnr = typedNumber(query), pack = numberPacks.get(vnr);
     askNumber(vnr);
-    if (pack === undefined) { $('loading').hidden = false; box.innerHTML = ''; $('pt-more-row').hidden = true; return; }
+    if (pack === undefined) { $('loading').hidden = false; fill(box, ''); $('pt-more-row').hidden = true; return; }
     if (pack) items = [numberRow(vnr, pack)];
   }
+  // The boxes are waited for: the same names first as cards and then as boxes would move under a finger. A package number has its card at once, but adding it also needs them.
+  if (bxState === 'loading' && (adding || !typedNumber(query))) { $('loading').hidden = false; fill(box, ''); $('pt-more-row').hidden = true; return; }
   // Cards never wait for the everyday words, nor does an answer without the name index. Another answer without a card does, because the text can be such a word; a number cannot.
-  if (wordsLoading && registerNames && !typedNumber(query) && !items.some(item => item.e)) { $('loading').hidden = false; box.innerHTML = ''; $('pt-more-row').hidden = true; return; }
+  if (wordsLoading && registerNames && !typedNumber(query) && !items.some(item => item.e)) { $('loading').hidden = false; fill(box, ''); $('pt-more-row').hidden = true; return; }
   const note = namesFailed && !registerNames ? `<p class="pt-note">${esc(copy[language].ptNamesLimited)}</p>` : '';
   // A name that was never on the list has the page behind its own row.
   // The typed name of a substance has its page above the results, by its name, unless its own row already links there.
@@ -446,48 +450,79 @@ function render() {
   const page = own ? substanceHref(named.atc) : items.some(item => ['shortage', 'notlisted'].includes(item.state)) ? pageFor(items, registerNames) : '';
   const all = page ? `<p class="pt-all"><a href="${esc(page)}">${esc(own ? copy[language].ptPacksOf(named.name) : copy[language].sbAll)}</a></p>` : '';
   if (groups.length) {
+    if (adding) { adding = false; addNote = 'bxWord'; }
     // The medicines behind the word come first. Medicine names that begin with it ("cold", Coldrex) stay under a fold.
     const names = items.filter(item => item.e), t = copy[language], count = found => new Set(found.map(({e}) => fold(e.base || e.name))).size;
-    box.innerHTML = (groups.length > 1 ? choiceMarkup(t.ptWordWhich, groups.map(groupTitle)) : groupMarkup(groups[0], words))
-      + (names.length ? `<details class="rs-more pt-named"><summary>${esc(t.ptWordNames(count(names), count(names.filter(item => item.state === 'shortage'))))}</summary>${note}${all}${resultsMarkup(names, false)}</details>` : '') + sourceLine();
+    fill(box, whyNot() + (groups.length > 1 ? choiceMarkup(t.ptWordWhich, groups.map(groupTitle)) : groupMarkup(groups[0], words))
+      + (names.length ? `<details class="rs-more pt-named"><summary>${esc(t.ptWordNames(count(names), count(names.filter(item => item.state === 'shortage'))))}</summary>${note}${all}${resultsMarkup(names, false)}</details>` : '') + sourceLine());
     $('pt-more-row').hidden = true;
     return;
   }
   // A typed word that is not a name and not quite a word of a group: the near groups are offered with the near names.
   const labels = items.length === 1 && ['suggest', 'notfound', 'unchecked'].includes(items[0].state) ? suggestedLabels(items[0].labels || [], nearGroups(query, words)) : [];
   if (labels.length) items = [{state: 'suggest', labels}];
+  const {boxes, rest} = splitAnswer(items);
+  if (adding) {
+    adding = false;
+    const item = boxToAdd(boxes, items);
+    if (item && addBox(item)) { draw(); return; }
+    if (!item) addNote = !boxes.length && !items.some(x => x.e) ? '' : bxState !== 'ready' ? 'bxDown' : boxes.length ? 'bxChoose' : 'bxCannot';
+  }
+  const why = whyNot();
+  if (boxes.length) {
+    const t = copy[language], limit = Math.ceil(shown / SHOWN) * SHOWN_BOXES, saved = new Set(bxRead().items.map(bxKey)), typed = fold(query.trim());
+    if (answeredFor !== query) { answeredFor = query; bxOpen = boxes.length === 1 ? bxKey(boxes[0].item) : ''; }
+    answerItems = new Map(boxes.map(({item}) => [bxKey(item), item]));
+    // A name without a box that is just what was typed is not folded away ("Epanutin: not on the market"), except beside a substance: an old product was called "Insulin", and that says nothing about insulin.
+    const own = boxes.some(({item}) => !item.name) ? [] : rest.filter(({e}) => fold(e.base || e.name) === typed), others = rest.filter(x => !own.includes(x)), listed = boxes.some(({item}) => bxFacts(item).on);
+    fill(box, why + note + resultsMarkup(own, false) + `<ul class="my-boxes" role="list">${bxBoxes(boxes.slice(0, limit).map(x => x.item), 'pt-box', item => saved.has(bxKey(item)))}</ul>`
+      + (limit < boxes.length ? `<p class="pt-more"><button type="button" class="btn-quiet" data-bx-more="${limit}">${esc(t.more)}</button></p>` : '')
+      + `<p class="pt-note">${esc([t.sbNote, listed ? t.ptShortageNext : ''].filter(Boolean).join(' '))}</p>`
+      + (others.length ? `<details class="rs-more pt-named"><summary>${esc(t.bxOthers(numberText(others.length)))}</summary>${resultsMarkup(others, false, own.length)}</details>` : '') + sourceLine());
+    $('pt-more-row').hidden = true;
+    return;
+  }
   const down = !words && items.length === 1 && ['suggest', 'notfound'].includes(items[0].state) ? `<p class="pt-note">${esc(copy[language].ptWordsDown)}</p>` : '';
-  box.innerHTML = note + down + all + resultsMarkup(items.slice(0, shown));
+  fill(box, why + note + down + all + resultsMarkup(items.slice(0, shown)));
   $('pt-more-row').hidden = shown >= items.length;
 }
-function readQuery(text, fromSubmit) {
-  const next = String(text || '').trim().slice(0, 100);
-  if (next !== query) shown = SHOWN;
-  query = fromSubmit || next.length >= 2 ? next : '';
+function setQuery(next) {
+  if (next !== query) { shown = SHOWN; addNote = ''; }
+  query = next;
   try { const url = new URL(location.href); if (query) url.searchParams.set('q', query); else url.searchParams.delete('q'); history.replaceState(null, '', url); } catch (_) {}
+}
+function readQuery(text, fromSubmit, add = false) {
+  const next = String(text || '').trim().slice(0, 100);
+  setQuery(fromSubmit || next.length >= 2 ? next : '');
+  adding = add && Boolean(query);
   if (query) ensureNames();
   render();
+}
+// Scrolls to the answer only when it begins outside the upper half of the screen, so the field stays in view beside a long answer.
+function showAnswer() {
+  const box = $('pt-results'), top = box.getBoundingClientRect().top;
+  if (top < 0 || top > innerHeight / 2) box.scrollIntoView({block: 'nearest'});
 }
 if (typeof document !== 'undefined' && document.documentElement.dataset && document.documentElement.dataset.page === 'index') {
   const input = $('q');
   input.value = queryFromUrl(location.search);
   query = input.value.trim();
-  $('pt-form').addEventListener('submit', e => { e.preventDefault(); clearTimeout(typing); readQuery(input.value, true); input.blur(); $('pt-results').scrollIntoView({block: 'nearest'}); });
-  input.addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(() => readQuery(input.value, false), 350); });
+  $('pt-form').addEventListener('submit', e => { e.preventDefault(); clearTimeout(typing); readQuery(input.value, true, true); input.blur(); if (query) showAnswer(); });
+  input.addEventListener('input', () => { adding = false; clearTimeout(typing); typing = setTimeout(() => readQuery(input.value, false), 350); });
   $('pt-more').addEventListener('click', () => { shown += SHOWN; render(); });
   // A "Did you mean" name searches for that name.
   $('pt-results').addEventListener('click', e => {
     const button = e.target.closest && e.target.closest('[data-pt-query]');
     if (button) { input.value = button.dataset.ptQuery; clearTimeout(typing); readQuery(input.value, true); }
   });
+  for (const id of ['pt-results', 'pt-boxes']) if ($(id)) $(id).addEventListener('click', boxTap);
   start(render);
-  window.addEventListener('storage', e => { if (e.key === null || e.key === FOLLOW_KEY) { unsavedChanges = null; followBadge(); } });
-  window.addEventListener('focus', followBadge);
+  window.addEventListener('storage', e => { if (e.key === null || e.key === FOLLOW_KEY) unsavedChanges = null; if (e.key === null || [FOLLOW_KEY, BX_KEY].includes(e.key)) deviceChanged(); });
+  for (const type of ['focus', 'pageshow']) window.addEventListener(type, deviceChanged);
   if (query) ensureNames();
   loadCurrent().then(d => { currentBuild = d; currentRows = relevant(d.events); snapshotDate = d.snapshot_date; renderChrome(d); render(); }).catch(showLoadError);
   checkFollowed();   // after loadCurrent() has started: the check shares that request for the build time and makes none of its own
   loadSummary().then(d => { summary = d; if (!chromeData) renderChrome(d); render(); }).catch(() => {});
-  fetchJson('week.json').then(w => { week = w; renderExtra(); }).catch(() => {});
   loadRemoved().then(d => { pastBuild = d; pastRows = d.events || []; render(); }).catch(() => { pastRows = []; pastFailed = true; render(); });
   markReady();
 }

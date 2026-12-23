@@ -15,7 +15,7 @@ function load() {
   const get = id => elements[id] ||= {textContent: '', innerHTML: '', hidden: true, href: '', value: 'en', dataset: {}, addEventListener() {}, setAttribute() {}};
   const document = {getElementById: get, documentElement: {dataset: {}, classList: {remove() {}}}, querySelector: () => ({}), querySelectorAll: () => []};
   const env = vm.createContext({Intl, Date, URLSearchParams, matchMedia: () => ({matches: false}), document, navigator: {language: 'en'}, localStorage: {getItem: () => null, setItem() {}}, fetch: () => new Promise(() => {}), location: {search: ''}});
-  vm.runInContext(['i18n.js', 'lib.js', 'patient.js'].map(read).join('\n'), env);
+  vm.runInContext(['i18n.js', 'lib.js', 'words.js', 'boxes.js', 'patient.js'].map(read).join('\n'), env);
   return env;
 }
 

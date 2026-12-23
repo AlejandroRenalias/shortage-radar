@@ -21,9 +21,9 @@ const names = {names: ['Burana|400 mg', 'Coldrex|500 mg'], substances: ['Ibuprof
 function page(files, lang = 'en') {
   const elements = {}, get = id => elements[id] ||= {textContent: '', innerHTML: '', hidden: true, value: '', dataset: {}, addEventListener() {}, setAttribute() {}};
   const document = {getElementById: get, documentElement: {dataset: {}, classList: {remove() {}}}, querySelector: () => ({}), querySelectorAll: () => []};
-  const env = vm.createContext({Intl, Date, URLSearchParams, URL, document, matchMedia: () => ({matches: false}), navigator: {language: lang}, localStorage: {getItem: () => lang, setItem() {}}, location: {search: ''},
+  const env = vm.createContext({Intl, Date, URLSearchParams, URL, setTimeout, clearTimeout, document, matchMedia: () => ({matches: false}), navigator: {language: lang}, localStorage: {getItem: () => lang, setItem() {}}, location: {search: ''},
     fetch: url => url in files ? Promise.resolve({ok: true, json: () => Promise.resolve(structuredClone(files[url]))}) : Promise.reject(Error(url))});
-  vm.runInContext(read('i18n.js') + '\n' + read('lib.js') + '\n' + read('patient.js'), env);
+  vm.runInContext(read('i18n.js') + '\n' + read('lib.js') + '\n' + read('words.js') + '\n' + read('boxes.js') + '\n' + read('patient.js'), env);
   return [env, get];
 }
 async function search(text, {words = doc(), lang = 'en', current = [listed]} = {}) {
@@ -180,5 +180,47 @@ test('the built file does not answer or guess for these words', {skip: NOT_BUILT
   for (const text of ['bleeding', 'verenvuoto', 'haava', 'ruusu', 'silmäkipu', 'raskaus', 'huimaus', 'dizzy', 'rintakipu', 'chest pain', 'heart attack', 'stroke', 'aivohalvaus', 'sydäninfarkti', 'hengenahdistus', 'anafylaksia',
     'myrkytys', 'poisoning', 'overdose', 'itsemurha', 'suicide', 'medicine', 'medicines', 'lääke', 'lääkkeet', 'tabletti', 'matala verenpaine', 'keuhkoverenpaine', 'syöpä', 'cancer']) {
     assert.deepEqual([...found(text, built), ...near(text, built)], [], text);
+  }
+});
+
+// ---- the shortage list (site/shortages.js)
+const LIST = [['300001', 'Elvanse', 'N06BA12', 'Lisdexamfetamine'], ['300002', 'Burana', 'M01AE01', 'Ibuprofen'], ['300003', 'Zyban', 'N06AX12', 'Bupropion'], ['300004', 'Voxra', 'N06AX12', 'Bupropion'], ['300005', 'Adhdol', 'A01AA01', 'Else'], ['300006', 'Badhdix', 'A01AA01', 'Else']]
+  .map(([NordicArticleNumber, name, atc, substances]) => ({NordicArticleNumber, name, atc, substances, strength: '30 mg', Valid: 'K', UnavailableFrom: '2026-11-01', EndingDate: '2027-02-01', removed_on: null}));
+const LIST_WORDS = (more = {}) => ({v: 1, snapshot_date: '2026-12-23', generated_at: BUILD, medicines: [['N06BA12', 'lisdeksamfetamiini', 'Lisdexamfetamine', '', 0, 1, 6], ['N06AX12', 'bupropioni', 'Bupropion', 'Zyban', 0, 1, 1], ['N06AX12', 'bupropioni', 'Bupropion', '', 0, 1, 4]],
+  names: {1: ['Zyban', []], 2: ['', ['Zyban']]}, groups: [{id: 'adhd', fi: 'ADHD-lääkkeet', en: 'ADHD medicines', fi_words: ['adhd'], en_words: ['adhd'], rows: [0]}, {id: 'smoke', fi: 'Tupakoinnin lopettaminen', en: 'Stop smoking medicines', fi_words: ['tupakka'], en_words: ['smoking'], rows: [1]},
+    {id: 'mood', fi: 'Masennuslääkkeet', en: 'Depression medicines', fi_words: ['masennus'], en_words: ['depression'], rows: [2]}], ...more});
+async function listFor(search, {words = LIST_WORDS(), lang = 'en'} = {}) {
+  const elements = {}, requests = [], get = id => elements[id] ||= {textContent: '', innerHTML: '', value: '', hidden: true, open: false, dataset: {}, className: '', parentElement: {hidden: false}, addEventListener() {}, setAttribute() {}};
+  const files = {'current.json': {snapshot_date: '2026-12-23', generated_at: BUILD, source_metadata: {}, events: LIST}, 'removed.json': {snapshot_date: '2026-12-23', generated_at: BUILD, events: []}, ...(words && {'words.json': words})};
+  const document = {getElementById: get, documentElement: {dataset: {}, classList: {add() {}, remove() {}}}, querySelector: () => ({}), querySelectorAll: () => [], createElement: () => get('new')};
+  const env = vm.createContext({Intl, Date, URL, URLSearchParams, setTimeout, clearTimeout, matchMedia: () => ({matches: false}), document, navigator: {language: lang}, localStorage: {getItem: () => lang, setItem() {}}, history: {replaceState() {}},
+    location: {search, href: 'http://x/shortages.html'}, fetch: url => { requests.push(url); return url in files ? Promise.resolve({ok: true, json: () => Promise.resolve(structuredClone(files[url]))}) : Promise.reject(Error(url)); }});
+  vm.runInContext(['i18n.js', 'lib.js', 'words.js', 'shortages.js'].map(read).join('\n'), env);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  return {count: get('result-count').textContent, vnrs: [...get('list').innerHTML.matchAll(/class="row-name" href="medicine\.html\?vnr=(\d+)"/g)].map(m => m[1]).sort(), requests};
+}
+
+test('an everyday word finds the packages of its medicines on the shortage list, beside the packages with the word in their name', async () => {
+  const {count, vnrs} = await listFor('?q=ADHD');
+  assert.deepEqual(vnrs, ['300001', '300005']);
+  // Badhdix only has the letters inside its name, as Remsima has those of "ms".
+  // The title of the group has the number of its own packages: a package that only has the word in its name is counted apart.
+  assert.equal(count, 'ADHD medicines: 1 package. By name: 1');
+  assert.equal((await listFor('?q=adhd', {lang: 'fi'})).count, 'ADHD-lääkkeet: 1 pakkaus. Nimen perusteella: 1');
+  // Other filters still count.
+  assert.deepEqual((await listFor('?q=adhd&status=soon')).vnrs, []);
+});
+
+test('a code with two uses is limited to the trade names of the group', async () => {
+  assert.deepEqual((await listFor('?q=smoking')).vnrs, ['300003']);
+  assert.deepEqual((await listFor('?q=depression')).vnrs, ['300004']);
+});
+
+test('the shortage list reads the everyday words only for a search, and a name search does not need them', async () => {
+  assert.equal((await listFor('')).requests.includes('words.json'), false);
+  for (const words of [null, LIST_WORDS({generated_at: '2026-12-22T06:00:00Z'}), LIST_WORDS({v: 2})]) {
+    assert.deepEqual((await listFor('?q=burana', {words})).vnrs, ['300002']);
+    const {vnrs, count} = await listFor('?q=adhd', {words});
+    assert.deepEqual(vnrs, ['300005', '300006']); assert.equal(count, '2 packages');
   }
 });

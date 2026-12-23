@@ -18,9 +18,9 @@ const env = (lang = 'en') => {
   vm.runInContext(`language = '${lang}'; todayUTC = () => Date.UTC(2026, 11, 22)`, context);
   return context;
 };
-function draw(file, {lang = 'en', code = 'N05AH04', vnr = ''} = {}) {
-  const e = env(lang); e.file = file;
-  return vm.runInContext(`sbVnr = '${vnr}'; sbValid(file, '${code}') ? (file.pages['${code}'] ? sbMarkup(file, file.pages['${code}']) : sbShortMarkup(file)) : sbShortMarkup(null)`, e);
+function draw(file, {lang = 'en', code = 'N05AH04', vnr = '', box = {name: '', strength: ''}} = {}) {
+  const e = env(lang); e.file = file; e.box = box;
+  return vm.runInContext(`sbVnr = '${vnr}'; sbBox = box; sbValid(file, '${code}') ? (file.pages['${code}'] ? sbMarkup(file, file.pages['${code}']) : sbShortMarkup(file)) : sbShortMarkup(null)`, e);
 }
 const valid = (file, code = 'N05AH04') => { const e = env(); e.file = file; return vm.runInContext(`sbValid(file, '${code}')`, e); };
 
@@ -30,6 +30,19 @@ test('the page says the name, how many packages are on the list, and that this i
   assert.match(fi, /^Ketiapiini 6 pakkauksesta 4 on nyt Fimean saatavuushäiriölistalla\. Listalta puuttuvaa pakkausta ei välttämättä ole apteekissa\./);
   assert.match(en, /Packages are not always interchangeable, even when the strength and form are the same\. Ask your pharmacist\./); assert.match(fi, /Pakkaukset eivät aina ole keskenään vaihtokelpoisia, vaikka vahvuus ja lääkemuoto olisivat samat\./);
   assert.doesNotMatch(en, /[^t] available|in stock/i);
+});
+
+test('a visitor who came from a name sees that name under the heading, with its own count, and its packages first', () => {
+  const html = draw(sample(), {box: {name: 'Seroquel Prolong', strength: '50 mg'}}), plain = draw(sample());
+  assert.match(words(html), /^Quetiapine 4 of 6 packages are on Fimea’s shortage list now\. Seroquel Prolong : on the list Not on the list does not mean/);
+  assert.match(words(draw(sample(), {box: {name: 'seroquel prolong', strength: ''}, lang: 'fi'})), /listalla Listalta puuttuvaa/);
+  // The strength of the box is open, with the packages of that name first; without a name nothing is open and the order is that of the file.
+  const opened = html => html.split('<details').slice(1).filter(x => /^[^>]* open/.test(x)).map(words);
+  assert.equal(opened(plain).length, 0); assert.equal(opened(html).length, 1);
+  assert.ok(opened(html)[0].indexOf('Seroquel Prolong') < opened(html)[0].indexOf('Ketipinor'), opened(html)[0]);
+  // A name that no package has, or that all of them have, gets no line.
+  for (const name of ['Nosuch', 'Seroq']) assert.equal(words(draw(sample(), {box: {name, strength: ''}})).split('Not on the list')[0], words(plain).split('Not on the list')[0], name);
+  assert.doesNotMatch(draw(sample(), {box: {name: '<b>x', strength: '<i>'}}), /<b>x|<i>/);
 });
 
 test('the count is a whole sentence for every number of packages', () => {
@@ -231,7 +244,7 @@ const index = {names: ['Burana|400 mg', 'Lantus|100 U/ml', 'Panadol|500 mg', 'Pa
 function search(q, names, lang = 'en', others = [], past = []) {
   const nodes = {}, get = id => nodes[id] || (nodes[id] = {hidden: true, innerHTML: '', value: '', dataset: {}, addEventListener() {}, classList: {toggle() {}}});
   const context = vm.createContext({Intl, Date, URLSearchParams, URL, setTimeout, clearTimeout, console, document: {getElementById: get, documentElement: {dataset: {}}}});
-  vm.runInContext(['i18n.js', 'lib.js', 'follow.js', 'patient.js'].filter(f => fs.existsSync('site/' + f)).map(read).join('\n'), context);
+  vm.runInContext(['i18n.js', 'lib.js', 'follow.js', 'words.js', 'boxes.js', 'patient.js'].filter(f => fs.existsSync('site/' + f)).map(read).join('\n'), context);
   const row = {NordicArticleNumber: '036934', Valid: 'K', name: 'Buranagel', strength: '50 mg/g', substances: 'Ibuprofen', atc: 'M02AA13', pack_label: {en: '50 g', fi: '50 g'}, UnavailableFrom: '2025-11-17', EndingDate: '2027-02-01'};
   Object.assign(context, {rows: [row, ...others.map(more => ({...row, ...more}))], index: names, past});
   vm.runInContext(`language = '${lang}'; snapshotDate = '2026-12-22'; currentRows = rows; pastRows = past; registerNames = index; query = ${JSON.stringify(q)}; followBadge = () => {}; render()`, context);

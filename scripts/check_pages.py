@@ -33,7 +33,7 @@ import check_layout
 
 ROOT = Path(__file__).resolve().parents[1]
 ALLOWED = 'design-checks/removed-allowed.json'
-FOLLOW_KEY = 'sr-follow-v1'
+FOLLOW_KEY, NAMES_KEY = 'sr-follow-v1', 'sr-names-v1'   # what a device saves: the followed packages, and the names added on the home page
 LANGS = ('en', 'fi')
 PARALLEL = 8
 # The questions of the research page are panels behind a menu: only the one named by the address is shown, so each has its own visit.
@@ -100,7 +100,7 @@ def build(root):
 
 
 def samples(site):
-    """(addresses, follow list) for the pages that show what their address or the device says: one of each kind of case in the data."""
+    """(addresses, {storage key: text}) for the pages that show what their address or the device says: one of each kind of case in the data."""
     current = (read_json(site / 'current.json') or {}).get('events', [])
     removed = (read_json(site / 'removed.json') or {}).get('events', [])
     if not current:
@@ -131,7 +131,20 @@ def samples(site):
     snapshot = read_json(site / 'current.json')['snapshot_date']
     follow = [{'vnr': v, 'listed': True, 'end': None, 'seen': snapshot, 'since': snapshot} for v in dict.fromkeys(
         [current[0]['NordicArticleNumber'], longest['NordicArticleNumber'], *[r['NordicArticleNumber'] for r in removed[:1]]])]
-    return out, json.dumps({'v': 1, 'items': follow, 'pending': []})
+    return out, {FOLLOW_KEY: json.dumps({'v': 1, 'items': follow, 'pending': []}), NAMES_KEY: json.dumps({'v': 1, 'items': name_samples(site)})}
+
+
+def name_samples(site):
+    """Medicines as the home page saves them: the longest name, the substance with the most packages, one name of each kind of band, and one that has no package."""
+    pages = (read_json(site / 'boxes.json') or {}).get('pages', {})
+    rows = [(code, row) for code in sorted(pages) for row in pages[code][5]]
+    if not rows:
+        return []
+    named = lambda pick: next(([code, row[0]] for code, row in rows if pick(row)), None)
+    code, row = max(rows, key=lambda x: (len(x[1][0]), x))
+    found = [[code, row[0]], [max(sorted(pages), key=lambda code: sum(len(row[3]) for row in pages[code][5])), ''], named(lambda row: '1' in row[3]), named(lambda row: set(row[3]) == {'2'}),
+             named(lambda row: set(row[3]) == {'0'} and len(row) == 6 and len(row[5]) == len(row[3])), named(lambda row: set(row[3]) == {'0'}), [code, 'No such name']]
+    return [{'atc': code, 'name': name, 'strength': ''} for code, name in dict.fromkeys(tuple(x) for x in found if x)]
 
 
 # What the research page says about its questions, as the page draws them: the buttons of the menu (no source text is read, so any way of writing
@@ -264,10 +277,10 @@ async def settle(page, pending, errors):
     await page.evaluate('document.fonts.ready.then(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))')
 
 
-async def open_page(browser, base_url, address, scenario, lang, width, follow, snapshot):
+async def open_page(browser, base_url, address, scenario, lang, width, saved, snapshot):
     """(context, page, load faults). Every view has its own browser context, so what one page stores cannot change another."""
     context = await browser.new_context(reduced_motion='reduce', viewport={'width': width, 'height': check_layout.HEIGHT})
-    await context.add_init_script(f"try {{ localStorage.setItem('language', {json.dumps(lang)}); localStorage.setItem({json.dumps(FOLLOW_KEY)}, {json.dumps(follow or '')}) }} catch (_) {{}}")
+    await context.add_init_script(f"try {{ localStorage.setItem('language', {json.dumps(lang)}); for (const [key, text] of Object.entries({json.dumps(saved or {})})) localStorage.setItem(key, text) }} catch (_) {{}}")
     if snapshot:
         day = datetime.fromisoformat(snapshot).replace(hour=12, tzinfo=timezone.utc)
         await context.clock.set_fixed_time(day + timedelta(days=30 if scenario == 'month-later' else 0))
@@ -287,7 +300,7 @@ async def open_page(browser, base_url, address, scenario, lang, width, follow, s
 OPEN_FOLDS = "() => document.querySelectorAll('details').forEach(d => { d.open = true; })"
 
 
-async def run_site(browser, site, todo, follow, snapshot):
+async def run_site(browser, site, todo, saved, snapshot):
     """Open every visit. Returns ({(address, scenario, lang, width): collected elements}, faults). A research question address (and the address
     without a question) is a page like the others, but each of its widths is a load of its own, not a resize, and its layout is measured as it
     loads, before any fold is opened. Its faults of the rule 'research-question' say that the panel is not what the address shows."""
@@ -307,7 +320,7 @@ async def run_site(browser, site, todo, follow, snapshot):
             name = f'{address} [{scenario}]' if scenario else address
             if not (site / (urlsplit(address).path or 'index.html')).is_file():
                 continue
-            context, page, errors = await open_page(browser, base_url, address, scenario, lang, load_width, follow, snapshot)
+            context, page, errors = await open_page(browser, base_url, address, scenario, lang, load_width, saved, snapshot)
             faults.extend({'rule': 'page-error', 'element': f'page: {e[:120]}', 'value': 0, 'text': e[:120], 'address': name, 'lang': lang, 'width': load_width} for e in errors)
             if is_research(address):
                 broken = await page.evaluate(PANEL_FAULT, address[len(RESEARCH):])
@@ -383,17 +396,17 @@ async def check(root, base_root, shard=(1, 1)):
         todo = shard_of(list(dict.fromkeys([*visits(site, head_panels), *base_visits])), shard)
         if not todo:
             raise SystemExit(f'no pages in {site}: build it first')
-        _, follow = samples(site)
+        _, saved = samples(site)
         # A question that only one menu offers is opened on that site only: the other site would show its first question at that address.
         head_todo = [v for v in todo if not v[0].startswith(RESEARCH) or v[0] in head_panels]
         base_todo = [v for v in todo if not v[0].startswith(RESEARCH) or v[0] in base_panels]
         started = time.monotonic()
-        head, faults = await run_site(browser, site, head_todo, follow, snapshot)
+        head, faults = await run_site(browser, site, head_todo, saved, snapshot)
         print(f'{len(head_todo)} visits in {len(LANGS)} languages at widths {", ".join(map(str, check_layout.WIDTHS))}: {time.monotonic() - started:.0f} s')
         base, base_faults = {}, []
         if base_root:
             started = time.monotonic()
-            base, base_faults = await run_site(browser, base_site, base_todo, follow, snapshot)
+            base, base_faults = await run_site(browser, base_site, base_todo, saved, snapshot)
             print(f'The same on the base: {time.monotonic() - started:.0f} s')
         broken = [f for f in faults if f['rule'] == 'research-question']
         faults, base_faults = [f for f in faults if f['rule'] != 'research-question'], [f for f in base_faults if f['rule'] != 'research-question']

@@ -44,6 +44,22 @@ function loadPast() {
   past = {state: 'loading', rows: []};
   loadRemoved().then(d => { past = sameBuild(listBuild, d) ? {state: 'ready', rows: d.events || []} : {state: 'mixed', rows: []}; draw(); }).catch(() => { past = {state: 'error', rows: []}; draw(); });
 }
+// The everyday words load with the first search. A word like "ADHD" then finds the packages of its medicines, beside those that have the word in their own data. Without the file, or
+// with one of another build, the search reads the packages only.
+let words = null, wordsState = 'idle';   // 'idle', 'loading', 'ready' or 'failed'
+function loadWords() {
+  if (wordsState === 'loading' || wordsState === 'ready') return;
+  wordsState = 'loading';
+  fetchJson('words.json').then(d => { if (!wordValid(d) || !sameBuild(listBuild, d)) throw Error('words.json'); words = d; wordsState = 'ready'; draw(); }).catch(() => { wordsState = 'failed'; });
+}
+const inWords = (e, groups) => groups.some(g => wordHas(g, words, e));
+// The packages of the medicines behind the word, and those with a word in their name that begins with it ("flu", Fluoxetine). The letters inside other words ("ms", Remsima) say nothing here.
+function wordRowsOf(rows, groups) { return groups.length ? rows.filter(e => inWords(e, groups) || startsWord(fold(e.name), fold(filters.q.trim()))) : rows; }
+// How many packages were found. With an everyday word the title of its group has the number of its own packages only.
+function countText(found, groups) {
+  const t = copy[language], own = groups.length ? found.filter(e => inWords(e, groups)).length : 0, rest = found.length - own;
+  return groups.length ? [`${groups.map(groupTitle).join(', ')}: ${t.count(own)}`, rest ? t.wordNamed(rest) : ''].filter(Boolean).join('. ') : t.count(found.length);
+}
 // A browser can keep an older lib.js, without showListNote, and still get this script (the host serves a new file at the old address): the note
 // above the cards is then shown or made here. With older texts too (no listNote) none is made, because the older cards explain themselves.
 function noteAboveCards(listId, shown, passed) {
@@ -91,14 +107,16 @@ function draw() {
   // A tile link states the date and scope it was counted at, and says when the loaded data has a different date than the link (newer or older).
   $('tile-note').hidden = !filters.asof;
   $('tile-note').textContent = filters.asof ? [savedAsof ? t.tileNoteChanged(dateText(savedAsof), dateText(filters.asof)) : '', t.tileNote(dateText(filters.asof), Number(filters.within) || 0)].filter(Boolean).join(' ') : '';
-  const found = sortPackages(filterPackages(rows, filters, now), filters.sort, now);
+  if (filters.q && wordsState === 'idle') loadWords();
+  const groups = filters.q ? wordGroups(filters.q, words) : [];
+  const found = sortPackages(filterPackages(wordRowsOf(rows, groups), groups.length ? {...filters, q: ''} : filters, now), filters.sort, now);
   const fallback = !found.length && Boolean(filters.q) && !activeFilters();
   if (fallback) loadPast();
   const earlier = fallback && past.state === 'ready' ? pastMatches(past.rows, filters.q) : [];
   const items = earlier.length ? earlier : grouped ? groupByMedicine(found, language, filters.sort, now) : found;
   const root = document.documentElement.dataset;
   if (filters.q) root.searching = 'true'; else delete root.searching;
-  $('result-count').textContent = earlier.length ? t.pastCount(earlier.length) : grouped ? t.critCount(found.length, items.length) : t.count(found.length);
+  $('result-count').textContent = earlier.length ? t.pastCount(earlier.length) : grouped ? (groups.length ? `${groups.map(groupTitle).join(', ')}: ` : '') + t.critCount(found.length, items.length) : countText(found, groups);
   $('list').className = grouped && !earlier.length ? 'crit-list' : 'pkg-list';
   const status = fallback && past.state === 'loading' ? `<p class="state" role="status">${esc(t.pastLoading)}</p>` : fallback && (past.state === 'error' || past.state === 'mixed') ? `<p class="state">${esc(past.state === 'mixed' ? t.mixedBuild : t.pastError)}</p>` : '';
   // With a filter on, the search may match packages the filter hides: say so and offer to clear the filters, keeping the query.
@@ -129,7 +147,7 @@ function render() {
   document.querySelector(`input[name="impact"][value="${filters.impact}"]`).checked = true;
   draw();
 }
-function changed(resetPage = true) { if (past.state === 'error') past = {state: 'idle', rows: []}; readControls(); if (resetPage) visible = PAGE_SIZE; draw(); clearTimeout(urlTimer); urlTimer = setTimeout(syncUrl, 300); }
+function changed(resetPage = true) { if (past.state === 'error') past = {state: 'idle', rows: []}; if (wordsState === 'failed') wordsState = 'idle'; readControls(); if (resetPage) visible = PAGE_SIZE; draw(); clearTimeout(urlTimer); urlTimer = setTimeout(syncUrl, 300); }
 $('finder').addEventListener('submit', e => e.preventDefault());
 $('search').addEventListener('input', () => changed());
 // A hand-picked status leaves the home tile's two-week window; the general 'Starting soon' filter stays available.

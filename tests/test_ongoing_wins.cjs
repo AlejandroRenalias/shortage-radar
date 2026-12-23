@@ -29,7 +29,7 @@ function load(scripts, search = '', events = []) {
 test('the current list keeps the package, with the ongoing estimate; the upcoming filter does not take it', async () => {
   for (const events of [notices(), notices().reverse()]) {
     for (const [status, count] of [['', '1 package'], ['now', '1 package'], ['soon', '0 packages']]) {
-      const [, get] = load(['shortages.js'], `?q=${VNR}&asof=2026-12-03${status ? '&status=' + status : ''}`, events);
+      const [, get] = load(['words.js', 'shortages.js'], `?q=${VNR}&asof=2026-12-03${status ? '&status=' + status : ''}`, events);
       await new Promise(resolve => setTimeout(resolve, 20));
       assert.equal(get('result-count').textContent, count, status);
       if (count === '1 package') { assert.match(get('list').innerHTML, /15 Feb 2027/); assert.doesNotMatch(get('list').innerHTML, /31 Dec 2026/); }
@@ -55,7 +55,7 @@ test('the package page and the history card check use the ongoing notice; the ot
 
 test('the home search gives one card for the package, with the ongoing status and estimate, in either notice order', () => {
   for (const events of [notices(), notices().reverse()]) {
-    const [env] = load(['patient.js'], '', events);
+    const [env] = load(['words.js', 'boxes.js', 'patient.js'], '', events);
     for (const query of [VNR, 'Galantamin Orion']) {
       const items = env.answerFor(query, events, [], null);
       assert.deepEqual(Array.from(items, i => [i.state, i.e.NordicArticleNumber, i.e.EndingDate]), [['shortage', VNR, '2027-02-15']], query);
@@ -73,7 +73,7 @@ for (const [current, old, name, start, end, reported, historical] of [
       Valid: 'K', UnavailableFrom: start, EndingDate: end, DateOfTheNotification: reported};
     const past = historical ? [{...active, NordicArticleNumber: current, UnavailableFrom: '2026-11-05',
       EndingDate: '2026-12-02', DateOfTheNotification: '2026-11-05', removed_on: '2026-12-03'}] : [];
-    const [env] = load(['patient.js']);
+    const [env] = load(['words.js', 'boxes.js', 'patient.js']);
     for (const vnr of [current, old]) {
       const items = env.answerFor(vnr, [active], past, null);
       assert.deepEqual(Array.from(items, item => [item.state, item.e?.NordicArticleNumber, item.e?.EndingDate]),

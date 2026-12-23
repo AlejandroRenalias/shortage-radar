@@ -17,10 +17,10 @@ ARCHIVE_NOTE = 'Daily archive since 21 Nov 2026, with earlier captures from the 
 
 PAGES = {
     'index': {'file': 'index.html', 'nav': 'navHome', 'title': 'Shortage Radar: medicine shortages in Finland',
-              'description': 'Is your medicine on Fimea’s shortage list? See the reported start and the company’s estimated end.', 'form_action': "'self'"},
+              'description': 'Is your medicine on Fimea’s shortage list? See the reported start and the company’s estimated end.', 'form_action': "'self'", 'script': ('words.js', 'boxes.js', 'patient.js')},
     'professionals': {'file': 'professionals.html', 'nav': None, 'title': 'For professionals: shortage numbers in Finland | Shortage Radar',
                       'description': 'The numbers behind Fimea’s shortage list: counts, status strip, impact levels, forms and the newest packages.', 'form_action': "'self'"},
-    'shortages': {'file': 'shortages.html', 'nav': 'navShortages', 'title': 'Medicine shortages in Finland | Shortage Radar',
+    'shortages': {'file': 'shortages.html', 'nav': 'navShortages', 'script': ('words.js', 'shortages.js'), 'title': 'Medicine shortages in Finland | Shortage Radar',
                   'description': 'Search and filter every medicine package that Fimea lists as short in Finland, with start dates and the company’s estimated end dates.', 'form_action': "'none'"},
     # research.js: the briefing uses its checks and its lists.
     'briefing': {'file': 'briefing.html', 'nav': 'navBriefing', 'script': ('research.js', 'briefing.js'), 'title': 'Daily briefing: what changed on the shortage list | Shortage Radar',
@@ -37,7 +37,7 @@ PAGES = {
               'description': 'One group of interchangeable packages and which of them are on Fimea’s shortage list.', 'form_action': "'none'"},
     'substance': {'file': 'substance.html', 'nav': None, 'noindex': True, 'title': 'All packages of one medicine | Shortage Radar',
                   'description': 'Every package with one active substance in Finland, by form and strength, and which of them are on Fimea’s shortage list.', 'form_action': "'none'"},
-    'my': {'file': 'my.html', 'nav': None, 'title': 'My medicines | Shortage Radar',
+    'my': {'file': 'my.html', 'nav': None, 'script': ('boxes.js', 'my.js'), 'title': 'My medicines | Shortage Radar',
            'description': 'Medicine packages you follow on this device, and what changed on Fimea’s shortage list since you last looked.', 'form_action': "'none'"},
     'research': {'file': 'research.html', 'nav': None, 'title': 'Research: questions about Fimea’s list | Shortage Radar',
                  'description': 'Questions about Fimea’s shortage list, one answer at a time: medicines with no other pack, estimated end dates, this week’s changes, how long shortages last and which medicines come back.', 'form_action': "'none'"},
@@ -183,9 +183,9 @@ def strip_href(query, as_of):
 
 
 def patient_home():
-    """The home page for everyone: one question, one search field and the answer rows (site/patient.js).
-    Under the search sit the status text and four links. The numbers are not in this HTML: site/patient.js fills them from summary.json and week.json,
-    and hides the card when summary.json does not load, so a stale build count is never shown as current. A search hides them."""
+    """The home page for everyone: one question, one field to add a medicine, and the boxes of the medicines that were added on this device (site/patient.js, site/boxes.js).
+    Under them sit the status text and four links. The numbers are not in this HTML: site/patient.js fills them from summary.json,
+    and hides the text when summary.json does not load, so a stale build count is never shown as current. A search hides them."""
     links = ''.join(
         f'<li><a class="pt-go" href="{href}"><span class="pt-go-text"><strong data-i18n="{nav}">{label}</strong><span data-i18n="{text_key}">{text}</span></span>'
         + ('<span class="pt-badge" id="pt-my-badge" hidden></span>' if href == 'my.html' else '')
@@ -194,36 +194,27 @@ def patient_home():
             ('shortages.html', 'navShortages', 'Shortages', 'ptGoShortagesText', 'See every package on Fimea’s list, with its dates.'),
             ('critical.html', 'navEuList', NAV_LABELS['navEuList'], 'ptGoEuText', 'Medicines the EU lists as critical, and which of them are on Fimea’s list.'),
             ('trends.html', 'navTrends', 'Trends', 'ptGoTrendsText', 'How the number of shortages changes over time.'),
-            ('my.html', 'ptGoMy', 'My medicines', 'ptGoMyText', 'Follow packages on this device and see what changed.')))
+            ('my.html', 'ptGoMy', 'My medicines', 'ptGoMyText', 'The medicines you added and the packages you follow.')))
     return f'''<section class="pt wrap" id="pt-page">
 <div class="pt-first">
-<h1 id="pt-question" data-i18n="ptQuestion">Is your medicine on the shortage list?</h1>
+<h1 id="pt-question" tabindex="-1" data-i18n="ptQuestion">Is your medicine on the shortage list?</h1>
 <form class="bigsearch pt-search" id="pt-form" action="shortages.html" method="get" role="search">
-<label for="q" data-i18n="ptLabel">Medicine name</label>
-<div class="searchrow"><input id="q" name="q" type="search" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search" maxlength="100" aria-describedby="pt-hint"><button type="submit" class="btn" data-i18n="searchButton">Search</button></div>
+<label for="q" data-i18n="ptLabel">Add a medicine</label>
+<div class="searchrow"><input id="q" name="q" type="search" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" maxlength="100" aria-describedby="pt-hint"><button type="submit" class="btn" data-i18n="bxAdd">Add</button></div>
 <p class="hint" id="pt-hint" data-i18n="ptHint">E.g. Burana, or a word like blood pressure</p>
 </form>
 <p class="state" id="loading" hidden data-i18n="ptLoading">Loading the list…</p>
 {load_error()}
 <div class="pt-results" id="pt-results" aria-live="polite"></div>
 <p class="pt-more" id="pt-more-row" hidden><button type="button" class="btn-quiet" id="pt-more" data-i18n="more">Show more</button></p>
+<p class="sr-only" id="pt-said" role="status"></p>
 </div>
+<section class="pt-boxes" id="pt-boxes" hidden></section>
 <div class="pt-extra" id="pt-extra">
 <section class="pt-status" id="pt-status" aria-labelledby="pt-status-title" hidden>
 <h2 id="pt-status-title" data-i18n="ptStatusLabel">Fimea’s list today</h2>
 <div class="pt-status-main"><p class="pt-count" id="pt-count"></p>
 <p class="pt-fresh" id="hero-fresh" hidden><span id="hero-file"></span><span id="hero-checked"></span></p></div>
-</section>
-<section class="pt-latest" id="pt-latest" aria-labelledby="pt-latest-title" hidden>
-<h2 id="pt-latest-title" data-i18n="ptLatestTitle">Latest started shortages</h2>
-<ul id="pt-latest-rows"></ul>
-<p class="pt-latest-all"><a href="shortages.html" data-i18n="medBack">All shortages</a></p>
-</section>
-<section class="pt-week" id="pt-week" aria-labelledby="pt-week-title" hidden>
-<h2 id="pt-week-title" data-i18n="factsTitle">This week</h2>
-<p class="pt-week-since" id="pt-week-since"></p>
-<dl id="pt-week-list"><div><dt data-i18n="factNew">New on the list</dt><dd class="pt-week-n" id="pt-week-new"></dd><dd class="pt-week-note" data-i18n="factNewNote">Packages added to the list.</dd></div>
-<div><dt data-i18n="factLeft">Left the list</dt><dd class="pt-week-n" id="pt-week-left"></dd><dd class="pt-week-note" id="pt-week-note" data-i18n="factLeftNote">Packages removed from the list. This does not show that supply returned.</dd></div></dl>
 </section>
 <nav class="pt-paths" aria-labelledby="pt-paths-title"><h2 id="pt-paths-title" data-i18n="pathsTitle">Where to next</h2><ul>{links}</ul></nav>
 </div>
@@ -382,7 +373,7 @@ def substance():
 
 
 def my():
-    return '''<div class="wrap page-head"><h1 id="my-title" tabindex="-1" data-i18n="myTitle">My medicines</h1><p class="lead" id="my-lead" data-i18n="myLead">Packages you follow on this device, and what changed.</p></div>
+    return '''<div class="wrap page-head"><h1 id="my-title" tabindex="-1" data-i18n="myTitle">My medicines</h1><p class="lead" id="my-lead" data-i18n="myLead">The medicines you added and the packages you follow.</p></div>
 <div class="wrap needs-js my" id="my"><p class="state" id="loading" data-i18n="myLoading">Loading your packages…</p></div>
 <div class="wrap">''' + load_error() + '</div>'
 
@@ -512,7 +503,7 @@ def about():
 <section id="limits" aria-labelledby="h-limits"><h2 id="h-limits" data-i18n="limitsTitle">What the data cannot tell you</h2><ul class="steps"><li data-i18n="limitsUnlisted">Shortages of parallel-distributed and veterinary medicines do not have to be reported to Fimea, so the list can miss them. A product without a VNR number is not on the list.</li><li data-i18n="limitsSuspected">A suspected shortage, one that no company has reported, can be missing from this data. Fimea’s own search can mark a medicine “epävarma saatavuus” (uncertain availability). This mark is not in the open data, so this site does not have it.</li><li data-i18n="limitsEndDate">Fimea removes a notice from its website and open data automatically after the estimated end date. Leaving the list does not prove that supply is back.</li></ul><p data-i18n="aboutLimits">The history from before this site started saving the file comes from the Internet Archive and has gaps. Dates in the history are capture dates, not exact event dates. When two captures are more than 14 days apart, nothing is known about the days between them: a notice listed on both sides is shown as “Not observed between” those dates, not as listed throughout.</p><p><strong data-i18n="noticeTitle">Not medical advice.</strong> <span data-i18n="aboutAdvice">This site does not tell you what to take or whether a medicine is available. Ask a pharmacist or doctor about your medicines.</span></p></section>
 <section id="downloads" aria-labelledby="h-downloads"><h2 id="h-downloads" data-i18n="downloadsTitle">Downloads</h2><p><span data-i18n="downloadsText">Free to reuse under </span><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a><span data-i18n="downloadsTextRest">: name the Finnish Medicines Agency Fimea and the source files, link the licence, and say if you changed the data.</span></p><ul class="links"><li><a href="data.html" data-i18n="dlDictionary">All downloads and what each field means</a></li><li><a href="shortages.csv" data-i18n="dlCsv">Current shortages as a table (CSV)</a></li><li><a href="data.json" data-i18n="dlJson">Full data with event history (JSON)</a></li><li><a href="feed.xml" data-i18n="dlFeedEn">Changes of the last 14 days, English (Atom feed)</a></li><li><a href="feed-fi.xml" data-i18n="dlFeedFi">Changes of the last 14 days, Finnish (Atom feed)</a></li></ul></section>
 <section id="cite" aria-labelledby="h-cite"><h2 id="h-cite" data-i18n="citeTitle">Cite this site</h2><p id="citation" class="pg-cite"></p><button type="button" class="btn" id="copy-cite" data-i18n="copyCite">Copy citation</button> <span id="copy-status" role="status"></span><p data-i18n="aboutCite">Fimea’s data is licensed under CC BY 4.0. This site selects, joins and transforms it.</p></section>
-<section id="privacy" aria-labelledby="h-privacy"><h2 id="h-privacy" data-i18n="privacyTitle">Privacy</h2><p data-i18n="privacyText">The site code adds no tracking, analytics, ads or cookies. The main address, shortage-radar.pages.dev, is hosted on Cloudflare Pages, and a copy is on GitHub Pages. So Cloudflare (main address) or GitHub (copy) receives the usual technical data of each page request, such as your IP address. On the main address, Cloudflare also adds a visit counter, Cloudflare Web Analytics. It counts visits, for example the pages viewed. Cloudflare states that it uses no cookies or other browser storage to count visits and collects no personal data of visitors. The copy on GitHub Pages has no such counter. On the main address, your browser may send Cloudflare technical reports about failed requests. Your language choice and the list of packages you follow are stored in your browser. If you follow packages, your browser asks the site host for public package data files based on that list. A search link that you open or reload contains the search text, so the host receives it.</p></section>
+<section id="privacy" aria-labelledby="h-privacy"><h2 id="h-privacy" data-i18n="privacyTitle">Privacy</h2><p data-i18n="privacyText">The site code adds no tracking, analytics, ads or cookies. The main address, shortage-radar.pages.dev, is hosted on Cloudflare Pages, and a copy is on GitHub Pages. So Cloudflare (main address) or GitHub (copy) receives the usual technical data of each page request, such as your IP address. On the main address, Cloudflare also adds a visit counter, Cloudflare Web Analytics. It counts visits, for example the pages viewed. Cloudflare states that it uses no cookies or other browser storage to count visits and collects no personal data of visitors. The copy on GitHub Pages has no such counter. On the main address, your browser may send Cloudflare technical reports about failed requests. Your language choice, the medicines you add and the list of packages you follow are stored in your browser. If you follow packages, your browser asks the site host for public package data files based on that list. A search link that you open or reload contains the search text, so the host receives it.</p></section>
 <section id="licence" aria-labelledby="h-licence"><h2 id="h-licence" data-i18n="licenceTitle">Licence</h2><p data-i18n="licenceText">Code: MIT licence. Data: Fimea, CC BY 4.0, selected, joined and transformed by this site. Fonts: Literata and Figtree, SIL Open Font License.</p><p><a href="https://github.com/AlejandroRenalias/shortage-radar" data-i18n="aboutGithub">Code, data files and method on GitHub</a></p></section>
 <section id="feedback" aria-labelledby="h-feedback"><a id="report"></a><h2 id="h-feedback" data-i18n="feedbackTitle">Feedback</h2><p data-i18n="feedbackText">Did you find an error? Open a report on GitHub. You need a GitHub account. The form asks for the page link, what is wrong and a source.</p><p data-i18n="feedbackPublic">Reports are public. Do not write personal or health details.</p><p><a class="btn" href="https://github.com/AlejandroRenalias/shortage-radar/issues/new?template=data-problem.yml" data-i18n="feedbackLink">Report an error on GitHub</a></p></section>
 </div></div>
@@ -533,7 +524,7 @@ def render_pages(count, impact=None, critical=None, soon=0, as_of=''):
         if meta.get('own'):
             continue
         body = {'index': patient_home, 'professionals': lambda: home(count, impact, soon, as_of), 'shortages': shortages, 'trends': trends, 'about': about, 'medicine': medicine, 'group': group, 'substance': substance, 'my': my, 'research': research, 'map': medicine_map, 'stress': stress, 'briefing': briefing, 'medicines': medicines}[key]()
-        meta = dict(meta, script=meta.get('script') or {'index': 'patient.js', 'professionals': 'home.js'}.get(key, f'{key}.js'))
+        meta = dict(meta, script=meta.get('script') or {'professionals': 'home.js'}.get(key, f'{key}.js'))
         out[meta['file']] = document(key, body, meta=meta)
     # The 404 page is served at any depth, so its addresses are absolute. SITE_PATH is the folder the site is served from:
     # the root on Cloudflare Pages; the GitHub Pages workflow sets /shortage-radar/.

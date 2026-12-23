@@ -167,7 +167,7 @@ def build_pages(snapshots, register_packs, notices, known, since, day):
             now[vnr] = e
     none_left = {e['substitution_group'] for e in notices if e.get('impact') == 'no_alternative' and e.get('substitution_group')}
     old = (date.fromisoformat(day) - timedelta(days=GONE_DAYS)).isoformat()
-    found, gone, unclear, unnumbered, leaves, has_left = {}, {}, Counter(), Counter(), {}, set()
+    found, gone, unclear, unclear_of, unnumbered, leaves, has_left = {}, {}, Counter(), {}, Counter(), {}, set()
     for vnr, pack in register_packs.items():
         products = pack['products']
         if not products or not all(p['human'] for p in products):
@@ -191,6 +191,7 @@ def build_pages(snapshots, register_packs, notices, known, since, day):
                     gone.setdefault(code, []).append(vnr)
         elif torn or pack['market'] is None or pack['market'] == 'yes':
             unclear[code] += 1
+            unclear_of.setdefault(code, Counter())[' / '.join(sorted({clean(p['name']) for p in products}))] += 1
     index = by_substance(register_packs)
     pages, medicines_of = {}, {}
     words = {x[0]: x[1:3] for x in substance_names((code, register_packs[vnr]['products']) for packs in (found, gone) for code, vnrs in packs.items() for vnr in vnrs)}
@@ -237,6 +238,9 @@ def build_pages(snapshots, register_packs, notices, known, since, day):
         for key, count in (('unclear', unclear), ('unnumbered', unnumbered)):
             if count[code]:
                 page[key] = count[code]
+        # Their names, so that a box of one name can say it too (boxes.py).
+        if unclear[code]:
+            page['unclear_of'] = dict(sorted(unclear_of[code].items()))
         # The end of the medicine: every package has a date, and no other package with the substance is on the market after the last one.
         if all(leaves[v] for v in here) and not unclear[code]:
             last = max(leaves[v] for v in here) if here else max(exit_date(register_packs[v]['records']) for v in left)
