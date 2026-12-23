@@ -717,12 +717,6 @@ def build():
         publish_stress(ROOT / 'site', meta, register_packs, release, current_vnrs, products, members, ROOT / 'data/kanta')
     except Exception as error:
         print(f'::warning::Stress test not built: {type(error).__name__}: {ascii(str(error))}')
-    # Medicines that are gone (gone.json) (gone.py): from the register alone; whatever happens there, the build goes on.
-    try:
-        from gone import publish_gone
-        publish_gone(ROOT / 'site', meta, register_packs, register_day)
-    except Exception as error:
-        print(f'::warning::Medicines that are gone not built: {type(error).__name__}: {ascii(str(error))}')
     # The daily briefing (briefing.json) (briefing.py): checked against current.json just written; whatever happens there, the build goes on.
     # The newest capture is given twice, so that a group whose last alternative is missing only in that capture is in the list too.
     try:
