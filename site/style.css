@@ -1586,6 +1586,7 @@ html[data-page="shortages"] .size-note{max-width:72ch;margin:0 0 var(--gap-2);fo
 .pg-folds .sx-count{margin-top:var(--s2)}
 .pg-folds>details>summary h2{display:inline;font-size:20px;color:var(--ink)}
 
+.tr-gone{margin:0 0 var(--s5)}
 /* Medicines that are gone: one thin line for each, from its first day on the market to its last. */
 .gn .pg-head{padding-bottom:var(--s3)}
 #gn-picture{cursor:pointer;touch-action:manipulation}

@@ -106,7 +106,8 @@ function bfLeaving(x) {
   const t = copy[language], title = (tag, text, n) => add(el(tag), el('span', null, text), el('span', 'bf-n', numberText(n)));
   if (!x.ahead.length && !x.past.length) return null;
   return add(el('section', null, null, {'data-list': 'leaving'}), title('h2', t.bfLeaving(bfLong(x.until)), bfCount(x.ahead)), ...bfLeavingLists(x.ahead),
-    x.past.length ? add(el('details', 'bf-gone'), title('summary', t.bfGone(bfLong(x.since)), bfCount(x.past)), ...bfLeavingLists(x.past)) : null, el('p', 'note', t.bfLeavingNote));
+    x.past.length ? add(el('details', 'bf-gone'), title('summary', t.bfGone(bfLong(x.since)), bfCount(x.past)), ...bfLeavingLists(x.past)) : null, el('p', 'note', t.bfLeavingNote),
+    el('a', 'pg-tap', t.gnLink, {href: 'gone.html'}));
 }
 function renderBfDay() {
   const t = copy[language], at = bfAt(), d = bf.days[at], change = d.listed - d.before, size = Math.abs(change);

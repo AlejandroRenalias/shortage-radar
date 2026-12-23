@@ -132,23 +132,24 @@ def test_the_built_file_has_no_medicine_that_the_site_shows_on_the_market():
 
 
 # ---- The page and the words
-def test_the_page_is_outside_the_menu_with_one_link_from_trends():
+def test_the_page_is_outside_the_menu_with_a_link_from_trends_and_the_briefing():
     assert PAGES['gone']['nav'] is None
     out = render_pages(749)
     page = out['gone.html']
     assert page.index('src="assets/lib.') < page.index('src="assets/research.') < page.index('src="assets/gone.') and 'data-page="gone"' in page
     assert page.count('<h1') == 1 and 'aria-current' not in page and '<noscript>' in page and '<label for="gn-year"' in page
     assert [name for name, html in out.items() if 'href="gone.html' in html] == ['trends.html'] and out['trends.html'].count('href="gone.html"') == 1
+    assert 'data-i18n="gnLink"' in out['trends.html'] and "{href: 'gone.html'}" in (ROOT / 'site/briefing.js').read_text(encoding='utf-8')
 
 
 def strings(lang):
     part = (ROOT / 'site/i18n.js').read_text(encoding='utf-8').split('\n  fi: {', 1)[lang == 'fi']
-    return dict(re.findall(r'^    (gn[A-Za-z]+|trendsGone[A-Za-z]+|title_gone|desc_gone): (.+),\s*$', part, re.M))
+    return dict(re.findall(r'^    (gn[A-Za-z]+|title_gone|desc_gone): (.+),\s*$', part, re.M))
 
 
 def test_both_languages_have_the_same_strings_and_the_safety_sentences():
     en, fi = strings('en'), strings('fi')
-    assert list(en) == list(fi) and len(en) == 22
+    assert list(en) == list(fi) and len(en) == 21
     for text, wanted in ((en['gnSafety'], ('special permit', 'ask your pharmacy', 'does not show pharmacy stock')), (fi['gnSafety'], ('erityisluvalla', 'kysy apteekista', 'ei näytä apteekkien varastoja')),
                          (en['gnHowEarly'], ('before 1996', 'are missing')), (fi['gnHowEarly'], ('ennen vuotta 1996', 'puuttuu'))):
         assert all(part in text for part in wanted), text

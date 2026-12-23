@@ -45,8 +45,8 @@ test('the page opens with every medicine as a line, the hint and the longest fir
   assert.equal(p.text('gn-lead'), '7 active ingredients once sold in Finland have no package on the market now.');
   assert.deepEqual([lines(p, 'gn-on'), lines(p, 'gn-off'), lines(p, 'gn-pick')], [7, 0, 0]);
   assert.match(p.text('gn-point'), /^One line for each/); assert.equal(p.text('gn-then'), ''); assert.equal(p.text('gn-list-title'), 'On the market the longest');
-  // The one whose last day is not known comes last, with "gone by".
-  assert.deepEqual(p.rows(), ['Substance A|Tuote A|1965 to 2025', 'Substance F|Tuote F|1990 to 2026', 'Aine B|Tuote B|1969 to 1999', 'Substance E|Tuote E|1985 to 2004', 'Substance D|1980 to 1990', 'Substance G|<b>x</b>, Toinen|2001 to 2003', 'Substance C|Tuote C|from 1970, gone by 2020']);
+  // The one whose last day is not known comes last, with "or earlier".
+  assert.deepEqual(p.rows(), ['Substance A|Tuote A|1965 to 2025', 'Substance F|Tuote F|1990 to 2026', 'Aine B|Tuote B|1969 to 1999', 'Substance E|Tuote E|1985 to 2004', 'Substance D|1980 to 1990', 'Substance G|<b>x</b>, Toinen|2001 to 2003', 'Substance C|Tuote C|1970 to 2020 or earlier']);
   assert.equal(p.get('gn-list').find('summary')[0].textContent, 'Show all 7'); assert.equal(p.get('gn-list').kids[0].kids.length, 5);
   assert.match(p.text('gn-source'), /Fimea.*22 Dec 2026/);
 });
@@ -86,7 +86,7 @@ test('a tap names the nearest line, of the chosen year when there is one, and a 
   p.tap(0.5); assert.match(p.text('gn-point'), /^One line/); assert.equal(lines(p, 'gn-pick'), 0);
   p.tap(4.5); assert.equal(p.text('gn-point'), 'Substance D|, 1980 to 1990');
   p.tap(500); assert.equal(p.text('gn-point'), 'Substance G| (<b>x</b>, Toinen), 2001 to 2003');
-  p.year('1975'); assert.match(p.text('gn-point'), /^One line/); p.tap(500); assert.match(p.text('gn-point'), /^Substance C.*from 1970, gone by 2020$/);
+  p.year('1975'); assert.match(p.text('gn-point'), /^One line/); p.tap(500); assert.match(p.text('gn-point'), /^Substance C.*1970 to 2020 or earlier$/);
   assert.ok(!p.get('gn-picture').innerHTML.includes('<b>'));
 });
 
@@ -94,7 +94,7 @@ test('Finnish: the names of the classification, and a Finnish name on the Englis
   const fi = await open(sample(), {lang: 'fi'}); fi.year('1985');
   assert.equal(fi.text('gn-lead'), '7 vaikuttavaa ainetta on poistunut Suomen markkinoilta kokonaan.');
   assert.equal(fi.text('gn-then'), 'Rekisterin mukaan vuonna 1985 kaupan oli 200 vaikuttavaa ainetta. Niistä 5 on poistunut.');
-  assert.equal(fi.rows()[0], 'Aine A|Tuote A|1965–2025'); assert.equal(fi.rows().at(-1), 'Aine C|Tuote C|vuodesta 1970, poistunut viimeistään 2020');
+  assert.equal(fi.rows()[0], 'Aine A|Tuote A|1965–2025'); assert.equal(fi.rows().at(-1), 'Aine C|Tuote C|1970–2020 tai aiemmin');
   assert.ok(fi.get('gn-list').find('span').every(n => !n.attrs.lang));
   const en = await open(sample());
   assert.deepEqual(en.get('gn-list').find('span').filter(n => n.attrs.lang).map(n => [n.textContent, n.attrs.lang]), [['Aine B', 'fi']]);
