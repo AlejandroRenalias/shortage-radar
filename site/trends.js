@@ -9,7 +9,9 @@ function bars(id, counts, limit) {
 // the plot is wider than the panel when the history is long: it scrolls sideways in its own box, starts at the latest capture, and the
 // value axis stays beside it. The first day of each segment and the last capture are named under the plot, and every Monday has a tick,
 // named where there is room. The latest count is named above the last points. Every capture keeps its point and title.
-const DAY_WIDTH = 9, AXIS_WIDTH = 46;
+// The first view of a phone shows only about the last month, so a sentence above the plot compares the latest count with the one of the last
+// capture at least CHANGE_DAYS earlier. The rule is fixed, so the day is never picked for its number; without a capture near that day there is no sentence.
+const DAY_WIDTH = 9, AXIS_WIDTH = 46, CHANGE_DAYS = 90;
 function drawChart(history, maxGap, width = 400) {
   const t=copy[language];
   if (history.length < 2) { $('chart').textContent=t.chartEmpty; return; }
@@ -70,9 +72,10 @@ function drawChart(history, maxGap, width = 400) {
   const axisBreaks=breaks ? `<path d="${breaks}" stroke="#575042" stroke-width="1.5" fill="none"/>` : '';
   const scrolls=plot>view, height=bottom+36+(ends.length-1)*24;
   const notes=[...(scrolls ? [t.chartScroll] : []), ...(lo>0 ? [t.axisNote(numberText(lo))] : []), ...gaps.map(g=>t.gapArea(t.noCaptures(g))), ...(t.fallNote ? [t.fallNote] : [])];
+  const before=history.filter(h=>day(last)-day(h)>=CHANGE_DAYS).pop(), change=before && day(last)-day(before)<=CHANGE_DAYS+maxGap ? t.chartChange(latest,dateText(last.date),last.count-before.count,numberText(Math.abs(last.count-before.count)),dateText(before.date)) : '';
   // A second drawing (another language, a file that came later, a turned phone) keeps the place that the reader scrolled to, counted from the latest day.
   const old=$('chart-scroll'), back=old ? old.scrollWidth-old.clientWidth-old.scrollLeft : 0;
-  $('chart').innerHTML=`<div class="tr-plot"><svg width="${AXIS_WIDTH}" height="${height}" aria-hidden="true" focusable="false">${tick(hi)}${tick(mid)}${tick(lo)}</svg><div class="tr-swipe" id="chart-scroll"${scrolls ? ' role="group" aria-labelledby="chart-title" tabindex="0"' : ''}><svg width="${plot}" height="${height}" role="img" aria-label="${esc(t.chartSummary(dateText(history[0].date),dateText(last.date),latest,gaps.join(', ')))}">${hatch}${grid}${svg}${axisBreaks}${ticks}${below}${label}</svg></div></div><p class="tr-legend"><span>${esc(t.savedLegend)}</span><span>${esc(t.importedLegend)}</span></p><p class="tr-notes">${notes.map(x=>`<span>${esc(x)}</span>`).join('')}</p>`;
+  $('chart').innerHTML=`${change ? `<p class="tr-change">${esc(change)}</p>` : ''}<div class="tr-plot"><svg width="${AXIS_WIDTH}" height="${height}" aria-hidden="true" focusable="false">${tick(hi)}${tick(mid)}${tick(lo)}</svg><div class="tr-swipe" id="chart-scroll"${scrolls ? ' role="group" aria-labelledby="chart-title" tabindex="0"' : ''}><svg width="${plot}" height="${height}" role="img" aria-label="${esc(t.chartSummary(dateText(history[0].date),dateText(last.date),latest,gaps.join(', ')))}">${hatch}${grid}${svg}${axisBreaks}${ticks}${below}${label}</svg></div></div><p class="tr-legend"><span>${esc(t.savedLegend)}</span><span>${esc(t.importedLegend)}</span></p><p class="tr-notes">${notes.map(x=>`<span>${esc(x)}</span>`).join('')}</p>`;
   const box=$('chart-scroll'); box.scrollLeft=box.scrollWidth-box.clientWidth-back;
 }
 function drawTable(history) {

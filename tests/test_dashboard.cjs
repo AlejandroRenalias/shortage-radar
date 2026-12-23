@@ -750,6 +750,25 @@ test('a long history scrolls sideways beside a fixed value axis, from the latest
   assert.match(get('chart').innerHTML, /Vieritä kaaviota sivusuunnassa, niin näet aiemmat päivät\./);
 });
 
+test('one sentence above the chart compares the latest count with the capture about three months earlier, in both directions', () => {
+  const [env, get] = pageEnv();
+  const sentence = history => { env.drawChart(history, 14, 320); return nb((get('chart').innerHTML.match(/^<p class="tr-change">([^<]+)<\/p>/) || [])[1] || ''); };
+  const now = {date:'2026-12-23',count:777}, near = {date:'2026-12-01',count:900};
+  // 24 Sep is 90 days before 23 Dec, and 25 Sep is only 89: the last capture that is old enough is taken, never a later or a lower one.
+  const at = (date, count) => [{date:'2024-11-18',count:670}, {date:'2026-09-15',count:600}, {date,count}, {date:'2026-09-25',count:500}, near, now];
+  assert.equal(sentence(at('2026-09-23', 737)), '777 packages on 23 Dec 2026, 40 more than on 23 Sep 2026.');
+  assert.equal(sentence(at('2026-09-24', 780)), '777 packages on 23 Dec 2026, 3 fewer than on 24 Sep 2026.');
+  assert.equal(sentence(at('2026-09-24', 777)), '777 packages on 23 Dec 2026, the same number as on 24 Sep 2026.');
+  // Nothing is said without a capture near that day: 104 days is the limit.
+  assert.match(sentence([{date:'2026-09-10',count:700}, near, now]), /77 more than on 10 Sep 2026/);
+  assert.equal(sentence([{date:'2026-09-09',count:700}, near, now]), '');
+  assert.equal(sentence([near, now]), '');
+  vm.runInContext("language='fi'", env);
+  assert.equal(sentence(at('2026-09-23', 737)), 'Listalla oli 23.12.2026 yhteensä 777 pakkausta, 40 enemmän kuin 23.9.2026.');
+  assert.equal(sentence(at('2026-09-24', 780)), 'Listalla oli 23.12.2026 yhteensä 777 pakkausta, 3 vähemmän kuin 24.9.2026.');
+  assert.equal(sentence(at('2026-09-24', 777)), 'Listalla oli 23.12.2026 yhteensä 777 pakkausta, yhtä monta kuin 24.9.2026.');
+});
+
 test('history and end-date rendering uses translated dates and states one dated fact', () => {
   const [env, get] = pageEnv();
   const history = [{date:'2024-11-18',count:670,imported:true},{date:'2026-11-21',count:751,imported:false}];
