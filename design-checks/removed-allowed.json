@@ -904,5 +904,29 @@
     "kind": "warning",
     "text": "Sivuston oma koodi ei lisää seurantaa, analytiikkaa, mainoksia tai evästeitä. Pääosoite shortage-radar.pages.dev toimii Cloudflare Pages -palvelussa, ja sivustosta on kopio GitHub Pages -palvelussa. Siksi Cloudflare (pääosoite) tai GitHub (kopio) saa jokaisesta sivupyynnöstä tavanomaiset tekniset tiedot, kuten IP-osoitteesi. Pääosoitteella Cloudflare lisää sivuille myös kävijälaskurin, Cloudflare Web Analyticsin. Se laskee käyntejä, esimerkiksi katsottuja sivuja. Cloudflare ilmoittaa, ettei se käytä evästeitä eikä muuta selaimen tallennustilaa käyntien laskemiseen eikä kerää kävijöiden henkilötietoja. GitHub Pagesin kopiossa ei ole tällaista laskuria. Kun käytät pääosoitetta, selaimesi voi lähettää Cloudflarelle teknisiä raportteja epäonnistuneista verkkopyynnöistä. Kielivalintasi ja seuraamiesi pakkausten lista tallennetaan selaimeesi. Jos seuraat pakkauksia, selaimesi pyytää sivuston palvelimelta julkisia pakkaustietotiedostoja listan perusteella. Avaamasi tai uudelleen lataamasi hakulinkki sisältää hakutekstin, joten palvelin saa sen.",
     "reason": "The same text now also names the medicines that a visitor adds on the home page, among what is stored in the browser."
+  },
+  {
+    "page": "index.html?q=Nutriflex*",
+    "kind": "warning",
+    "text": "Not on Fimea’s list now.",
+    "reason": "The box of the medicine says \"Not on the list\", and the note under the boxes says that this does not mean that a pharmacy has it."
+  },
+  {
+    "page": "index.html?q=Nutriflex*",
+    "kind": "warning",
+    "text": "Ei Fimean listalla nyt.",
+    "reason": "The box of the medicine says \"Not on the list\", and the note under the boxes says that this does not mean that a pharmacy has it."
+  },
+  {
+    "page": "index.html*",
+    "kind": "menu link",
+    "text": "My medicinesFollow packages on this device and see what changed.*",
+    "reason": "The link says what the page has now: the medicines that were added on the home page, and the followed packages. The count of changes beside it is as before."
+  },
+  {
+    "page": "index.html*",
+    "kind": "menu link",
+    "text": "Omat lääkkeetSeuraa pakkauksia tällä laitteella ja katso, mikä on muuttunut.*",
+    "reason": "The link says what the page has now: the medicines that were added on the home page, and the followed packages. The count of changes beside it is as before."
   }
 ]
