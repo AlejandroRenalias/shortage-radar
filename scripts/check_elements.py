@@ -28,7 +28,7 @@ SAFETY_KEYS = (
     # Footer, freshness and sources
     'footerTag', 'footerTransform', 'footerNote', 'footerEma', 'stale', 'staleBuild', 'mixedBuild', 'historyError',
     # Home, list, professionals, trends, research
-    'ptInfoStock', 'ptInfoSource', 'ptNotListed', 'ptNotListedNote', 'ptAnimalNote', 'ptNotFound', 'ptNotFoundNote', 'ptNotFoundNext', 'ptUnchecked', 'ptNamesLimited',
+    'ptInfoStock', 'ptInfoSource', 'ptNotListed', 'ptNotOnMarket', 'ptLeftAsk', 'ptNotListedNote', 'ptAnimalNote', 'ptNotFound', 'ptNotFoundNote', 'ptNotFoundNext', 'ptUnchecked', 'ptNamesLimited',
     'ptShortageNext', 'ptVnrNext', 'pastNote', 'empty', 'emptyFilteredSearch', 'heroReading', 'heroSub', 'stripSubNote', 'triageVetNote', 'triageHint',
     'triageNote_substitute', 'triageNote_no_alternative', 'triageNote_nogroup', 'listIntro', 'listNote', 'startPassed', 'startPassedShort',
     'factNewNote', 'factLeftNote', 'fallNote', 'longestNote', 'byGroupNote', 'newCritIntro', 'citeIntro', 'aboutCite', 'rsLead', 'rsStock',

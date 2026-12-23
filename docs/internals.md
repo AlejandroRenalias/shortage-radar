@@ -231,6 +231,16 @@ The same `site/` folder is published twice. Canonical addresses, feeds, the site
 
 **Two notes on a name that is not on the list.** `names.json` has `leaving` ({place in `names`: date}, the names of which every package on the market leaves it by the register, `substances.leaving_names`) and `animals` (the places of the names that only animal medicines have). The row of the first says the date; an answer with one of the second says once that shortages of animal medicines do not have to be reported.
 
+**A name that is not on the market.** "Not on Fimea's list now" would read as good news for a medicine that nobody sells any more, so its row says "Not on the market since <date>" instead, and what to do: under the row when it is the only one, once above the rows when there are several. `names.json` has these names in `names_left` and `substances_left`, by date ({date: places in `names` or `substances`}), from `substances.gone_names`:
+
+- No package of the name is on the market, by the same rule as for the last package of a substance (`leaving.remains`). A package that is still to come or to leave, or whose market mark is not clear, keeps the name out.
+- The date is the last on which a package of the name left (`leaving.exit_state`), the first day without it.
+- Without a date the row says "Not on the market now": no package of the name was ever on the market, the register does not settle the date, or it is 2020-10-06, the one date that the register gave to about 200 old packages at once.
+- A trade name without any package in the register is there only when every authorisation of its products is withdrawn. Without that nothing is known, and the row stays as it was.
+- A substance is there under its register name and its Finnish name of the ATC classification, and only when no other package shares its code or name (`leaving.others_stay`).
+
+A package that was on the list and has left the market says the same in its own row, with its own date (`left_market` in `removed.json`), and so does a package number.
+
 **The date of leaving in place of an estimated end.** A listed package that has no day on the market after the company's estimated end does not come back then. The home page, the shortage list, the static medicine pages and the EU critical pages show "Leaves the market" (or "Left the market") with the register's date instead of that estimate. The build puts `market_exit` and `market_left` on the current notices where the register settles the date (`leaving.exit_state`); the rule is `triage.shown_exit`, and `endShown` in `site/lib.js` is the same. The exit date is the first day without the package, so an end on the day before it counts too. `EndingDate` itself never changes: the medicine page shows both dates, and `data.json` has both.
 
 **Order of the grouped view** (`impact=no_alternative`). "Earliest reported start" and "Earliest estimated end" place each medicine by the earliest such date among the packages it shows; a medicine with no date comes last. "Current first" puts medicines with a current shortage before those with only upcoming ones, each in alphabetical order. "Name" is alphabetical.

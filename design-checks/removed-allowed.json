@@ -706,5 +706,17 @@
     "kind": "warning",
     "text": "*Listahinnat ajalle * ilman toimitusmaksua ja korvausta. Apteekin hinta voi olla eri. Hinta ei kerro apteekin varastosta.*",
     "reason": "The box now shows the price with the dispensing fee under the list price, so the note no longer says that the fee is missing. It still says: \"ennen korvausta. Apteekin hinta voi olla eri. Hinta ei kerro apteekin varastosta.\""
+  },
+  {
+    "page": "index.html?q=*",
+    "kind": "warning",
+    "text": "Not on Fimea’s list now.",
+    "reason": "A name that no package on the market has now says \"Not on the market since\" with the date, or \"Not on the market now\". The sentence stays for every other name."
+  },
+  {
+    "page": "index.html?q=*",
+    "kind": "warning",
+    "text": "Ei Fimean listalla nyt.",
+    "reason": "In Finnish a name that no package on the market has now says \"Poistunut kaupasta\" with the date, or \"Ei kaupan nyt\". The sentence stays for every other name."
   }
 ]

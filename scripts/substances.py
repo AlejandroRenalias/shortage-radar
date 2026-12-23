@@ -28,13 +28,15 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from form_names import english_form
-from leaving import NAME_WORDS, by_substance, exit_state, one_name, others_stay, same_names
+from leaving import NAME_WORDS, by_substance, codes_of, exit_state, names_of, one_name, others_stay, remains, same_names
 from medicine_map import META_KEYS, STATUS, before_comma, english_name, one, owners, register_names, runs, states_by_pack, substance_names
 from research import recent_run, strength_signature
 from triage import exit_date, one_per_vnr
 
 V = 1
 GONE_DAYS = 365
+# The register gave this one date of leaving to many old packages at once, so it is not the day on which one left.
+CLEAN_UP = '2020-10-06'
 # The first day a package that was never on the list could be followed (My medicines).
 FOLLOWED_FROM = '2026-12-23'
 MIN_CODES = 500
@@ -353,6 +355,44 @@ def leaving_names(register_packs, day):
     return {name: max(found) for name, found in dates.items() if all(found)}
 
 
+def gone_names(register_packs, day, withdrawn=()):
+    """({trade name in lower case: date}, {substance name: date}) of the names of which the register has no package on the market. The date is the last on which a package of
+    the name left, and '' when none was ever on the market or the register does not settle it: a package whose records differ on the date, or the date CLEAN_UP. A name with a
+    package that can be on the market (leaving.remains), that still leaves it, or of which the market mark is not clear is not here. A substance has also its Finnish name of the ATC
+    classification, and is here only when no other package shares its code or name (leaving.others_stay). `withdrawn` are the trade names of which every authorisation is
+    withdrawn: one of them without any package in the register is here too."""
+    stays, dates, packs = (set(), set()), ({}, {}), {}
+    for pack in register_packs.values():
+        state, gone = exit_state(pack, day)
+        found = ({clean(p['name']).casefold() for p in pack['products']}, {clean(s).casefold() for p in pack['products'] for s in (*p['substances'], p['atc_name'])})
+        if state == 'leaves' or remains(pack, day) or one(r['market'] for r in pack['records']) != '0':
+            for kept, names in zip(stays, found):
+                kept.update(names)
+            continue
+        entered = any(r['entry'] for r in pack['records'])
+        for known, names in zip(dates, found):
+            for name in names:
+                known.setdefault(name, []).extend([gone if state == 'left' else ''] if entered else [])
+        for name in found[1]:
+            packs.setdefault(name, []).append(pack)
+    index, asked = by_substance(register_packs), {}
+    def stay(pack):   # the same for every package with the same codes and names
+        key = (frozenset(codes_of(pack)), frozenset(names_of(pack)))
+        if key not in asked:
+            asked[key] = others_stay(index, pack, day)
+        return asked[key]
+    stays[1].update([name for name in packs if name not in stays[1] and any(map(stay, packs[name]))])
+    dates[0].update({name: [] for name in withdrawn if name not in dates[0]})
+    return tuple({name: max(found) if found and all(found) and max(found) != CLEAN_UP else '' for name, found in known.items() if name and name not in kept}
+                 for kept, known in zip(stays, dates))
+
+
+def left_dates(register_packs, day):
+    """{package number: the date on which the package left the market}, also under its earlier numbers. A package can lose its number when it leaves."""
+    exits = {number: exit_state(register_packs[vnr], day) for number, vnr in owners(register_packs, unnumbered=True).items()}
+    return {number: gone for number, (state, gone) in exits.items() if state == 'left' and gone != CLEAN_UP}
+
+
 def follow_rows(pages, register_packs, day):
     """{number: [name, strength, pack size in English, in Finnish, ATC code, date of leaving the market or '', left, ends]} of every package for people that can be followed or could be
     since FOLLOWED_FROM, also under its earlier numbers: what My medicines needs of a package that was never on the list. `left` is 1 when it has left, and 2 when no package of the
@@ -399,7 +439,7 @@ def differences(days, pages, meta, current, register_packs):
     return why
 
 
-def publish_pages(site, snapshots, meta, register_packs, notices, known, since, day):
+def publish_pages(site, snapshots, meta, register_packs, notices, known, since, day, withdrawn=()):
     """Write site/a/<first three characters>.json and return what the search needs (`search_codes`), or write nothing and return None when a page differs from the published
     list (a warning is printed). Never raises; old files are removed first."""
     folder = Path(site) / 'a'
@@ -422,7 +462,7 @@ def publish_pages(site, snapshots, meta, register_packs, notices, known, since, 
             unnamed = sorted({f['fi'] for page in pages.values() for f in page['forms'] if f['fi'] and not f['en']})
             if unnamed:
                 print(f'forms with no English name in form_names.py: {ascii(", ".join(unnamed))}')
-            return dict(codes, leaving=leaving_names(register_packs, day), rows=follow_rows(pages, register_packs, day))
+            return dict(codes, leaving=leaving_names(register_packs, day), gone=gone_names(register_packs, day, withdrawn), rows=follow_rows(pages, register_packs, day))
     except Exception as error:
         why = ['error']
         print(f'::warning::Medicine pages by substance, error: {type(error).__name__}: {ascii(str(error))}')

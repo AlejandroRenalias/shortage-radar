@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Perusrekisteri>
+  <Laakevalmiste id="Over">
+    <Kauppanimi>Over</Kauppanimi>
+    <Vahvuus/>
+    <HUM>1</HUM>
+    <Myyntilupa>
+      <Tila listname="Authorisation Status" id="6"/>
+    </Myyntilupa>
+  </Laakevalmiste>
+  <Laakevalmiste id="Over2">
+    <Kauppanimi>OVER</Kauppanimi>
+    <Vahvuus/>
+    <HUM>1</HUM>
+    <Myyntilupa>
+      <Tila listname="Authorisation Status" id="7"/>
+    </Myyntilupa>
+  </Laakevalmiste>
+  <Laakevalmiste id="Registration over">
+    <Kauppanimi>Registration over</Kauppanimi>
+    <Vahvuus/>
+    <HUM>1</HUM>
+    <Rekisterointi>
+      <Tila listname="Authorisation Status" id="19"/>
+    </Rekisterointi>
+  </Laakevalmiste>
+  <Laakevalmiste id="Valid">
+    <Kauppanimi>Valid</Kauppanimi>
+    <Vahvuus/>
+    <HUM>1</HUM>
+    <Myyntilupa>
+      <Tila listname="Authorisation Status" id="5"/>
+    </Myyntilupa>
+  </Laakevalmiste>
+  <Laakevalmiste id="Both">
+    <Kauppanimi>Both</Kauppanimi>
+    <Vahvuus/>
+    <HUM>1</HUM>
+    <Myyntilupa>
+      <Tila listname="Authorisation Status" id="6"/>
+    </Myyntilupa>
+  </Laakevalmiste>
+  <Laakevalmiste id="Both2">
+    <Kauppanimi>Both</Kauppanimi>
+    <Vahvuus/>
+    <HUM>1</HUM>
+    <Myyntilupa>
+      <Tila listname="Authorisation Status" id="5"/>
+    </Myyntilupa>
+  </Laakevalmiste>
+  <Laakevalmiste id="Special permit">
+    <Kauppanimi>Special permit</Kauppanimi>
+    <Vahvuus/>
+    <HUM>1</HUM>
+    <Myyntilupa>
+      <Tila listname="Authorisation Status" id="6"/>
+    </Myyntilupa>
+    <Erityislupa>
+      <Tila listname="Authorisation Status" id="11"/>
+    </Erityislupa>
+  </Laakevalmiste>
+  <Laakevalmiste id="No state">
+    <Kauppanimi>No state</Kauppanimi>
+    <Vahvuus/>
+    <HUM>1</HUM>
+  </Laakevalmiste>
+</Perusrekisteri>

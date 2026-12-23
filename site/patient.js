@@ -39,9 +39,11 @@ function registerEntries(names) {
   let entries = registerEntryCache.get(names);
   if (entries) return entries;
   const animals = new Set(names.animals || []), leaving = names.leaving || {};
+  // {date: rows} of the names with no package on the market, as {row: date}.
+  const leftOf = byDate => new Map(Object.entries(byDate || {}).flatMap(([date, rows]) => rows.map(i => [i, date]))), left = leftOf(names.names_left), substancesLeft = leftOf(names.substances_left);
   registerEntryCache.set(names, entries = {
-    trade: groupByStart((names.names || []).map((row, i) => { const [name, ...strengths] = row.split('|'); return {name, strengths, atc: pageOf(names, 'name_pages', i), animal: animals.has(i), leaves: leaving[i] || ''}; })),
-    substances: groupByStart((names.substances || []).map((name, i) => ({name, strengths: [], atc: pageOf(names, 'substance_pages', i)})))
+    trade: groupByStart((names.names || []).map((row, i) => { const [name, ...strengths] = row.split('|'); return {name, strengths, atc: pageOf(names, 'name_pages', i), animal: animals.has(i), leaves: leaving[i] || left.get(i) || '', left: left.has(i)}; })),
+    substances: groupByStart((names.substances || []).map((name, i) => ({name, strengths: [], atc: pageOf(names, 'substance_pages', i), leaves: substancesLeft.get(i) || '', left: substancesLeft.has(i)})))
   });
   return entries;
 }
@@ -155,7 +157,7 @@ function answerFor(text, now, past, names, pastFailed = false) {
   const substances = a.length || b.length || trade.length ? [] : onePerPage(candidates(entries.substances, parsed).map(match).filter(x => x.m), q);
   // A page with listed packages: the row of the substance does not say "not on the list", it sends to the page.
   const listedPages = new Set(now.map(e => e.atc)), see = new Set(substances.filter(x => x.e.atc && listedPages.has(x.e.atc)).map(x => x.e));
-  const registered = [...trade, ...substances].map(({e, m}) => ({state: 'registered', e: {name: m.strength ? `${e.name} ${strengthText({strength: m.strength})}`.trim() : e.name, base: e.name, matched: m.strength, atc: e.atc, animal: e.animal, leaves: e.leaves, see: see.has(e)}}));
+  const registered = [...trade, ...substances].map(({e, m}) => ({state: 'registered', e: {name: m.strength ? `${e.name} ${strengthText({strength: m.strength})}`.trim() : e.name, base: e.name, matched: m.strength, atc: e.atc, animal: e.animal, leaves: e.leaves, left: e.left, see: see.has(e)}}));
   const items = [...a.map(e => ({state: 'shortage', e})), ...b.map(e => ({state: 'notlisted', e})), ...registered];
   // A package number is looked up in the list and the earlier lists. The name index has no numbers: on a miss the page asks the file of the package (numberRow).
   if (!items.length && vnr) return [{state: pastFailed ? 'vnrunchecked' : 'vnrnotfound'}];
@@ -185,22 +187,29 @@ function pageFor(items, names) {
 function numberRow(vnr, pack) {
   return {state: 'registered', e: {name: nameWithStrength(pack), pack_label: pack.label, atc: pack.atc, vnr, leaves: pack.leaves || '', left: pack.gone}};
 }
-// The date of leaving the market of a name or a package that is not on the list, by the register, or ''.
-const leavingText = e => parsedDate(e.leaves) ? (e.left ? copy[language].sbEnded : copy[language].sbEnds)(dateText(e.leaves)) : '';
+// The date on which a name or a package that is not on the list leaves the market, by the register, or ''.
+const leavingText = e => !leftMarket(e) && parsedDate(e.leaves) ? copy[language].sbEnds(dateText(e.leaves)) : '';
+// Whether the register has no package on the market under the name, or not this package. "Not on Fimea's list now" would read as good news for it, so its row says this instead.
+const leftMarket = e => Boolean(e.left || e.left_market) && !e.see;
+function leftText(e) {
+  const t = copy[language], day = e.left_market || e.leaves;
+  return parsedDate(day) ? t.ptLeftMarket(dateText(day)) : t.ptNotOnMarket;
+}
 // One name of the "not on the list" answer: its own status, and for a package that left the list its own date. A package number makes the row a link.
-function notListedRow(item, i) {
+function notListedRow(item, i, ask = false) {
   const t = copy[language], e = item.e, id = `pt-card-${i}`, past = item.state === 'notlisted', href = past ? medicineHref(e) : e.atc ? substanceHref(e.atc, e.vnr) : '';
-  const body = `<div class="pt-row-body">${past || e.vnr ? packageHead(e, id) : `<h2 class="pt-name" id="${id}">${esc(e.name)}</h2>`}<p class="pt-tag">${esc(e.see ? t.ptSeePage : t.ptNotListed)}</p>`
+  const body = `<div class="pt-row-body">${past || e.vnr ? packageHead(e, id) : `<h2 class="pt-name" id="${id}">${esc(e.name)}</h2>`}${leftMarket(e) ? `<p class="pt-tag pt-left">${esc(leftText(e))}</p>` : `<p class="pt-tag">${esc(e.see ? t.ptSeePage : t.ptNotListed)}</p>`}`
     + (leavingText(e) ? `<p class="pt-tag pt-leaves">${esc(leavingText(e))}</p>` : '')
-    + (past ? `<p class="pt-earlier">${esc(t.ptEarlier(dateText(e.last_seen)))}</p>${endDateText(e) ? `<p class="pt-earlier">${esc(endDateText(e))}</p>` : ''}` : '') + '</div>';
+    + (past ? `<p class="pt-earlier">${esc(t.ptEarlier(dateText(e.last_seen)))}</p>${endDateText(e) ? `<p class="pt-earlier">${esc(endDateText(e))}</p>` : ''}` : '')
+    + (ask ? `<p class="pt-ask-left">${esc(t.sbEndedAsk)}</p>` : '') + '</div>';
   return `<li class="pt-row">${href ? `<a class="pt-row-link" href="${href}">${body}</a>` : body}</li>`;
 }
-// Names that are not on the list now: the sentences they share once, above a compact list.
+// Names that are not on the list now: the sentences they share once, above a compact list. What to do when a medicine has left the market is under its row, or once above when several have.
 function notListedMarkup(items, first = 0) {
-  const t = copy[language], animal = items.some(item => item.e.animal || isVet(item.e));
-  const shared = [t.ptNotListedNote, items.some(item => item.state === 'notlisted') ? t.pastNote : '', animal ? t.ptAnimalNote : ''].filter(Boolean).join(' ');
-  const left = items.some(item => item.state === 'notlisted') ? `<p class="pt-once">${esc(t.mdLeftNote)}</p>` : '';
-  return `<section class="pt-card pt-notlisted"><p class="pt-once">${esc(shared)}</p>${left}<ul class="pt-rows">${items.map((item, i) => notListedRow(item, first + i)).join('')}</ul></section>`;
+  const t = copy[language], isAnimal = item => item.e.animal || isVet(item.e), animal = items.some(isAnimal), left = items.filter(item => leftMarket(item.e) && !isAnimal(item));
+  const shared = [t.ptNotListedNote, items.some(item => item.state === 'notlisted') ? t.pastNote : '', animal ? t.ptAnimalNote : '', left.length > 1 ? t.ptLeftAsk : ''].filter(Boolean).join(' ');
+  const leftList = items.some(item => item.state === 'notlisted') ? `<p class="pt-once">${esc(t.mdLeftNote)}</p>` : '';
+  return `<section class="pt-card pt-notlisted"><p class="pt-once">${esc(shared)}</p>${leftList}<ul class="pt-rows">${items.map((item, i) => notListedRow(item, first + i, left.length === 1 && item === left[0])).join('')}</ul></section>`;
 }
 // The whole answer. What every card would repeat is written once: the ask (and the passed-start sentence) before the shortage cards, the source after all.
 function resultsMarkup(items) {

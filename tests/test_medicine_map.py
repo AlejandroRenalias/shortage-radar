@@ -63,6 +63,9 @@ def test_what_cannot_be_placed_is_counted_and_never_guessed():
 def test_a_notice_under_an_old_number_belongs_to_the_pack_that_has_it_now():
     register = {'000001': pack(old=['000009', '000002']), '000002': pack(), '000003': pack(old=['000008']), '000004': pack(old=['000008'])}
     assert owners(register) == {'000001': '000001', '000002': '000002', '000003': '000003', '000004': '000004', '000009': '000001'}
+    # A pack without a number of its own is found by an earlier one only when asked for, and not when another pack names that number too.
+    more = dict(register, **{'#1': pack(old=['000007', '000009'])})
+    assert owners(more) == owners(register) and owners(more, unnumbered=True) == {**{v: w for v, w in owners(register).items() if v != '000009'}, '000007': '#1'}
     doc = build_map(days([notice('000009')], [notice('000009', 'E'), notice('000001')], [notice('000002'), notice('000008')]), META, register)
     # An ongoing notice wins on the day with two; the number that two packs name is left out.
     assert spans(doc) == {'000001': [0, 2, 1], '000002': [2, 3, 1], '000003': [], '000004': []} and doc['unplaced'] == 1

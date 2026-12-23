@@ -29,11 +29,12 @@ MIN_DAYS = 2
 LONG_NAME = 40
 
 
-def owners(register_packs):
-    """{number: the pack it belongs to}. An old number belongs to its pack only when no pack has it as its own and one pack names it."""
+def owners(register_packs, unnumbered=False):
+    """{number: the pack it belongs to}. An old number belongs to its pack only when no pack has it as its own and one pack names it. With `unnumbered` that can be a pack
+    without a number of its own."""
     numbers = {v: v for v in register_packs if not v.startswith('#')}
     named = {}
-    for vnr in numbers:
+    for vnr in register_packs if unnumbered else numbers:
         for old in register_packs[vnr]['old']:
             named.setdefault(old, set()).add(vnr)
     numbers.update({old: min(packs) for old, packs in named.items() if len(packs) == 1 and old not in numbers})

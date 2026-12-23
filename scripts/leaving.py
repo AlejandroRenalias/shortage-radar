@@ -21,7 +21,8 @@ SHORTEST_START = 6
 NAME_WORDS = 3
 # The register's other names of a substance, for a comparison only.
 SYNONYMS = {'bicarbonate': 'hydrogen carbonate', 'glyceryl trinitrate': 'glycerol trinitrate', 'digluconate': 'gluconate', 'isopropyl alcohol': '2-propanol', 'ibandronate': 'ibandronic acid',
-            'ferric carboxymaltose': 'iron carboxymaltose', 'clostridium botulinum': 'botulinum', 'sodium fusidate': 'fusidic acid'}
+            'ferric carboxymaltose': 'iron carboxymaltose', 'clostridium botulinum': 'botulinum', 'sodium fusidate': 'fusidic acid', 'diphtheria formol toxoid': 'corynebacterium diphtheriae toxoid',
+            'rota virus': 'rotavirus', 'chlorhexidin di-d-gluconate': 'chlorhexidine gluconate', 'calcium levofolinate': 'levofolinate', 'disodium levofolinate': 'levofolinate'}
 
 
 def one_name(substance):
