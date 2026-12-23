@@ -40,6 +40,18 @@ test('the box has this price and the range of the same-size packages without a r
   assert.equal(html.match(/price-note/g).length, 1);
 });
 
+test('with the dispensing fee, the price and the range have a smaller line with it, in both languages', () => {
+  const lines = html => values(html).map(v => v.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|'));
+  const shard = more => ({...data(), dispensing_fee: 246, ...more}), html = markup(page(), shard());
+  assert.deepEqual(lines(html), ['€18.15|€20.61 with dispensing fee|', '€17.99–€18.49|€20.45–€20.95 with dispensing fee|']);
+  assert.match(box(html), /List prices for 1 Dec–14 Dec 2026, before reimbursement\. The pharmacy price can differ\. A price does not show pharmacy stock\./);
+  assert.deepEqual(lines(markup(page(NOW, 'fi'), shard())), ['18,15 €|20,61 € toimitusmaksun kanssa|', '17,99–18,49 €|20,45–20,95 € toimitusmaksun kanssa|']);
+  // The table keeps the list prices, and a fee that is not known, or a price that is not, gives no line.
+  assert.deepEqual(cells(html).sort(), ['€15.00', '€17.99', '€18.49', '€18.83']);
+  for (const fee of [null, 0, '246', -1, 2.5, undefined]) assert.deepEqual(values(markup(page(), shard({dispensing_fee: fee}))), ['€18.15', '€17.99–€18.49'], String(fee));
+  assert.deepEqual(values(markup(page(), shard({prices: {...PRICES, '100001': null, '100003': null}}))), ['Price not shown', 'Range not shown: not every price is known']);
+});
+
 test('Finnish form of a price and a range', () => {
   const html = markup(page(NOW, 'fi'));
   assert.deepEqual(values(html), ['18,15 €', '17,99–18,49 €']);

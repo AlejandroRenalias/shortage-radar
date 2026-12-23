@@ -81,6 +81,22 @@ test('D3: a package-number miss says nothing about the register', async () => {
   for (const lang of ['en', 'fi']) for (const key of ['ptVnrNotFound', 'ptVnrUnchecked', 'ptVnrNext']) assert.ok(vm.runInContext(`copy.${lang}.${key}`, env), `${lang} ${key}`);
 });
 
+test('a package number that is on no list has the row of its package, also when it is typed as on the box', async () => {
+  const shard = packs => ({events: [], snapshot_date: '2026-11-21', generated_at: 'x', packs});
+  const files = {...PAGE_FILES, 'removed.json': {events: [], generated_at: 'x'}, 'p/05.json': shard({'371305': ['Adempas', '1.5 mg', '42 tablets', '42 tablettia', 'C02KX05', '2027-01-01', 0, '']}), 'p/18.json': shard({})};
+  for (const q of ['371305', '37 13 05', '37-13-05', 'Vnr 371305', 'VNR: 37 13 05', 'vnr371305']) {
+    const [, html, t] = await home('?q=' + encodeURIComponent(q), files);
+    assert.ok(html.includes('href="substance.html?atc=C02KX05&vnr=371305"') && html.includes('Adempas') && html.includes(t.ptNotListed) && html.includes(t.ptNotListedNote) && /Leaves the market on 1.Jan.2027/.test(html), `${q}: ${html}`);
+    assert.ok(!html.includes(t.ptVnrNotFound), q);
+  }
+  // A number that the file does not have, and a file of another build: nothing is said about the package.
+  for (const [q, more] of [['033118', {}], ['371305', {'p/05.json': {...files['p/05.json'], generated_at: 'y'}}]]) {
+    const [, html, t] = await home('?q=' + q, {...files, ...more});
+    assert.ok(html.includes(t.ptVnrNotFound) && !html.includes('Adempas'), html);
+  }
+  for (const q of ['3713', '3713055', '100 mg 5 ml']) assert.ok(!(await home('?q=' + encodeURIComponent(q), files))[1].includes('Adempas'), q);
+});
+
 test('D3: when the earlier lists do not load, a package number "could not be checked"', async () => {
   const [, html, t] = await home('?q=093260', PAGE_FILES);
   assert.ok(t.ptVnrUnchecked && html.includes(t.ptVnrUnchecked), html);

@@ -252,15 +252,18 @@ def test_a_name_opens_the_largest_page_and_a_substance_one_where_it_is_alone():
     register = {'000001': pack(name='Kombi', atc='C09BB04', substances=('Amlodipine', 'Perindopril')), '000002': pack(name='Kombi', atc='C09BB04', substances=('Amlodipine', 'Perindopril')),
                 '000003': pack(name='Norvasc', atc='C08CA01', substances=('Amlodipine',)), '000004': pack(name='Kombi', atc='C08CA01', substances=('Amlodipine',)), '000005': pack('2026-12-01', name='Gone', atc='C08CA01', substances=('Amlodipine',))}
     codes = search_codes(made(register)[0], register)
-    assert codes['names'] == {'kombi': 'C08CA01', 'norvasc': 'C08CA01', 'gone': 'C08CA01'} and codes['substances'] == {'amlodipine': 'C08CA01', 'perindopril': 'C09BB04'}
+    assert codes['names'] == {'kombi': 'C08CA01', 'norvasc': 'C08CA01', 'gone': 'C08CA01'} and codes['substances'] == {'amlodipine': 'C08CA01', 'perindopril': 'C09BB04', 'amlodipine + perindopril': 'C09BB04', 'ketiapiini': 'C08CA01'}
     assert codes['packages']['000001'] == 'C09BB04' and codes['packages']['000005'] == 'C08CA01'
     # A salt opens the page of the substance itself, a name that is only in several combinations opens none, and an earlier number has the page of its package.
     more = dict(register, **{'000006': pack(atc='C09BA04', substances=('Perindopril', 'Indapamide')), '000007': pack(atc='C08CA02', substances=('Indapamide hydrochloride',), old=['999999'])})
     found = search_codes(made(more)[0], more)
-    assert found['substances'] == {'amlodipine': 'C08CA01', 'indapamide': 'C08CA02', 'indapamide hydrochloride': 'C08CA02'} and found['packages']['999999'] == 'C08CA02' and found['codes'] == ['C08CA01', 'C08CA02', 'C09BA04', 'C09BB04']
+    assert found['substances'] == {'amlodipine': 'C08CA01', 'indapamide': 'C08CA02', 'indapamide hydrochloride': 'C08CA02', 'amlodipine + perindopril': 'C09BB04', 'perindopril + indapamide': 'C09BA04', 'ketiapiini': 'C08CA01'} and found['packages']['999999'] == 'C08CA02' and found['codes'] == ['C08CA01', 'C08CA02', 'C09BA04', 'C09BB04']
     names = {'trade': Counter(['Norvasc', 'Zyx']), 'substances': Counter(['Perindopril']), 'strengths': {'Norvasc': {'5 mg'}}}
     out = build.name_index(names, DAY, codes)
-    assert out['codes'] == ['C08CA01', 'C09BB04'] and out['name_pages'] == [0, -1] and out['substance_pages'] == [1] and out['names'] == ['Norvasc|5 mg', 'Zyx']
+    assert out['names'] == ['Norvasc|5 mg', 'Zyx'] and [out['codes'][i] if i >= 0 else '' for i in out['name_pages']] == ['C08CA01', '']
+    # Each page is found by its own titles, also one that the register's list of substances does not have.
+    assert {name: out['codes'][i] for name, i in zip(out['substances'], out['substance_pages'])} == {'Perindopril': 'C09BB04', 'Amlodipine': 'C08CA01', 'Amlodipine + Perindopril': 'C09BB04', 'ketiapiini': 'C08CA01'}
+    assert 'animals' not in out and out['leaving'] == {}
     assert set(build.name_index(names, DAY)) == {'register_date', 'names', 'substances'}
 
 
@@ -372,3 +375,11 @@ def test_the_built_pages_and_the_search_agree():
     names = json.loads((ROOT / 'site/names.json').read_text(encoding='utf-8'))
     assert names['codes'] == sorted(pages)
     assert all(len(names[key]) == len(names[place]) and all(-1 <= i < len(names['codes']) for i in names[place]) for key, place in (('names', 'name_pages'), ('substances', 'substance_pages')))
+
+
+def test_a_trade_name_leaves_only_when_every_package_on_the_market_does():
+    register = {'000001': pack('2027-01-01', name='A'), '000002': pack('2027-02-01', name='A'), '000003': pack('2026-12-01', name='A'), '000004': pack('2027-01-01', name='B'), '000005': pack(name='B'),
+                '000006': pack('2026-12-01', name='Gone'), '000007': pack('2027-01-01', name='C', market='0')}
+    assert substances.leaving_names(register, DAY) == {'a': '2027-02-01'}
+    index = build.name_index({'trade': Counter(['A', 'B']), 'substances': Counter()}, DAY, {'codes': [], 'names': {}, 'substances': {}, 'leaving': {'a': '2027-02-01'}})
+    assert index['names'] == ['A', 'B'] and index['leaving'] == {'0': '2027-02-01'}

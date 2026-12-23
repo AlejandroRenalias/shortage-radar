@@ -153,6 +153,21 @@ def test_join_counts_rows_and_unmatched():
     assert 'European Medicines Agency' in data['matches'][0]['source_credit']
 
 
+def test_the_pages_have_the_date_of_leaving_the_market_and_the_download_does_not_change():
+    events, products, details = fixture()
+    matches = matches_of(events, products, details)
+    plain = C.current_rows(events, matches)
+    mine = next(e for e in events if e['NordicArticleNumber'] == '111111' and e['removed_on'] is None)
+    mine.update(EndingDate='2027-04-19', market_exit='2027-01-01', market_left=False)
+    rows = C.current_rows(events, matches)
+    assert [r.get('exit') for r in rows] == [('2027-01-01', False), None, None, None]
+    pages = render_critical({'eu': EU, 'rows': rows, 'counts': C.counts(rows), 'history': {}, 'archive_start': '2026-09-15', 'snapshot_date': '2026-11-23', 'source_metadata': {}})
+    for name in ('critical.html', f"critical-{rows[0]['atc']}.html"):
+        assert '>Leaves the market<' in pages[name] and '1 Jan 2027' in pages[name] and '19 Apr 2027' not in pages[name], name
+    before, after = (C.json_data(r, EU['meta'], {}, '2026-11-23')['matches'][0] for r in (plain, rows))
+    assert set(before) == set(after) and after['end'] == '2027-04-19'
+
+
 def test_upcoming_notices_are_counted_apart_from_ongoing_ones():
     """Fimea Voimassa K is ongoing, E has not started yet; two exact matches started on 30 Nov and 7 Dec."""
     events, products, details = fixture()

@@ -145,6 +145,8 @@ COPY = {
     'group.unknown': ('ATC code not known', 'ATC-koodi ei tiedossa'),
     'phone.start': ('Reported start', 'Alku'),
     'phone.end': ('Estimated end', 'Arvioitu loppu'),
+    'row.leaves': ('Leaves the market', 'Poistuu kaupasta'),
+    'row.left': ('Left the market', 'Poistui kaupasta'),
     'row.open': ('Details: {medicine}, {company}', 'Lisätiedot: {medicine}, {company}'),
     'counts.title': ('Ongoing packages by match', 'Käynnissä olevat pakkaukset täsmäyksen mukaan'),
     'details.code': ('Details: what “critical” means, notes, sources', 'Lisätiedot: mitä ”kriittinen” tarkoittaa, huomautukset, lähteet'),

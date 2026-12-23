@@ -694,5 +694,17 @@
     "kind": "warning",
     "text": "Päivät ovat yritysten ilmoittamia arvioita. Ne eivät ole lupaus.",
     "reason": "The note stands under boxes that can also have dates of leaving the market from the register, so it names the dates that are estimates: \"Arvioidut päättymispäivät ovat yritysten ilmoittamia. Ne eivät ole lupaus.\""
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "warning",
+    "text": "*List prices for *, without the dispensing fee and reimbursement. The pharmacy price can differ. A price does not show pharmacy stock.*",
+    "reason": "The box now shows the price with the dispensing fee under the list price, so the note no longer says that the fee is missing. It still says: \"before reimbursement. The pharmacy price can differ. A price does not show pharmacy stock.\""
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "warning",
+    "text": "*Listahinnat ajalle * ilman toimitusmaksua ja korvausta. Apteekin hinta voi olla eri. Hinta ei kerro apteekin varastosta.*",
+    "reason": "The box now shows the price with the dispensing fee under the list price, so the note no longer says that the fee is missing. It still says: \"ennen korvausta. Apteekin hinta voi olla eri. Hinta ei kerro apteekin varastosta.\""
   }
 ]

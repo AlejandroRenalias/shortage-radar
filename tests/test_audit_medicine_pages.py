@@ -11,9 +11,9 @@ from pilot_pages import medicine_page
 from test_pilot_pages import META, notice, records_of
 
 
-def audit_example(old, wrong, absent=False):
+def audit_example(old, wrong, absent=False, **change):
     m = PILOT[0]
-    event = notice(m, m['vnrs'][0])
+    event = notice(m, m['vnrs'][0], **change)
     current = [notice(PILOT[1], PILOT[1]['vnrs'][0])]
     past = []
     if absent:
@@ -42,6 +42,12 @@ def audit_example(old, wrong, absent=False):
 ])
 def test_changed_package_or_head_fact(old, wrong):
     audit_example(old, wrong)
+
+
+def test_wrong_date_or_label_of_leaving_the_market():
+    leaves = {'market_exit': '2027-01-15', 'market_left': False}
+    audit_example('15.1.2027', '20.1.2027', **leaves)
+    audit_example('Poistuu kaupasta', 'Poistui kaupasta', **leaves)
 
 
 def test_wrong_archive_package():

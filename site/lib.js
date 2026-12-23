@@ -577,12 +577,19 @@ const daysBetween = (from, to) => Math.floor((to - from) / DAY);
 // "Still listed after the estimate" needs a capture of the notice after the estimate date; the browser date alone only shows that the date has passed.
 const listedAfterEstimate = e => Boolean(e.EndingDate && e.last_seen && e.last_seen > e.EndingDate);
 const lateText = (e, t) => listedAfterEstimate(e) ? t.late : t.estimatePassed;
+// The last date of a current notice: {label, date, exit}. A package that has no day on the market after the company's estimated end (it leaves by the day after it, the first day
+// without it, or has left) does not come back then, so the date of leaving (`market_exit`, by the register) stands in place of the estimate. The same rule as shown_exit in scripts/triage.py. `label` is the label of the estimate.
+function endShown(e, label) {
+  const t = copy[language], end = parsedDate(e.EndingDate), exit = parsedDate(e.market_exit);
+  return exit && !e.removed_on && (e.market_left || !end || exit - end <= DAY) ? {label: e.market_left ? t.leftLabel : t.leavesLabel, date: dateText(e.market_exit), exit: true}
+    : {label, date: end ? dateText(e.EndingDate) : t.notKnown, exit: false};
+}
 // `medicine` is true for the lists that open a search result: the card then opens the medicine page when there is one.
 // `groupLink` adds a link to the group page (group.html) for a package that has a substitution group; the shortage list uses it.
 // `impact` false leaves out the impact line: the medicine page says the impact once, in its alternatives panel.
 function pkgCard(e, now = todayUTC(), level = 3, medicine = false, groupLink = false, impact = true) {
-  const t = copy[language], start = parsedDate(e.UnavailableFrom), end = parsedDate(e.EndingDate), status = statusOf(e, now);
-  const late = status === 'now' && end && end.valueOf() < now;
+  const t = copy[language], start = parsedDate(e.UnavailableFrom), end = parsedDate(e.EndingDate), status = statusOf(e, now), last = endShown(e, t.backLabel);
+  const late = status === 'now' && end && end.valueOf() < now && !last.exit;
   const spec = [strengthShown(e), packText(e)].filter(Boolean), kind = formKind(e.form), formName = formText(e.form), group = groupName(e.atc);
   // The short label only: the sentence about a passed start is written once on the page that holds the cards.
   const startNote = !start ? '' : status === 'soon' ? (startPassed(e, now) ? t.startPassedShort : '') : t.daysAgo(daysBetween(start.valueOf(), now));
@@ -591,7 +598,7 @@ function pkgCard(e, now = todayUTC(), level = 3, medicine = false, groupLink = f
     + (spec.length ? `<p class="form pkg-spec">${spec.map(x => `<span>${esc(x)}</span>`).join(' ')}</p>` : '')
     + `<p class="pkg-kind">${[formName, group].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}${isVet(e) && e.removed_on ? `<span class="vet">${esc(t.veterinary)}</span>` : ''}</p></div></div>`
     + `<dl class="pkg-dates"><div><dt>${esc(status === 'soon' ? t.startsLabel : t.fromLabel)}</dt><dd>${esc(dateText(e.UnavailableFrom))}${startNote ? `<small>${esc(startNote)}</small>` : ''}</dd></div>`
-    + `<div><dt>${esc(t.backLabel)}</dt><dd>${end ? esc(dateText(e.EndingDate)) : esc(t.notKnown)}${late ? `<small class="late">${esc(lateText(e, t))}</small>` : ''}</dd></div></dl>`
+    + `<div><dt>${esc(last.label)}</dt><dd>${esc(last.date)}${late ? `<small class="late">${esc(lateText(e, t))}</small>` : ''}</dd></div></dl>`
     + (e.removed_on || !impact ? '' : impactBadge(e))
     + (groupLink && !e.removed_on && e.substitution_group && !isVet(e) ? `<p class="pkg-group"><a href="group.html?g=${encodeURIComponent(e.substitution_group)}">${esc(t.grpPackages)}</a></p>` : '') + '</article>';
 }
@@ -606,8 +613,8 @@ function altCell(e, sizes) {
   return `<span${c.key === 'none' ? ' class="size-zero"' : ''}>${esc(main)}</span>${note ? ` <span class="size-sub">${esc(note)}</span>` : ''}`;
 }
 function listRow(e, now, groupLink = true, sizes = false) {
-  const t = copy[language], start = parsedDate(e.UnavailableFrom), end = parsedDate(e.EndingDate), status = statusOf(e, now);
-  const late = status === 'now' && end && end.valueOf() < now;
+  const t = copy[language], start = parsedDate(e.UnavailableFrom), end = parsedDate(e.EndingDate), status = statusOf(e, now), last = endShown(e, t.backLabel);
+  const late = status === 'now' && end && end.valueOf() < now && !last.exit;
   const spec = [strengthShown(e), packText(e)].filter(Boolean), kind = [formText(e.form), groupName(e.atc)].filter(Boolean);
   const startNote = !start ? '' : status === 'soon' ? (startPassed(e, now) ? t.startPassedShort : '') : t.daysAgo(daysBetween(start.valueOf(), now));
   const parts = list => list.map(x => `<span>${esc(x)}</span>`).join(' ');
@@ -617,7 +624,7 @@ function listRow(e, now, groupLink = true, sizes = false) {
     + (groupLink && e.substitution_group && !isVet(e) ? `<a class="row-group" href="group.html?g=${encodeURIComponent(e.substitution_group)}">${esc(t.grpPackages)}</a>` : '') + '</th>'
     + `<td class="cell-status"><span class="st ${{now: 'short', soon: 'soon'}[status] || 'ok'}">${esc(statusLabel(status))}</span></td>`
     + cell('start', status === 'soon' ? t.startsLabel : t.fromLabel, dateText(e.UnavailableFrom), startNote ? `<small>${esc(startNote)}</small>` : '', status === 'soon')
-    + cell('end', t.backLabel, end ? dateText(e.EndingDate) : t.notKnown, late ? `<small class="late">${esc(lateText(e, t))}</small>` : '')
+    + cell('end', last.label, last.date, late ? `<small class="late">${esc(lateText(e, t))}</small>` : '', last.exit)
     + `<td class="cell-impact">${altCell(e, sizes)}</td></tr>`;
 }
 // In the default order the rows of one status follow each other, so each run gets a heading with the number of all its packages
