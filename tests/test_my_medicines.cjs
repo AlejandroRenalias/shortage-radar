@@ -23,6 +23,8 @@ class El {
   addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
   click() { if (this.disabled) return; for (const fn of this.listeners.click || []) fn({target: this}); }
   focus() { this.doc.activeElement = this; }
+  get id() { return this.attrs.id || ''; }
+  contains(other) { return this.all(e => e === other).length > 0; }
   walk(fn) { fn(this); for (const c of this.children) if (c instanceof El) c.walk(fn); }
   all(pred) { const out = []; this.walk(e => pred(e) && out.push(e)); return out; }
 }
@@ -57,13 +59,28 @@ const load = (page, scripts) => page.run(scripts.map(read).join('\n'));
 const myPage = async (opts = {}) => {
   const storage = opts.storage || storageOf();
   const page = makePage({page: 'my', storage, files: opts.files || {}});
-  page.add('my'); page.add('loading');
+  for (const id of ['my', 'loading', 'my-title', 'my-lead']) page.add(id);
   load(page, ['i18n.js', 'lib.js', 'my.js']);
-  if (opts.language) page.run(`language='${opts.language}'; render()`);
+  page.run(`todayUTC = () => Date.UTC(2026, 11, 2); language = '${opts.language || 'en'}'; render()`);
   await settle();
   return page;
 };
-const textOf = page => page.doc.roots.my.textContent;
+// What the page shows before any tap: the heading, the line under it, the boxes and the rest.
+const faceOf = page => ['my-title', 'my-lead', 'my'].map(id => page.doc.roots[id].textContent).join('\n');
+const boxesOf = page => page.doc.roots.my.all(e => /^my-box /.test(e.className));
+const boxOf = (page, vnr) => page.doc.getElementById(`my-box-${vnr}`);
+const sheetOf = page => page.doc.roots.my.all(e => e.className === 'my-sheet')[0];
+// Reads the sheet of each package with `read`, one open box at a time, and leaves the page as it was.
+const inSheets = (page, read) => {
+  const focus = page.doc.activeElement, open = page.run('opened'), out = boxesOf(page).map(b => b.attrs.id.slice(-6)).map(vnr => { page.run(`opened = '${vnr}'; render()`); return read(sheetOf(page)); });
+  page.run(`opened = '${open}'; render()`); page.doc.activeElement = focus;
+  return out;
+};
+const textOf = page => [faceOf(page), ...inSheets(page, sheet => sheet.textContent)].join('\n');
+const stopIn = sheet => sheet.all(e => e.tagName === 'BUTTON' && e.textContent === 'Stop following');
+const stops = page => inSheets(page, sheet => stopIn(sheet).length).reduce((a, b) => a + b, 0);
+const stopFollowing = (page, vnr) => { boxOf(page, vnr).click(); stopIn(sheetOf(page))[0].click(); };
+const linksOf = page => inSheets(page, sheet => sheet.all(e => e.tagName === 'A').map(e => e.attrs.href)).flat();
 const button = (page, id) => page.doc.getElementById(id);
 const buttonsWith = (page, text) => page.doc.roots.my.all(e => e.tagName === 'BUTTON' && e.textContent === text);
 
@@ -117,6 +134,12 @@ test('storage parsing ignores invalid entries, bad VNRs, wrong types and bad dat
     {vnr: '999999', kind: 'left', date: DAY1, from: null, to: null}, {vnr: '137537', kind: 'left', date: DAY1, from: null, to: null}, {vnr: '137537', kind: 'entered', date: DAY1, from: null, to: null}];
   const kept = plain(page.run(`parseFollow(${JSON.stringify(JSON.stringify({v: 1, items: [good], pending: pend}))})`));
   assert.deepEqual(kept.pending.map(p => p.kind), ['left']);
+  // One change of each part of a package: its place on the list, the other packages, the market. A date of leaving that is not one is nothing.
+  const parts = [{kind: 'left'}, {kind: 'alone'}, {kind: 'other'}, {kind: 'leaves', from: '2027-01-01', to: null}, {kind: 'leaves', from: null, to: null}, {kind: 'gone'}].map(p => ({vnr: '137537', date: DAY1, from: null, to: null, ...p}));
+  assert.deepEqual(plain(page.run(`parseFollow(${JSON.stringify(JSON.stringify({v: 1, items: [good], pending: parts}))})`)).pending.map(p => p.kind), ['left', 'alone', 'leaves']);
+  // The later fields are kept when they are valid, and only then; the package itself stays either way.
+  const later = [{alone: true, leaves: '2027-01-01', gone: false}, {alone: null, leaves: null, gone: false}, {alone: 'yes', leaves: 'soon', gone: false}, {leaves: '2027-01-01'}].map((more, i) => item('10000' + i, more));
+  assert.deepEqual(plain(page.run(`parseFollow(${JSON.stringify(JSON.stringify({v: 1, items: later, pending: []}))})`)).items, [later[0], later[1], item('100002'), item('100003')]);
 });
 
 test('storage parsing keeps at most 50 items (the first 50) and drops a package listed twice', () => {
@@ -158,21 +181,107 @@ test('the package state comes from lookup (the medicine page rule): on the list 
   load(page, ['i18n.js', 'lib.js']);
   const shard = shardOf([ev('111111'), ev('222222', {removed_on: '2026-11-10', last_seen: '2026-11-09'}), ev('333333', {EndingDate: null}), ev('444444', {UnavailableFrom: '2099-01-01'})]);
   const view = v => plain(page.run(`(() => { const x = followView('${v}', ${JSON.stringify(shard)}); return x && {...x, event: x.event && x.event.NordicArticleNumber}; })()`));
-  assert.deepEqual(view('111111'), {found: true, listed: true, end: '2027-01-31', date: DAY1, event: '111111'});
-  assert.deepEqual(view('222222'), {found: true, listed: false, end: null, date: DAY1, event: '222222'});
+  assert.deepEqual(view('111111'), {found: true, listed: true, end: '2027-01-31', date: DAY1, event: '111111', pack: null, alone: null});
+  assert.deepEqual(view('222222'), {found: true, listed: false, end: null, date: DAY1, event: '222222', pack: null, alone: null});
   assert.equal(view('333333').end, null);
   assert.equal(view('444444').listed, true);   // starting soon is on Fimea's list
-  assert.deepEqual(view('555555'), {found: false, listed: false, end: null, date: DAY1, event: null});
+  assert.deepEqual(view('555555'), {found: false, listed: false, end: null, date: DAY1, event: null, pack: null, alone: null});
   assert.equal(page.run('lookup').toString().includes('removed_on'), true);
   // medicine.js no longer has its own copy: the page and My medicines call the same function.
   assert.equal(/function lookup\(/.test(read('medicine.js')), false);
   assert.equal(/function lookup\(/.test(read('my.js')) || /function lookup\(/.test(read('patient.js')), false);
 });
 
-test('every change transition: entered, left, estimate changed, nothing', () => {
+test('a package that was never on the list is known from the register row, with its date of leaving the market', () => {
   const page = makePage({page: 'x', storage: storageOf()});
   load(page, ['i18n.js', 'lib.js']);
-  const change = (it, view) => plain(page.run(`followChange(${JSON.stringify(it)}, ${JSON.stringify(view)})`));
+  const row = (over = {}) => Object.values({name: 'Panadol', strength: '500 mg', en: '30 tablets', fi: '30 tablettia', atc: 'N02BE01', leaves: '', left: 0, ends: '', ...over});
+  const shard = {...shardOf([ev('111111', {impact: 'no_alternative'}), ev('222222', {impact: 'substitute'}), ev('333333', {impact: 'nogroup'}), ev('444444', {impact: 'no_alternative', removed_on: '2026-11-10', last_seen: '2026-11-09'})]),
+    packs: {'111111': row({leaves: '2027-01-01'}), '555555': row(), '666666': row({leaves: '2026-11-01', left: 1}), '777777': row({atc: ''}), '888888': row({left: 1}), '999999': 'x', '101010': row({ends: '2027-02-30'}), '202020': row({leaves: '2026-11-01', left: 3})}};
+  const view = v => plain(page.run(`followView('${v}', ${JSON.stringify(shard)})`)), keep = ({found, listed, alone, leaves, gone}) => [found, listed, alone, leaves, gone];
+  assert.deepEqual(keep(view('111111')), [true, true, true, '2027-01-01', false]);
+  // Without a register row nothing is said about the market; the group of a package that left the list says nothing about it either.
+  assert.deepEqual(['222222', '333333', '444444'].map(v => keep(view(v))), [[true, true, false, undefined, undefined], [true, true, null, undefined, undefined], [true, false, null, undefined, undefined]]);
+  assert.deepEqual(view('555555'), {found: true, listed: false, end: null, date: DAY1, event: null, pack: {name: 'Panadol', strength: '500 mg', label: {en: '30 tablets', fi: '30 tablettia'}, atc: 'N02BE01', leaves: null, gone: false, ends: null, ended: false}, alone: null, leaves: null, gone: false});
+  assert.deepEqual(keep(view('666666')), [true, false, null, '2026-11-01', true]);
+  for (const v of ['777777', '888888', '999999', '123456', '101010', '202020']) assert.equal(view(v).found, false, v);
+});
+
+test('the other packages and the market are changes of their own, and what one side does not know is no change', () => {
+  const page = makePage({page: 'x', storage: storageOf()});
+  load(page, ['i18n.js', 'lib.js']);
+  const kinds = (it, over) => plain(page.run(`followChanges(${JSON.stringify(item('111111', it))}, ${JSON.stringify({found: true, listed: true, end: '2027-01-31', date: DAY1, event: null, alone: null, ...over})})`)).map(p => [p.kind, p.from, p.to].filter(Boolean).join(' '));
+  assert.deepEqual(kinds({alone: false}, {alone: true}), ['alone']); assert.deepEqual(kinds({alone: true}, {alone: false}), ['other']);
+  // Of a package that was not on the list nobody has seen another one that is gone now: its group may never have had one.
+  assert.deepEqual(kinds({alone: null}, {alone: true}), []); assert.deepEqual(kinds({listed: false, end: null, alone: null}, {alone: true}), ['entered 2027-01-31']);
+  assert.deepEqual([kinds({}, {alone: true}), kinds({alone: true}, {alone: null}), kinds({alone: null}, {alone: false}), kinds({alone: true}, {alone: true})], [[], [], [], []]);
+  const market = (leaves, gone = false) => ({leaves, gone});
+  assert.deepEqual(kinds(market(null), market('2027-01-01')), ['leaves 2027-01-01']); assert.deepEqual(kinds(market('2027-01-01'), market('2027-02-01')), ['leaves 2027-01-01 2027-02-01']); assert.deepEqual(kinds(market('2027-01-01'), market(null)), ['leaves 2027-01-01']);
+  assert.deepEqual(kinds(market('2026-12-01'), market('2026-12-01', true)), ['gone 2026-12-01']); assert.deepEqual(kinds(market('2026-12-01', true), market('2026-12-01', true)), []);
+  assert.deepEqual([kinds({}, market('2027-01-01')), kinds(market('2027-01-01'), {})], [[], []]);
+  assert.deepEqual(kinds({alone: false, end: '2027-01-15', ...market(null)}, {alone: true, ...market('2027-01-01')}), ['estimate 2027-01-15 2027-01-31', 'alone', 'leaves 2027-01-01']);
+});
+
+test('what the register does not settle is not a change of the market', () => {
+  const page = makePage({page: 'x', storage: storageOf()}); load(page, ['i18n.js', 'lib.js']);
+  const view = left => plain(page.run(`followView('111111', ${JSON.stringify({...shardOf([ev('111111')]), packs: {'111111': ['Panadol', '500 mg', 'x', 'x', 'N02BE01', '', left, '']}})})`));
+  const kinds = v => plain(page.run(`followChanges(${JSON.stringify(item('111111', {leaves: '2026-12-31', gone: false}))}, ${JSON.stringify(v)})`)).map(p => p.kind);
+  assert.deepEqual([view(null).pack.gone, view(null).leaves, view(null).gone], [null, undefined, undefined]); assert.deepEqual(kinds(view(null)), []); assert.deepEqual(kinds(view(0)), ['leaves']);
+  assert.deepEqual(plain(page.run(`followFill(${JSON.stringify(item('111111', {alone: null, leaves: '2026-12-31', gone: false}))}, ${JSON.stringify(view(null))})`)).leaves, '2026-12-31', 'the date that was seen stays');
+});
+
+test('a package that leaves the list and comes back before the visitor looks tells only what differs from what was seen', () => {
+  for (const [seen, back, told] of [[true, 'no_alternative', []], [true, 'substitute', ['other']], [false, 'no_alternative', ['alone']], [false, 'substitute', []]]) {
+    const storage = withStorage([item('111111', {alone: seen})], []), page = makePage({page: 'x', storage}); load(page, ['i18n.js', 'lib.js']);
+    const store = shard => page.run('storeChanges').call(null, page.run(`new Map([['111111', followView('111111', ${JSON.stringify(shard)})]])`));
+    store(shardOf([ev('111111', {removed_on: '2026-11-30', last_seen: '2026-11-29'})])); assert.deepEqual(saved(storage).pending.map(p => p.kind), ['left']);
+    store(shardOf([ev('111111', {impact: back})])); assert.deepEqual(saved(storage).pending.map(p => p.kind), told, `${seen} ${back}`);
+  }
+  // Once the visitor has seen that it left, nothing is known of the others.
+  const storage = withStorage([item('111111', {alone: true})], [{vnr: '111111', kind: 'left', date: DAY1, from: '2027-01-31', to: null}]), page = makePage({page: 'x', storage}); load(page, ['i18n.js', 'lib.js']);
+  page.run('markSeen()'); assert.equal(saved(storage).items[0].alone, null);
+});
+
+test('data of an earlier day does not take back a change that another tab found in later data', () => {
+  const later = {vnr: '111111', kind: 'estimate', date: '2026-12-05', from: '2027-01-31', to: '2027-03-01'}, storage = withStorage([item('111111')], [later]), page = makePage({page: 'x', storage}); load(page, ['i18n.js', 'lib.js']);
+  page.run('storeChanges').call(null, page.run(`new Map([['111111', followView('111111', ${JSON.stringify(shardOf([ev('111111')]))})]])`)); assert.deepEqual(saved(storage).pending, [later]);
+});
+
+test('two tabs with data of different builds do not answer each other without end', async () => {
+  const storage = withStorage([item('111111')], []), files = end => filesOf({'p/11.json': shardOf([ev('111111', {EndingDate: end})])});
+  const a = await myPage({storage, files: files('2027-01-31')}), b = await myPage({storage, files: files('2027-03-01')});
+  let writes = 0; const set = storage.setItem; storage.setItem = (k, v) => { writes++; set.call(storage, k, v); };
+  for (let i = 0; i < 5; i++) { a.fire('storage', {key: 'sr-follow-v1'}); await settle(); b.fire('storage', {key: 'sr-follow-v1'}); await settle(); }
+  assert.ok(writes < 2, `${writes} writes`); assert.equal(saved(storage).pending.length, 1);
+});
+
+test('after a failed check the next one asks for the files again', async () => {
+  let online = false; const page = makePage({page: 'x', storage: storageOf(), files: url => online ? filesOf()[url] : 'network'}); load(page, ['i18n.js', 'lib.js']);
+  const look = () => page.run("cache = globalThis.cache || new Map(); globalThis.cache = cache; loadFollowViews(['111111'], cache).then(m => m.get('111111'))");
+  assert.equal(await look(), null); online = true; assert.equal((await look()).found, true);
+});
+
+test('the later fields are filled in without a change, all changes of a package are kept, and seen makes them the saved state', () => {
+  const row = (leaves, gone = 0) => ['Panadol', '500 mg', 'x', 'x', 'N02BE01', leaves, gone, ''];
+  const storage = withStorage([item('111111'), item('222222', {alone: false, leaves: null, gone: false}), item('333333', {listed: false, end: null, alone: null, leaves: '2026-12-01', gone: false})], []);
+  const page = makePage({page: 'x', storage});
+  load(page, ['i18n.js', 'lib.js']);
+  const shard = {...shardOf([ev('111111', {impact: 'no_alternative'}), ev('222222', {impact: 'no_alternative', EndingDate: '2027-03-01'})]), packs: {'111111': row('2027-01-01'), '222222': row('2027-01-01'), '333333': row('2026-12-01', 1)}};
+  const views = page.run(`new Map(['111111','222222','333333'].map(v => [v, followView(v, ${JSON.stringify(shard)})]))`), store = () => page.run('storeChanges').call(null, views);
+  store();
+  assert.deepEqual(saved(storage).items[0], item('111111', {alone: true, leaves: '2027-01-01', gone: false}));
+  assert.deepEqual(saved(storage).items[1], item('222222', {alone: false, leaves: null, gone: false}), 'a change is not the saved state before it is seen');
+  assert.deepEqual(saved(storage).pending.map(p => p.vnr[0] + p.kind), ['2estimate', '2alone', '2leaves', '3gone']);
+  const text = storage.map.get(KEY); store(); assert.equal(storage.map.get(KEY), text);
+  page.run('markSeen()');
+  assert.deepEqual(saved(storage).items.slice(1), [item('222222', {end: '2027-03-01', seen: DAY1, alone: true, leaves: '2027-01-01', gone: false}), item('333333', {listed: false, end: null, seen: DAY1, alone: null, leaves: '2026-12-01', gone: true})]);
+  store(); assert.deepEqual(saved(storage).pending, []);
+});
+
+test('every change of the place on the list: entered, left, estimate changed, nothing', () => {
+  const page = makePage({page: 'x', storage: storageOf()});
+  load(page, ['i18n.js', 'lib.js']);
+  const change = (it, view) => plain(page.run(`followChanges(${JSON.stringify(it)}, ${JSON.stringify(view)})`))[0] || null;
   const view = (listed, end, found = true) => ({found, listed, end, date: DAY1, event: null});
   // listed false -> true
   assert.deepEqual(change(item('1'.repeat(6), {listed: false, end: null}), view(true, '2027-02-01')), {vnr: '111111', kind: 'entered', date: DAY1, from: null, to: '2027-02-01'});
@@ -202,7 +311,7 @@ test('storeChanges stores the comparison and leaves the saved state; markSeen up
   const before = JSON.parse(JSON.stringify(saved(storage).items));
   const r = page.run('storeChanges').call(null, views);
   assert.equal(r.ok, true);
-  assert.deepEqual(saved(storage).items, before, 'storeChanges must not change the saved state');
+  assert.deepEqual(saved(storage).items.map(({alone, ...x}) => x), before, 'storeChanges must not change the saved state');
   assert.deepEqual(saved(storage).pending.map(p => [p.vnr, p.kind]), [['111111', 'entered'], ['222222', 'left'], ['333333', 'estimate']]);
   // Running it again with the same answer writes nothing new.
   const text = storage.map.get(KEY);
@@ -220,7 +329,7 @@ test('storeChanges stores the comparison and leaves the saved state; markSeen up
   assert.deepEqual([by['111111'].listed, by['111111'].end, by['111111'].seen], [true, '2027-01-31', DAY1]);
   assert.deepEqual([by['222222'].listed, by['222222'].end], [false, null]);
   assert.deepEqual([by['333333'].listed, by['333333'].end], [true, '2027-03-01']);
-  assert.deepEqual(by['444444'], item('444444')); assert.deepEqual(by['555555'], item('555555'));
+  assert.deepEqual(by['444444'], item('444444', {alone: null})); assert.deepEqual(by['555555'], item('555555'));
   // Checking again against the same data finds nothing.
   page.run('storeChanges').call(null, views);
   assert.deepEqual(saved(storage).pending, []);
@@ -236,42 +345,104 @@ test('the page shows what changed and the status of each package, with the exact
   const storage = withStorage(SEED, []);
   const page = await myPage({storage, files: filesOf({'p/55.json': 'network'})});
   const text = textOf(page);
-  assert.match(text, /What changed/);
+  assert.match(text, /^News on 3 of your 5 medicines\nNot on the list does not mean that a pharmacy has it\.\n/);
   assert.match(text, /Alpha 10.mg.*Now on Fimea’s list \(capture of 1 Dec 2026\)/);
   assert.match(text, /Beta 10.mg.*No longer on Fimea’s list in the capture of 1 Dec 2026\./);
-  assert.equal(text.split('does not show if a pharmacy has a package').length - 1, 1, 'the limit is said once for all packages and changes');
+  assert.equal(text.split('Not on the list does not mean that a pharmacy has it').length - 1, 1, 'the limit is said once for all packages and changes');
   assert.doesNotMatch(text, /This does not show if the pharmacy has it\./);
   assert.match(text, /Gamma 10.mg.*Estimate changed from 31 Jan 2027 to 1 Mar 2027/);
   assert.match(text, /On Fimea’s shortage list/);
-  assert.match(text, /Not on Fimea’s shortage list in the capture of 1 Dec 2026\./);
+  assert.match(text, /No longer on Fimea’s list in the capture of 1 Dec 2026\. This does not show that supply has returned\./);
   assert.match(text, /Could not check now/);
   assert.match(text, /Saved on this device\. Clearing the browser data removes it\. Safari on iPhone can remove it after 7 days without a visit\./);
   assert.equal(buttonsWith(page, 'Mark as seen').length, 1);
-  assert.equal(buttonsWith(page, 'Unfollow').length, 5);
+  assert.equal(stops(page), 5);
   assert.equal(buttonsWith(page, 'Remove all').length, 1);
-  assert.equal(page.doc.roots.my.all(e => e.tagName === 'H2').length, 2);   // What changed, Followed packages
   // The unchecked package keeps its saved state and creates no change.
   const s = saved(storage);
   assert.equal(s.pending.length, 3);
   assert.deepEqual(s.items.find(x => x.vnr === '555555'), item('555555'));
   // The link of a card goes to the medicine page of the exact package.
-  assert.ok(page.doc.roots.my.all(e => e.tagName === 'A' && e.attrs.href === 'medicine.html?vnr=111111').length >= 1);
+  assert.equal(linksOf(page).filter(href => href === 'medicine.html?vnr=111111').length, 1);
 });
 
 test('the same page in Finnish uses the Finnish texts', async () => {
   const page = await myPage({storage: withStorage(SEED, []), files: filesOf(), language: 'fi'});
   const text = textOf(page);
-  assert.match(text, /Mikä muuttui/); assert.match(text, /Merkitse nähdyksi/); assert.match(text, /Lopeta seuranta/); assert.match(text, /Poista kaikki/);
-  assert.doesNotMatch(text, /What changed|Unfollow/);
+  assert.match(text, /^Uutta tietoa 3 lääkkeestä\n/); assert.match(text, /Merkitse nähdyksi/); assert.match(text, /Lopeta seuranta/); assert.match(text, /Poista kaikki/);
+  assert.doesNotMatch(text, /changed|Stop following/);
 });
 
-test('Mark as seen updates the saved state, clears the changes and hides "What changed"', async () => {
+test('a box shows the name, the pack size and one date on a band, and the changed packages come first', async () => {
+  const row = (name, leaves = '', left = 0, ends = '') => [name, '5 mg', '10 tablets', '10 tablettia', 'N02BE01', leaves, left, ends];
+  const events = [ev('111111', {name: 'On'}), ev('222211', {name: 'Moved', EndingDate: '2027-07-01'}), ev('333311', {name: 'Passed', EndingDate: '2026-11-30'}), ev('444411', {name: 'Unknown end', EndingDate: ''}), ev('555511', {name: 'Soon', Valid: 'E', UnavailableFrom: '2026-12-10'}),
+    ev('666611', {name: 'Both', impact: 'no_alternative'}), ev('777711', {name: 'Was', removed_on: '2026-11-30', last_seen: '2026-11-29'})];
+  const packs = {'666611': row('Both', '2027-01-01'), '888811': row('Leaves', '2027-01-01', 0, '2027-02-01'), '999911': row('Left', '2026-05-01', 2), '101011': row('Never')};
+  const off = {listed: false, end: null, alone: null}, known = {leaves: '2027-01-01', gone: false};
+  const seed = [item('111111'), item('222211'), item('333311', {end: '2026-11-30'}), item('444411', {end: null}), item('555511'), item('666611', {alone: true, ...known}), item('777711', off), item('888811', {...off, leaves: '2026-12-31', gone: false}),
+    item('999911', {...off, leaves: '2026-05-01', gone: true}), item('101011', {...off, leaves: null, gone: false}), item('121211')];
+  const page = await myPage({storage: withStorage(seed, []), files: filesOf({'p/11.json': {...shardOf(events), packs}})});
+  const part = (b, cls) => b.all(e => e.className === cls)[0].children.map(c => c.textContent.replace(/\u00a0/g, ' ')), look = vnr => { const b = boxOf(page, vnr); return [b.className.replace('my-box my-', ''), ...part(b, 'my-band')]; };
+  assert.deepEqual(boxesOf(page).map(b => b.attrs.id.slice(-6)), ['222211', '888811', '111111', '333311', '444411', '555511', '666611', '777711', '999911', '101011', '121211']);
+  assert.deepEqual(part(boxOf(page, '222211'), 'my-what'), ['New', 'Moved', '10 mg', '30 tablets']); assert.deepEqual(part(boxOf(page, '111111'), 'my-what'), ['On', '10 mg', '30 tablets']);
+  assert.deepEqual(['111111', '222211', '333311', '444411', '555511', '666611', '777711', '888811', '999911', '101011', '121211'].map(look), [
+    ['on', 'estimated end', '31 Jan'], ['on', 'estimated end', 'earlier date 31 Jan', '1 Jul 2027'], ['on', 'estimate has passed', '30 Nov'], ['on', 'estimated end', 'Not known'], ['soon', 'reported start', '10 Dec'], ['on', 'estimated end', '31 Jan'],
+    ['off', 'not on the list'], ['go', 'leaves the market', 'earlier date 31 Dec', '1 Jan'], ['go', 'left the market', '1 May 2026'], ['off', 'not on the list'], ['unknown', 'Not found in the archive']]);
+  // A package on the list that also leaves the market has both dates.
+  assert.deepEqual(part(boxOf(page, '666611'), 'my-what').slice(-1), ['leaves the market 1 Jan']);
+  const sheet = vnr => { boxOf(page, vnr).click(); return sheetOf(page).textContent; };
+  assert.match(sheet('666611'), /On Fimea’s shortage list\.No interchangeable package outside the list\./); assert.match(sheet('555511'), /On Fimea’s shortage list\.Company’s estimated end: 31 Jan 2027/);
+  assert.match(sheet('888811'), /From 1 Feb 2027, Fimea’s register has no package with this active ingredient on the market\. Ask your doctor or pharmacist in good time\./);
+  assert.match(sheet('999911'), /By Fimea’s register, no package with this active ingredient is on the market now\. If you use this medicine, ask your doctor or pharmacist\./);
+  assert.doesNotMatch(sheet('101011'), /register|active ingredient/);
+  // One box is open at a time, and a second tap closes it.
+  assert.deepEqual(boxesOf(page).filter(b => b.attrs['aria-expanded'] === 'true').map(b => b.attrs.id), ['my-box-101011']); assert.equal(page.doc.activeElement.attrs.id, 'my-box-101011');
+  boxOf(page, '101011').click(); assert.equal(sheetOf(page), undefined);
+});
+
+test('what has the focus keeps it when the data files arrive', async () => {
+  const page = await myPage({storage: withStorage([item('111111')], []), files: filesOf()});
+  for (const id of ['my-box-111111', 'my-stop-111111', 'my-page-111111']) {
+    if (id !== 'my-box-111111' && !page.run('opened')) boxOf(page, '111111').click();
+    page.doc.getElementById(id).focus(); const old = page.doc.activeElement; page.run('sync()');
+    assert.equal(page.doc.activeElement.attrs.id, id); assert.notEqual(page.doc.activeElement, old, 'the new element, not the one that was taken away');
+  }
+});
+
+test('a listed package whose date of leaving the market moved has the earlier date crossed out too', async () => {
+  const packs = {'111111': ['Alpha', '10 mg', '30 tablets', '30 tablettia', 'N02BE01', '2027-02-01', 0, '']}, storage = withStorage([item('111111', {alone: null, leaves: '2027-01-01', gone: false})], []);
+  const page = await myPage({storage, files: filesOf({'p/11.json': {...shardOf([ev('111111')]), packs}})}), goes = page.doc.roots.my.all(e => e.className === 'my-goes')[0];
+  assert.equal(goes.textContent.replace(/\u00a0/g, ' '), 'leaves the market earlier date 1 Jan 1 Feb'); assert.equal(goes.all(e => e.tagName === 'S').length, 1);
+});
+
+test('a crossed-out date is only the one that the saved change moved from', async () => {
+  // The data went back to the first date and that could not be saved: the box does not cross out the date that it shows.
+  const old = {vnr: '111111', kind: 'estimate', date: '2026-11-25', from: '2027-01-31', to: '2027-02-15'};
+  const page = await myPage({storage: withStorage([item('111111')], [old], {full: true}), files: filesOf()});
+  assert.equal(page.doc.roots.my.all(e => e.tagName === 'S').length, 0); assert.match(faceOf(page), /31.Jan/);
+});
+
+test('a name breaks after a slash, and a long word is smaller', async () => {
+  const page = await myPage({storage: withStorage([item('111111'), item('222211')], []), files: filesOf({'p/11.json': shardOf([ev('111111', {name: 'Efavirenz/Emtricitabine Mylan'}), ev('222211', {name: 'Burana'})])})});
+  const names = page.doc.roots.my.all(e => e.tagName === 'B');
+  assert.deepEqual(names.map(n => [n.className, n.textContent, n.all(e => e.tagName === 'WBR').length]), [['my-long', 'Efavirenz/Emtricitabine Mylan', 1], ['', 'Burana', 0]]);
+});
+
+test('a date is without its year only while it cannot be of another year', () => {
+  const page = makePage({page: 'x', storage: storageOf()});
+  load(page, ['i18n.js', 'lib.js']); page.run('todayUTC = () => Date.UTC(2026, 11, 23)');
+  const say = (lang, day) => page.run(`language = '${lang}'; nearDate('${day}')`).replace(/\u00a0/g, ' ');
+  assert.deepEqual(['2027-03-15', '2026-10-31', '2027-06-23', '2027-06-24', '2025-12-23', 'x'].map(d => say('en', d)), ['15 Mar', '31 Oct', '23 Jun', '24 Jun 2027', '23 Dec 2025', '—']);
+  assert.deepEqual(['2027-03-15', '2028-03-15'].map(d => say('fi', d)), ['15.3.', '15.3.2028']);
+});
+
+test('Mark as seen updates the saved state, clears the changes and gives the heading its name back', async () => {
   const storage = withStorage(SEED, []);
   const page = await myPage({storage, files: filesOf()});
   assert.equal(saved(storage).pending.length, 3);
   button(page, 'my-seen').click();
   assert.deepEqual(saved(storage).pending, []);
-  assert.doesNotMatch(textOf(page), /What changed/);
+  assert.match(textOf(page), /^My medicines\n/); assert.doesNotMatch(faceOf(page), /New|changed/); assert.equal(page.doc.activeElement.attrs.id, 'my-title');
   assert.equal(buttonsWith(page, 'Mark as seen').length, 0);
   assert.equal(saved(storage).items.find(x => x.vnr === '111111').listed, true);
   assert.equal(saved(storage).items.find(x => x.vnr === '111111').seen, DAY1);
@@ -280,14 +451,14 @@ test('Mark as seen updates the saved state, clears the changes and hides "What c
 test('Unfollow removes the package and its change; the last one gives the empty state', async () => {
   const storage = withStorage(SEED.slice(0, 3), []);
   const page = await myPage({storage, files: filesOf()});
-  const un = page.doc.roots.my.all(e => e.tagName === 'BUTTON' && /^Unfollow Alpha 10.mg$/.test(e.attrs['aria-label']))[0];
+  boxOf(page, '111111').click();
+  const un = page.doc.roots.my.all(e => e.tagName === 'BUTTON' && /^Stop following Alpha 10.mg$/.test(e.attrs['aria-label']))[0];
   assert.ok(un, 'the label names the package');
-  un.click();
+  un.click(); assert.equal(page.doc.activeElement.attrs.id, 'my-title');
   assert.deepEqual(saved(storage).items.map(x => x.vnr), ['222222', '333333']);
   assert.deepEqual(saved(storage).pending.map(x => x.vnr), ['222222', '333333']);
   assert.doesNotMatch(textOf(page), /Now on Fimea’s list/);
-  page.doc.roots.my.all(e => e.tagName === 'BUTTON' && e.textContent === 'Unfollow')[0].click();
-  page.doc.roots.my.all(e => e.tagName === 'BUTTON' && e.textContent === 'Unfollow')[0].click();
+  stopFollowing(page, '222222'); stopFollowing(page, '333333');
   assert.deepEqual(saved(storage), {v: 1, items: [], pending: []});
   assert.match(textOf(page), /You do not follow any package yet/);
   assert.equal(page.doc.activeElement.attrs.id, 'my-empty-title');
@@ -297,7 +468,7 @@ test('empty state explains how to follow, links to the home page and is not an e
   const page = await myPage({storage: storageOf(), files: filesOf()});
   const text = textOf(page);
   assert.match(text, /You do not follow any package yet/);
-  assert.match(text, /Search for your medicine on the home page/); assert.match(text, /Open the package/); assert.match(text, /Tap “Follow this package”/);
+  assert.match(text, /Search for your medicine on the home page/); assert.match(text, /Find the package that matches your box/); assert.match(text, /Tap “Follow”/);
   assert.ok(page.doc.roots.my.all(e => e.tagName === 'A' && e.attrs.href === 'index.html').length === 1);
   assert.equal(page.doc.roots.my.all(e => e.attrs.role === 'alert').length, 0);
   assert.doesNotMatch(text, /Could not|error|Error/);
@@ -336,7 +507,7 @@ test('a data file that is missing (404), has the wrong shape, or fails (network)
     assert.doesNotMatch(textOf(page), /On Fimea’s shortage list|Not on Fimea’s shortage list/, label);
     assert.equal(storage.map.get(KEY), before, `${label}: nothing written, the saved state and the earlier change are kept`);
     assert.match(textOf(page), /Package 111111/, label);
-    assert.equal(buttonsWith(page, 'Unfollow').length, 1, label);
+    assert.equal(stops(page), 1, label);
   }
 });
 
@@ -345,13 +516,13 @@ test('a package that is not in the archive says so and can still be unfollowed',
   const page = await myPage({storage, files: filesOf({'p/11.json': SHARD_FILES})});
   assert.match(textOf(page), /Not found in the archive/);
   assert.doesNotMatch(textOf(page), /Could not check now/);
-  assert.equal(page.doc.roots.my.all(e => e.tagName === 'A' && /medicine\.html/.test(e.attrs.href || '')).length, 0);
+  assert.deepEqual(linksOf(page), []);
   assert.equal(saved(storage).pending.length, 0);
   button(page, 'my-remove-all').click(); button(page, 'my-remove-yes').click();
   assert.equal(storage.map.has(KEY), false);
   const again = withStorage([item('777711')], []);
   const page2 = await myPage({storage: again, files: filesOf()});
-  buttonsWith(page2, 'Unfollow')[0].click();
+  stopFollowing(page2, '777711');
   assert.deepEqual(saved(again).items, []);
 });
 
@@ -404,7 +575,7 @@ test('a full storage shows a short message on the page and keeps the list', asyn
   const storage = withStorage(SEED.slice(0, 3), [], {full: true});
   const page = await myPage({storage, files: filesOf()});
   assert.equal(saved(storage).pending.length, 0, 'nothing could be written');
-  buttonsWith(page, 'Unfollow')[0].click();
+  stopFollowing(page, '111111');
   assert.match(textOf(page), /Could not save on this device/);
   assert.equal(saved(storage).items.length, 3);
   assert.equal(page.doc.roots.my.all(e => e.attrs.role === 'alert').length, 1);
@@ -418,19 +589,18 @@ test('names and companies from a data file are inserted as text: no element is c
   const storage = withStorage([item('111111', {listed: false, end: null}), item('333333', {end: '2027-01-31'})], []);
   const page = await myPage({storage, files: {'p/11.json': shard, 'p/33.json': shard, 'source.json': {snapshot_date: DAY1, generated_at: 'B1', source_metadata: {}}}});
   const root = page.doc.roots.my;
-  assert.ok(textOf(page).includes(hostile), 'the text is shown as text');
-  assert.ok(textOf(page).includes('<script>alert(2)</script>'));
-  assert.equal(root.all(e => ['IMG', 'SCRIPT', 'B'].includes(e.tagName)).length, 0, 'no element came from the data');
+  assert.ok(faceOf(page).includes(hostile), 'the text is shown as text');
+  boxOf(page, '111111').click();
+  assert.ok(faceOf(page).includes('<script>alert(2)</script>'));
+  assert.equal(root.all(e => ['IMG', 'SCRIPT'].includes(e.tagName)).length, 0, 'no element came from the data'); assert.equal(root.all(e => e.tagName === 'B').length, 2, 'one name for each box');
   assert.equal(root.all(e => e.tagName === 'SVG').length, 0);
-  // The only markup the page writes is the constant icon drawing.
-  assert.ok(page.doc.htmlWrites.length > 0 && page.doc.htmlWrites.every(h => h.startsWith('<svg class="uicon"') && !/onerror|<img|<script/.test(h)), page.doc.htmlWrites.join('\n'));
+  // The page writes no markup at all.
+  assert.deepEqual(page.doc.htmlWrites, []);
   // Attributes that carry data (link, label) are set as attributes, not as markup.
   const label = root.all(e => e.tagName === 'BUTTON' && e.attrs['aria-label'])[0].attrs['aria-label'];
   assert.ok(label.includes(hostile));
   // The code of the page never assigns data to innerHTML.
-  const source = read('my.js');
-  assert.equal(source.split('\n').filter(l => /\.innerHTML\s*=/.test(l)).length, 1);
-  assert.match(source, /n\.innerHTML = uiIcon\(name, 18\)/);
+  assert.doesNotMatch(read('my.js'), /innerHTML|insertAdjacentHTML|outerHTML/);
 });
 
 // ---- two tabs
@@ -439,16 +609,16 @@ test('another tab changing the list: the open page re-reads on the storage event
   const map = new Map([[KEY, stored([item('111111')], [])]]);
   const files = filesOf();
   const a = await myPage({storage: storageOf(map), files});
-  assert.equal(buttonsWith(a, 'Unfollow').length, 1);
+  assert.equal(stops(a), 1);
   // Tab B follows a second package and unfollows nothing.
   const b = makePage({page: 'x', storage: storageOf(map)});
   load(b, ['i18n.js', 'lib.js']);
   b.run(`updateFollow(({items, pending}) => ({items: items.concat(${JSON.stringify(item('333333', {end: '2027-01-31'}))}), pending}))`);
   a.fire('storage', {key: 'other'});
   await settle();
-  assert.equal(buttonsWith(a, 'Unfollow').length, 1, 'a change of another key is ignored');
+  assert.equal(stops(a), 1, 'a change of another key is ignored');
   a.fire('storage', {key: KEY}); await settle();
-  assert.equal(buttonsWith(a, 'Unfollow').length, 2);
+  assert.equal(stops(a), 2);
   assert.match(textOf(a), /Gamma/);
   assert.match(textOf(a), /Estimate changed from 31 Jan 2027 to 1 Mar 2027/);
   // Tab B removes everything; the window of tab A gets focus.
@@ -457,7 +627,7 @@ test('another tab changing the list: the open page re-reads on the storage event
   assert.match(textOf(a), /You do not follow any package yet/);
   // Storage cleared with storage.clear() fires an event with key null.
   map.set(KEY, stored([item('444444')], [])); a.fire('storage', {key: null}); await settle();
-  assert.equal(buttonsWith(a, 'Unfollow').length, 1);
+  assert.equal(stops(a), 1);
 });
 
 test('a write made while another tab changed the list does not lose that change (read, change, write)', () => {
@@ -500,18 +670,28 @@ test('Follow button: follow, following, unfollow; saves only the number and the 
   assert.equal(btn.textContent, 'Following'); assert.equal(btn.attrs['aria-pressed'], 'true'); assert.equal(link.hidden, false);
   const s = saved(storage);
   assert.equal(s.items.length, 1);
-  assert.deepEqual(Object.keys(s.items[0]).sort(), ['end', 'listed', 'seen', 'since', 'vnr']);
+  // The parts that the file does not tell (here the market) are left out, and filled in later without a change.
+  assert.deepEqual(Object.keys(s.items[0]).sort(), ['alone', 'end', 'listed', 'seen', 'since', 'vnr']);
   assert.deepEqual([s.items[0].vnr, s.items[0].listed, s.items[0].end, s.items[0].seen], ['111111', true, '2027-01-31', DAY1]);
   assert.ok(!storage.map.get(KEY).includes('Alpha') && !storage.map.get(KEY).includes('Company'), 'no name or text is stored');
   page.run('toggleFollow()');
   assert.equal(btn.textContent, 'Follow this package'); assert.equal(link.hidden, true);
   assert.deepEqual(saved(storage), {v: 1, items: [], pending: []});
+  const full = storageOf(), told = medicinePage(full, {...shardOf([ev('111111', {name: 'Alpha', impact: 'no_alternative'})]), packs: {'111111': ['Alpha', '', '', '', 'N05AH04', '2027-01-01', 0, '']}});
+  told.run('toggleFollow()');
+  const {since, ...first} = saved(full).items[0]; assert.deepEqual(first, {vnr: '111111', listed: true, end: '2027-01-31', seen: DAY1, alone: true, leaves: '2027-01-01', gone: false});
   // A package that left the list is followed as "not listed"; Finnish text.
   const gone = medicinePage(storageOf(), shardOf([ev('111111', {removed_on: '2026-11-30', last_seen: '2026-11-29'})]));
   gone.run('toggleFollow()');
   assert.deepEqual([saved(gone.ctx.localStorage).items[0].listed, saved(gone.ctx.localStorage).items[0].end], [false, null]);
   gone.run("language = 'fi'; syncFollow()");
   assert.equal(gone.doc.roots['follow-btn'].textContent, 'Seuraat');
+});
+
+test('Follow button: a package followed under another of its numbers is followed, and stops under all of them', () => {
+  const storage = withStorage([item('999999')], []), page = medicinePage(storage, shardOf([ev('111111', {package_vnr: '222222', package_aliases: ['111111', '999999']})]));
+  page.run('syncFollow()'); assert.equal(page.doc.roots['follow-btn'].textContent, 'Following');
+  page.run('toggleFollow()'); assert.deepEqual(saved(storage).items, []); page.run('toggleFollow()'); assert.deepEqual(saved(storage).items.map(x => x.vnr), ['111111']);
 });
 
 test('Follow button: disabled with a message when storage is blocked or full, and at 50 packages', () => {
@@ -638,11 +818,29 @@ test('the banned word scan fails on "available" and the other banned words, and 
   assert.equal(violates('unavailable', BANNED_EN), false);
 });
 
+test('the new kinds of change and a package that was never on the list have their own words, in both languages', async () => {
+  const row = (name, leaves, gone = 0) => [name, '500 mg', '30 tablets', '30 tablettia', 'N02BE01', leaves, gone, ''];
+  const file = {...shardOf([ev('111111', {name: 'Alpha', impact: 'no_alternative'}), ev('222211', {name: 'Beta', impact: 'substitute'})]), packs: {'111111': row('Alpha', '2027-02-01'), '222211': row('Beta', ''), '333311': row('Gamma', '2026-11-30', 1), '444411': row('Delta', '')}};
+  const market = {leaves: null, gone: false};
+  const seed = [item('111111', {alone: false, leaves: '2027-01-01', gone: false}), item('222211', {alone: true, leaves: '2027-01-01', gone: false}), item('333311', {listed: false, end: null, alone: null, ...market}), item('444411', {listed: false, end: null, alone: null, ...market})];
+  const show = async language => { const page = await myPage({storage: withStorage(seed, []), files: filesOf({'p/11.json': file}), language}); return [page, textOf(page).replace(/[\u00a0\u202f]/g, ' ')]; };
+  const [page, en] = await show('en'), [, fi] = await show('fi');
+  for (const text of ['In the capture of 1 Dec 2026, no interchangeable package is outside Fimea’s list any more.', 'Leaves the market on 1 Feb 2027 (earlier date: 1 Jan 2027)', 'In the capture of 1 Dec 2026, there is an interchangeable package outside Fimea’s list. This does not mean that a pharmacy has it.',
+    'Fimea’s register no longer has a date of leaving the market (it was 1 Jan 2027)', 'Left the market on 30 Nov 2026', 'Not on Fimea’s shortage list in the capture of 1 Dec 2026. This does not mean that a pharmacy has it.']) assert.ok(en.includes(text), text);
+  for (const text of ['Tilannekuvassa 1.12.2026 Fimean listan ulkopuolella ei ole enää vaihtokelpoista pakkausta.', 'Poistuu kaupasta 1.2.2027 (aiempi päivä: 1.1.2027)', 'Fimean rekisterissä ei ole enää päivää, jona pakkaus poistuu kaupasta (se oli 1.1.2027)', 'Poistui kaupasta 30.11.2026']) assert.ok(fi.includes(text), text);
+  for (const [text, list] of [[en, BANNED_EN], [fi, BANNED_FI]]) assert.equal(violates(text, list), false, text);
+  // Its name and pack size come from the register, and its link opens the page of the medicine.
+  assert.match(en, /Delta 500 mg.*30 tablets/); assert.deepEqual(linksOf(page).sort(), ['medicine.html?vnr=111111', 'medicine.html?vnr=222211', 'substance.html?atc=N02BE01&vnr=333311', 'substance.html?atc=N02BE01&vnr=444411']);
+  assert.doesNotMatch(en, /Not found in the archive/);
+});
+
 test('every text that says a followed package is off the list also says that this does not show that supply returned', () => {
   const page = makePage({page: 'x', storage: storageOf()});
   load(page, ['i18n.js', 'lib.js']);
   const line = {en: 'This does not show that supply has returned.', fi: 'Tämä ei osoita, että saatavuus on palautunut.'};
   for (const lang of ['en', 'fi']) for (const key of ['myOff', 'myChLeft']) assert.ok(page.run(`copy.${lang}.${key}('1 Dec 2026')`).endsWith(line[lang]), `${lang} ${key}`);
+  // A package that was never on the list, and another package that is off it: neither is a stock statement.
+  for (const key of ['myNever', 'myChOther']) { assert.match(page.run(`copy.en.${key}('1 Dec 2026')`), /This does not mean that a pharmacy has it\.$/); assert.match(page.run(`copy.fi.${key}('1.12.2026')`), /ei tarkoita, että (pakkausta|sitä) on apteekissa\.$/); }
 });
 
 test('everything the page prints, in both languages and every state, passes the scan', async () => {
@@ -692,7 +890,7 @@ test('1a. a 27 Nov file against a 30 Nov baseline is "could not check": no compa
   const before = storage.map.get(KEY);
   const page = await myPage({storage, files: base({'p/11.json': old})});
   assert.match(textOf(page), /Could not check now/);
-  assert.doesNotMatch(textOf(page), /Now on Fimea’s list|What changed|On Fimea’s shortage list/);
+  assert.doesNotMatch(textOf(page), /Now on Fimea’s list|changed|On Fimea’s shortage list/);
   assert.equal(storage.map.get(KEY), before);
   // The same file with a date that is not older than the baseline is compared (control).
   const same = oneShard([ev('111111', {name: 'Alpha'})], {snapshot_date: '2026-11-30'});
@@ -743,7 +941,7 @@ test('1c. a file of another build (generated_at differs) or no build at all give
     const before = storage.map.get(KEY);
     const page = await myPage({storage, files});
     assert.match(textOf(page), /Could not check now/, label);
-    assert.doesNotMatch(textOf(page), /What changed|Now on Fimea/, label);
+    assert.doesNotMatch(textOf(page), /changed|Now on Fimea/, label);
     assert.equal(storage.map.get(KEY), before, label);
   }
   // The home badge uses the same rule.
@@ -845,7 +1043,7 @@ test('4a. my.html shows the change for this visit, and says it could not be save
   const before = storage.map.get(KEY);
   const page = await myPage({storage, files: base({'p/11.json': shardOf([ev('111111', {name: 'Alpha'})])})});
   const text = textOf(page);
-  assert.match(text, /What changed/);
+  assert.match(text, /^News on your medicine\n/);
   assert.match(text, /Alpha 10.mg.*Now on Fimea’s list \(capture of 1 Dec 2026\)/);
   assert.match(text, /We could not save this on your device\. Open this page again to see it\./);
   assert.equal(buttonsWith(page, 'Mark as seen').length, 1);
@@ -938,7 +1136,8 @@ test('a change that another tab saved from newer data gets no sentence from the 
   // The notice came back and left again; a newer tab saved that change.
   storage.map.set(KEY, stored([item('011326', {seen: '2026-11-01', since: '2026-11-01'})], [{vnr: '011326', kind: 'left', date: '2026-12-13', from: '2027-01-31', to: null}]));
   page.run('saved = readFollow(); render()');
-  const changes = page.doc.roots.my.all(e => e.className === 'my-change').map(e => e.textContent).join(' ');
+  // The first line of the sheet after the pack size is the change.
+  const [changes] = inSheets(page, sheet => sheet.all(e => e.tagName === 'P' && !e.className)[0].textContent);
   assert.match(changes, /13 Dec 2026/);
   assert.doesNotMatch(changes, /estimated end date/);
 });

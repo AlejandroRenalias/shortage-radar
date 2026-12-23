@@ -72,14 +72,84 @@ test('a strength has one square for each package and its count, and opens for th
 
 test('a package has its estimate, its days on the list in words, and a link only when it has a page', () => {
   const html = draw(sample()), rows = html.split('<li').slice(1).map(r => '<li' + r.split('</li>')[0]);
-  assert.match(words(rows[0]), /^Ketipinor 100 tablets 31 Jan 2027 estimated end$/); assert.match(rows[0], /href="medicine\.html\?vnr=000001"/); assert.match(rows[0], /aria-label="on the list at least since 1 Dec 2026"/);
-  assert.match(words(rows[3]), /^Ketipinor 100 tablets leaves the market 1 Feb 2027 not on the list$/); assert.doesNotMatch(rows[3], /<a /); assert.match(rows[3], /aria-label="not on the list on these days"/);
+  assert.match(words(rows[0]), /^Ketipinor 100 tablets Follow estimated end 31 Jan 2027$/); assert.equal(html.match(/>Package and its estimated end</g).length, 2, 'said once for each strength with an estimate'); assert.match(rows[0], /href="medicine\.html\?vnr=000001"/); assert.match(rows[0], /aria-label="on the list at least since 1 Dec 2026"/);
+  assert.match(words(rows[3]), /^Ketipinor 100 tablets VNR 000004 leaves the market 1 Feb 2027 Follow not on the list$/); assert.doesNotMatch(rows[3], /<a /); assert.match(rows[3], /aria-label="not on the list on these days"/);
   // Also from a package that has had another number.
   const old = sample(); old.pages.N05AH04.forms[0].strengths[1].packs[1].old = ['999999'];
   assert.deepEqual([...draw(old, {vnr: '999999'}).matchAll(/<details[^>]*>/g)].map(m => / open/.test(m[0])), [false, true, false]);
   assert.match(rows[4], /aria-label="on the list on 5 Dec 2026"/); assert.match(rows[4], /<rect class="sp-now" x="181\.8" y="0" width="772\.7"/);
-  assert.match(words(rows[5]), /10 Jan 2027 reported start$/); assert.match(rows[5], /class="sp-soon"/);
-  assert.match(words(draw(sample({forms: [{fi: 'x', en: 'X', strengths: [{strength: '1 mg', packs: [listed('000001', {end: '2026-12-01'}), listed('000002', {end: ''})]}]}]}))), /1 Dec 2026 estimate has passed .* Not known estimated end/i);
+  assert.match(words(rows[5]), /reported start 10 Jan 2027$/); assert.match(rows[5], /class="sp-soon"/);
+  assert.match(words(draw(sample({forms: [{fi: 'x', en: 'X', strengths: [{strength: '1 mg', packs: [listed('000001', {end: '2026-12-01'}), listed('000002', {end: ''})]}]}]}))), /1 Dec 2026 estimate has passed .* estimated end Not known/i);
+});
+
+test('the date before is crossed out, and the older ones open with a tap', () => {
+  const show = (was, lang) => draw(sample({forms: [{fi: 'x', en: 'X', strengths: [{strength: '1 mg', packs: [listed('000001', {was})]}]}]}), {lang}), row = html => html.match(/<p class="sp-date">.*?<\/p>/)[0];
+  assert.match(words(row(show(['2026-12-31']))), /^earlier date 31 Dec estimated end 31 Jan 2027$/); assert.doesNotMatch(row(show(['2026-12-31'])), /<button/);
+  const three = row(show(['2025-10-31', '2026-11-30', '2026-12-31']));
+  assert.match(three, /<span class="sp-older" hidden><s>.*31 Oct 2025<\/s> <s>.*30.Nov<\/s> <\/span><s>.*31.Dec<\/s>/); assert.match(three, /<button type="button" class="sp-moved" aria-expanded="false" data-n="3">moved 3 times<\/button>/);
+  assert.match(words(row(show(['2026-11-30', '2026-12-31'], 'fi'))), /^siirtynyt 2 kertaa .* 31\.12\. arvioitu päättyminen 31\.1\.2027$/);
+  assert.match(words(show(['2026-12-31'])), /Red: on the shortage list\. Lines and moved dates: since 1 Dec 2026\./);
+  // Only an ongoing shortage with an estimate has them, each a date.
+  for (const more of [{was: []}, {was: ['x']}, {was: '2026-12-31'}, {was: ['2026-12-31'], end: ''}, {was: ['2026-12-31'], on: 2, runs: [0, 3, 2]}]) { const file = sample(); Object.assign(file.pages.N05AH04.forms[0].strengths[0].packs[0], more); assert.equal(valid(file), false, JSON.stringify(more)); }
+});
+
+// A page with one strength of two packages, as sbSync and sbFollowTap see it.
+function followPage({items = [], shard, storage = {}}) {
+  const e = env(), store = new Map([['sr-follow-v1', JSON.stringify({v: 1, items, pending: []})]]), button = (vnrs, name) => ({dataset: {vnrs, name}, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }});
+  const buttons = [button('000001 999999', 'Ketipinor, 100 tablets'), button('000002', 'Seroquel, 60 tablets')], lines = [{innerHTML: ''}, {innerHTML: ''}, {innerHTML: ''}], strength = {querySelectorAll: q => q === '.sp-say' ? lines : buttons};
+  const say = {get innerHTML() { return lines.map(x => x.innerHTML).join(''); }};
+  e.localStorage = {getItem: k => { if (storage.blocked) throw new Error('blocked'); return store.get(k) ?? null; }, setItem: (k, v) => { if (storage.full) throw new Error('full'); store.set(k, v); }};
+  e.document.getElementById = id => id === 'substance' ? {querySelectorAll: q => q === '.sp-follow' ? buttons : [strength]} : null;
+  e.requests = []; e.fetch = url => { e.requests.push(url); const body = url === 'source.json' ? {generated_at: 'B1'} : shard; return Promise.resolve({ok: !!body, status: body ? 200 : 404, json: () => Promise.resolve(body)}); };
+  return {e, buttons, lines, say, saved: () => JSON.parse(store.get('sr-follow-v1')), sync: () => vm.runInContext('sbSync()', e), tap: vnrs => vm.runInContext(`Promise.resolve(sbFollowTap(${JSON.stringify(vnrs)}))`, e)};
+}
+const PACKS = {v: 1, snapshot_date: '2026-12-22', generated_at: 'B1', events: [], packs: {'000001': ['Ketipinor', '25 mg', '100 tablets', '100 tablettia', 'N05AH04', '', 0, '']}};
+
+test('a package is followed from its row, also one that was never on the list, and a second tap stops', async () => {
+  const p = followPage({shard: PACKS});
+  p.sync(); assert.deepEqual(p.buttons.map(b => [b.textContent, b.attrs['aria-pressed'], b.attrs['aria-label']]), [['Follow', 'false', 'Follow: Ketipinor, 100 tablets'], ['Follow', 'false', 'Follow: Seroquel, 60 tablets']]); assert.equal(p.say.innerHTML, '');
+  assert.deepEqual(p.e.requests, [], 'nothing is loaded before a tap');
+  await p.tap(['000001', '999999']);
+  const [{since, ...item}] = p.saved().items; assert.deepEqual(item, {vnr: '000001', listed: false, end: null, seen: '2026-12-22', alone: null, leaves: null, gone: false});
+  assert.deepEqual(p.e.requests.sort(), ['p/01.json', 'source.json']);
+  assert.deepEqual(p.buttons.map(b => [b.textContent, b.attrs['aria-pressed']]), [['Following', 'true'], ['Follow', 'false']]); assert.match(p.say.innerHTML, /^<a href="my\.html">My medicines<\/a> Saved in this browser, no account\./);
+  await p.tap(['000001', '999999']); assert.deepEqual(p.saved().items, []); assert.equal(p.say.innerHTML, '');
+  // One that is followed by its earlier number is the same package.
+  const old = followPage({items: [{...item, since, vnr: '999999'}]}); old.sync(); assert.equal(old.buttons[0].textContent, 'Following'); await old.tap(['000001', '999999']); assert.deepEqual(old.saved().items, []);
+});
+
+test('a tap that cannot follow says why, and saves nothing', async () => {
+  for (const [shard, why] of [[undefined, /could not be checked/], [{...PACKS, generated_at: 'B0'}, /could not be checked/], [{...PACKS, packs: {}}, /could not be checked/]]) {
+    const p = followPage({shard}); await p.tap(['000001']); assert.deepEqual(p.saved().items, []); assert.match(p.say.innerHTML, why); assert.equal(p.buttons[0].textContent, 'Follow');
+  }
+  const full = followPage({shard: PACKS, storage: {full: true}}); await full.tap(['000001']); assert.match(full.say.innerHTML, /Could not save on this device/);
+  const fifty = Array.from({length: 50}, (_, i) => ({vnr: String(200000 + i), listed: false, end: null, seen: '2026-12-01', since: '2026-12-01'}));
+  const limit = followPage({shard: PACKS, items: fifty}); await limit.tap(['000001']); assert.match(limit.say.innerHTML, /up to 50 packages/); assert.equal(limit.saved().items.length, 50);
+  const blocked = followPage({shard: PACKS, storage: {blocked: true}}); blocked.sync(); assert.ok(blocked.buttons.every(b => b.disabled)); assert.match(blocked.say.innerHTML, /does not let the site save a list/);
+});
+
+test('a second tap while the file loads does not undo the first, and nothing else can', async () => {
+  const p = followPage({shard: PACKS}); let arrive; const now = p.e.fetch, wait = new Promise(r => { arrive = r; }); p.e.fetch = url => wait.then(() => now(url));
+  const first = p.tap(['000001', '999999']); assert.deepEqual(p.buttons.map(b => b.attrs['aria-busy']), ['true', 'false']);
+  const other = p.tap(['000002']), again = p.tap(['000001', '999999']); assert.deepEqual(p.buttons.map(b => b.attrs['aria-busy']), ['true', 'true']);
+  arrive(); await Promise.all([first, other, again]); assert.deepEqual(p.saved().items.map(x => x.vnr), ['000001']); assert.deepEqual(p.buttons.map(b => b.attrs['aria-busy']), ['false', 'false']);
+});
+
+test('the line about following stands in the row that was tapped, else under the rows', async () => {
+  const where = p => p.lines.map(x => x.innerHTML !== ''), p = followPage({shard: PACKS});
+  await p.tap(['000001', '999999']); assert.deepEqual(where(p), [true, false, false]);
+  await p.tap(['000002']); assert.deepEqual(where(p), [false, true, false]); assert.match(p.lines[1].innerHTML, /could not be checked/);
+  const later = followPage({shard: PACKS, items: p.saved().items}); later.sync(); assert.deepEqual(where(later), [false, false, true]);
+});
+
+test('a tap after a failed one asks again', async () => {
+  const p = followPage({shard: PACKS}), online = p.e.fetch; p.e.fetch = () => Promise.reject(new Error('offline'));
+  await p.tap(['000001']); assert.deepEqual(p.saved().items, []); p.e.fetch = online; await p.tap(['000001']); assert.equal(p.saved().items.length, 1);
+});
+
+test('packages with the same name and pack size are told apart by the number on the box', () => {
+  const html = draw(sample({forms: [{fi: 'x', en: 'X', strengths: [{strength: '1 mg', packs: [listed('000001'), listed('000002'), listed('000003', {name: 'Other'})]}, {strength: '2 mg', packs: [listed('000004')]}]}]}));
+  assert.deepEqual(html.match(/VNR \d{6}(?=<)/g), ['VNR 000001', 'VNR 000002']); assert.deepEqual(html.match(/data-name="[^"]*"/g), ['Ketipinor, 100 tablets, VNR 000001', 'Ketipinor, 100 tablets, VNR 000002', 'Other, 100 tablets', 'Ketipinor, 100 tablets'].map(x => `data-name="${x}"`));
 });
 
 test('the days on the list are said as they were seen', () => {

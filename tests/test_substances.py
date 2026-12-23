@@ -13,7 +13,7 @@ import substances
 from form_names import ENGLISH, english_form
 from pages import PAGES, render_pages
 from slices import package_shards
-from substances import brand, build_pages, differences, publish_pages, search_codes, shard_name
+from substances import brand, build_pages, differences, follow_rows, publish_pages, search_codes, shard_name
 from triage import market_state, medicine_name, none_left_since
 
 DAY = '2026-12-22'
@@ -75,6 +75,19 @@ def test_a_package_on_the_list_has_its_dates_and_days_and_comes_first():
     # A notice with an old number counts for the package that has it now.
     assert b == {'vnr': '000002', 'name': 'B', 'label': ['100 tablets', '100 tablettia'], 'runs': [0, 1, 1, 2, 3, 1], 'old': ['999999'], 'page': 1, 'on': 1, 'start': '2026-12-01', 'end': '2027-01-31'}
     assert (c['on'], c['end'], c['runs']) == (2, '', [2, 3, 2]) and 'page' not in c and 'on' not in a and a['runs'] == []
+
+
+def test_the_earlier_estimates_are_those_seen_to_move_in_the_days_of_the_lines():
+    moves = [{'seen': '2026-09-01', 'date': '2026-10-31'}, {'seen': '2026-12-20', 'date': '2026-11-30'}, {'seen': '2026-12-21', 'date': '2026-12-31'}, {'seen': DAY, 'date': '2027-01-31'}]
+    row = lambda *captures, **change: made({'000001': pack()}, *captures, [notice('000001', **change)])[0]['N05AH04']['forms'][0]['strengths'][0]['packs'][0].get('was')
+    # The lines begin on 20 December: the move seen on that day was somewhere before it.
+    assert row([], [], end_changes=moves) == ['2026-11-30', '2026-12-31'] and row([], end_changes=moves) == ['2026-12-31']
+    assert row([], [], end_changes=moves[3:]) is None and row([], []) is None
+    # A date that comes back counts each time; one that was only missing for a while did not move.
+    assert row([], [], end_changes=[moves[0], moves[2], dict(moves[3], date='2026-10-31')]) == ['2026-10-31', '2026-12-31']
+    assert row([], [], end_changes=[moves[0], dict(moves[2], date=''), dict(moves[3], date='2026-10-31')]) is None
+    # The dates are of an ongoing shortage with an estimate.
+    assert row([], [], end_changes=moves, EndingDate='') is None and row([], [], state='E', end_changes=moves) is None
 
 
 # ---- The market
@@ -254,6 +267,30 @@ def test_a_name_opens_the_largest_page_and_a_substance_one_where_it_is_alone():
 def test_the_file_of_a_package_has_the_code_of_its_page():
     shards = package_shards([], {}, substance={'100001': 'N05AH04'})
     assert shards['01']['substance'] == {'100001': 'N05AH04'} and shards['02']['substance'] == {} and package_shards([], {})['01']['substance'] == {}
+
+
+def test_my_medicines_gets_a_row_of_every_package_also_under_an_earlier_number():
+    register = {'000001': pack('2027-01-01', name='A', old=['999999']), '000002': pack('2026-12-01', name='B', strength='50 mg')}
+    rows = follow_rows(made(register)[0], register, DAY)
+    assert rows == {'000001': ['A', '25 mg', '100 tablets', '100 tablettia', 'N05AH04', '2027-01-01', 0, '2027-01-01'], '999999': rows['000001'], '000002': ['B', '50 mg', '100 tablets', '100 tablettia', 'N05AH04', '2026-12-01', 1, '2027-01-01']}
+    # Off the market and still on the list.
+    assert follow_rows(made(register, [notice('000002')])[0], register, DAY)['000002'][5:] == ['2026-12-01', 1, '2027-01-01']
+    # The day from which there is no package of the medicine is told while it is to come. After it the number says so, and nothing is said while another package stays.
+    assert follow_rows(made({'000002': register['000002']})[0], {'000002': register['000002']}, DAY)['000002'][5:] == ['2026-12-01', 2, '']
+    assert follow_rows(made(dict(register, **{'000003': pack()}))[0], dict(register, **{'000003': pack()}), DAY)['000001'][5:] == ['2027-01-01', 0, '']
+    # What the register does not settle is None: a date that passed with the flag still on, as in a copy of the register from before the date, a flag that is off without a date, and
+    # records that differ. A package keeps its row then, also without a page.
+    lone = lambda p: follow_rows({}, {'000001': p}, DAY)
+    assert lone(pack('2026-12-21', '1'))['000001'][5:] == ['', None, ''] == lone(pack('', '0'))['000001'][5:]
+    torn = pack(); torn['records'] = torn['records'] + [dict(torn['records'][0], exit='2027-01-01')]
+    assert lone(torn)['000001'][5:] == ['', None, ''] and lone(pack())['000001'][5:] == ['', 0, '']
+    listed = {'000001': pack('2026-12-21', '1')}
+    assert follow_rows(made(listed, [notice('000001')])[0], listed, DAY)['000001'][5:] == ['', None, '']
+    # One that left before packages could be followed has a row only while its page shows it; one that left later keeps its row.
+    assert lone(pack('2025-12-01')) == {} and follow_rows(made({'000001': pack('2026-05-01')})[0], {'000001': pack('2026-05-01')}, DAY)['000001'][5:] == ['2026-05-01', 2, '']
+    assert follow_rows({}, {'000001': pack('2026-12-31', '0')}, '2028-02-01')['000001'][5:] == ['2026-12-31', 1, '']
+    assert lone(pack(human=False)) == {} and follow_rows({}, {'#1': pack()}, DAY) == {}
+    assert package_shards([], {}, packs=rows)['01']['packs'] == {'000001': rows['000001']} and package_shards([], {})['01']['packs'] == {}
 
 
 # ---- The published files

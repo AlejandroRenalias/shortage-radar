@@ -17,6 +17,8 @@ An ATC code can be of several medicines ("timolol, combinations"). Then the firs
 `ends` is the day on which the last of these packages leaves, given only when every one of them has a date and no other register package that shares the
 substance can be on the market after it (leaving.others_stay).
 
+`was` has the earlier estimated ends of an ongoing shortage (`moved_ends`), counted over the days of the lines.
+
 The page reads `a/<first three characters of the code>.json`. The files are checked against the published current.json, read back from disk; any difference
 withholds them all, and the search then has no links to them. The build never fails because of this module.
 """
@@ -33,6 +35,8 @@ from triage import exit_date, one_per_vnr
 
 V = 1
 GONE_DAYS = 365
+# The first day a package that was never on the list could be followed (My medicines).
+FOLLOWED_FROM = '2026-12-23'
 MIN_CODES = 500
 SAME_START = 5
 # A heading names this many substances in this many characters; above it, a section has the trade names.
@@ -135,6 +139,16 @@ def group_names(groups, packs, names):
     return texts
 
 
+def moved_ends(notice, first):
+    """The earlier estimated ends of a notice, the oldest first: one for each move that was seen after `first`, the first day of the lines. A move seen on that day was somewhere in the gap
+    before it."""
+    changes = []
+    for change in notice.get('end_changes', []):
+        if change['date'] and (not changes or change['date'] != changes[-1]['date']):
+            changes.append(change)
+    return [before['date'] for before, after in zip(changes, changes[1:]) if after['seen'] > first]
+
+
 def build_pages(snapshots, register_packs, notices, known, since, day):
     """(the days of the lines, {ATC code: page}). `notices`: the current notices as current.json has them; `known`: numbers that have a package page; `since`:
     triage.none_left_since; `day`: the day the register is read for."""
@@ -193,6 +207,9 @@ def build_pages(snapshots, register_packs, notices, known, since, day):
                 out['page'] = 1
             if notice:
                 out['on'], out['start'], out['end'] = STATUS[notice['Valid']], notice.get('UnavailableFrom') or '', notice.get('EndingDate') or ''
+                was = moved_ends(notice, captures[0][0]) if out['on'] == 1 and out['end'] else []
+                if was:
+                    out['was'] = was
             gone_on = exit_date(pack['records']) if vnr in left else leaves[vnr]
             if gone_on:
                 out['leaves'] = gone_on
@@ -313,6 +330,29 @@ def search_codes(pages, register_packs):
     return {'codes': sorted(pages), 'names': {name: largest(codes, pages) for name, codes in trade.items()}, 'substances': substances, 'packages': packages}
 
 
+def follow_rows(pages, register_packs, day):
+    """{number: [name, strength, pack size in English, in Finnish, ATC code, date of leaving the market or '', left, ends]} of every package for people that can be followed or could be
+    since FOLLOWED_FROM, also under its earlier numbers: what My medicines needs of a package that was never on the list. `left` is 1 when it has left, and 2 when no package of the
+    medicine is on the market any more. It is None while the register does not settle it: a date that has passed with the market flag still on (as in a register copy from before the
+    date), a flag that is off without a date, or records that differ. `ends` is the day from which no package is on the market, while that is still to come, else ''."""
+    ended = {code for code, page in pages.items() if 'ends' in page and all('left' in p for p in packs_of(page))}
+    rows = {}
+    for vnr, pack in register_packs.items():
+        code = one(p['atc'] for p in pack['products'])
+        if vnr.startswith('#') or not code or not all(p['human'] for p in pack['products']):
+            continue
+        state, on = exit_state(pack, day)
+        page = pages.get(code, {'forms': []})
+        if state == 'left' and on < FOLLOWED_FROM and not any(p['vnr'] == vnr for p in packs_of(page) + page.get('gone', [])):
+            continue
+        settled = state or not any(r['exit'] for r in pack['records']) and one(r['market'] for r in pack['records']) == '1'
+        label = one((p['label']['en'], p['label']['fi']) for p in pack['products']) or ('', '')
+        rows[vnr] = [' / '.join(sorted({clean(p['name']) for p in pack['products']})), one(clean(p['strength']) for p in pack['products']), *label, code, on if state else '',
+                     None if not settled else 0 if state != 'left' else 2 if code in ended else 1, '' if code in ended else page.get('ends', '')]
+    rows.update({number: rows[vnr] for number, vnr in owners(register_packs).items() if vnr in rows})
+    return rows
+
+
 def differences(days, pages, meta, current, register_packs):
     """Reason codes (empty when the pages agree) against current.json: the same packages for people on the list, with the same status and dates."""
     why = []
@@ -359,7 +399,7 @@ def publish_pages(site, snapshots, meta, register_packs, notices, known, since, 
             unnamed = sorted({f['fi'] for page in pages.values() for f in page['forms'] if f['fi'] and not f['en']})
             if unnamed:
                 print(f'forms with no English name in form_names.py: {ascii(", ".join(unnamed))}')
-            return codes
+            return dict(codes, rows=follow_rows(pages, register_packs, day))
     except Exception as error:
         why = ['error']
         print(f'::warning::Medicine pages by substance, error: {type(error).__name__}: {ascii(str(error))}')

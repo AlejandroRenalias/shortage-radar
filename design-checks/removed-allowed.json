@@ -646,5 +646,53 @@
     "kind": "warning",
     "text": "Ensimmäisessä luettelossa ovat ryhmät, joissa mikään muu pakkaus ei ole samaan aikaan kaupan ja poissa saatavuushäiriölistalta. Aiempi päivä lasketaan vain, jos seuraava kopio kertoo saman. Uusimmasta päivästä sitä ei vielä tiedetä. Ryhmät ja kaupanolon päivämäärät ovat tämän päivän tietoja.",
     "reason": "The first list is now a box at the top without a number of its own. The rule is the same."
+  },
+  {
+    "page": "my.html*",
+    "kind": "button",
+    "text": "Unfollow *",
+    "reason": "A followed package is a box now, and its actions are in the sheet that a tap on the box opens. The button is there as \"Stop following\"."
+  },
+  {
+    "page": "my.html*",
+    "kind": "button",
+    "text": "Lopeta seuranta: *",
+    "reason": "A followed package is a box now, and its actions are in the sheet that a tap on the box opens. The button is there as \"Lopeta seuranta\"."
+  },
+  {
+    "page": "my.html*",
+    "kind": "warning",
+    "text": "The list does not show if a pharmacy has a package.",
+    "reason": "My medicines shows boxes that say \"not on the list\", so the note under its heading is the one of the medicine page: \"Not on the list does not mean that a pharmacy has it.\""
+  },
+  {
+    "page": "my.html*",
+    "kind": "warning",
+    "text": "Lista ei kerro, onko pakkausta apteekissa.",
+    "reason": "My medicines shows boxes that say \"not on the list\", so the note under its heading is the one of the medicine page: \"Listalta puuttuvaa pakkausta ei välttämättä ole apteekissa.\""
+  },
+  {
+    "page": "my.html*",
+    "kind": "warning",
+    "text": "Not on Fimea’s shortage list in the capture of * This does not show that supply has returned.",
+    "reason": "The state of a followed package in words. It is in the sheet that a tap on the box opens. The note under the heading, that a package off the list may still not be in a pharmacy, stands open."
+  },
+  {
+    "page": "my.html*",
+    "kind": "warning",
+    "text": "*No longer on Fimea’s list in the capture of * This does not show that supply has returned.*",
+    "reason": "The change of a followed package in words. It is in the sheet that a tap on the box opens. The note under the heading, that a package off the list may still not be in a pharmacy, stands open."
+  },
+  {
+    "page": "my.html*",
+    "kind": "warning",
+    "text": "Dates are estimates that the companies report. They are not a promise.",
+    "reason": "The note stands under boxes that can also have dates of leaving the market from the register, so it names the dates that are estimates: \"Estimated ends are what the companies report. They are not a promise.\""
+  },
+  {
+    "page": "my.html*",
+    "kind": "warning",
+    "text": "Päivät ovat yritysten ilmoittamia arvioita. Ne eivät ole lupaus.",
+    "reason": "The note stands under boxes that can also have dates of leaving the market from the register, so it names the dates that are estimates: \"Arvioidut päättymispäivät ovat yritysten ilmoittamia. Ne eivät ole lupaus.\""
   }
 ]

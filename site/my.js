@@ -1,9 +1,10 @@
 // My medicines: the packages the visitor follows on this device (the "Follow" code in lib.js) and what changed on Fimea's list since the visitor last looked.
 // Nothing leaves the device: the list is in localStorage and the only requests are the page's own data files (p/NN.json, the same files and the same rule as the medicine page).
-// Every text that comes from a data file is put in with textContent / createTextNode, never as markup. The only innerHTML is the constant icon drawing (uiIcon).
+// Each package is a box with its date on a coloured band; a tap opens what changed and what else is known. Every text that comes from a data file is put in with textContent /
+// createTextNode, never as markup.
 let saved = {status: 'ok', items: [], pending: []};   // what is saved on this device: {status: 'ok' | 'corrupt' | 'blocked', items, pending}
 let views = new Map();                                // vnr -> what its data file says now (view), or null (could not check); a vnr that is not in the map is still loading
-let asking = false, failed = false, focusId = '', shownKey = '', run = 0;
+let asking = false, failed = false, focusId = '', shownKey = '', run = 0, opened = '';   // opened: the number of the package whose box is open
 let memory = null, unsaved = false;                  // changes found in this visit that could not be saved: shown anyway (memory), with a line saying so
 const viewCache = new Map();
 
@@ -13,7 +14,6 @@ function node(tag, cls, ...kids) {
   for (const kid of kids) if (kid !== null && kid !== undefined && kid !== false && kid !== '') n.appendChild(typeof kid === 'string' ? document.createTextNode(kid) : kid);
   return n;
 }
-function icon(name) { const n = node('span', 'my-icon'); n.setAttribute('aria-hidden', 'true'); n.innerHTML = uiIcon(name, 18); return n; }
 function control(label, cls, id, onClick) {
   const b = node('button', cls, label);
   b.setAttribute('type', 'button');
@@ -29,63 +29,87 @@ function link(href, text, cls) { const a = node('a', cls, text); a.setAttribute(
 const viewOf = vnr => { if (!views.has(vnr)) return undefined; const item = saved.items.find(x => x.vnr === vnr), v = views.get(vnr); return item ? fwFresh(item, v) : v; };
 const shownPending = () => memory || saved.pending;
 const eventOf = vnr => { const v = viewOf(vnr); return v && v.found ? v.event : null; };
-const nameOf = vnr => { const e = eventOf(vnr); return (e && nameWithStrength(e)) || (e && e.name) || copy[language].myPackage(vnr); };
+// The register's row of a package that was never on the list (followPack in lib.js), in the fields of a notice.
+const packOf = vnr => { const v = viewOf(vnr); return v && v.pack ? {name: v.pack.name, strength: v.pack.strength, pack_label: v.pack.label, atc: v.pack.atc} : null; };
+const factsOf = vnr => eventOf(vnr) || packOf(vnr);
+const nameOf = vnr => { const e = factsOf(vnr); return (e && nameWithStrength(e)) || (e && e.name) || copy[language].myPackage(vnr); };
 const endText = d => d ? dateText(d) : copy[language].myNoEstimate;
 
 // Read from the data file of this visit, so only a package that is not listed now has it. `date` is the data date of the change or the card:
 // a change that another tab saved from newer data gets no sentence from the older notice of this visit.
-const leftEnd = (vnr, date) => { const v = viewOf(vnr); return v && v.found && !v.listed && v.date === date ? endDateText(v.event) : ''; };
+const leftEnd = (vnr, date) => { const v = viewOf(vnr); return v && v.found && v.event && !v.listed && v.date === date ? endDateText(v.event) : ''; };
 function changeText(p) {
-  const t = copy[language];
-  return p.kind === 'entered' ? t.myChEntered(dateText(p.date)) : p.kind === 'left' ? [t.myChLeft(dateText(p.date)), leftEnd(p.vnr, p.date)].filter(Boolean).join(' ') : t.myChEstimate(endText(p.from), endText(p.to));
+  const t = copy[language], day = dateText(p.date), or = d => d ? dateText(d) : '';
+  return {entered: () => t.myChEntered(day), left: () => [t.myChLeft(day), leftEnd(p.vnr, p.date)].filter(Boolean).join(' '), estimate: () => t.myChEstimate(endText(p.from), endText(p.to)),
+    alone: () => t.myChAlone(day), other: () => t.myChOther(day), leaves: () => t.myChLeaves(or(p.from), or(p.to)), gone: () => t.myGone(or(p.to))}[p.kind]();
 }
-function changesSection() {
+const pendingOf = vnr => shownPending().filter(p => p.vnr === vnr);
+// The date that the visitor saw before `date`, when the saved change of that kind is the one to `date`; and how it is shown.
+const before = (vnr, kind, date) => (pendingOf(vnr).find(p => p.kind === kind && p.to === date) || {}).from;
+const struck = date => date ? node('s', '', node('span', 'sr-only', `${copy[language].sbEarlier} `), shownDate(date)) : null;
+// The band of a box: [colour, words, the date, the date that the visitor saw before it]. Red: on the list. Black: the date of leaving the market of a package that is not on the list.
+function band(vnr) {
+  const t = copy[language], v = viewOf(vnr);
+  if (!v || !v.found) return ['unknown', v === undefined ? t.myLoading : v === null ? t.myUnchecked : t.myNotFound];
+  if (v.listed && statusOf(v.event) === 'soon') return ['soon', t.sbStarts, v.event.UnavailableFrom];
+  if (v.listed) return ['on', v.end && parsedDate(v.end).valueOf() < todayUTC() ? t.sbPassed : t.sbEnd, v.end || t.notKnown, before(vnr, 'estimate', v.end)];
+  return v.leaves ? ['go', v.gone ? t.myLeft : t.myLeaves, v.leaves, before(vnr, 'leaves', v.leaves)] : ['off', t.sbNot];
+}
+// The name, what the name does not say yet of the strength (nameWithStrength), and the pack size.
+function nameParts(vnr) { const e = factsOf(vnr), all = nameOf(vnr), name = (e && e.name) || all; return [name, all.startsWith(name) ? all.slice(name.length).trim() : '', e ? packText(e) : '']; }
+// A name may break after a slash, as in nameHtml (lib.js). A word that would not fit the box at the normal size is a little smaller.
+const nameNode = name => node('b', /[^\s/-]{12}/.test(name) ? 'my-long' : '', ...name.split(/(?<=\/)/).flatMap((x, i) => i ? [node('wbr'), x] : [x]));
+const shownDate = d => parsedDate(d) ? nearDate(d) : d;
+function box(item) {
+  const t = copy[language], [color, words, date, was] = band(item.vnr), v = viewOf(item.vnr), [name, ...small] = nameParts(item.vnr), isOpen = opened === item.vnr, id = `my-box-${item.vnr}`;
+  const b = control('', `my-box my-${color}`, id, () => { opened = isOpen ? '' : item.vnr; focusId = id; render(); });
+  b.setAttribute('aria-expanded', String(isOpen));
+  // A package on the list that also leaves the market has both dates: the band is of the shortage.
+  const old = struck(v && before(item.vnr, 'leaves', v.leaves)), leaves = v && v.listed && v.leaves ? node('span', 'my-goes', `${v.gone ? t.myLeft : t.myLeaves} `, old, old ? ' ' : '', shownDate(v.leaves)) : null;
+  b.appendChild(node('span', 'my-what', pendingOf(item.vnr).length ? node('span', 'my-new', t.myNew) : null, nameNode(name), ...small.filter(Boolean).map(x => node('span', '', x)), leaves));
+  b.appendChild(node('span', 'my-band', node('span', '', words), struck(was), date ? node('strong', '', shownDate(date)) : null));
+  return b;
+}
+// A package that was on the list has its own page; one that never was opens the page of its medicine.
+function pageOf(vnr) {
+  const pack = packOf(vnr);
+  return eventOf(vnr) ? `medicine.html?vnr=${encodeURIComponent(vnr)}` : pack ? `substance.html?atc=${encodeURIComponent(pack.atc)}&vnr=${encodeURIComponent(vnr)}` : '';
+}
+// What a tap opens: the changes in words first, then what they and the box do not say.
+function sheet(item) {
+  const t = copy[language], v = viewOf(item.vnr), e = factsOf(item.vnr), pack = v && v.pack, news = pendingOf(item.vnr), told = kind => news.some(p => p.kind === kind), lines = news.map(changeText);
+  if (v && v.found) {
+    if (v.listed && !told('entered')) lines.push(t.myOn);
+    if (v.listed && statusOf(v.event) === 'soon' && !told('estimate')) lines.push(t.myEnd(v.end ? dateText(v.end) : t.notKnown));
+    if (!v.listed && !told('left')) lines.push([(v.event ? t.myOff : t.myNever)(dateText(v.date)), leftEnd(item.vnr, v.date)].filter(Boolean).join(' '));
+    if (v.alone && !told('alone')) lines.push(t.sbAloneNow);
+    if (pack && pack.ended) lines.push(`${t.sbEndedText} ${t.sbEndedAsk}`); else if (pack && pack.ends && v.leaves) lines.push(t.myEnds(dateText(pack.ends)));
+  }
+  const spec = e ? [packText(e), e.Company, t.mdVnr(item.vnr)].filter(Boolean).join(', ') : '', un = control(t.myUnfollow, 'my-act', `my-stop-${item.vnr}`, () => onUnfollow(item.vnr));
+  const open = e ? link(pageOf(item.vnr), t.myOpen, 'my-act') : null; if (open) open.setAttribute('id', `my-page-${item.vnr}`);
+  un.setAttribute('aria-label', t.myUnfollowLabel(nameOf(item.vnr)));
+  return node('div', 'my-sheet', node('h2', '', nameOf(item.vnr)), spec ? node('p', 'my-spec', spec) : null, ...lines.map(x => node('p', '', x.endsWith('.') ? x : `${x}.`)), node('div', 'my-acts', open, un));
+}
+// The changed packages come first. An open box is followed by its sheet, which the grid puts under the whole row.
+function boxes() {
+  const ul = node('ul', 'my-boxes'), fresh = item => pendingOf(item.vnr).length > 0;
+  ul.setAttribute('role', 'list');
+  for (const item of [...saved.items.filter(fresh), ...saved.items.filter(x => !fresh(x))]) ul.appendChild(node('li', '', box(item), opened === item.vnr ? sheet(item) : null));
+  return ul;
+}
+function seenSection() {
   const t = copy[language], list = shownPending();
   if (!list.length) return null;
-  const items = list.map(p => { const li = node('li', 'my-change'); li.appendChild(node('strong', '', nameOf(p.vnr))); li.appendChild(node('span', '', changeText(p))); return li; });
-  const ul = node('ul', 'my-changes'); items.forEach(li => ul.appendChild(li));
-  const section = node('section', 'panel my-changed');
-  section.setAttribute('aria-labelledby', 'my-changed-title');
-  section.appendChild(heading('h2', 'my-changed-title', t.myChangedTitle));
-  section.appendChild(ul);
+  const section = node('div', 'my-ack', control(t.mySeen, 'btn', 'my-seen', onSeen));
   if (list.some(p => p.kind === 'estimate')) section.appendChild(node('p', 'note', t.myChNote));
   if (unsaved) { const p = node('p', 'note my-unsaved', t.myUnsaved); p.setAttribute('role', 'status'); section.appendChild(p); }
-  section.appendChild(control(t.mySeen, 'btn', 'my-seen', onSeen));
   return section;
 }
-
-function cardStatus(item) {
-  const t = copy[language], v = viewOf(item.vnr);
-  if (v === undefined) return ['unknown', 'my-wait', t.myLoading, ''];
-  if (v === null) return ['unknown', 'my-unknown', t.myUnchecked, ''];
-  if (!v.found) return ['unknown', 'my-unknown', t.myNotFound, ''];
-  return v.listed ? ['now', 'my-on', t.myOn, t.myEnd(v.end ? dateText(v.end) : t.notKnown)] : ['ended', 'my-off', t.myOff(dateText(v.date)), leftEnd(item.vnr, v.date)];
-}
-function card(item) {
-  const t = copy[language], e = eventOf(item.vnr), [ic, cls, line, end] = cardStatus(item);
-  const li = node('li', 'panel my-card');
-  const name = nameOf(item.vnr);
-  const title = node('h3', 'my-name');
-  title.appendChild(e ? link(`medicine.html?vnr=${encodeURIComponent(item.vnr)}`, name) : document.createTextNode(name));
-  li.appendChild(title);
-  const spec = e ? [packText(e), e.Company].filter(Boolean) : [];
-  if (spec.length) { const p = node('p', 'my-spec'); spec.forEach(x => p.appendChild(node('span', '', x))); li.appendChild(p); }
-  const status = node('p', `my-status ${cls}`, icon(ic), node('span', '', line));
-  li.appendChild(status);
-  if (end) li.appendChild(node('p', 'my-end', end));
-  li.appendChild(node('p', 'my-since', t.mySince(dateText(item.since))));
-  const un = control(t.myUnfollow, 'btn-quiet my-unfollow', '', () => onUnfollow(item.vnr));
-  un.setAttribute('aria-label', t.myUnfollowLabel(name));
-  li.appendChild(un);
-  return li;
-}
-function listSection() {
-  const t = copy[language], section = node('section', 'my-list-block');
-  section.setAttribute('aria-labelledby', 'my-list-title');
-  section.appendChild(heading('h2', 'my-list-title', t.myListTitle));
-  const ul = node('ul', 'my-list'); saved.items.forEach(item => ul.appendChild(card(item)));
-  section.appendChild(ul);
-  return section;
+// The heading says how many of the followed packages have changed. The limit that they all share is written once, under it.
+function head() {
+  const t = copy[language], title = $('my-title'), lead = $('my-lead'), n = new Set(shownPending().map(p => p.vnr)).size, some = saved.status === 'ok' && saved.items.length > 0;
+  if (title) title.textContent = some && n ? t.myHead(n, saved.items.length) : t.myTitle;
+  if (lead) { lead.textContent = some ? t.sbNote : t.myLead; lead.className = some ? 'note' : 'lead'; }
 }
 function emptySection() {
   const t = copy[language], section = node('section', 'panel my-empty');
@@ -126,13 +150,15 @@ function footSection() {
 function render() {
   const root = $('my'), t = copy[language];
   if (!root) return;
+  // What had the focus keeps it, also when the data files arrive or another tab changes the list.
+  const active = document.activeElement; if (!focusId && active && active.id && root.contains(active)) focusId = active.id;
   root.textContent = '';
+  head();
   const parts = [];
   if (saved.status === 'blocked') parts.push(blockedSection());
   else {
     if (saved.status === 'corrupt') parts.push(node('p', 'state my-corrupt', t.myCorrupt));
-    // The limit that every package and change shares is written once, above them.
-    if (saved.items.length) parts.push(node('p', 'note my-nostock', t.myNoStock), changesSection(), listSection()); else parts.push(emptySection());
+    if (saved.items.length) parts.push(boxes(), seenSection()); else parts.push(emptySection());
     parts.push(footSection());
   }
   parts.filter(Boolean).forEach(p => root.appendChild(p));
@@ -148,10 +174,10 @@ function afterWrite(result, focus) {
   if (result.ok) { memory = null; unsaved = false; }
   focusId = focus || ''; sync();
 }
-function onSeen() { afterWrite(markSeen(memory), 'my-changed-title'); }
+function onSeen() { afterWrite(markSeen(memory), 'my-title'); }
 function onUnfollow(vnr) {
   const result = updateFollow(({items, pending}) => ({items: items.filter(x => x.vnr !== vnr), pending: pending.filter(x => x.vnr !== vnr)}));
-  afterWrite(result, result.items.length > 0 ? 'my-list-title' : 'my-empty-title');
+  afterWrite(result, result.items.length > 0 ? 'my-title' : 'my-empty-title');
 }
 function onRemoveAll() {
   asking = false;
@@ -173,12 +199,14 @@ function check() {
     sync();
   });
 }
-// Re-reads the list. A change from another tab, or the window getting focus again, redraws only when the saved list is different from what is shown.
+// Re-reads the list. A change from another tab, or the window getting focus again, redraws only when the saved list is different from what is shown. The data files are asked only for a
+// package that is new here: with two tabs of different builds each comparison would otherwise answer the other one, without end.
 function refresh() {
   const next = readFollow();
   if (followText(next.items, next.pending) + next.status === shownKey) return;
   memory = null; unsaved = false;
-  sync(); check();
+  sync();
+  if (saved.items.some(x => !views.has(x.vnr))) check();
 }
 if (typeof document !== 'undefined' && document.documentElement.dataset && document.documentElement.dataset.page === 'my') {
   saved = readFollow(); shownKey = followText(saved.items, saved.pending) + saved.status;
