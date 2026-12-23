@@ -1295,7 +1295,13 @@ html.js .el-table .el-detail:not(.open){display:none}
 .pg-panel:has(>.tr-chart){padding:var(--s5) clamp(18px,5vw,28px)}
 .pg :is(#chart-title,#group-title){margin-bottom:var(--s5)}
 #group-title+.note{margin-block:0 var(--s5)}
-.tr-chart svg{display:block;width:100%;height:auto;font-family:var(--font)}
+.tr-chart svg{display:block;font-family:var(--font)}
+.tr-chart>svg{width:100%;height:auto}
+/* The chart over time: the value axis stands still and the plot scrolls in its own box */
+.tr-plot{display:flex}
+.tr-change{margin:0}
+.tr-plot svg{flex:none;max-width:none}
+.tr-swipe{flex:1;min-width:0;overflow-x:auto;overscroll-behavior-x:contain}
 .tr-legend,.tr-notes{display:flex;flex-wrap:wrap;gap:var(--s1) var(--s4);font-size:15px;color:var(--muted);margin:var(--s5) 0}
 .tr-notes:empty,#history-note:empty{display:none}
 .pg .data-table summary{display:list-item;min-height:44px;padding:10px 0;font-weight:700;color:var(--link)}
