@@ -35,6 +35,8 @@ ROOT = Path(__file__).resolve().parents[1]
 # MAX_GAP_DAYS (scripts/gaps.py): captures further apart than this are not joined into one continuous series,
 # and a change of an end date across a wider gap is not counted (end_date_changes).
 # Product fields kept out of the shortage events: the holder, and the route and flag details the critical medicines join reads.
+# The register's authorisation states that are over: marketing authorisation lapsed (6 and 7), registration withdrawn (19).
+WITHDRAWN = {'6', '7', '19'}
 PRIVATE = {'holder', 'routes', 'eu_flag', 'form_id', 'atc_name'}
 CC_BY = 'https://creativecommons.org/licenses/by/4.0/'
 
@@ -260,6 +262,9 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
                 key = ' '.join(el.findtext('Kauppanimi', '').split()).casefold()
                 animals = names.setdefault('animals', {})
                 animals[key] = animals.get(key, True) and human[el.get('id')] is False
+                # Whether every authorisation of every product of the name is withdrawn.
+                states, withdrawn = [x.get('id') for x in (*el.findall('Myyntilupa/Tila'), *el.findall('Rekisterointi/Tila'), *el.findall('Erityislupa/Tila'))], names.setdefault('withdrawn', {})
+                withdrawn[key] = withdrawn.get(key, True) and bool(states) and set(states) <= WITHDRAWN
             products[el.get('id')] = {'routes': routes, 'eu_flag': (el.findtext('EUKriittinenValmiste') or '').strip(), 'form_id': form.get('id', '') if form is not None else '', 'name': el.findtext('Kauppanimi', ''), 'strength': el.findtext('Vahvuus', ''), 'form': form.get('value', '') if form is not None else '', 'atc': atc.get('id', '') if atc is not None else '', 'atc_name': atc.get('value', '') if atc is not None else '', 'substitution_group': group.get('value', '') if group is not None else '', 'holder': el.findtext('Myyntilupa/Haltija', '')}
             el.clear()
         elif el.tag == 'Laakeaine':
@@ -389,7 +394,8 @@ def name_index(names, day='', pages=None):
 
     `pages` (substances.search_codes) adds the page that a name opens: `codes` has the ATC codes, and `name_pages` and `substance_pages` a place in it for each row of the
     two lists, -1 for a name without a page. The titles of the pages are names too, so that each page is found by its own title. `leaving` has, for the row of a
-    trade name of which every package on the market leaves it, the last of the dates; `animals` the rows of the names that only animal medicines have."""
+    trade name of which every package on the market leaves it, the last of the dates; `animals` the rows of the names that only animal medicines have. `names_left` and
+    `substances_left` have the rows of the names of which no package is on the market, by the date of leaving ('' without one): {date: [rows]} (substances.gone_names)."""
     def unique(counter):
         best = {}
         for name, n in sorted(counter.items(), key=lambda item: (-item[1], item[0])):
@@ -416,6 +422,13 @@ def name_index(names, day='', pages=None):
         for key, label in (('names', 'name_pages'), ('substances', 'substance_pages')):
             out[label] = [place.get(pages[key].get(row.split('|')[0].casefold()), -1) for row in out[key]]
         out['leaving'] = {str(i): pages['leaving'][key] for i, key in enumerate(keys) if key in pages.get('leaving', {})}
+        for key, label, gone in zip(('names', 'substances'), ('names_left', 'substances_left'), pages.get('gone', ({}, {}))):
+            left = {}
+            for i, row in enumerate(out[key]):
+                name = row.split('|')[0].casefold()
+                if name in gone:
+                    left.setdefault(gone[name], []).append(i)
+            out[label] = {date: left[date] for date in sorted(left)}
     return out
 
 
@@ -641,8 +654,9 @@ def build():
         (ROOT / 'site' / name).write_text(json.dumps(value, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     meta = {k: output[k] for k in ('archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked')}
     # The medicine pages (substance.html?atc=<code>) (substances.py): checked against current.json just written; whatever happens there, the build goes on.
-    from substances import publish_pages
-    pages = publish_pages(ROOT / 'site', snapshots, meta, register_packs, current, {e['NordicArticleNumber'] for e in es}, none_left_since(snapshots, members, register_day), day)
+    from substances import left_dates, publish_pages
+    pages = publish_pages(ROOT / 'site', snapshots, meta, register_packs, current, {e['NordicArticleNumber'] for e in es}, none_left_since(snapshots, members, register_day), day,
+                          {name for name, all_of_them in names.get('withdrawn', {}).items() if all_of_them})
     # The name index of the home page: every register name, so a name that was never short is not answered with "not found", and the page that it opens.
     (ROOT / 'site/names.json').write_text(json.dumps(name_index(names, metadata.get('register_date') or '', pages), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     # The pages that load no other data (the EU critical medicines pages, 404) read this for the freshness banner and footer, from the same build.
@@ -686,7 +700,9 @@ def build():
         publish_calendars(ROOT / 'site', meta)
     except Exception as error:
         print(f'::warning::Calendars not built: {type(error).__name__}: {ascii(str(error))}')
-    (ROOT / 'site/removed.json').write_text(json.dumps(dict(meta, events=[dict(r, substance_fi=search_words[r['NordicArticleNumber']]) if search_words.get(r['NordicArticleNumber']) else r for r in removed_index(es)]), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    # A package that left the list and the market: the search says when it left the market, as it does for a name.
+    left_market = left_dates(register_packs, day)
+    (ROOT / 'site/removed.json').write_text(json.dumps(dict(meta, events=[dict(r, **{k: v for k, v in (('substance_fi', search_words.get(r['NordicArticleNumber'])), ('left_market', left_market.get(r['NordicArticleNumber']))) if v}) for r in removed_index(es)]), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     home = summary(current, meta)
     (ROOT / 'site/summary.json').write_text(json.dumps(home, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     # The Finnish medicine pages of the list (laake/<slug>.html), the A to Ö index page and the sitemap (pilot_pages.py). Unsafe data gives a

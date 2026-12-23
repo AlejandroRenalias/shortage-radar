@@ -123,6 +123,8 @@ def test_the_estimated_end_is_shown_only_when_it_is_not_before_the_date_of_leavi
 @pytest.mark.parametrize('one, other', [
     ('Isophane insulin human', 'Human insulin'),
     ('Pneumococcal polysaccharide serotype 1 conjugated to protein D carrier', 'Pneumococcal polysaccharide serotype 1 conjugated to CRM197'),
+    ('Diphtheria formol toxoid', 'Corynebacterium diphtheriae toxoid'), ('Rota virus', 'Rotavirus type G1P(8), live'), ('Chlorhexidin di-D-gluconate', 'Chlorhexidine gluconate'),
+    ('Calcium levofolinate', 'Disodium levofolinate'),
 ])
 def test_the_same_words_in_another_order_and_long_descriptions_count_as_the_same_substance(one, other):
     leaves = pack(record('2026-12-31'), substances=(one,))

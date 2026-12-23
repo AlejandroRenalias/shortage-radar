@@ -383,3 +383,69 @@ def test_a_trade_name_leaves_only_when_every_package_on_the_market_does():
     assert substances.leaving_names(register, DAY) == {'a': '2027-02-01'}
     index = build.name_index({'trade': Counter(['A', 'B']), 'substances': Counter()}, DAY, {'codes': [], 'names': {}, 'substances': {}, 'leaving': {'a': '2027-02-01'}})
     assert index['names'] == ['A', 'B'] and index['leaving'] == {'0': '2027-02-01'}
+
+
+# ---- The names of which no package is on the market, for the search
+def gone(register, *withdrawn):
+    return substances.gone_names(register, DAY, set(withdrawn))
+
+
+def test_a_name_without_a_package_on_the_market_has_the_date_of_the_last_one():
+    left = {'000001': pack('2020-05-01', name='Zantac'), '000002': pack('2021-04-09', name='ZANTAC'), '000003': pack('2020-03-01', name='Other', atc='B01', substances=('Warfarin',), atc_name='varfariini')}
+    assert gone(left) == ({'zantac': '2021-04-09', 'other': '2020-03-01'}, {'quetiapine fumarate': '2021-04-09', 'ketiapiini': '2021-04-09', 'warfarin': '2020-03-01', 'varfariini': '2020-03-01'})
+    # On the day itself the package has left; a package that leaves later, that is sold, or that comes later keeps the name out.
+    assert gone({'000001': pack(DAY, name='A')})[0] == {'a': DAY}
+    coming = pack(name='Zantac', market='0'); coming['records'][0]['entry'] = '2027-01-01'
+    for other in (pack('2027-01-01', name='Zantac'), pack(name='Zantac'), coming):
+        assert 'zantac' not in gone({**left, '000004': other})[0]
+
+
+def test_no_date_is_given_for_a_name_that_the_register_does_not_settle():
+    never = pack(name='A', market='0'); never['records'][0]['entry'] = ''
+    differs = pack('2020-05-01', name='A'); differs['records'].append(dict(differs['records'][0], exit='2020-06-01'))
+    for found in (never, differs, pack(substances.CLEAN_UP, name='A')):
+        assert gone({'000001': found})[0] == {'a': ''}
+    # A package that was never on the market does not hide the date of the others, and a package that left after the shared date settles it.
+    assert gone({'000001': never, '000002': pack('2021-04-09', name='A')})[0] == {'a': '2021-04-09'} == gone({'000001': pack(substances.CLEAN_UP, name='A'), '000002': pack('2021-04-09', name='A')})[0]
+    assert gone({'000001': differs, '000002': pack('2021-04-09', name='A')})[0] == {'a': ''}
+    # Records that differ on the market mark, or have none, say nothing, and neither does a date that has passed with the mark still on, or a mark that is off without a date.
+    assert gone({'000001': pack(name='A', market='0')}) == ({}, {})
+    mixed = pack('2020-05-01', name='A'); mixed['records'].append(dict(mixed['records'][0], market='1'))
+    unmarked = pack('2020-05-01', name='A', market='-'); unmarked['market'] = None
+    assert gone({'000001': mixed}) == gone({'000001': unmarked}) == gone({'000001': pack('2020-05-01', name='A', market='1')}) == ({}, {})
+
+
+def test_a_substance_is_gone_only_when_no_other_package_shares_its_code_or_name():
+    left = pack('2021-04-09')
+    assert gone({'000001': left, '000002': pack(name='B', substances=('Quetiapine',))})[1] == {} == gone({'000001': left, '000002': pack(name='B', atc='B01', substances=('Quetiapine', 'Warfarin'), atc_name='x')})[1]
+    assert set(gone({'000001': left, '000002': pack(name='B', atc='B01', substances=('Warfarin',), atc_name='varfariini')})[1]) == {'quetiapine fumarate', 'ketiapiini'}
+
+
+def test_a_name_without_any_package_is_gone_only_when_its_authorisations_are_withdrawn():
+    assert gone({'000001': pack(name='B')}, 'stemetil retard', 'b') == ({'stemetil retard': ''}, {})
+    xml = ROOT / 'tests/fixtures/withdrawn.xml'
+    names = {'trade': Counter(), 'substances': Counter(), 'strengths': {}}
+    build.register(xml, set(), set(), {}, {}, DAY, names, {})
+    assert {name for name, all_of_them in names['withdrawn'].items() if all_of_them} == {'over', 'registration over'}
+
+
+def test_a_package_that_lost_its_number_has_its_date_of_leaving_under_the_earlier_one():
+    register = {'#1': pack('2026-10-30', old=['027102']), '000002': pack('2026-12-01', old=['000003']), '000004': pack('2027-01-01'), '000005': pack(), '000006': pack(substances.CLEAN_UP)}
+    assert substances.left_dates(register, DAY) == {'027102': '2026-10-30', '000002': '2026-12-01', '000003': '2026-12-01'}
+
+
+def test_the_index_has_the_rows_of_the_names_by_their_date():
+    pages = {'codes': [], 'names': {}, 'substances': {}, 'gone': ({'a': '2021-04-09', 'c': '', 'd': '2021-04-09'}, {'x': '2020-01-01'})}
+    index = build.name_index({'trade': Counter(['A', 'B', 'C', 'D']), 'substances': Counter(['X', 'Y']), 'strengths': {'A': {'5 mg'}}}, DAY, pages)
+    assert index['names'] == ['A|5 mg', 'B', 'C', 'D'] and index['names_left'] == {'': [2], '2021-04-09': [0, 3]} and index['substances_left'] == {'2020-01-01': [0]}
+
+
+@pytest.mark.skipif(not (ROOT / 'site/names.json').exists(), reason='The site is not built')
+def test_the_built_index_never_calls_a_listed_or_a_leaving_name_gone():
+    names, removed = (json.loads((ROOT / f'site/{file}.json').read_text(encoding='utf-8')) for file in ('names', 'removed'))
+    day = names['register_date']
+    for key, label in (('names', 'names_left'), ('substances', 'substances_left')):
+        rows = [i for found in names[label].values() for i in found]
+        assert len(rows) == len(set(rows)) and 500 < len(rows) < len(names[key]) and all(not date or date <= day for date in names[label])
+    assert not {str(i) for found in names['names_left'].values() for i in found} & set(names['leaving'])
+    assert all(e['left_market'] <= day for e in removed['events'] if 'left_market' in e) and any('left_market' in e for e in removed['events'])

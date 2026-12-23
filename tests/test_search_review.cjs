@@ -89,6 +89,9 @@ test('a package number that is on no list has the row of its package, also when 
     assert.ok(html.includes('href="substance.html?atc=C02KX05&vnr=371305"') && html.includes('Adempas') && html.includes(t.ptNotListed) && html.includes(t.ptNotListedNote) && /Leaves the market on 1.Jan.2027/.test(html), `${q}: ${html}`);
     assert.ok(!html.includes(t.ptVnrNotFound), q);
   }
+  // A package that has left the market says so instead of "not on the list".
+  const [, gone, words] = await home('?q=371305', {...files, 'p/05.json': shard({'371305': ['Adempas', '1.5 mg', '42 tablets', '42 tablettia', 'C02KX05', '2026-11-01', 1, '']})});
+  assert.ok(/Not on the market since 1.Nov.2026\./.test(gone) && gone.includes(words.sbEndedAsk) && !gone.includes(words.ptNotListed) && !/Leaves the market|Left the market/.test(gone), gone);
   // A number that the file does not have, and a file of another build: nothing is said about the package.
   for (const [q, more] of [['033118', {}], ['371305', {'p/05.json': {...files['p/05.json'], generated_at: 'y'}}]]) {
     const [, html, t] = await home('?q=' + q, {...files, ...more});

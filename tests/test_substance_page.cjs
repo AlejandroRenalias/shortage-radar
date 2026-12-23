@@ -228,13 +228,13 @@ test('a file that is not as expected withholds the page, and a code without a pa
 
 // ---- The links to the page
 const index = {names: ['Burana|400 mg', 'Lantus|100 U/ml', 'Panadol|500 mg', 'Panadol Duo'], substances: ['Ibuprofen', 'Paracetamol'], codes: ['M01AE01', 'M02AA13', 'N02BE01'], name_pages: [0, -1, 2, -1], substance_pages: [0, 2]};
-function search(q, names, lang = 'en', others = []) {
+function search(q, names, lang = 'en', others = [], past = []) {
   const nodes = {}, get = id => nodes[id] || (nodes[id] = {hidden: true, innerHTML: '', value: '', dataset: {}, addEventListener() {}, classList: {toggle() {}}});
   const context = vm.createContext({Intl, Date, URLSearchParams, URL, setTimeout, clearTimeout, console, document: {getElementById: get, documentElement: {dataset: {}}}});
   vm.runInContext(['i18n.js', 'lib.js', 'follow.js', 'patient.js'].filter(f => fs.existsSync('site/' + f)).map(read).join('\n'), context);
   const row = {NordicArticleNumber: '036934', Valid: 'K', name: 'Buranagel', strength: '50 mg/g', substances: 'Ibuprofen', atc: 'M02AA13', pack_label: {en: '50 g', fi: '50 g'}, UnavailableFrom: '2025-11-17', EndingDate: '2027-02-01'};
-  Object.assign(context, {rows: [row, ...others.map(more => ({...row, ...more}))], index: names});
-  vm.runInContext(`language = '${lang}'; snapshotDate = '2026-12-22'; currentRows = rows; pastRows = []; registerNames = index; query = ${JSON.stringify(q)}; followBadge = () => {}; render()`, context);
+  Object.assign(context, {rows: [row, ...others.map(more => ({...row, ...more}))], index: names, past});
+  vm.runInContext(`language = '${lang}'; snapshotDate = '2026-12-22'; currentRows = rows; pastRows = past; registerNames = index; query = ${JSON.stringify(q)}; followBadge = () => {}; render()`, context);
   return get('pt-results').innerHTML;
 }
 
@@ -277,6 +277,30 @@ test('a name says when its last package leaves the market, and a name of animal 
   assert.match(html, /Panadol Not on Fimea’s list now\. Leaves the market on 1 Jan 2027 Panadol Duo/);
   assert.equal(html.match(/Shortages of animal medicines do not have to be reported, so the list can miss them\./g).length, 1);
   assert.doesNotMatch(words(search('panadol', index)), /animal medicines|Leaves the market/);
+});
+
+test('a name with no package on the market says that instead of "not on the list", and what to do is said once', () => {
+  const ask = /If you use this medicine, ask your doctor or pharmacist\./g, askAll = /If a medicine you use is not on the market, ask your doctor or pharmacist\./g, count = (html, re) => (html.match(re) || []).length;
+  const one = search('panadol', {...index, names_left: {'2021-04-09': [2]}}), html = words(one);
+  assert.match(html, /Panadol Not on the market since 9 Apr 2021\. If you use this medicine, ask your doctor or pharmacist\. Panadol Duo Not on Fimea’s list now\./);
+  assert.match(one, /<p class="pt-tag pt-left">Not on the market/); assert.equal(count(html, askAll), 0); assert.equal(count(html, /This does not show if the pharmacy has it\./g), 1);
+  const both = words(search('panadol', {...index, names_left: {'2021-04-09': [2], '': [3]}}));
+  assert.match(both, /Panadol Not on the market since 9 Apr 2021\. Panadol Duo Not on the market now\./); assert.equal(count(both, askAll), 1); assert.equal(count(both, ask), 0); assert.doesNotMatch(both, /Not on Fimea’s list now/);
+  // A name of animal medicines has no advice for people, and an index of an earlier build says what it said.
+  const animal = words(search('panadol duo', {...index, names_left: {'': [3]}, animals: [3]})); assert.match(animal, /Not on the market now\./); assert.equal(count(animal, ask) + count(animal, askAll), 0);
+  assert.doesNotMatch(words(search('panadol', index)), /market/);
+  assert.match(words(search('panadol', {...index, names_left: {'2021-04-09': [2]}}, 'fi')), /Panadol Poistunut kaupasta 9\.4\.2021\. Jos käytät tätä lääkettä, kysy lääkäriltä tai apteekista\./);
+  assert.match(words(search('panadol', {...index, names_left: {'': [2, 3]}}, 'fi')), /Jos käyttämäsi lääke ei ole kaupan, kysy lääkäriltä tai apteekista\. Panadol Ei kaupan nyt\. Panadol Duo Ei kaupan nyt\./);
+});
+
+test('a substance and a package that left the list say it too, and a page with listed packages is still named first', () => {
+  const names = {names: [], name_pages: [], substances: ['Ranitidine'], codes: ['A02BA02'], substance_pages: [0], substances_left: {'2021-04-09': [0]}};
+  assert.match(words(search('ranitidine', names)), /Ranitidine Not on the market since 9 Apr 2021\./);
+  assert.match(words(search('ranitidine', names, 'en', [{NordicArticleNumber: '000002', name: 'Eklira', substances: 'Other', atc: 'A02BA02'}])), /^(?!.*Not on the market).*$/);
+  const past = {NordicArticleNumber: '000009', name: 'Yaz', strength: '1 mg', last_seen: '2026-12-15', removed_on: '2026-12-16', left_market: '2026-12-15'};
+  const row = words(search('yaz', names, 'en', [], [past]));
+  assert.match(row, /Yaz 1 mg .*Not on the market since 15 Dec 2026\. Earlier on the list\. Last seen on 15 Dec 2026\. .*If you use this medicine, ask your doctor or pharmacist\./); assert.match(row, /Leaving the list does not show that supply returned\./); assert.doesNotMatch(row, /Not on Fimea/);
+  assert.match(words(search('yaz', names, 'en', [], [{...past, left_market: undefined}])), /Yaz 1 mg .*Not on Fimea’s list now\. Earlier on the list/);
 });
 
 test('a card and a row have the date of leaving the market in place of an estimated end that has no day on the market after it', () => {

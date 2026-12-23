@@ -980,7 +980,7 @@ html[data-page="index"] .stale,html[data-page="index"] .noscript{background:var(
 html[data-page="index"] .stale p{font-weight:700}
 .pt{padding-block:28px var(--gap-6);overflow-wrap:break-word}
 /* From 380 to 397px wide the size follows the width, so that the "?" of the long Finnish word stays on its line. */
-.pt h1{font-size:min(37px,9.3vw);line-height:1.1;margin:0;max-width:12em}
+.pt h1{font-size:min(37px,8.8vw);line-height:1.1;margin:0;max-width:12em}
 .pt h2{font-size:27px;line-height:1.25;margin:0 0 var(--gap-3)}
 .pt p,.pt dl,.pt dd,.pt ul{margin:0}
 .pt .state{margin:0;padding:var(--gap-2) 0;background:none;border-block:1px solid var(--line);border-radius:0}
@@ -1027,6 +1027,8 @@ html[data-page="index"] .stale p{font-weight:700}
 .pt-row-link .pt-name{color:var(--link);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
 .pt-row-link:hover .pt-name{text-decoration-thickness:2px}
 .pt-tag{color:var(--ink)}
+.pt-left{color:var(--red);font-weight:700}
+.pt-ask-left{margin-top:6px}
 .pt-more .btn-quiet{min-height:48px;padding:0 var(--gap-4)}
 /* Under the search: today's counts, the latest started shortages, the week and the other pages. A search hides them (.pt-searching). */
 .pt-extra{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap-5);align-items:start;margin-top:var(--gap-5)}
