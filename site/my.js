@@ -6,9 +6,9 @@
 // createTextNode, never as markup. The boxes of the names come from boxes.js, which escapes every text.
 let saved = {status: 'ok', items: [], pending: []};   // what is saved on this device: {status: 'ok' | 'corrupt' | 'blocked', items, pending}
 let views = new Map();                                // vnr -> what its data file says now (view), or null (could not check); a vnr that is not in the map is still loading
-let names = [];                                       // the names that were added on the home page
+let names = [], namesStatus = 'ok';                   // the names that were added on the home page, and whether the saved text could be read
 let asking = false, failed = false, focusId = '', shownKey = '', run = 0, opened = '';   // opened: the number of the package whose box is open
-let memory = null, unsaved = false;                  // changes found in this visit that could not be saved: shown anyway (memory), with a line saying so
+let memory = null, unsaved = false, opening = false; // opening: the box with focusId was opened just now. Changes found in this visit that could not be saved: shown anyway (memory), with a line saying so
 const viewCache = new Map();
 
 function node(tag, cls, ...kids) {
@@ -62,7 +62,7 @@ const nameNode = name => node('b', /[^\s/-]{12}/.test(name) ? 'my-long' : '', ..
 const shownDate = d => parsedDate(d) ? nearDate(d) : d;
 function box(item) {
   const t = copy[language], [color, words, date, was] = band(item.vnr), v = viewOf(item.vnr), [name, ...small] = nameParts(item.vnr), isOpen = opened === item.vnr, id = `my-box-${item.vnr}`;
-  const b = control('', `my-box my-${color}`, id, () => { opened = isOpen ? '' : item.vnr; focusId = id; render(); });
+  const b = control('', `my-box my-${color}`, id, () => { opened = isOpen ? '' : item.vnr; opening = !isOpen; focusId = id; render(); });
   b.setAttribute('aria-expanded', String(isOpen));
   // A package on the list that also leaves the market has both dates: the band is of the shortage.
   const old = struck(v && before(item.vnr, 'leaves', v.leaves)), leaves = v && v.listed && v.leaves ? node('span', 'my-goes', `${v.gone ? t.myLeft : t.myLeaves} `, old, old ? ' ' : '', shownDate(v.leaves)) : null;
@@ -102,7 +102,7 @@ function boxes() {
 }
 function onName(e) {
   const button = e.target.closest('button'), data = button ? button.dataset : {};
-  if (data.bxOpen) { bxOpen = bxOpen === data.bxOpen ? '' : data.bxOpen; focusId = button.id; render(); }
+  if (data.bxOpen) { opening = bxOpen !== data.bxOpen; bxOpen = opening ? data.bxOpen : ''; focusId = button.id; render(); }
   if (data.bxRemove) { failed = Boolean(bxRemove(data.bxRemove)); bxOpen = ''; focusId = 'my-title'; sync(); }
 }
 function seenSection() {
@@ -123,10 +123,8 @@ function emptySection() {
   const t = copy[language], section = node('section', 'panel my-empty');
   section.setAttribute('aria-labelledby', 'my-empty-title');
   section.appendChild(heading('h2', 'my-empty-title', t.myEmptyTitle));
-  section.appendChild(node('p', '', t.myEmptyIntro));
-  const ol = node('ol', 'my-steps'); [t.myStep1, t.myStep2, t.myStep3].forEach(x => ol.appendChild(node('li', '', x)));
-  section.appendChild(ol);
-  section.appendChild(link('index.html', t.myEmptyLink, 'btn'));
+  section.appendChild(link('index.html', t.ptLabel, 'btn'));
+  section.appendChild(node('p', 'note', t.myEmptyIntro));
   return section;
 }
 function blockedSection() {
@@ -142,7 +140,7 @@ function footSection() {
   const t = copy[language], foot = node('section', 'my-foot');
   foot.appendChild(node('p', 'note my-storage', t.myStorage));
   if (failed) { const p = node('p', 'note my-failed', t.followFull); p.setAttribute('role', 'alert'); foot.appendChild(p); }
-  if (!saved.items.length && !names.length && saved.status !== 'corrupt') return foot;
+  if (!saved.items.length && !names.length && ![saved.status, namesStatus].includes('corrupt')) return foot;
   if (asking) {
     const box = node('div', 'my-confirm');
     box.setAttribute('role', 'group'); box.setAttribute('aria-labelledby', 'my-ask');
@@ -166,18 +164,21 @@ function render() {
   if (saved.status === 'blocked') parts.push(blockedSection());
   else {
     if (saved.status === 'corrupt') parts.push(node('p', 'state my-corrupt', t.myCorrupt));
-    if (saved.items.length || names.length) parts.push(boxes(), seenSection()); else parts.push(emptySection());
+    if (namesStatus === 'corrupt') parts.push(node('p', 'state my-corrupt', t.myNamesCorrupt));
+    if (saved.items.length || names.length) parts.push(boxes(), seenSection(), node('p', 'my-more', link('index.html', t.ptLabel, 'my-act'))); else parts.push(emptySection());
     parts.push(footSection());
   }
   parts.filter(Boolean).forEach(p => root.appendChild(p));
   const loading = $('loading'); if (loading) loading.hidden = true;
   const target = focusId && $(focusId); focusId = '';
   if (target && target.focus) target.focus();
+  if (opening) bxShow(target);
+  opening = false;
 }
 
 // ---- Actions. Each one reads the list again, changes it and writes it (updateFollow), so a change made in another tab is not lost.
 const savedKey = (list, added) => followText(list.items, list.pending) + list.status + JSON.stringify(added);
-function read() { saved = readFollow(); names = bxRead().items; shownKey = savedKey(saved, names); if (names.length && bxState === 'idle') bxLoad(loadCurrent(), render); }
+function read() { saved = readFollow(); ({items: names, status: namesStatus} = bxRead()); shownKey = savedKey(saved, names); if (names.length && bxState === 'idle') bxLoad(loadCurrent(), render); }
 function sync() { read(); render(); }
 function afterWrite(result, focus) {
   failed = !result.ok && result.status !== 'blocked';

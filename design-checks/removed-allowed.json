@@ -834,25 +834,37 @@
     "reason": "A name is answered with one box for all its packages in place of one card or row for each, so the answer fits without the button. The button stays for an answer with more than six boxes."
   },
   {
-    "page": "index.html?q=*",
-    "kind": "warning",
-    "text": "Not on Fimea’s list now.",
-    "reason": "The box of the medicine says \"Not on the list\", and the note under the boxes says that this does not mean that a pharmacy has it."
-  },
-  {
-    "page": "index.html?q=*",
-    "kind": "warning",
-    "text": "Ei Fimean listalla nyt.",
-    "reason": "The box of the medicine says \"Not on the list\", and the note under the boxes says that this does not mean that a pharmacy has it."
-  },
-  {
-    "page": "index.html*",
+    "page": "index.html",
     "kind": "warning",
     "text": "Reported shortage",
     "reason": "This status was on the rows of the latest shortages, which left the home page, and on the search cards, which are now boxes. A box says how many packages are on the list, for example \"3 of 5 on the list\", with the dates of each strength."
   },
   {
-    "page": "index.html*",
+    "page": "index.html [[]month-later]",
+    "kind": "warning",
+    "text": "Reported shortage",
+    "reason": "This status was on the rows of the latest shortages, which left the home page, and on the search cards, which are now boxes. A box says how many packages are on the list, for example \"3 of 5 on the list\", with the dates of each strength."
+  },
+  {
+    "page": "index.html?q=[A-Z]*",
+    "kind": "warning",
+    "text": "Reported shortage",
+    "reason": "This status was on the rows of the latest shortages, which left the home page, and on the search cards, which are now boxes. A box says how many packages are on the list, for example \"3 of 5 on the list\", with the dates of each strength."
+  },
+  {
+    "page": "index.html",
+    "kind": "warning",
+    "text": "Ilmoitettu häiriö",
+    "reason": "This status was on the rows of the latest shortages, which left the home page, and on the search cards, which are now boxes. A box says how many packages are on the list, for example \"3 of 5 on the list\", with the dates of each strength."
+  },
+  {
+    "page": "index.html [[]month-later]",
+    "kind": "warning",
+    "text": "Ilmoitettu häiriö",
+    "reason": "This status was on the rows of the latest shortages, which left the home page, and on the search cards, which are now boxes. A box says how many packages are on the list, for example \"3 of 5 on the list\", with the dates of each strength."
+  },
+  {
+    "page": "index.html?q=[A-Z]*",
     "kind": "warning",
     "text": "Ilmoitettu häiriö",
     "reason": "This status was on the rows of the latest shortages, which left the home page, and on the search cards, which are now boxes. A box says how many packages are on the list, for example \"3 of 5 on the list\", with the dates of each strength."

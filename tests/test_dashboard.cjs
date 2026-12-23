@@ -19,7 +19,7 @@ function pageEnv(scripts = ['trends.js'], fetchImpl = () => new Promise(() => {}
   const elements = {};
   const get = id => elements[id] ||= {textContent:'', innerHTML:'', hidden:true, href:'', value:'en', clientWidth:400, dataset:{}, addEventListener(){}, setAttribute(){}};
   const document = {getElementById:get, documentElement:{dataset:{},classList:{remove(){}}}, querySelector:()=>({}), querySelectorAll:()=>[]};
-  const env = vm.createContext({Intl, Date, URLSearchParams, matchMedia: () => ({matches: false}), document, navigator:{language:'en'}, localStorage:{getItem:()=>null,setItem(){}}, fetch:(...args)=>fetchImpl(...args), location:{search:''}});
+  const env = vm.createContext({setTimeout, clearTimeout, Intl, Date, URLSearchParams, matchMedia: () => ({matches: false}), document, navigator:{language:'en'}, localStorage:{getItem:()=>null,setItem(){}}, fetch:(...args)=>fetchImpl(...args), location:{search:''}});
   vm.runInContext(shared + '\n' + scripts.map(read).join('\n'), env);
   return [env, get];
 }

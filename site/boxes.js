@@ -1,12 +1,17 @@
 // Medicine boxes: the medicines that a visitor has added, one box for each name, with one square for each package (home page and My medicines).
 // The names are saved on this device only (localStorage). boxes.json (scripts/boxes.py) is one file for every visitor, so no request tells which medicines somebody has.
 // A box says how many packages are on Fimea's list. It never says that a package is available, or that one can replace another.
-const BX_KEY = 'sr-names-v1', BX_MAX = 30, BX_ROWS = 8, BX_MANY = 24;
-let bxDoc = null, bxState = 'idle', bxEvents = new Map(), bxOpen = '';   // bxState: 'idle', 'loading', 'ready' or 'failed'; bxEvents: {package number: notice}; bxOpen: the key of the open box
+const BX_KEY = 'sr-names-v1', BX_MAX = 30, BX_ROWS = 8, BX_MANY = 24, BX_WAIT = 3000, BX_PAGES = 12;
+let bxDoc = null, bxState = 'idle', bxEvents = new Map(), bxOpen = '';   // bxState: 'idle', 'loading', 'slow' (still loading after BX_WAIT ms: nothing waits for it any more), 'ready' or 'failed'; bxEvents: {package number: notice}; bxOpen: the key of the open box
 
-// ---- What is saved: {atc, name, strength}. An empty name is the whole substance, an empty strength every strength.
+// ---- What is saved: {atc, name, strength}. An empty name is the whole substance, an empty strength every strength. A substance also has `title`, its Finnish and English name, for a visit
+// in which the file does not load.
 const bxText = (x, size) => typeof x === 'string' && x.length <= size;
-const bxItem = x => fwObject(x) && /^[A-Z]\d\d(?:[A-Z](?:[A-Z](?:\d\d)?)?)?$/.test(x.atc) && bxText(x.name, 200) && bxText(x.strength, 200) ? {atc: x.atc, name: x.name, strength: x.strength} : null;
+function bxItem(x) {
+  if (!(fwObject(x) && /^[A-Z]\d\d(?:[A-Z](?:[A-Z](?:\d\d)?)?)?$/.test(x.atc) && bxText(x.name, 200) && bxText(x.strength, 200))) return null;
+  const titled = !x.name && Array.isArray(x.title) && x.title.length === 2 && x.title.every(name => bxText(name, 300) && name);
+  return Object.assign({atc: x.atc, name: x.name, strength: x.strength}, titled && {title: [...x.title]});
+}
 const bxKey = item => [item.atc, fold(item.name), normalizeStrength(item.strength)].join('|');
 function bxParse(text) {
   if (text === null || text === undefined) return {status: 'ok', items: []};
@@ -29,22 +34,24 @@ function bxWrite(change) {
   try { localStorage.setItem(BX_KEY, JSON.stringify({v: 1, items})); return ''; } catch (_) { return 'full'; }
 }
 // The newest is first: on a phone it is the box that the visitor sees after adding it.
-const bxAdd = item => bxWrite(items => [bxItem(item), ...items.filter(x => bxKey(x) !== bxKey(item))]);
+const bxAdd = item => bxWrite(items => [bxItem(Object.assign({}, item, bxDoc && bxDoc.pages[item.atc] && {title: bxDoc.pages[item.atc].slice(0, 2)})), ...items.filter(x => bxKey(x) !== bxKey(item))]);
 const bxRemove = key => bxWrite(items => items.filter(x => bxKey(x) !== key));
 
 // ---- The file. A row that does not fit withholds all of it, so that no count is ever made from a part.
 const bxRowValid = (r, forms) => Array.isArray(r) && [r[0], r[2], r[3]].every(x => typeof x === 'string') && r[0] !== '' && forms[r[1]] !== undefined && /^[012]+$/.test(r[3])
   && (r[4] || []).length === r[3].replace(/0/g, '').length && (r[4] || []).every(v => /^\d{6}$/.test(v)) && Object.entries(r[5] || {}).every(([i, day]) => Number(i) < r[3].length && fwDate(day));
 const bxValid = d => fwObject(d) && d.v === 1 && Array.isArray(d.forms) && fwObject(d.pages) && Array.isArray(d.unresolved)
-  && Object.values(d.pages).every(p => Array.isArray(p) && p[0] && p[1] && Array.isArray(p[5]) && p[5].length > 0 && p[5].every(r => bxRowValid(r, d.forms)));
+  && Object.values(d.pages).every(p => Array.isArray(p) && p[0] && p[1] && fwObject(p[4]) && Object.values(p[4]).every(n => Number.isInteger(n) && n > 0) && Array.isArray(p[5]) && p[5].length > 0 && p[5].every(r => bxRowValid(r, d.forms))
+    && Array.isArray(p[6]) && p[6].every(code => typeof code === 'string'));
 // Loads boxes.json once, and again after a failure. `build` is the current.json of this visit: a file of another build is not used, because the two would not agree.
 function bxLoad(build, done) {
-  if (bxState === 'loading' || bxState === 'ready') return;
+  if (bxState !== 'idle' && bxState !== 'failed') return;
   bxState = 'loading';
+  const timer = setTimeout(() => { if (bxState === 'loading') { bxState = 'slow'; done(); } }, BX_WAIT);
   Promise.all([fetchJson('boxes.json'), build]).then(([d, current]) => {
     if (!bxValid(d) || !sameBuild(d, current)) throw Error('boxes.json');
     bxDoc = d; bxEvents = new Map(relevant(current.events || []).map(e => [packageNumber(e), e])); bxState = 'ready';
-  }).catch(() => { bxState = 'failed'; }).then(done);
+  }).catch(() => { bxState = 'failed'; }).then(() => { clearTimeout(timer); done(); });
 }
 
 // ---- What a box holds
@@ -56,22 +63,36 @@ function bxFacts(item) {
 }
 const bxCap = s => s.charAt(0).toLocaleUpperCase(language) + s.slice(1);
 const bxSubstance = atc => { const p = bxDoc && bxDoc.pages[atc]; return p ? bxCap(language === 'fi' ? p[0] : p[1]) : ''; };
-const bxTitle = item => item.name || bxSubstance(item.atc) || item.atc;
+const bxTitle = item => item.name || bxSubstance(item.atc) || (item.title ? bxCap(item.title[language === 'fi' ? 0 : 1]) : item.atc);
 const bxForm = place => { const [fi, en] = bxDoc.forms[place]; return language === 'fi' || !en ? fi : en; };
-// A few names are on two pages ("Canesten", a cream and a pessary). Their boxes also say the form.
-const bxTwins = new WeakMap();
-function bxTwin(item) {
-  if (!item.name || !bxDoc) return false;
-  let pages = bxTwins.get(bxDoc);
-  if (!pages) {
-    bxTwins.set(bxDoc, pages = new Map());
-    for (const [atc, p] of Object.entries(bxDoc.pages)) for (const r of p[5]) { const name = fold(r[0]); if (!pages.has(name)) pages.set(name, new Set()); pages.get(name).add(atc); }
-  }
-  return [...(pages.get(fold(item.name)) || [])].some(atc => atc !== item.atc);
+// What the file says once for each name: the codes of the pages with a trade name, and of the pages with a substance name (Finnish or English).
+const bxTables = new WeakMap();
+function bxTable() {
+  let table = bxTables.get(bxDoc);
+  if (table) return table;
+  bxTables.set(bxDoc, table = {trade: new Map(), substance: new Map()});
+  const put = (map, name, atc) => { const key = fold(name); if (!map.has(key)) map.set(key, new Set()); map.get(key).add(atc); };
+  for (const [atc, p] of Object.entries(bxDoc.pages)) { put(table.substance, p[0], atc); put(table.substance, p[1], atc); for (const r of p[5]) put(table.trade, r[0], atc); }
+  return table;
 }
+// The other pages with the same name, or with the same substance: diclofenac is a tablet, a gel and eye drops, each on its own page. No box of one of them speaks for the others.
+function bxSisters(item) {
+  if (!bxDoc || !bxDoc.pages[item.atc]) return [];
+  const {trade, substance} = bxTable(), page = bxDoc.pages[item.atc];
+  const codes = item.name ? [...(trade.get(fold(item.name)) || [])] : [...page[6], ...substance.get(fold(page[0])), ...substance.get(fold(page[1]))];
+  return [...new Set(codes)].filter(atc => atc !== item.atc && bxDoc.pages[atc]);
+}
+const bxForms = rows => [...new Set(rows.map(r => bxForm(r[1])))];
+// Under the name: the strength of the box, and with sisters what tells it from them: its form, the one trade name of the page, or its strengths when the form is the same too.
 function bxSmall(item, rows) {
-  const form = rows.length && bxTwin(item) ? bxCap(bxForm(rows[0][1])) : '', strength = item.strength ? strengthText({strength: item.strength}) : '';
-  return [strength, form].filter(Boolean).join(', ');
+  const t = copy[language], sisters = rows.length ? bxSisters(item) : [], forms = bxForms(rows), parts = [item.strength ? strengthText({strength: item.strength}) : ''];
+  if (sisters.length) {
+    const same = sisters.some(atc => bxForms(bxRowsOf({atc, name: item.name, strength: ''}))[0] === forms[0]), strengths = [...new Set(rows.map(r => r[2]).filter(Boolean))];
+    if (!item.name && bxDoc.pages[item.atc][2]) parts.push(bxDoc.pages[item.atc][2]);
+    else parts.push(forms.length > 1 ? t.ptWordOthers(bxCap(forms[0])) : bxCap(forms[0]));
+    if (item.name && same && !item.strength && strengths.length === 1) parts.push(strengthText({strength: strengths[0]}));
+  }
+  return parts.filter(Boolean).join(', ');
 }
 // A name that the register data give to a listed package in two ways: whether it is on the list is not known.
 const bxUnresolved = item => Boolean(item.name && bxDoc.unresolved.some(label => labelMatches(label, parseLabel(item.name))));
@@ -88,17 +109,19 @@ function bxBand(item, facts) {
 const bxSquares = digits => `<span class="sp-squares${digits.length > BX_MANY ? ' bx-many' : ''}" aria-hidden="true">${[...digits].map(d => `<i class="mm-${['off', 'on', 'soon'][d]}"></i>`).join('')}</span>`;
 
 // ---- An open box: one line for each strength, with the dates of the packages on the list
-// The dates of some notices in words: one date, or the first and the last of several. A package that leaves the market has that date in place of the estimate (endShown in lib.js).
+// The dates of some notices in words, as {soon, text}: one date, or the first and the last of several; estimates that have passed are apart from the others. A package that leaves the market has that date in place of the estimate (endShown in lib.js).
 function bxDates(numbers) {
   const t = copy[language], found = new Map();
   for (const e of numbers.map(v => bxEvents.get(v)).filter(Boolean)) {
     const soon = statusOf(e) === 'soon', last = endShown(e, t.sbEnd), [label, day] = soon ? [t.sbStarts, e.UnavailableFrom] : [last.label, last.exit ? e.market_exit : e.EndingDate];
-    if (!found.has(label)) found.set(label, new Set());
-    found.get(label).add(parsedDate(day) ? day : '');
+    const known = parsedDate(day), key = `${soon ? 1 : ''}|${!soon && !last.exit && known && known.valueOf() < todayUTC() ? 1 : ''}|${label}`;
+    if (!found.has(key)) found.set(key, new Set());
+    found.get(key).add(known ? day : '');
   }
-  return [...found].map(([label, days]) => {
+  return [...found].map(([key, days]) => {
+    const [soon, passed, label] = key.split('|');
     const known = [...days].filter(Boolean).sort(), span = [...new Set([known[0], known[known.length - 1]])].filter(Boolean).map(dateText);
-    return `${bxCap(label)}: ${[span.join(' – '), days.has('') ? t.notKnown : ''].filter(Boolean).join(', ')}`;
+    return {soon: Boolean(soon), text: `${bxCap(label)}: ${[span.join(' – '), days.has('') ? t.notKnown : ''].filter(Boolean).join(', ')}${passed ? ` (${t.sbPassed})` : ''}`};
   });
 }
 function bxLines(item, facts) {
@@ -114,20 +137,26 @@ function bxLine(item, line, forms) {
   const t = copy[language], on = line.digits.replace(/0/g, '').length, [name] = line.names, dates = bxDates(line.numbers);
   const small = [line.names.size === 1 && item.name && fold(name) !== fold(item.name) ? name : '', forms ? bxCap(bxForm(line.form)) : ''].filter(Boolean).join(', ');
   return `<li><a href="${esc(bxHref(item, line.strength))}">${esc(line.strength ? strengthText({strength: line.strength}) : t.sbNoStrength)}</a>${bxSquares(line.digits)}<span class="sp-n">${esc(t.mmOf(numberText(on), numberText(line.digits.length)))}<span class="sr-only"> ${esc(t.sbOnList)}</span></span>`
-    + `${small ? `<small>${esc(small)}</small>` : ''}${dates.map(x => `<small class="bx-date">${esc(x)}</small>`).join('')}</li>`;
+    + `${small ? `<small>${esc(small)}</small>` : ''}${dates.map(x => `<small class="bx-date${x.soon ? ' bx-soon' : ''}">${esc(x.text)}</small>`).join('')}</li>`;
 }
+// Strengths with a package on the list come first; those after the eighth are behind "Show all". `id`: the id of the box. Its sheet and the button in it have their own ids after it, so the focus can come back after a redraw.
 function bxSheet(item, facts, saved, id) {
   const t = copy[language], lines = bxLines(item, facts), forms = new Set(lines.map(x => x.form)).size > 1, key = esc(bxKey(item)), page = bxDoc && bxDoc.pages[item.atc];
-  const shown = lines.length > BX_ROWS + 1 ? [...lines.filter(x => /[12]/.test(x.digits)), ...lines.filter(x => !/[12]/.test(x.digits))].slice(0, BX_ROWS) : lines;
-  return `<div class="my-sheet bx-sheet" id="${id}-sheet"><ul class="bx-lines">${shown.map(line => bxLine(item, line, forms)).join('')}</ul>`
-    + (page && page[4] && !item.name ? `<p>${esc(t.sbUnclear(page[4]))}</p>` : '')
-    + `<div class="my-acts">${saved ? `<button type="button" class="my-act" data-bx-remove="${key}" aria-label="${esc(`${t.bxRemove}: ${bxTitle(item)}`)}">${esc(t.bxRemove)}</button>` : `<button type="button" class="my-act" data-bx-add="${key}" aria-label="${esc(`${t.bxAdd}: ${bxTitle(item)}`)}">${esc(t.bxAdd)}</button>`}`
+  const many = lines.length > BX_ROWS + 1, sorted = many ? [...lines.filter(x => /[12]/.test(x.digits)), ...lines.filter(x => !/[12]/.test(x.digits))] : lines, first = many ? Math.max(BX_ROWS, lines.filter(x => /[12]/.test(x.digits)).length) : lines.length;
+  const list = part => `<ul class="bx-lines">${part.map(line => bxLine(item, line, forms)).join('')}</ul>`, unclear = page ? Object.entries(page[4]).reduce((n, [name, x]) => !item.name || nameStarts(name, item.name) ? n + x : n, 0) : 0;
+  return `<div class="my-sheet bx-sheet" id="${id}-sheet">${list(sorted.slice(0, first))}${first < lines.length ? `<details class="rs-more"><summary>${esc(t.rsShowAll(numberText(lines.length)))}</summary>${list(sorted.slice(first))}</details>` : ''}`
+    + (unclear ? `<p>${esc(t.sbUnclear(unclear))}</p>` : '')
+    + `<div class="my-acts">${saved ? `<button type="button" class="my-act" id="${id}-act" data-bx-remove="${key}" aria-label="${esc(`${t.bxRemove}: ${bxTitle(item)}`)}">${esc(t.bxRemove)}</button>` : `<button type="button" class="my-act" id="${id}-act" data-bx-add="${key}" aria-label="${esc(`${t.bxAdd}: ${bxTitle(item)}`)}">${esc(t.bxAdd)}</button>`}`
     + `${facts.all ? `<a class="my-act" href="${esc(bxHref(item, ''))}">${esc(t.ptPacksOf(bxSubstance(item.atc)))}</a>` : ''}</div></div>`;
 }
+// Finnish words break between syllables: before a consonant that a vowel follows. Browsers often have no Finnish hyphenation, and a long substance name then broke anywhere.
+const bxHyphens = title => title.replace(/\p{L}{11,}/gu, word => word.replace(/([a-zåäö]{2})(?=[bcdfghjklmnpqrstvwxz][aeiouyåäö][a-zåäö])/gi, '$1\u00ad'));
+// Brings an opened box into view: first what it opened, then the box itself, which stays in view when both do not fit.
+function bxShow(box) { for (const el of [box && box.nextElementSibling, box]) if (el && el.scrollIntoView) el.scrollIntoView({block: 'nearest'}); }
 function bxBox(item, i, prefix, saved) {
   const facts = bxFacts(item), [color, words, date] = bxBand(item, facts), key = bxKey(item), open = bxOpen === key, id = `${prefix}-${i}`, title = bxTitle(item), small = bxSmall(item, facts.rows);
   const p = bxDoc && !item.name && bxDoc.pages[item.atc], mark = p && language !== 'fi' && p[3] === 1 ? ' lang="fi"' : p && language === 'fi' && p[3] === 2 ? ' lang="en"' : '';
-  return `<li><button type="button" class="my-box bx-box my-${color}" id="${id}" data-bx-open="${esc(key)}" aria-expanded="${open}"><span class="my-what"><b${/[^\s/-]{12}/.test(title) ? ' class="my-long"' : ''}${mark}>${nameHtml(title)}</b>${small ? `<span>${esc(small)}</span>` : ''}${bxSquares(facts.digits)}</span>`
+  return `<li><button type="button" class="my-box bx-box my-${color}" id="${id}" data-bx-open="${esc(key)}" aria-expanded="${open}"><span class="my-what"><b${/[^\s/-]{12}/.test(title) ? ' class="my-long"' : ''}${mark}>${nameHtml(item.name || language !== 'fi' || mark ? title : bxHyphens(title))}</b>${small ? `<span>${esc(small)}</span>` : ''}${bxSquares(facts.digits)}</span>`
     + `<span class="my-band"><span>${esc(words)}</span>${date ? `<strong>${esc(nearDate(date))}</strong>` : ''}</span></button>${open ? bxSheet(item, facts, saved, id) : ''}</li>`;
 }
 // `prefix` begins the ids of the boxes. `saved`: whether an item is on the list of this device.
@@ -151,23 +180,46 @@ function bxNames(doc) {
   return names;
 }
 const bxCovers = (box, item) => box.atc === item.atc && (!box.name || (item.name && nameStarts(item.name, box.name))) && (!box.strength || normalizeStrength(box.strength) === normalizeStrength(item.strength));
-// The boxes for a typed text: [{item, exact}]. First the substance with that name, then the names that are the typed text, then the others, those on the list first.
-// `listed` are the listed packages that the search found by another word, as their substance.
+const bxSize = code => bxFacts({atc: code, name: '', strength: ''}).all;
+// The pages of a typed substance, with the most packages first: the page that the name index opens (`substance`), those named just so, and their sisters.
+function bxPagesOf(typed, substance) {
+  const {substance: named} = bxTable(), own = [...new Set([...(substance ? [substance.atc] : []), ...(substance ? named.get(fold(substance.name)) || [] : []), ...(named.get(typed) || [])])].filter(atc => bxDoc.pages[atc]);
+  return [...new Set(own.flatMap(atc => [atc, ...bxSisters({atc, name: ''})]))].sort((x, y) => bxSize(y) - bxSize(x));
+}
+// The pages with the typed word inside the name of the substance ("tyroksiini", levotyroksiininatrium), or with another name of it ("nitroglyseriini"), and their sisters. Medicines of several substances
+// are shown only when no single one has the word. A word that is in too many names says little.
+function bxPagesWith(typed) {
+  if (typed.length < 5 || /\d/.test(typed)) return [];
+  const terms = termsFor(typed).filter(x => x.length >= 5), mixed = ([, p]) => / ja | \+ |,/.test(p[0] + p[1]), all = Object.entries(bxDoc.pages);
+  const found = starts => { const pages = all.filter(([, p]) => [p[0], p[1]].map(fold).some(name => terms.some(x => starts ? startsWord(name, x) : name.includes(x)))), single = pages.filter(x => !mixed(x)); return (single.length ? single : pages).map(([atc]) => atc); };
+  const inside = typed.length >= 6 ? found(false) : [], pages = inside.length && inside.length <= BX_PAGES ? inside : found(true);
+  return pages.length > BX_PAGES ? [] : [...new Set(pages.flatMap(atc => [atc, ...bxSisters({atc, name: ''})]))].sort((x, y) => bxSize(y) - bxSize(x));
+}
+// The boxes for a typed text: [{item, exact}]. First the substance with that name, one box for each of its pages, then the names that are the typed text, then the substances with the typed word
+// in their name, and then the others, those on the list first. `listed` are the listed packages that the search found by another word, as their substance.
 function bxFind(text, substance, listed) {
   if (bxState !== 'ready') return [];
-  const parsed = parseLabel(text), typed = parsed.words.join(' '), found = [], strengthsOf = item => [...new Map(bxRowsOf(item).filter(r => r[2] && strengthMatches(r[2], parsed.strength)).map(r => [normalizeStrength(r[2]), r[2]])).values()];
-  const add = (item, exact) => { if (bxRowsOf(item).length && !found.some(x => bxCovers(x.item, item) && x.item.name)) found.push({item, exact}); };
-  if (substance) for (const strength of parsed.strength ? strengthsOf({atc: substance.atc, name: '', strength: ''}) : ['']) add({atc: substance.atc, name: '', strength}, true);
-  const names = candidates(bxNames(bxDoc), parsed).map(e => ({e, m: labelMatch(e, parsed)})).filter(x => x.m).map(({e, m}) => ({atc: e.atc, name: e.name, strength: m.strength}));
+  const parsed = parseLabel(text), typed = parsed.words.join(' '), found = [], fits = strengths => [...new Map(strengths.filter(x => x && strengthMatches(x, parsed.strength)).map(x => [normalizeStrength(x), x])).values()];
+  // No second box for the same packages: a shorter name holds the longer ones, and a trade name that all packages of a substance have is that substance.
+  const same = (box, item) => bxCovers(box, item) && (box.name || bxFacts(box).all === bxFacts(item).all);
+  const add = (item, exact) => { if (bxRowsOf(item).length && !found.some(x => same(x.item, item))) found.push({item, exact}); };
+  // A typed strength can be that of several ("2.5" of 2.5 mg / 850 mg and 2.5 mg / 1000 mg): each has its box.
+  const addPages = (pages, exact) => { for (const atc of pages) for (const strength of parsed.strength ? fits(bxRowsOf({atc, name: '', strength: ''}).map(r => r[2])) : ['']) add({atc, name: '', strength}, exact); };
+  const own = bxPagesOf(typed, substance);
+  addPages(own, true);
+  const names = candidates(bxNames(bxDoc), parsed).map(e => ({e, m: labelMatch(e, parsed)})).filter(x => x.m).flatMap(({e, m}) => { const all = parsed.strength ? fits(e.strengths) : []; return (all.length ? all : [m.strength]).map(strength => ({atc: e.atc, name: e.name, strength})); });
   for (const e of listed) { const page = bxDoc.pages[e.atc], row = page && page[5].find(r => (r[4] || []).includes(packageNumber(e))); if (row) names.push({atc: e.atc, name: row[0], strength: parsed.strength ? row[2] : ''}); }
+  // A medicine that is called just what was typed needs no substance beside it ("Thyroxin", levothyroxine).
+  if (!own.length && !names.some(item => fold(item.name) === typed)) addPages(bxPagesWith(typed), false);
   // The shorter name first, so that "Marevan" also holds "Marevan Forte" and there is one box for both.
   names.sort((x, y) => x.name.length - y.name.length).forEach(item => add(item, fold(item.name) === typed));
-  const rank = x => x.exact ? 0 : bxFacts(x.item).on ? 1 : 2;
-  return found.map(x => [rank(x), x]).sort((x, y) => x[0] - y[0] || (x[0] ? x[1].item.name.localeCompare(y[1].item.name, language) : 0)).map(x => x[1]);
+  const rank = x => x.exact ? 0 : !x.item.name ? 1 : bxFacts(x.item).on ? 2 : 3;
+  return found.map(x => [rank(x), x]).sort((x, y) => x[0] - y[0] || (x[0] > 1 ? x[1].item.name.localeCompare(y[1].item.name, language) : 0)).map(x => x[1]);
 }
 // The box for one package, by its number or by the row of the register that its data file has (followPack in lib.js).
 function bxForPackage(e) {
   if (bxState !== 'ready' || !e || !bxDoc.pages[e.atc]) return null;
   const rows = bxDoc.pages[e.atc][5], row = rows.find(r => (r[4] || []).includes(e.NordicArticleNumber)) || rows.find(r => r[0] === e.name && normalizeStrength(r[2]) === normalizeStrength(e.strength));
-  return row ? {atc: e.atc, name: row[0], strength: row[2]} : null;
+  // Its own file can write the strength in another way (1500 mg, 1.5 g): the box is then of the name with every strength.
+  return row ? {atc: e.atc, name: row[0], strength: row[2]} : rows.some(r => r[0] === e.name) ? {atc: e.atc, name: e.name, strength: ''} : null;
 }

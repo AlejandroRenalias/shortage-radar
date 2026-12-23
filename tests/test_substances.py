@@ -123,6 +123,7 @@ def test_a_package_that_cannot_be_placed_is_counted_and_not_guessed():
     torn['market'] = None
     page = made({'000001': pack(), '000002': torn, '#1': pack(), '#2': pack('2026-12-01'), '#3': pack(market='0'), '000003': pack(market='0')})[0]['N05AH04']
     assert numbers(page) == [['000001']] and (page['unclear'], page['unnumbered']) == (2, 1)
+    assert sum(page['unclear_of'].values()) == 2 and set(page['unclear_of']) == {page['forms'][0]['strengths'][0]['packs'][0]['name']}
     assert not {'unclear', 'unnumbered'} & set(made({'000001': pack()})[0]['N05AH04']) and made({'000002': torn})[0] == {}
     # On the list it has its row, whatever the register says about the market.
     assert numbers(made({'000002': torn}, [notice('000002')])[0]['N05AH04']) == [['000002']]

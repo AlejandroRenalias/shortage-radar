@@ -36,7 +36,7 @@ def site(tmp_path, pages, meta=META, current=CURRENT):
 def test_a_row_has_a_digit_for_each_package_and_the_numbers_of_the_listed_ones():
     pages = {'B01AA03': page(('3 mg', [pack('000001', on=1), pack('000002'), pack('000003', on=2)]), ('5 mg', [pack('000004', 'Marevan Forte')]))}
     doc = boxes.build(pages, META, CURRENT)
-    assert doc['pages'] == {'B01AA03': ['varfariini', 'Warfarin', '', 0, 0, [['Marevan', 0, '3 mg', '102', ['000001', '000003']], ['Marevan Forte', 0, '5 mg', '0']]]}
+    assert doc['pages'] == {'B01AA03': ['varfariini', 'Warfarin', '', 0, {}, [['Marevan', 0, '3 mg', '102', ['000001', '000003']], ['Marevan Forte', 0, '5 mg', '0']], []]}
     assert doc['forms'] == [['tabletti', 'Tablet']] and boxes.differences(doc, pages, CURRENT) == []
 
 
@@ -46,9 +46,9 @@ def test_a_date_of_leaving_stays_with_its_package():
 
 
 def test_a_page_without_packages_is_left_out_and_a_name_in_one_language_is_marked():
-    pages = {'B01AA03': dict(page(), forms=[]), 'B01AA04': page(('', [pack('000001')]), finnish=1, unclear=2), 'B01AA05': page(('', [pack('000002')]), english=1)}
+    pages = {'B01AA03': dict(page(), forms=[]), 'B01AA04': page(('', [pack('000001')]), finnish=1, unclear=2, unclear_of={'Marevan': 2}, also=[{'atc': 'B01AA05'}]), 'B01AA05': page(('', [pack('000002')]), english=1)}
     doc = boxes.build(pages, META, CURRENT)
-    assert [(code, p[3], p[4]) for code, p in doc['pages'].items()] == [('B01AA04', 1, 2), ('B01AA05', 2, 0)]
+    assert [(code, p[3], p[4], p[6]) for code, p in doc['pages'].items()] == [('B01AA04', 1, {'Marevan': 2}, ['B01AA05']), ('B01AA05', 2, {}, [])]
 
 
 def test_names_with_register_data_that_disagree_are_carried_over():

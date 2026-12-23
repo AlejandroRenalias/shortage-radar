@@ -9,13 +9,13 @@ const BUILD = '2026-12-23T06:00:00Z', DAY = '2026-12-23', KEY = 'sr-names-v1', F
 const NOT_BUILT = !process.env.REQUIRE_BUILD && !['boxes.json', 'current.json', 'names.json'].every(f => fs.existsSync('site/' + f));
 const meta = {snapshot_date: DAY, generated_at: BUILD};
 const boxes = (more = {}) => Object.assign({v: 1, ...meta, forms: [['depottitabletti', 'prolonged-release tablet'], ['tabletti', 'tablet'], ['laastari', 'transdermal patch'], ['emulsiovoide', 'cream'], ['emätinpuikko', 'pessary']], unresolved: [], pages: {
-  N06BA04: ['metyylifenidaatti', 'methylphenidate', '', 0, 0, [['Concerta', 0, '18 mg', '0'], ['Concerta', 0, '36 mg', '0'], ['Tuzulby', 0, '20 mg', '1', ['200001']]]],
-  G03CA03: ['estradioli', 'estradiol', '', 0, 2, [['Estradot', 2, '25 mikrog/24 h', '0'], ['Estradot', 2, '50 mikrog/24 h', '1', ['200002']], ['Estrofem', 1, '1 mg', '2', ['200003']]]],
-  B01AA03: ['varfariini', 'warfarin', '', 0, 0, [['Marevan', 1, '3 mg', '00'], ['Marevan Forte', 1, '5 mg', '0']]],
-  H03AA01: ['levotyroksiini', 'levothyroxine', '', 0, 0, [['Thyroxin', 1, '100 mikrog', '00', [], {0: '2026-12-31', 1: '2027-01-31'}]]],
-  D01AC01: ['klotrimatsoli', 'clotrimazole', '', 0, 0, [['Canesten', 3, '10 mg/g', '0']]],
-  G01AF02: ['klotrimatsoli', 'clotrimazole', '', 0, 0, [['Canesten', 4, '500 mg', '0']]],
-  J01CA04: ['amoksisilliini', 'amoxicillin', '', 0, 0, [['Amorion', 1, '500 mg', '000']]]}}, more);
+  N06BA04: ['metyylifenidaatti', 'methylphenidate', '', 0, {}, [['Concerta', 0, '18 mg', '0'], ['Concerta', 0, '36 mg', '0'], ['Tuzulby', 0, '20 mg', '1', ['200001']]], []],
+  G03CA03: ['estradioli', 'estradiol', '', 0, {Estradot: 2}, [['Estradot', 2, '25 mikrog/24 h', '0'], ['Estradot', 2, '50 mikrog/24 h', '1', ['200002']], ['Estrofem', 1, '1 mg', '2', ['200003']]], []],
+  B01AA03: ['varfariini', 'warfarin', '', 0, {}, [['Marevan', 1, '3 mg', '00'], ['Marevan Forte', 1, '5 mg', '0']], []],
+  H03AA01: ['levotyroksiini', 'levothyroxine', '', 0, {}, [['Thyroxin', 1, '100 mikrog', '00', [], {0: '2026-12-31', 1: '2027-01-31'}]], []],
+  D01AC01: ['klotrimatsoli', 'clotrimazole', '', 0, {}, [['Canesten', 3, '10 mg/g', '0']], []],
+  G01AF02: ['klotrimatsoli', 'clotrimazole', '', 0, {}, [['Canesten', 4, '500 mg', '0']], []],
+  J01CA04: ['amoksisilliini', 'amoxicillin', '', 0, {}, [['Amorion', 1, '500 mg', '000']], []]}}, more);
 const notice = (vnr, name, strength, atc, more = {}) => ({NordicArticleNumber: vnr, name, strength, atc, substances: '', Valid: 'K', UnavailableFrom: '2026-11-01', EndingDate: '2027-02-01', ...more});
 const events = [notice('200001', 'Tuzulby', '20 mg', 'N06BA04', {substances: 'Methylphenidate'}), notice('200002', 'Estradot', '50 mikrog/24 h', 'G03CA03', {substances: 'Estradiol'}),
   notice('200003', 'Estrofem', '1 mg', 'G03CA03', {substances: 'Estradiol', Valid: 'E', UnavailableFrom: '2027-01-05'}), notice('200004', 'Synulox', '50 mg', 'QJ01CR02', {substances: 'Amoxicillin', impact: 'vet'})];
@@ -25,21 +25,23 @@ const FILES = () => ({'boxes.json': boxes(), 'current.json': {...meta, events, s
 const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(resolve => setImmediate(resolve)); };
 
 async function home({files = {}, saved, follow, search = '', lang = 'en', blocked = false, full = false, later = {}} = {}) {
-  const elements = {}, requests = [], focused = [], addresses = [], windowHandlers = {}, map = new Map([['language', lang]]);
+  const elements = {}, requests = [], writes = [], timers = [], focused = [], scrolled = [], tops = {}, addresses = [], windowHandlers = {}, map = new Map([['language', lang]]);
   if (saved !== undefined) map.set(KEY, typeof saved === 'string' ? saved : JSON.stringify({v: 1, items: saved}));
   if (follow) map.set(FOLLOW, JSON.stringify(follow));
-  const get = id => elements[id] ||= {id, textContent: '', innerHTML: '', hidden: id !== 'pt-page', value: '', dataset: {}, handlers: {}, addEventListener(type, fn) { (this.handlers[type] ||= []).push(fn); }, setAttribute() {}, scrollIntoView() {}, blur() {},
-    focus() { focused.push(id); }, classList: {on: new Set(), toggle(name, on) { if (on) this.on.add(name); else this.on.delete(name); }, add() {}, remove() {}}};
+  const get = id => elements[id] ||= {id, textContent: '', html: '', get innerHTML() { return this.html; }, set innerHTML(v) { this.html = v; writes.push(id); }, hidden: id !== 'pt-page', value: '', dataset: {}, handlers: {}, addEventListener(type, fn) { (this.handlers[type] ||= []).push(fn); }, setAttribute() {}, scrollIntoView() { scrolled.push(id); }, getBoundingClientRect: () => ({top: tops[id] || 0}), blur() {},
+    focus() { focused.push(id); document.activeElement = this; }, classList: {on: new Set(), toggle(name, on) { if (on) this.on.add(name); else this.on.delete(name); }, add() {}, remove() {}}};
   const document = {title: '', getElementById: get, documentElement: {dataset: {page: 'index'}, classList: {add() {}, remove() {}, toggle() {}}}, querySelector: () => ({}), querySelectorAll: () => [], createElement: () => get('new'), addEventListener() {}};
   const store = {getItem(k) { if (blocked) throw Error('SecurityError'); return map.has(k) ? map.get(k) : null; }, setItem(k, v) { if (blocked || full) throw Error('QuotaExceededError'); map.set(k, String(v)); }, removeItem(k) { map.delete(k); }};
   const all = {...FILES(), ...files};
   const fetch = url => { requests.push(url); const body = () => all[url] ? {ok: true, status: 200, json: () => Promise.resolve(structuredClone(all[url]))} : {ok: false, status: 404, json: () => Promise.reject(Error(url))}; return (later[url] || Promise.resolve()).then(body); };
-  const env = vm.createContext({Intl, Date, URL, URLSearchParams, setTimeout, clearTimeout, document, fetch, localStorage: store, navigator: {language: lang}, matchMedia: () => ({matches: false}), window: {addEventListener: (type, fn) => (windowHandlers[type] ||= []).push(fn)},
+  // The wait of 3 seconds for boxes.json ends only when a test says so.
+  const later3 = (fn, ms) => ms === 3000 ? timers.push(fn) : setTimeout(fn, ms);
+  const env = vm.createContext({Intl, Date, URL, URLSearchParams, innerHeight: 800, setTimeout: later3, clearTimeout, document, fetch, localStorage: store, navigator: {language: lang}, matchMedia: () => ({matches: false}), window: {addEventListener: (type, fn) => (windowHandlers[type] ||= []).push(fn)},
     location: {search, href: 'https://example.test/' + search}, history: {replaceState: (a, b, url) => addresses.push(String(url))}});
   vm.runInContext(['i18n.js', 'lib.js', 'words.js', 'boxes.js', 'patient.js'].map(read).join('\n'), env);
   await settle();
   const fire = (id, type, event = {}) => { for (const fn of get(id).handlers[type] || []) fn({preventDefault() {}, ...event}); };
-  return {env, get, requests, focused, addresses, map, settle, fireWindow: (type, e) => (windowHandlers[type] || []).forEach(fn => fn(e)),
+  return {env, get, requests, writes, focused, scrolled, tops, addresses, map, settle, document, fire, async threeSeconds() { timers.splice(0).forEach(fn => fn()); await settle(); }, fireWindow: (type, e) => (windowHandlers[type] || []).forEach(fn => fn(e)),
     saved: () => { const text = map.get(KEY); return text === undefined ? undefined : JSON.parse(text).items.map(x => [x.atc, x.name, x.strength].join('|')); },
     // Types a text without pressing Add, as the 350 ms delay of the field does.
     async type(text) { get('q').value = text; env.typed = text; vm.runInContext('readQuery(typed, false)', env); await settle(); return get('pt-results').innerHTML; },
@@ -117,7 +119,7 @@ test('a name also holds the longer names that begin with it, and never another n
 test('a substance is a box too, and its packages that start later or leave the market are told apart from those on the list', async () => {
   const page = await home();
   assert.deepEqual(shown(await page.add('estradiol')), [['Estradiol', '012', 'on', '2 of 3 on the list']]);
-  assert.deepEqual(shown(await page.add('estrofem')).slice(0, 1), [['Estrofem', '2', 'soon', 'Starts later']]);
+  assert.deepEqual(shown(await page.add('estrofem')).slice(0, 1), [['Estrofem', '2', 'soon', 'Shortage coming']]);
   const [[name, squares, color, words]] = shown(await page.add('thyroxin'));
   assert.deepEqual([name, squares, color], ['Thyroxin', '00', 'go']);
   assert.match(words, /^leaves the market 31 Jan/, 'the date on which the last package leaves');
@@ -142,13 +144,142 @@ test('one name on two pages says its form, and is one box for each', async () =>
   assert.equal(page.saved(), undefined);
 });
 
+// ---- What Add saves without a question
+const withPages = pages => ({'boxes.json': boxes({pages: {...boxes().pages, ...pages}})});
+test('a substance with several pages has a box for each, with what tells them apart, and Add asks which', async () => {
+  const files = withPages({M02AA15: ['diklofenaakki', 'diclofenac', '', 0, {}, [['Gelmed', 3, '10 mg/g', '000']], ['M01AB05', 'S01BC03']], M01AB05: ['diklofenaakki', 'diclofenac', '', 0, {}, [['Tabmed', 1, '50 mg', '0'], ['Tabmed', 0, '75 mg', '0']], ['M02AA15', 'S01BC03']],
+    S01BC03: ['diklofenaakki', 'diclofenac', 'Dropmed', 0, {}, [['Dropmed', 3, '1 mg/ml', '1', ['200001']]], ['M02AA15', 'M01AB05']]});
+  files['names.json'] = {...names, substances: [...names.substances, 'Diclofenac'], codes: [...names.codes, 'M02AA15'], substance_pages: [...names.substance_pages, names.codes.length]};
+  const page = await home({files});
+  await page.add('diclofenac');
+  assert.equal(page.saved(), undefined);
+  assert.deepEqual(shown(page.get('pt-results').innerHTML), [['Diclofenac Cream', '000', 'off', 'Not on the list'], ['Diclofenac Tablet and others', '00', 'off', 'Not on the list'], ['Diclofenac Dropmed', '1', 'on', 'On the list']]);
+  await page.tap('pt-results', {bxAdd: 'M02AA15||'});
+  assert.deepEqual(shown(page.get('pt-boxes').innerHTML), [['Diclofenac Cream', '000', 'off', 'Not on the list']], 'the saved box also says which one it is');
+});
+
+test('two pages with the same name and no other tie are also apart', async () => {
+  const page = await home({files: withPages({B01AA99: ['varfariini', 'warfarin', '', 0, {}, [['Othermed', 3, '1 mg/g', '1', ['200001']]], []]})});
+  await page.add('warfarin');
+  assert.equal(page.saved(), undefined);
+  assert.deepEqual(shown(page.get('pt-results').innerHTML).map(x => x[0]), ['Warfarin Tablet', 'Warfarin Cream']);
+});
+
+test('Add never saves a medicine with another name than the typed one', async () => {
+  const more = {N03AB05: ['fosfenytoiini', 'fosphenytoin', '', 0, {}, [['Pro-Oldmed', 1, '75 mg', '0']], []], N05AA01: ['toinen', 'another', '', 0, {}, [['Oldname Plus', 1, '5 mg', '0'], ['Cardio Aspi', 1, '5 mg', '0']], []]};
+  const files = {...withPages(more), 'names.json': {...names, names: [...names.names, 'Oldname|5 mg'], name_pages: [...names.name_pages, -1]}};
+  for (const [typed, box] of [['Oldmed', 'Pro-Oldmed'], ['Oldname', 'Oldname Plus'], ['Aspi', 'Cardio Aspi']]) {
+    const page = await home({files});
+    await page.add(typed);
+    assert.equal(page.saved(), undefined, typed);
+    assert.deepEqual(shown(page.get('pt-results').innerHTML).map(x => x[0]), [box], typed);
+    assert.ok(page.get('pt-results').innerHTML.includes('Tap your medicine, then “Add”.'), typed);
+  }
+  // The beginning of the only name is enough.
+  const page = await home({files});
+  await page.add('Tuzu');
+  assert.deepEqual(page.saved(), ['N06BA04|Tuzulby|']);
+});
+
+test('a strength that several packages begin with is a choice, and each has its box', async () => {
+  const page = await home({files: withPages({A10BD11: ['linagliptiini ja metformiini', 'linagliptin and metformin', '', 0, {}, [['Twomed', 1, '2.5 mg / 850 mg', '0'], ['Twomed', 1, '2.5 mg / 1000 mg', '0']], []]})});
+  await page.add('twomed 2.5');
+  assert.equal(page.saved(), undefined);
+  assert.deepEqual(shown(page.get('pt-results').innerHTML).map(x => x[0]), ['Twomed 2.5 mg / 850 mg', 'Twomed 2.5 mg / 1000 mg']);
+});
+
+test('a word inside the name of a substance offers that substance, and Add asks', async () => {
+  const page = await home({files: withPages({H03AA01: ['levotyroksiininatrium', 'levothyroxine', '', 0, {}, [['Thyroxin', 1, '100 mikrog', '00'], ['Other', 1, '100 mikrog', '0']], []]})});
+  await page.add('tyroksiini');
+  assert.equal(page.saved(), undefined);
+  assert.equal(shown(page.get('pt-results').innerHTML)[0][0], 'Levothyroxine');
+  // The trade name itself is not replaced by the substance that has the same letters.
+  await page.add('thyroxin');
+  assert.deepEqual(page.saved(), ['H03AA01|Thyroxin|']);
+});
+
+test('an everyday word is not a medicine: Add says to type a name', async () => {
+  const page = await home({files: {'words.json': {v: 1, ...meta, medicines: [['B01AA03', 'varfariini', 'warfarin', '', 0, 0, 3]], names: {}, groups: [{id: 'blood', fi: 'Verenohennuslääkkeet', en: 'Blood thinners', fi_words: ['verenohennus'], en_words: ['blood thinner'], rows: [0]}]}}});
+  await page.add('blood thinner');
+  assert.match(text(page.get('pt-results').innerHTML), /^To add a medicine, type its name\. Blood thinners/);
+  assert.equal(page.saved(), undefined);
+});
+
+test('a name that left the market stands above the boxes, and the other names are folded under them', async () => {
+  const files = {...withPages({N03AB05: ['fosfenytoiini', 'fosphenytoin', '', 0, {}, [['Pro-Oldmed', 1, '75 mg', '0']], []]}), 'names.json': {...names, names: [...names.names, 'Oldmed Forte|5 mg'], name_pages: [...names.name_pages, -1]}};
+  const html = await (await home({files})).type('Oldmed'), first = html.indexOf('>Oldmed<'), box = html.indexOf('my-boxes'), fold = html.indexOf('Other names (1)'), forte = html.indexOf('Oldmed Forte');
+  assert.ok(first > 0 && first < box && box < fold && fold < forte, [first, box, fold, forte].join());
+  // Beside a substance with the typed word in its name the old product is one of the other names: "Insulin" was one, and insulin is still sold.
+  files['boxes.json'].pages.A10AE04 = ['glargininsuliini', 'insulin oldmed', '', 0, {}, [['Lantmed', 1, '100 U/ml', '0']], []];
+  const beside = await (await home({files})).type('Oldmed');
+  assert.ok(beside.indexOf('my-boxes') < beside.indexOf('>Oldmed<') && beside.includes('Other names (2)'));
+  const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(x => x[1]);
+  assert.equal(new Set(ids).size, ids.length, ids.join());
+});
+
+// ---- An open box
+test('an open box shows eight strengths and folds the others, says when an estimate has passed, and counts the unclear packages of its name', async () => {
+  const rows = Array.from({length: 13}, (_, i) => ['Manymed', 1, `${i + 1} mg`, i === 12 ? '1' : '0', ...(i === 12 ? [['200001']] : [])]);
+  const page = await home({files: {...withPages({H03AA02: ['monilääke', 'manymedine', '', 0, {Manymed: 1, Another: 4}, rows, []]}), 'current.json': {...meta, source_metadata: {}, events: [notice('200001', 'Manymed', '13 mg', 'H03AA02', {EndingDate: '2026-12-01'})]}}});
+  const html = await page.type('Manymed'), [open, folded] = html.split('<details'), lines = x => (x.match(/<li><a href/g) || []).length;
+  assert.deepEqual([lines(open), lines(folded)], [8, 5]);
+  assert.match(folded, /<summary>Show all 13<\/summary>/);
+  assert.match(text(open), /13 mg 1 of 1 on the list Estimated end: 1 Dec 2026 \(estimate has passed\)/);
+  assert.ok(text(html).includes(vm.runInContext('copy.en.sbUnclear(1)', page.env)));
+});
+
+test('an opened box is brought into view with its lines, the box last', async () => {
+  const page = await home({saved: [{atc: 'B01AA03', name: 'Marevan', strength: ''}]});
+  page.get('pt-mine-0').nextElementSibling = {scrollIntoView() { page.scrolled.push('sheet'); }};
+  await page.tap('pt-boxes', {bxOpen: 'B01AA03|marevan|'}, 'pt-mine-0');
+  assert.deepEqual(page.scrolled, ['sheet', 'pt-mine-0']);
+  await page.tap('pt-boxes', {bxOpen: 'B01AA03|marevan|'}, 'pt-mine-0');
+  assert.equal(page.scrolled.length, 2, 'closing it does not scroll');
+});
+
+test('more boxes than fit: the button stands under them and shows the rest', async () => {
+  const pages = Object.fromEntries(Array.from({length: 15}, (_, i) => [`N05AH${String(i + 10)}`, ['aine' + i, 'thing' + i, '', 0, {}, [[`Seriesmed ${String.fromCharCode(65 + i)}`, 1, '5 mg', '0']], []]]));
+  const page = await home({files: withPages(pages)}), html = await page.type('Seriesmed'), n = shown(html).length;
+  assert.ok(n < 15 && html.indexOf('data-bx-more') > html.lastIndexOf('my-box ') && html.indexOf('data-bx-more') < html.indexOf('pt-source'));
+  assert.equal(page.get('pt-more-row').hidden, true);
+  await page.tap('pt-results', {bxMore: String(n)});
+  assert.ok(shown(page.get('pt-results').innerHTML).length > n);
+  assert.equal(page.focused.at(-1), `pt-box-${n}`);
+});
+
+test('the answer comes into view only when it begins outside the upper half of the screen', async () => {
+  const page = await home();
+  await page.add('est');
+  assert.deepEqual(page.scrolled, []);
+  page.tops['pt-results'] = 700;
+  await page.add('estr');
+  assert.deepEqual(page.scrolled, ['pt-results']);
+});
+
+test('adding moves the focus to the new box, and adding and removing are said', async () => {
+  const page = await home();
+  await page.add('concerta');
+  assert.equal(page.focused.at(-1), 'pt-mine-0');
+  assert.equal(page.get('pt-said').textContent, 'Concerta was added.');
+  await page.tap('pt-boxes', {bxRemove: 'N06BA04|concerta|'});
+  assert.equal(page.get('pt-said').textContent, 'Concerta was removed.');
+});
+
+test('long Finnish substance names can break between syllables; trade names and English names are left alone', async () => {
+  const pages = withPages({H03AA01: ['levotyroksiininatrium', 'levothyroxine sodium', '', 0, {}, [['Thyroxinlongname', 1, '100 mikrog', '00'], ['Other', 1, '100 mikrog', '0']], []]}), saved = [{atc: 'H03AA01', name: '', strength: ''}, {atc: 'H03AA01', name: 'Thyroxinlongname', strength: ''}];
+  const fi = (await home({files: pages, saved, lang: 'fi'})).get('pt-boxes').innerHTML, en = (await home({files: pages, saved})).get('pt-boxes').innerHTML;
+  assert.ok(fi.includes('Le\u00advo\u00adty\u00adrok\u00adsii\u00adni\u00adnat\u00adrium'), fi);
+  assert.ok(fi.includes('>Thyroxinlongname<') && !en.includes('\u00ad'));
+  assert.ok(fi.includes('aria-label="Poista: Levotyroksiininatrium"') || !fi.includes('aria-label'), 'a label has the plain name');
+});
+
 test('people come before animals, and an animal medicine cannot be added', async () => {
   const page = await home(), html = await page.type('amoxicillin');
   assert.deepEqual(shown(html).map(x => x[0]), ['Amoxicillin']);
   assert.ok(html.indexOf('Synulox') > html.indexOf('</ul>'), 'the animal medicine is after the boxes');
   assert.match(html, /<details[^>]*><summary>Other names \(1\)<\/summary>/);
   await page.add('synulox');
-  assert.ok(page.get('pt-results').innerHTML.includes('Only medicines for people that are on the market can be added.'));
+  assert.ok(page.get('pt-results').innerHTML.includes('This one cannot be added.'));
   assert.equal(page.saved(), undefined);
 });
 
@@ -165,6 +296,10 @@ test('a name that is not on the market is not added and keeps its own answer', a
 test('a package number adds the name and strength of that package', async () => {
   const page = await home();
   assert.deepEqual(shown(await page.add('200002')), [['Estradot 50 microg/24 hours', '1', 'on', 'On the list']]);
+  // The file of a package can write the strength in another way (1500 mg, 1.5 g): its box is of the name.
+  const env = page.env;
+  assert.equal(vm.runInContext(`JSON.stringify(bxForPackage({atc: 'B01AA03', name: 'Marevan', strength: '0.003 g'}))`, env), JSON.stringify({atc: 'B01AA03', name: 'Marevan', strength: ''}));
+  assert.equal(vm.runInContext(`bxForPackage({atc: 'B01AA03', name: 'Unknown', strength: '3 mg'})`, env), null);
 });
 
 test('a box is removed', async () => {
@@ -184,7 +319,10 @@ test('at most 30 names are saved, and the reason is said', async () => {
   const saved = Array.from({length: 30}, (_, i) => ({atc: 'N06BA04', name: 'Name ' + i, strength: ''})), page = await home({saved});
   await page.add('Estradot');
   assert.equal(page.saved().length, 30);
-  assert.ok(page.get('pt-results').innerHTML.includes('You can add up to 30 medicines. Remove one first.'));
+  // One of the boxes has to go first, so the visitor is back at them.
+  assert.ok(page.get('pt-boxes').innerHTML.includes('You can add up to 30 medicines. Remove one first.'));
+  assert.equal(shown(page.get('pt-boxes').innerHTML).length, 30);
+  assert.equal(page.get('q').value, '');
 });
 
 test('storage that is blocked or full: the answer is there, nothing is saved and the reason is said', async () => {
@@ -217,9 +355,35 @@ test('without a boxes.json of this build, or with a wrong row in it, no box make
     const html = await page.type('Estradot');
     assert.match(html, /Fimea lists a shortage\./);
     assert.doesNotMatch(html, /bx-box/);
-    await page.add('Estradot');
+    const asked = page.requests.filter(x => x === 'boxes.json').length;
+    await page.add('Estrofem');
     assert.deepEqual(page.saved(), ['G03CA03|Estradot|'], 'nothing new is saved');
+    // The reason is that the file could not be used, and nothing is said about the medicine. Add asks for the file once more; typing does not.
+    assert.match(page.get('pt-results').innerHTML, /This could not be added now\. Reload the page and try again\./);
+    assert.doesNotMatch(page.get('pt-results').innerHTML, /cannot be added/);
+    assert.equal(page.requests.filter(x => x === 'boxes.json').length, asked + 1);
+    await page.type('Estr'); await page.type('Estrad');
+    assert.equal(page.requests.filter(x => x === 'boxes.json').length, asked + 1);
   }
+});
+
+test('a search does not wait for a slow boxes.json longer than 3 seconds, and shows the boxes when it comes', async () => {
+  let release; const page = await home({later: {'boxes.json': new Promise(resolve => { release = resolve; })}});
+  assert.equal(await page.type('Estradot'), '');
+  assert.equal(page.get('loading').hidden, false);
+  await page.threeSeconds();
+  assert.match(page.get('pt-results').innerHTML, /Fimea lists a shortage\./);
+  assert.equal(page.get('loading').hidden, true);
+  release(); await page.settle();
+  assert.deepEqual(shown(page.get('pt-results').innerHTML), [['Estradot', '01', 'on', '1 of 2 on the list']]);
+});
+
+test('a saved substance keeps its name when boxes.json does not load', async () => {
+  const page = await home(); await page.add('warfarin');
+  const text = page.map.get(KEY); assert.deepEqual(JSON.parse(text).items, [{atc: 'B01AA03', name: '', strength: '', title: ['varfariini', 'warfarin']}]);
+  for (const [lang, name] of [['en', 'Warfarin'], ['fi', 'Varfariini']]) assert.equal(shown((await home({saved: text, lang, files: {'boxes.json': undefined}})).get('pt-boxes').innerHTML)[0][0], name);
+  // A title that does not fit is left out, and the box stays.
+  for (const title of ['x', ['a'], [1, 2], ['', '']]) assert.equal(shown((await home({saved: [{atc: 'B01AA03', name: '', strength: '', title}], files: {'boxes.json': undefined}})).get('pt-boxes').innerHTML)[0][0], 'B01AA03');
 });
 
 test('a name that the register gives to a listed package in two ways is not said to be off the list', async () => {
@@ -234,7 +398,8 @@ test('Add before the files are here adds the name when they come; typing on canc
     await page.add('Estradot');
     assert.equal(page.saved(), undefined);
     assert.equal(page.get('loading').hidden, false);
-    if (cancel) await page.type('Estradot 25');
+    // The first new letter cancels it, before the delay of the field is over.
+    if (cancel) { page.get('q').value = 'Estradot 25'; page.fire('q', 'input'); }
     release(); await page.settle();
     assert.deepEqual(page.saved(), cancel ? undefined : ['G03CA03|Estradot|']);
   }
@@ -246,6 +411,29 @@ test('the packages followed before keep their boxes on the home page, and open M
   assert.equal(shown(html).length, 2);
   assert.match(html, /<a class="my-box bx-box[^"]*" href="my\.html">/);
   assert.ok(page.map.get(FOLLOW).includes('200002'));
+});
+
+test('a package that is followed after the page opened is checked when the visitor comes back', async () => {
+  const pack = {snapshot_date: DAY, generated_at: BUILD, source_metadata: {}, groups: {}, events: [{...events[1], first_seen: '2026-11-01', last_seen: DAY, removed_on: null, pack_label: {en: '24 patches', fi: '24 laastaria'}}]};
+  const page = await home({files: {'p/02.json': pack, 'source.json': {...meta, source_metadata: {}}}});
+  page.map.set(FOLLOW, JSON.stringify({v: 1, items: [{vnr: '200002', listed: true, end: '2027-02-01', seen: DAY, since: DAY}], pending: []}));
+  page.fireWindow('pageshow', {persisted: true}); await page.settle();
+  assert.match(text(page.get('pt-boxes').innerHTML), /Estradot .*24 patches/);
+  assert.doesNotMatch(page.get('pt-boxes').innerHTML, /Loading/);
+});
+
+test('coming back to the window changes no markup and leaves the focus alone; a real change gives the focus back to its box', async () => {
+  const page = await home({saved: [{atc: 'N06BA04', name: 'Concerta', strength: ''}]});
+  const inBoxes = {id: 'pt-mine-0', closest: () => page.get('pt-boxes')}; page.document.activeElement = inBoxes; page.writes.length = 0;
+  page.fireWindow('focus', {}); await page.settle();
+  assert.deepEqual(page.writes.filter(id => ['pt-boxes', 'pt-results'].includes(id)), []);
+  assert.equal(page.document.activeElement, inBoxes);
+  // A redraw takes the element away: a browser then gives the focus to the body.
+  const box = page.get('pt-boxes'), write = Object.getOwnPropertyDescriptor(box, 'innerHTML').set;
+  Object.defineProperty(box, 'innerHTML', {get() { return this.html; }, set(v) { write.call(this, v); page.document.activeElement = {id: ''}; }});
+  page.map.set(KEY, JSON.stringify({v: 1, items: [{atc: 'N06BA04', name: 'Concerta', strength: ''}, {atc: 'B01AA03', name: 'Marevan', strength: ''}]}));
+  page.fireWindow('storage', {key: KEY}); await page.settle();
+  assert.equal(page.focused.at(-1), 'pt-mine-0');
 });
 
 test('another tab changes the list: the boxes follow', async () => {

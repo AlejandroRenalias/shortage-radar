@@ -52,7 +52,14 @@ function loadWords() {
   wordsState = 'loading';
   fetchJson('words.json').then(d => { if (!wordValid(d) || !sameBuild(listBuild, d)) throw Error('words.json'); words = d; wordsState = 'ready'; draw(); }).catch(() => { wordsState = 'failed'; });
 }
-function wordRowsOf(rows, groups) { return groups.length ? rows.filter(e => searchMatches(e, filters.q) || groups.some(g => wordHas(g, words, e))) : rows; }
+const inWords = (e, groups) => groups.some(g => wordHas(g, words, e));
+// The packages of the medicines behind the word, and those with a word in their name that begins with it ("flu", Fluoxetine). The letters inside other words ("ms", Remsima) say nothing here.
+function wordRowsOf(rows, groups) { return groups.length ? rows.filter(e => inWords(e, groups) || startsWord(fold(e.name), fold(filters.q.trim()))) : rows; }
+// How many packages were found. With an everyday word the title of its group has the number of its own packages only.
+function countText(found, groups) {
+  const t = copy[language], own = groups.length ? found.filter(e => inWords(e, groups)).length : 0, rest = found.length - own;
+  return groups.length ? [`${groups.map(groupTitle).join(', ')}: ${t.count(own)}`, rest ? t.wordNamed(rest) : ''].filter(Boolean).join('. ') : t.count(found.length);
+}
 // A browser can keep an older lib.js, without showListNote, and still get this script (the host serves a new file at the old address): the note
 // above the cards is then shown or made here. With older texts too (no listNote) none is made, because the older cards explain themselves.
 function noteAboveCards(listId, shown, passed) {
@@ -109,7 +116,7 @@ function draw() {
   const items = earlier.length ? earlier : grouped ? groupByMedicine(found, language, filters.sort, now) : found;
   const root = document.documentElement.dataset;
   if (filters.q) root.searching = 'true'; else delete root.searching;
-  $('result-count').textContent = (groups.length && !earlier.length ? `${groups.map(groupTitle).join(', ')}: ` : '') + (earlier.length ? t.pastCount(earlier.length) : grouped ? t.critCount(found.length, items.length) : t.count(found.length));
+  $('result-count').textContent = earlier.length ? t.pastCount(earlier.length) : grouped ? (groups.length ? `${groups.map(groupTitle).join(', ')}: ` : '') + t.critCount(found.length, items.length) : countText(found, groups);
   $('list').className = grouped && !earlier.length ? 'crit-list' : 'pkg-list';
   const status = fallback && past.state === 'loading' ? `<p class="state" role="status">${esc(t.pastLoading)}</p>` : fallback && (past.state === 'error' || past.state === 'mixed') ? `<p class="state">${esc(past.state === 'mixed' ? t.mixedBuild : t.pastError)}</p>` : '';
   // With a filter on, the search may match packages the filter hides: say so and offer to clear the filters, keeping the query.

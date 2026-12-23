@@ -194,7 +194,7 @@ def patient_home():
             ('shortages.html', 'navShortages', 'Shortages', 'ptGoShortagesText', 'See every package on Fimea’s list, with its dates.'),
             ('critical.html', 'navEuList', NAV_LABELS['navEuList'], 'ptGoEuText', 'Medicines the EU lists as critical, and which of them are on Fimea’s list.'),
             ('trends.html', 'navTrends', 'Trends', 'ptGoTrendsText', 'How the number of shortages changes over time.'),
-            ('my.html', 'ptGoMy', 'My medicines', 'ptGoMyText', 'Follow packages on this device and see what changed.')))
+            ('my.html', 'ptGoMy', 'My medicines', 'ptGoMyText', 'The medicines you added and the packages you follow.')))
     return f'''<section class="pt wrap" id="pt-page">
 <div class="pt-first">
 <h1 id="pt-question" tabindex="-1" data-i18n="ptQuestion">Is your medicine on the shortage list?</h1>
@@ -373,7 +373,7 @@ def substance():
 
 
 def my():
-    return '''<div class="wrap page-head"><h1 id="my-title" tabindex="-1" data-i18n="myTitle">My medicines</h1><p class="lead" id="my-lead" data-i18n="myLead">Packages you follow on this device, and what changed.</p></div>
+    return '''<div class="wrap page-head"><h1 id="my-title" tabindex="-1" data-i18n="myTitle">My medicines</h1><p class="lead" id="my-lead" data-i18n="myLead">The medicines you added and the packages you follow.</p></div>
 <div class="wrap needs-js my" id="my"><p class="state" id="loading" data-i18n="myLoading">Loading your packages…</p></div>
 <div class="wrap">''' + load_error() + '</div>'
 

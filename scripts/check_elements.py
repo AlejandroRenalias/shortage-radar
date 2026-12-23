@@ -29,7 +29,7 @@ SAFETY_KEYS = (
     'footerTag', 'footerTransform', 'footerNote', 'footerEma', 'stale', 'staleBuild', 'mixedBuild', 'historyError',
     # Home, list, professionals, trends, research
     'ptInfoStock', 'ptInfoSource', 'ptNotListed', 'ptNotOnMarket', 'ptLeftAsk', 'ptNotListedNote', 'ptAnimalNote', 'ptNotFound', 'ptNotFoundNote', 'ptNotFoundNext', 'ptUnchecked', 'ptNamesLimited', 'ptWordNote', 'ptWordMissing',
-    'ptShortageNext', 'ptVnrNext', 'bxSaved', 'bxCannot', 'pastNote', 'empty', 'emptyFilteredSearch', 'heroReading', 'heroSub', 'stripSubNote', 'triageVetNote', 'triageHint',
+    'ptShortageNext', 'ptVnrNext', 'bxSaved', 'bxCannot', 'myEmptyIntro', 'pastNote', 'empty', 'emptyFilteredSearch', 'heroReading', 'heroSub', 'stripSubNote', 'triageVetNote', 'triageHint',
     'triageNote_substitute', 'triageNote_no_alternative', 'triageNote_nogroup', 'listIntro', 'listNote', 'startPassed', 'startPassedShort',
     'factNewNote', 'factLeftNote', 'fallNote', 'longestNote', 'byGroupNote', 'newCritIntro', 'citeIntro', 'aboutCite', 'rsLead', 'rsStock',
     'rsBNotProof', 'rsCShort', 'rsDShort', 'rsDApprox', 'rsUnavailable', 'mmSafety', 'mmUnavailable', 'mmNotSame',

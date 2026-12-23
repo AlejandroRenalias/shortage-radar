@@ -188,7 +188,7 @@ test('D6: with an older lib.js kept by the browser, the home search shows the lo
   assert.equal(page.get('pt-results').innerHTML, '');
 });
 
-test('a home page kept from before has no place for the boxes: the new script still answers the search', async () => {
+test('without the places for the boxes in the page, the scripts of the home page still answer the search', async () => {
   const page = load(['patient.js'], {page: 'index', search: '?q=lixiana',
     files: {'summary.json': fresh.summary, 'week.json': fresh.week, 'current.json': listFile(NEW, [notice()]), 'removed.json': listFile(NEW, []), 'names.json': {names: [], substances: []}}});
   const get = page.document.getElementById;

@@ -576,10 +576,14 @@ html:not([lang="fi"]) .l-fi-only{display:none}
 .bx-lines a{display:inline-flex;align-items:center;min-height:44px;font-family:var(--head);font-size:19px;font-weight:700;line-height:1.25;overflow-wrap:anywhere}
 .bx-lines small{grid-column:1/-1;font-size:16px;line-height:1.4;color:var(--muted)}
 .bx-lines .bx-date{color:var(--red)}
+.bx-lines .bx-soon{color:var(--soon)}
+.bx-sheet .rs-more{margin:0}
 @media(min-width:600px){.my-boxes{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(min-width:900px){.my-boxes{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .my-empty p{margin:0 0 var(--s3)}
-.my-steps{margin:0 0 var(--s4);padding-left:1.4em;display:grid;gap:var(--s1)}
+.my-empty .btn+.note{margin:var(--s4) 0 0}
+.my-more{margin:var(--s2) 0 0}
+@media(max-width:299px){.my-boxes{grid-template-columns:minmax(0,1fr)}.pt .searchrow{flex-wrap:wrap}}
 .my-foot{display:grid;gap:var(--s3);justify-items:start;padding-top:var(--s4);border-top:1px solid var(--line)}
 .my-foot p{margin:0}
 .my-storage{font-size:.9375rem}

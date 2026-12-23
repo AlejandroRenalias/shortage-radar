@@ -461,16 +461,16 @@ test('Unfollow removes the package and its change; the last one gives the empty 
   assert.doesNotMatch(textOf(page), /Now on Fimea’s list/);
   stopFollowing(page, '222222'); stopFollowing(page, '333333');
   assert.deepEqual(saved(storage), {v: 1, items: [], pending: []});
-  assert.match(textOf(page), /You do not follow any package yet/);
+  assert.match(textOf(page), /You have not added any medicines yet/);
   assert.equal(page.doc.activeElement.attrs.id, 'my-empty-title');
 });
 
-test('empty state explains how to follow, links to the home page and is not an error', async () => {
+test('the empty state has one button, to add a medicine on the home page, and is not an error', async () => {
   const page = await myPage({storage: storageOf(), files: filesOf()});
   const text = textOf(page);
-  assert.match(text, /You do not follow any package yet/);
-  assert.match(text, /Search for your medicine on the home page/); assert.match(text, /Find the package that matches your box/); assert.match(text, /Tap “Follow”/);
-  assert.ok(page.doc.roots.my.all(e => e.tagName === 'A' && e.attrs.href === 'index.html').length === 1);
+  assert.match(text, /You have not added any medicines yet/);
+  assert.match(text, /the browser asks the site host for their public package data files/);
+  assert.deepEqual(page.doc.roots.my.all(e => e.tagName === 'A').map(e => [e.attrs.href, e.textContent]), [['index.html', 'Add a medicine']]);
   assert.equal(page.doc.roots.my.all(e => e.attrs.role === 'alert').length, 0);
   assert.doesNotMatch(text, /Could not|error|Error/);
   assert.equal(page.doc.roots.my.all(e => e.className === 'state').length, 0);
@@ -490,20 +490,20 @@ test('Remove all asks on the page (no confirm() dialog), can be cancelled, and r
   button(page, 'my-remove-all').click();
   button(page, 'my-remove-yes').click();
   assert.equal(storage.map.has(KEY), false);
-  assert.match(textOf(page), /You do not follow any package yet/);
+  assert.match(textOf(page), /You have not added any medicines yet/);
 });
 
 // ---- the names that were added on the home page (site/boxes.js; tests/test_boxes_page.cjs has the boxes themselves)
 
 const NAMES = 'sr-names-v1';
 const nameFiles = () => ({'current.json': {snapshot_date: DAY1, generated_at: 'B1', source_metadata: {}, events: [ev('999991', {name: 'Estradot', atc: 'G03CA03'})]},
-  'boxes.json': {v: 1, snapshot_date: DAY1, generated_at: 'B1', forms: [['laastari', 'patch']], unresolved: [], pages: {G03CA03: ['estradioli', 'estradiol', '', 0, 0, [['Estradot', 0, '50 mikrog/24 h', '10', ['999991']]]]}}});
+  'boxes.json': {v: 1, snapshot_date: DAY1, generated_at: 'B1', forms: [['laastari', 'patch']], unresolved: [], pages: {G03CA03: ['estradioli', 'estradiol', '', 0, {}, [['Estradot', 0, '50 mikrog/24 h', '10', ['999991']]], []]}}});
 const withNames = (storage, ...list) => { storage.map.set(NAMES, JSON.stringify({v: 1, items: list.map(name => ({atc: 'G03CA03', name, strength: ''}))})); return storage; };
 
 test('the names of the home page have their boxes here too, also when no package is followed', async () => {
   const alone = await myPage({storage: withNames(storageOf(), 'Estradot'), files: nameFiles()});
   assert.match(alone.doc.nameBoxes.at(-1), /Estradot[\s\S]*1 of 2 on the list/);
-  assert.doesNotMatch(faceOf(alone), /You do not follow any package yet/);
+  assert.doesNotMatch(faceOf(alone), /You have not added any medicines yet/);
   assert.match(faceOf(alone), /^My medicines\nNot on the list does not mean that a pharmacy has it\./);
   const both = await myPage({storage: withNames(withStorage(SEED.slice(0, 2), []), 'Estradot'), files: {...filesOf(), ...nameFiles()}});
   assert.equal(boxesOf(both).length, 2);
@@ -519,6 +519,15 @@ test('without names the page asks for no file of the boxes', async () => {
   assert.deepEqual(page.doc.nameBoxes, []);
 });
 
+test('names that cannot be read are said and stay as they are, and a list with boxes has the way to add another', async () => {
+  const map = new Map([['sr-names-v1', '{"v":2}']]), broken = await myPage({storage: storageOf(map), files: filesOf()});
+  assert.match(textOf(broken), /The medicines you added could not be read/);
+  assert.equal(map.get('sr-names-v1'), '{"v":2}');
+  assert.equal(buttonsWith(broken, 'Remove all').length, 1);
+  const page = await myPage({storage: storageOf(new Map([['sr-names-v1', JSON.stringify({v: 1, items: [{atc: 'G03CA03', name: 'Estradot', strength: ''}]})]])), files: filesOf()});
+  assert.deepEqual(page.doc.roots.my.all(e => e.tagName === 'A' && e.attrs.href === 'index.html').map(e => e.textContent), ['Add a medicine']);
+});
+
 test('Remove all also removes the names, and a name can be removed on its own', async () => {
   const storage = withNames(withStorage(SEED.slice(0, 1), []), 'Estradot', 'Marevan'), page = await myPage({storage, files: {...filesOf(), ...nameFiles()}});
   const list = page.doc.roots.my.all(e => e.className === 'my-boxes')[0], tap = {dataset: {bxRemove: 'G03CA03|marevan|'}};
@@ -526,7 +535,7 @@ test('Remove all also removes the names, and a name can be removed on its own', 
   assert.deepEqual(JSON.parse(storage.map.get(NAMES)).items.map(x => x.name), ['Estradot']);
   button(page, 'my-remove-all').click(); button(page, 'my-remove-yes').click();
   assert.equal(storage.map.has(NAMES), false); assert.equal(storage.map.has(KEY), false);
-  assert.match(faceOf(page), /You do not follow any package yet/);
+  assert.match(faceOf(page), /You have not added any medicines yet/);
 });
 
 // ---- load failures
@@ -583,7 +592,7 @@ test('a corrupt value reads as empty and is not overwritten until the visitor ac
     const page = await myPage({storage, files: filesOf()});
     assert.equal(storage.map.get(KEY), bad);
     assert.match(textOf(page), /The saved list could not be read/);
-    assert.match(textOf(page), /You do not follow any package yet/);
+    assert.match(textOf(page), /You have not added any medicines yet/);
     // Storing the comparison writes nothing (there is nothing to compare).
     page.run('storeChanges(new Map())'); page.run('markSeen()');
     assert.equal(storage.map.get(KEY), bad);
@@ -661,7 +670,7 @@ test('another tab changing the list: the open page re-reads on the storage event
   // Tab B removes everything; the window of tab A gets focus.
   map.delete(KEY);
   a.fire('focus'); await settle();
-  assert.match(textOf(a), /You do not follow any package yet/);
+  assert.match(textOf(a), /You have not added any medicines yet/);
   // Storage cleared with storage.clear() fires an event with key null.
   map.set(KEY, stored([item('444444')], [])); a.fire('storage', {key: null}); await settle();
   assert.equal(stops(a), 1);

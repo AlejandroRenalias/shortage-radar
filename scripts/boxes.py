@@ -3,7 +3,9 @@
 A box is a trade name, or a substance, that a visitor adds on the home page (site/boxes.js). The file is one for every visitor: a request for it does not tell which
 medicines somebody has. The packages are those of the medicine pages (site/a/*.json, substances.py), which the boxes link to, so both say the same.
 A row is one name, form and strength: [name, place in `forms`, strength, one digit for each package (0 not on the list, 1 on it, 2 on it and starts later),
-the package numbers of the digits that are not 0, {place of a package: its date of leaving the market}]; empty fields at the end are left out."""
+the package numbers of the digits that are not 0, {place of a package: its date of leaving the market}]; empty fields at the end are left out.
+A page is [Finnish name, English name, trade name when all have one, 1 or 2 when a name is Finnish or English in both languages, {name: packages with unclear register data}, rows,
+codes of the other pages with the same medicine]."""
 import json
 from pathlib import Path
 
@@ -42,7 +44,7 @@ def build(pages, meta, current):
     for code, page in sorted(pages.items()):
         if rows := rows_of(page, forms):
             foreign = 1 if page.get('finnish') else 2 if page.get('english') else 0
-            out[code] = [page['fi'], page['en'], page.get('brand', ''), foreign, page.get('unclear', 0), rows]
+            out[code] = [page['fi'], page['en'], page.get('brand', ''), foreign, page.get('unclear_of', {}), rows, [x['atc'] for x in page.get('also', [])]]
     unresolved = [label for event in current['events'] for label in event.get('unresolved_search', [])]
     return dict({'v': V}, **{k: meta[k] for k in META_KEYS}, forms=[list(form) for form in forms], pages=out, unresolved=unresolved)
 

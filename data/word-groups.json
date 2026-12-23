@@ -314,5 +314,9 @@
   {"id": "antibiotic-cream", 
    "fi": {"title": "Antibioottivoiteet", "words": ["antibioottivoide", "märkärupi"]}, 
    "en": {"title": "Antibiotic creams", "words": ["antibiotic cream", "impetigo", "impetago", "impitigo"]}, 
-   "codes": ["D06AX"], "not": []}
+   "codes": ["D06AX"], "not": []},
+  {"id": "vitamin-d", 
+   "fi": {"title": "D-vitamiinivalmisteet", "words": ["d vitamiini", "d vitamiinia", "d vitamiinin", "d3 vitamiini", "d3 vitamiinia", "dvitamiini", "vitamiini d", "vitamiini d3"]}, 
+   "en": {"title": "Vitamin D medicines", "words": ["vitamin d", "vitamin d3", "vitamind", "d vitamin", "vit d", "vit d3"]}, 
+   "codes": ["A11CC05", "A12AX"], "not": []}
 ]}
