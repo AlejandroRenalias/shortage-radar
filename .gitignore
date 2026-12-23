@@ -21,6 +21,7 @@ site/summary.json
 site/source.json
 site/removed.json
 site/names.json
+site/words.json
 data/source/*.xlsx
 data/source/*.csv
 data/source/*.xml

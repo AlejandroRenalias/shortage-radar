@@ -659,6 +659,9 @@ def build():
                           {name for name, all_of_them in names.get('withdrawn', {}).items() if all_of_them})
     # The name index of the home page: every register name, so a name that was never short is not answered with "not found", and the page that it opens.
     (ROOT / 'site/names.json').write_text(json.dumps(name_index(names, metadata.get('register_date') or '', pages), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    # Everyday words for the search of the home page (words.json) (word_groups.py): made from the medicine pages just written; whatever happens there, the build goes on.
+    from word_groups import publish_words
+    publish_words(ROOT / 'site', meta)
     # The pages that load no other data (the EU critical medicines pages, 404) read this for the freshness banner and footer, from the same build.
     (ROOT / 'site/source.json').write_text(json.dumps(meta, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     shard_dir = ROOT / 'site/p'

@@ -1013,6 +1013,17 @@ html[data-page="index"] .stale p{font-weight:700}
 .pt-open{justify-self:start;display:inline-flex;align-items:center;min-height:44px}
 .pt-next{color:var(--ink)}
 .pt-source{padding-top:var(--gap-2);border-top:1px solid var(--line);font-size:15px;color:var(--muted)}
+/* The medicines behind an everyday word: the title, one sentence and the rows of the other lists. */
+.pt-group{padding-top:var(--gap-3);border-top:1px solid var(--line)}
+.pt-group h2{margin:0 0 var(--s2);font-size:27px;line-height:1.2;overflow-wrap:anywhere}
+.pt-group h2:lang(fi){hyphens:auto}
+.pt-group p{margin:0}
+.pt-group .rs-lh{margin-top:var(--s4)}
+.pt-group .rs-rows a{padding-block:9px;margin-block:-9px;font-size:19px}
+.pt-group .rs-val{font-size:18px}
+.pt-group .pt-note{margin:var(--s4) 0}
+.pt-group .pt-note+.pt-note{margin-top:0}
+.pt-named{border-top:1px solid var(--line);padding-top:var(--gap-2)}
 .pt-suggest{gap:0}
 .pt-suggest-list{list-style:none;margin:0;padding:0}
 .pt-suggest-name{min-height:44px;padding:0;border:0;background:none;font:inherit;color:var(--link);text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer}

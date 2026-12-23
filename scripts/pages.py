@@ -201,7 +201,7 @@ def patient_home():
 <form class="bigsearch pt-search" id="pt-form" action="shortages.html" method="get" role="search">
 <label for="q" data-i18n="ptLabel">Medicine name</label>
 <div class="searchrow"><input id="q" name="q" type="search" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search" maxlength="100" aria-describedby="pt-hint"><button type="submit" class="btn" data-i18n="searchButton">Search</button></div>
-<p class="hint" id="pt-hint" data-i18n="ptHint">E.g. Burana, Panadol, Lantus</p>
+<p class="hint" id="pt-hint" data-i18n="ptHint">E.g. Burana, or a word like blood pressure</p>
 </form>
 <p class="state" id="loading" hidden data-i18n="ptLoading">Loading the list…</p>
 {load_error()}

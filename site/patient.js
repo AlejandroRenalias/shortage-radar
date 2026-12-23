@@ -211,18 +211,87 @@ function notListedMarkup(items, first = 0) {
   const leftList = items.some(item => item.state === 'notlisted') ? `<p class="pt-once">${esc(t.mdLeftNote)}</p>` : '';
   return `<section class="pt-card pt-notlisted"><p class="pt-once">${esc(shared)}</p>${leftList}<ul class="pt-rows">${items.map((item, i) => notListedRow(item, first + i, left.length === 1 && item === left[0])).join('')}</ul></section>`;
 }
+// ---- Everyday words ("blood pressure", "verenpaine"): the medicines of the group behind the word (words.json, scripts/word_groups.py). The whole typed text must be the
+// word, so "flu" does not stand for fluconazole and a longer medicine name is never taken for a word.
+const wordKey = text => fold(text).replace(/[\u2019'`\u00b4]/g, '').replace(/[\s-]+/g, ' ').trim();
+// The case endings of a Finnish word that keeps its stem ("verenpaineeseen", "sarkyyn"), without accents. Forms with another stem are in the file.
+const WORD_ENDINGS = ['t', 'n', 'a', 'ta', 'ja', 'ia', 'in', 'an', 'en', 'on', 'un', 'yn', 'iin', 'een', 'seen', 'eseen', 'tta', 'essa', 'esta', 'ella', 'elle', 'ssa', 'sta', 'lla', 'lta', 'lle', 'ksi', 'jen', 'ien', 'iden', 'ihin', 'ita'];
+const WORD_TAIL = / ?(?:laake|tabletti|tabletit|pilleri|pillerit|medicines?|medications?|meds|drugs?|tablets?|pills?)$/;
+const WORD_HEAD = /^(?:laak(?:e|keet|keita|etta)|(?:medicines?|medications?|meds|drugs?|tablets?|pills?|something) for) /;
+const WORD_ROWS = 6, wordCache = new WeakMap();
+const wordValid = d => Boolean(d && d.v === 1 && Array.isArray(d.medicines) && Array.isArray(d.groups)
+  && d.medicines.every(m => Array.isArray(m) && /^[A-Z]\d\d/.test(m[0]) && m[1] && m[2] && Number.isInteger(m[5]) && Number.isInteger(m[6]) && m[5] >= 0 && m[5] <= m[6] && m[6] > 0 && (m[7] === undefined || Array.isArray(m[7])))
+  && d.groups.every(g => g && g.fi && g.en && Array.isArray(g.fi_words) && Array.isArray(g.en_words) && Array.isArray(g.rows) && g.rows.length && g.rows.every(i => d.medicines[i])));
+// {word: its groups} of the two languages. A title belongs to its own group only, because it is what a choice between groups searches for.
+function wordIndex(doc) {
+  let index = wordCache.get(doc);
+  if (index) return index;
+  index = {fi: new Map(), en: new Map()};
+  for (const lang of ['fi', 'en']) {
+    for (const g of doc.groups) for (const word of g[`${lang}_words`]) { const k = wordKey(word), list = index[lang].get(k) || []; if (!list.includes(g)) index[lang].set(k, [...list, g]); }
+    for (const g of doc.groups) index[lang].set(wordKey(g[lang]), [g]);
+  }
+  wordCache.set(doc, index);
+  return index;
+}
+// The groups of the typed word: as it is, with every form of "lääke" as that word, and without a general word around it ("allergy tablets", "medicine for allergy"); then without the ending.
+function wordGroups(text, doc) {
+  if (!doc) return [];
+  const {fi, en} = wordIndex(doc), typed = wordKey(text), one = typed.replace(/laak(?:k|e|i)\p{L}*$/u, 'laake'), words = [...new Set([typed, one, one.replace(WORD_TAIL, ''), typed.replace(WORD_HEAD, '')])].filter(k => k.length > 1);
+  const both = k => [...new Set([...(fi.get(k) || []), ...(en.get(k) || [])])];
+  for (const k of words) if (fi.has(k) || en.has(k)) return both(k);
+  for (const k of words) if (k.endsWith('s') && en.has(k.slice(0, -1))) return en.get(k.slice(0, -1));
+  for (const k of words) for (const ending of WORD_ENDINGS) { const stem = k.slice(0, -ending.length); if (k.endsWith(ending) && stem.length > 3 && fi.has(stem)) return fi.get(stem); }
+  return [];
+}
+// The groups for "Did you mean": most of a word is typed, or the whole word with one typing mistake after its first letter. A wider guess would answer another word:
+// "bleeding" is near "sleeping", and "haava" (a wound) begins the Finnish name of ulcerative colitis.
+function nearGroups(text, doc) {
+  const q = wordKey(text);
+  if (!doc || q.length < 4) return {begins: false, groups: []};
+  const {fi, en} = wordIndex(doc), all = [...fi, ...en], begins = all.filter(([k]) => k.startsWith(q) && q.length >= k.length * 0.6);
+  const forms = [q, q.replace(/s$/, '')].map(form => parseLabel(form));
+  const mistyped = k => k.length > 4 && k[0] === q[0] && forms.some(form => { const score = fuzzyScore({name: k}, form); return score > 0 && score <= 1; });
+  const found = begins.length ? begins : all.filter(([k]) => mistyped(k));
+  return {begins: begins.length > 0, groups: [...new Set(found.flatMap(([, groups]) => groups))].slice(0, 4)};
+}
+// "Did you mean" with the names and the groups: a word that begins as typed comes before near names, and a mistyped word after them. Three near names always stay.
+function suggestedLabels(names, near) {
+  const titles = near.groups.map(groupTitle), kept = names.slice(0, Math.max(3, SUGGESTED - titles.length));
+  return near.begins ? [...titles, ...kept] : [...kept, ...titles];
+}
+const groupTitle = g => language === 'fi' ? g.fi : g.en;
+const choiceMarkup = (lead, labels) => `<article class="pt-card pt-suggest">${stateLine(lead)}<ul class="pt-suggest-list">${labels.map(label => `<li><button type="button" class="pt-suggest-name" data-pt-query="${esc(label)}">${esc(label)}</button></li>`).join('')}</ul></article>`;
+// `apart` ([Finnish, English, 1 when there are others]) tells a medicine from another one with the same name: its form, or the name of a package.
+function wordRow([code, fi, en, brand, foreign, on, all, apart]) {
+  const t = copy[language], kind = apart ? apart[language === 'fi' ? 0 : 1] : '', extra = [brand, apart && apart[2] ? t.ptWordOthers(kind) : kind].filter(Boolean).join(', '), name = language === 'fi' ? fi : en, mark = language !== 'fi' && foreign === 1 ? ' lang="fi"' : language === 'fi' && foreign === 2 ? ' lang="en"' : '';
+  return `<li><a class="rs-name" href="${esc(substanceHref(code))}"><span${mark}>${esc(name.charAt(0).toLocaleUpperCase(language) + name.slice(1))}</span>${extra ? ` (${esc(extra)})` : ''}</a><span class="rs-val">${esc(t.ptWordOf(numberText(on), numberText(all)))}</span></li>`;
+}
+// The medicines of one group: those with a package on the list first, the most packages first; the rest under a fold.
+function groupMarkup(g, doc) {
+  const t = copy[language], name = m => language === 'fi' ? m[1] : m[2], rows = g.rows.map(i => doc.medicines[i]).sort((a, b) => b[5] - a[5] || name(a).localeCompare(name(b), language) || a[3].localeCompare(b[3], language));
+  const on = rows.filter(m => m[5]), rest = rows.filter(m => !m[5]), list = part => `<ul class="rs-rows">${part.map(wordRow).join('')}</ul>`;
+  const fold = (label, part) => `<details class="rs-more"><summary>${esc(label)}</summary>${list(part)}</details>`, first = on.length ? on : rest;
+  // One row more is shown instead of a fold with one row.
+  const shown = first.length <= WORD_ROWS + 1 ? first.length : WORD_ROWS;
+  return `<section class="pt-group" aria-labelledby="pt-group-title"><h2 id="pt-group-title">${esc(groupTitle(g))}</h2><p>${esc(t.ptWordCount(on.length, rows.length))}</p>`
+    + `<p class="rs-lh"><span>${esc(t.thMedicine)}</span><span>${esc(t.ptWordHead)}</span></p>${list(first.slice(0, shown))}`
+    + (first.length > shown ? `<details class="rs-more"><summary>${esc(t.rsShowAll(numberText(first.length)))}</summary>${list(first.slice(shown))}</details>` : '')
+    + (on.length && rest.length ? fold(t.ptWordRest(rest.length), rest) : '')
+    + `<p class="pt-note">${esc(t.ptWordMissing)}</p><p class="pt-note">${esc(t.ptWordNote)}</p></section>`;
+}
 // The whole answer. What every card would repeat is written once: the ask (and the passed-start sentence) before the shortage cards, the source after all.
-function resultsMarkup(items) {
+function resultsMarkup(items, source = true) {
   if (!items.length) return '';
   const t = copy[language], cards = items.filter(item => !NOT_LISTED.includes(item.state)), others = items.filter(item => NOT_LISTED.includes(item.state));
   const listed = cards.filter(item => item.state === 'shortage');
   const ask = listed.length ? `<p class="pt-note pt-ask">${esc([listed.some(item => startPassed(item.e)) ? t.startPassed : '', t.ptShortageNext].filter(Boolean).join(' '))}</p>` : '';
-  return ask + cards.map(cardMarkup).join('') + (others.length ? notListedMarkup(others, cards.length) : '') + sourceLine();
+  return ask + cards.map(cardMarkup).join('') + (others.length ? notListedMarkup(others, cards.length) : '') + (source ? sourceLine() : '');
 }
 function cardMarkup(item, i) {
   if (NOT_LISTED.includes(item.state)) return notListedMarkup([item], i);
   const t = copy[language], id = `pt-card-${i}`;
-  if (item.state === 'suggest') return `<article class="pt-card pt-suggest">${stateLine(t.ptDidYouMean)}<ul class="pt-suggest-list">${item.labels.map(label => `<li><button type="button" class="pt-suggest-name" data-pt-query="${esc(label)}">${esc(label)}</button></li>`).join('')}</ul></article>`;
+  if (item.state === 'suggest') return choiceMarkup(t.ptDidYouMean, item.labels);
   if (item.state === 'unchecked') return `<article class="pt-card pt-notfound">${stateLine(t.ptUnchecked)}<p class="pt-next">${esc(t.ptNotFoundNext)}</p></article>`;
   if (item.state === 'nameuncertain') return `<article class="pt-card pt-notfound">${stateLine(t.ptNameUncertain)}<p class="pt-next">${esc(t.ptVnrNext)}</p></article>`;
   if (item.state === 'vnrunchecked') return `<article class="pt-card pt-notfound">${stateLine(t.ptVnrUnchecked)}<p class="pt-next">${esc(t.ptVnrNext)}</p></article>`;
@@ -239,7 +308,16 @@ function cardMarkup(item, i) {
 // The name index loads on the first search, so a visit without a search does not pay for it. It is retried when the visitor searches again.
 // Without it the cards of the shortage list still show, with a note that the name search is limited; the page never says "not in the register" without it.
 let namesStarted = false, namesFailed = false, pastFailed = false;
+// The everyday words load with the name index, and again at the next search when they failed. Without them, or from another build than the list, the search answers names
+// only and says so.
+let wordDoc = null, wordsLoading = false;
+function ensureWords() {
+  if (wordDoc || wordsLoading) return;
+  wordsLoading = true;
+  fetchJson('words.json').then(d => { wordDoc = wordValid(d) ? d : null; }).catch(() => {}).then(() => { wordsLoading = false; render(); });
+}
 function ensureNames() {
+  ensureWords();
   if (namesStarted) return;
   namesStarted = true;
   loadNames().then(d => {
@@ -351,6 +429,7 @@ function render() {
     $('pt-more-row').hidden = true;
     return;
   }
+  const words = wordDoc && sameBuild(currentBuild, wordDoc) ? wordDoc : null, groups = wordGroups(query, words);
   let items = answerFor(query, currentRows, pastRows, registerNames, pastFailed);
   if (items.length === 1 && items[0].state === 'vnrnotfound') {
     const vnr = typedNumber(query), pack = numberPacks.get(vnr);
@@ -358,12 +437,27 @@ function render() {
     if (pack === undefined) { $('loading').hidden = false; box.innerHTML = ''; $('pt-more-row').hidden = true; return; }
     if (pack) items = [numberRow(vnr, pack)];
   }
+  // Cards never wait for the everyday words, nor does an answer without the name index. Another answer without a card does, because the text can be such a word; a number cannot.
+  if (wordsLoading && registerNames && !typedNumber(query) && !items.some(item => item.e)) { $('loading').hidden = false; box.innerHTML = ''; $('pt-more-row').hidden = true; return; }
   const note = namesFailed && !registerNames ? `<p class="pt-note">${esc(copy[language].ptNamesLimited)}</p>` : '';
   // A name that was never on the list has the page behind its own row.
   // The typed name of a substance has its page above the results, by its name, unless its own row already links there.
   const named = typedSubstance(query, registerNames), own = named && !(items.length === 1 && items[0].state === 'registered' && items[0].e.atc === named.atc);
   const page = own ? substanceHref(named.atc) : items.some(item => ['shortage', 'notlisted'].includes(item.state)) ? pageFor(items, registerNames) : '';
-  box.innerHTML = note + (page ? `<p class="pt-all"><a href="${esc(page)}">${esc(own ? copy[language].ptPacksOf(named.name) : copy[language].sbAll)}</a></p>` : '') + resultsMarkup(items.slice(0, shown));
+  const all = page ? `<p class="pt-all"><a href="${esc(page)}">${esc(own ? copy[language].ptPacksOf(named.name) : copy[language].sbAll)}</a></p>` : '';
+  if (groups.length) {
+    // The medicines behind the word come first. Medicine names that begin with it ("cold", Coldrex) stay under a fold.
+    const names = items.filter(item => item.e), t = copy[language], count = found => new Set(found.map(({e}) => fold(e.base || e.name))).size;
+    box.innerHTML = (groups.length > 1 ? choiceMarkup(t.ptWordWhich, groups.map(groupTitle)) : groupMarkup(groups[0], words))
+      + (names.length ? `<details class="rs-more pt-named"><summary>${esc(t.ptWordNames(count(names), count(names.filter(item => item.state === 'shortage'))))}</summary>${note}${all}${resultsMarkup(names, false)}</details>` : '') + sourceLine();
+    $('pt-more-row').hidden = true;
+    return;
+  }
+  // A typed word that is not a name and not quite a word of a group: the near groups are offered with the near names.
+  const labels = items.length === 1 && ['suggest', 'notfound', 'unchecked'].includes(items[0].state) ? suggestedLabels(items[0].labels || [], nearGroups(query, words)) : [];
+  if (labels.length) items = [{state: 'suggest', labels}];
+  const down = !words && items.length === 1 && ['suggest', 'notfound'].includes(items[0].state) ? `<p class="pt-note">${esc(copy[language].ptWordsDown)}</p>` : '';
+  box.innerHTML = note + down + all + resultsMarkup(items.slice(0, shown));
   $('pt-more-row').hidden = shown >= items.length;
 }
 function readQuery(text, fromSubmit) {
