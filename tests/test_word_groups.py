@@ -196,6 +196,8 @@ APPROVED = [
     ('Metohexal 23.75 mg', 'heart-failure blood-pressure beta-blocker', 'migraine migraine-prevention angina arrhythmia'), ('Metoprolol Orion 23.75 mg', 'heart-failure blood-pressure beta-blocker', 'migraine migraine-prevention angina arrhythmia'),
     ('Metohexal 47.5 mg', 'heart-failure blood-pressure beta-blocker migraine migraine-prevention angina arrhythmia', ''), ('Metoprolin 50 mg', 'blood-pressure beta-blocker migraine migraine-prevention angina arrhythmia', 'heart-failure'),
     ('Fluanxol 0.5 mg', 'psychosis depression', ''), ('Fluanxol 1 mg', 'psychosis depression', ''), ('Fluanxol 5 mg', 'psychosis', 'depression'),
+    ('Doximed 100 mg', 'antibiotic acne', 'malaria'), ('Doximed 150 mg', 'antibiotic acne', 'malaria'), ('Doxitin 100 mg', 'antibiotic acne', 'malaria'), ('Doxitin 150 mg', 'antibiotic acne', 'malaria'),
+    ('Doximycin 100 mg', 'antibiotic', 'acne malaria'), ('Doximycin 150 mg', 'antibiotic', 'acne malaria'),
 ]
 
 
