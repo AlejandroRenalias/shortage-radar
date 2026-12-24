@@ -2,8 +2,9 @@
 
 data/word-groups.json is written by hand. Each group has a title and words in Finnish and English and the ATC codes of its medicines: `codes` are codes or
 beginnings of codes, and `not` are those left out again; the longest one that fits a code decides. A code can hold products with different approved uses. `only` keeps some products
-of a code ({"N06AX12": ["Zyban"]}: the others are for depression), and `without` leaves some out. A product is written as its name, or as its name and strength ("Skyrizi 360 mg");
-a strength alone ("15 mg") stands for every product of the code with it, but not for a package of two strengths ("15 mg + 20 mg").
+of a code ({"N06AX12": ["Zyban"]}: the others are for depression), and `without` leaves some out. A product is written as its name, as its name and strength ("Skyrizi 360 mg"),
+or with its form too when only the form tells two products apart ("Ketipinor 200 mg depottabletti"). A strength alone ("15 mg") stands for every product of the code with it, but not for a package of two strengths ("15 mg + 20 mg").
+The prescription status of a package is not read: a product is in a group with all its packages or with none.
 `own_use` ({code: {product: [ids of groups]}}) has the products with another approved use than the rest of their code: they are only in the groups named there, or in none
 ("Hemangiol", propranolol for a birthmark of babies). A strength that is only a usual dose of one use is no reason to leave it out. A word of several groups gives a choice between them.
 The medicines and their counts are those of the medicine pages (site/a/*.json, substances.py), which the rows link to, so both say the same; only a row of a
