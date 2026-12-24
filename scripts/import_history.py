@@ -21,7 +21,7 @@ import zlib
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-from build import HEADER, ROOT, read_snapshot
+from snapshots import HEADER, ROOT, read_snapshot
 
 FOLDER = ROOT / 'data/snapshots/imported'
 MANIFEST = FOLDER / 'manifest.json'

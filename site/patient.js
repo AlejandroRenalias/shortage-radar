@@ -159,7 +159,7 @@ function answerFor(text, now, past, names, pastFailed = false) {
   const substances = a.length || b.length || trade.length ? [] : onePerPage(candidates(entries.substances, parsed).map(match).filter(x => x.m), q);
   // A page with listed packages: the row of the substance does not say "not on the list", it sends to the page.
   const listedPages = new Set(now.map(e => e.atc)), see = new Set(substances.filter(x => x.e.atc && listedPages.has(x.e.atc)).map(x => x.e));
-  const registered = [...trade, ...substances].map(({e, m}) => ({state: 'registered', e: {name: m.strength ? `${e.name} ${strengthText({strength: m.strength})}`.trim() : e.name, base: e.name, matched: m.strength, atc: e.atc, animal: e.animal, leaves: e.leaves, left: e.left, see: see.has(e)}}));
+  const registered = [...trade, ...substances].map(({e, m}) => ({state: 'registered', e: {name: m.strength ? `${e.name} ${strengthText({strength: m.strength})}`.trim() : e.name, base: e.name, matched: m.strength, atc: e.atc, animal: e.animal, leaves: e.leaves, left: e.left, trade: trade.length > 0, see: see.has(e)}}));
   const items = [...a.map(e => ({state: 'shortage', e})), ...b.map(e => ({state: 'notlisted', e})), ...registered];
   // A package number is looked up in the list and the earlier lists. The name index has no numbers: on a miss the page asks the file of the package (numberRow).
   if (!items.length && vnr) return [{state: pastFailed ? 'vnrunchecked' : 'vnrnotfound'}];
@@ -221,8 +221,9 @@ function suggestedLabels(names, near) {
 const choiceMarkup = (lead, labels) => `<article class="pt-card pt-suggest">${stateLine(lead)}<ul class="pt-suggest-list">${labels.map(label => `<li><button type="button" class="pt-suggest-name" data-pt-query="${esc(label)}">${esc(label)}</button></li>`).join('')}</ul></article>`;
 const WORD_ROWS = 6;
 // `apart` ([Finnish, English, 1 when there are others]) tells a medicine from another one with the same name: its form, or the name of a package.
+// `brand` can hold strengths ("0.5 mg, 1 mg"), which are written as everywhere else.
 function wordRow([code, fi, en, brand, foreign, on, all, apart]) {
-  const t = copy[language], kind = apart ? apart[language === 'fi' ? 0 : 1] : '', extra = [brand, apart && apart[2] ? t.ptWordOthers(kind) : kind].filter(Boolean).join(', '), name = language === 'fi' ? fi : en, mark = language !== 'fi' && foreign === 1 ? ' lang="fi"' : language === 'fi' && foreign === 2 ? ' lang="en"' : '';
+  const t = copy[language], kind = apart ? apart[language === 'fi' ? 0 : 1] : '', extra = [strengthText({strength: brand}), apart && apart[2] ? t.ptWordOthers(kind) : kind].filter(Boolean).join(', '), name = language === 'fi' ? fi : en, mark = language !== 'fi' && foreign === 1 ? ' lang="fi"' : language === 'fi' && foreign === 2 ? ' lang="en"' : '';
   return `<li><a class="rs-name" href="${esc(substanceHref(code))}"><span${mark}>${esc(name.charAt(0).toLocaleUpperCase(language) + name.slice(1))}</span>${extra ? ` (${esc(extra)})` : ''}</a><span class="rs-val">${esc(t.ptWordOf(numberText(on), numberText(all)))}</span></li>`;
 }
 // The medicines of one group: those with a package on the list first, the most packages first; the rest under a fold.
@@ -451,15 +452,18 @@ function draw() {
   const all = page ? `<p class="pt-all"><a href="${esc(page)}">${esc(own ? copy[language].ptPacksOf(named.name) : copy[language].sbAll)}</a></p>` : '';
   if (groups.length) {
     if (adding) { adding = false; addNote = 'bxWord'; }
-    // The medicines behind the word come first. Medicine names that begin with it ("cold", Coldrex) stay under a fold.
-    const names = items.filter(item => item.e), t = copy[language], count = found => new Set(found.map(({e}) => fold(e.base || e.name))).size;
-    fill(box, whyNot() + (groups.length > 1 ? choiceMarkup(t.ptWordWhich, groups.map(groupTitle)) : groupMarkup(groups[0], words))
-      + (names.length ? `<details class="rs-more pt-named"><summary>${esc(t.ptWordNames(count(names), count(names.filter(item => item.state === 'shortage'))))}</summary>${note}${all}${resultsMarkup(names, false)}</details>` : '') + sourceLine());
+    // The medicines behind the word come first. Medicine names that begin with it ("cold", Coldrex) stay under a fold, which is open when a medicine is called just what was typed ("Kihomato"). A notice
+    // that may be about the typed name is told before all.
+    const names = items.filter(item => item.e), unsure = items.filter(item => item.state === 'nameuncertain'), typed = fold(query.trim()), called = names.some(({state, e}) => (state !== 'registered' || e.trade) && !e.animal && !isVet(e) && fold(e.base || e.name) === typed);
+    const t = copy[language], count = found => new Set(found.map(({e}) => fold(e.base || e.name))).size;
+    fill(box, whyNot() + unsure.map(cardMarkup).join('') + (groups.length > 1 ? choiceMarkup(t.ptWordWhich, groups.map(groupTitle)) : groupMarkup(groups[0], words))
+      + (names.length ? `<details class="rs-more pt-named"${called ? ' open' : ''}><summary>${esc(t.ptWordNames(count(names), count(names.filter(item => item.state === 'shortage'))))}</summary>${note}${all}${resultsMarkup(names, false, unsure.length)}</details>` : '') + sourceLine());
     $('pt-more-row').hidden = true;
     return;
   }
-  // A typed word that is not a name and not quite a word of a group: the near groups are offered with the near names.
-  const labels = items.length === 1 && ['suggest', 'notfound', 'unchecked'].includes(items[0].state) ? suggestedLabels(items[0].labels || [], nearGroups(query, words)) : [];
+  // A typed word that is not a name and not quite a word of a group: the near groups are offered with the near names, but none beside a word that the site has no answer for.
+  if (items.length === 1 && items[0].state === 'suggest' && wordAlone(query, words)) items = [{state: 'notfound'}];
+  const labels = wordAlone(query, words) ? [] : items.length === 1 && ['suggest', 'notfound', 'unchecked'].includes(items[0].state) ? suggestedLabels(items[0].labels || [], nearGroups(query, words)) : [];
   if (labels.length) items = [{state: 'suggest', labels}];
   const {boxes, rest} = splitAnswer(items);
   if (adding) {

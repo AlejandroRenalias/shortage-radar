@@ -1,6 +1,7 @@
 import csv
 import io
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -9,6 +10,15 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import archive
 from build import HEADER, read_snapshot
+
+
+def test_the_download_of_the_day_loads_nothing_of_the_site():
+    """A fault in a module that makes pages must not stop the archive: a day that is not saved cannot be had later."""
+    scripts = Path(archive.__file__).parent
+    code = "import sys; sys.path.insert(0, sys.argv[1]); __import__(sys.argv[2]); print(*(m for m, x in sys.modules.items() if (getattr(x, '__file__', None) or '').startswith(sys.argv[1])))"
+    loaded = lambda name: set(subprocess.run([sys.executable, '-c', code, str(scripts), name], capture_output=True, text=True, check=True).stdout.split())
+    assert loaded('archive') == {'archive', 'snapshots', 'periods', 'gaps'}
+    assert loaded('fetch_register') == {'archive', 'snapshots', 'periods', 'gaps', 'fetch_register', 'register_check', 'source_age', 'triage'}
 
 
 def content(count):

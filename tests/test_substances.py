@@ -235,6 +235,9 @@ def test_other_codes_of_the_same_substance_are_linked_from_each_other():
     pages, _ = made(register)
     assert pages['N05AH04']['also'] == [{'atc': 'X02AA01', 'brand': '', 'form': {'fi': 'geeli', 'en': 'Gel'}, 'strengths': ['25 mg']}, {'atc': 'X01AA01', 'brand': 'Ketigel', 'form': {'fi': '', 'en': ''}, 'strengths': []}]
     assert [x['atc'] for x in pages['X01AA01']['also']] == ['N05AH04', 'X02AA01'] and 'also' not in pages['X03AA01']
+    # A code can hold several medicines ("Electrolytes"): the link has the form and the strengths of the same one only.
+    mixed = {'000001': pack(), '000002': pack(atc='X05AA01', strength='1 mg'), '000003': pack(atc='X05AA01', strength='9 mg', substances=('Other',), form='geeli', name='B'), '000004': pack(atc='X05AA01', strength='8 mg', substances=('Other',), form='geeli', name='B')}
+    assert made(mixed)[0]['N05AH04']['also'] == [{'atc': 'X05AA01', 'brand': '', 'form': {'fi': 'tabletti', 'en': 'Tablet'}, 'strengths': ['1 mg']}]
     # Two other pages with one trade name are told apart by their form as well.
     two = dict(register, **{'000007': pack(atc='X04AA01', form='tabletti', name='Ketigel')})
     assert [(x['atc'], x['brand'], x['form']['en']) for x in made(two)[0]['N05AH04']['also'] if x['brand']] == [('X01AA01', 'Ketigel', 'Gel'), ('X04AA01', 'Ketigel', 'Tablet')]
@@ -432,7 +435,8 @@ def test_a_name_without_any_package_is_gone_only_when_its_authorisations_are_wit
 
 def test_a_package_that_lost_its_number_has_its_date_of_leaving_under_the_earlier_one():
     register = {'#1': pack('2026-10-30', old=['027102']), '000002': pack('2026-12-01', old=['000003']), '000004': pack('2027-01-01'), '000005': pack(), '000006': pack(substances.CLEAN_UP)}
-    assert substances.left_dates(register, DAY) == {'027102': '2026-10-30', '000002': '2026-12-01', '000003': '2026-12-01'}
+    left, leaves = substances.left_dates(register, DAY)
+    assert left == {'027102': '2026-10-30', '000002': '2026-12-01', '000003': '2026-12-01'} and leaves == {'000004': '2027-01-01'}
 
 
 def test_the_index_has_the_rows_of_the_names_by_their_date():

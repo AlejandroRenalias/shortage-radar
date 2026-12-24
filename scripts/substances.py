@@ -176,9 +176,7 @@ def build_pages(snapshots, register_packs, notices, known, since, day):
         if not code:
             continue
         state, on = exit_state(pack, day)
-        # The market flag is 1 and the date of leaving has passed: the register does not agree with itself.
-        torn = not state and on and on < day and one(r['market'] for r in pack['records']) == '1' and pack['market'] == 'no'
-        if vnr in now or not vnr.startswith('#') and (pack['market'] == 'yes' or state == 'leaves'):
+        if vnr in now or not vnr.startswith('#') and pack['market'] == 'yes':
             found.setdefault(code, []).append(vnr)
             leaves[vnr] = on if state else ''
             if state == 'left':
@@ -189,11 +187,11 @@ def build_pages(snapshots, register_packs, notices, known, since, day):
                     unnumbered[code] += 1
                 else:
                     gone.setdefault(code, []).append(vnr)
-        elif torn or pack['market'] is None or pack['market'] == 'yes':
+        elif pack['market'] != 'no':
             unclear[code] += 1
             unclear_of.setdefault(code, Counter())[' / '.join(sorted({clean(p['name']) for p in products}))] += 1
     index = by_substance(register_packs)
-    pages, medicines_of = {}, {}
+    pages, medicines_of, groups_of = {}, {}, {}
     words = {x[0]: x[1:3] for x in substance_names((code, register_packs[vnr]['products']) for packs in (found, gone) for code, vnrs in packs.items() for vnr in vnrs)}
     for code in sorted(found.keys() | gone.keys()):
         here, left = found.get(code, []), gone.get(code, [])
@@ -224,7 +222,7 @@ def build_pages(snapshots, register_packs, notices, known, since, day):
                 out['alone'] = since.get(group, '')
             return out
 
-        groups = medicine_groups({vnr: packs[vnr] for vnr in here})
+        groups = groups_of[code] = medicine_groups({vnr: packs[vnr] for vnr in here})
         page = dict(heading(words[code][0], packs, names), forms=[])
         # "Hydrokortisoni" can be the Finnish name of a code whose packages have a second substance.
         shown = len(groups) > 1 or ' + ' in page['en'] and not any(x in page['fi'].casefold() for x in (' ja ', ' + ', ',', 'yhdistelm', 'sekä'))
@@ -249,6 +247,10 @@ def build_pages(snapshots, register_packs, notices, known, since, day):
         pages[code] = page
         medicines_of[code] = set().union(*(medicines(register_packs[v]) for v in here + left))
     clear_brands(pages, medicines_of)
+    def same_medicine(code, other):
+        """The numbers of the packages on the page `other` that are of a medicine of the page `code`: a code can hold several ("Electrolytes")."""
+        groups = groups_of[other]
+        return {v for group in groups if len(groups) == 1 or any(medicines(register_packs[v]) & medicines_of[code] for v in group) for v in group}
     # The other pages with a medicine of this one: a gel has another code than a tablet.
     same = {}
     for code, found_ in medicines_of.items():
@@ -258,7 +260,7 @@ def build_pages(snapshots, register_packs, notices, known, since, day):
         others = set().union(*(same[m] for m in medicines_of[code])) - {code}
         if others:
             brands = Counter(pages[other]['brand'] for other in others)
-            page['also'] = [link(other, pages[other], brands[pages[other]['brand']] == 1) for other in sorted(others, key=lambda c: (-len(packs_of(pages[c])), c))]
+            page['also'] = [link(other, pages[other], brands[pages[other]['brand']] == 1, same_medicine(code, other)) for other in sorted(others, key=lambda c: (-len(packs_of(pages[c])), c))]
     return [d for d, _ in captures], pages
 
 
@@ -304,12 +306,14 @@ def clear_brands(pages, medicines_of):
             page['brand'] = ''
 
 
-def link(code, page, enough=True):
-    """What tells one page of a substance from another: its trade name when that is `enough`, else its most common form with the strengths."""
-    if page['brand'] and enough or not page['forms']:
+def link(code, page, enough=True, only=None):
+    """What tells one page of a substance from another: its trade name when that is `enough`, else the most common form of its packages (of the numbers `only`) with their strengths."""
+    count = lambda packs: sum(only is None or p['vnr'] in only for p in packs)
+    forms = [(form, strengths) for form in page['forms'] if (strengths := [(s['strength'], n) for s in form['strengths'] if (n := count(s['packs']))])]
+    if page['brand'] and enough or not forms:
         return {'atc': code, 'brand': page['brand'], 'form': {'fi': '', 'en': ''}, 'strengths': []}
-    form = page['forms'][0]
-    return {'atc': code, 'brand': page['brand'], 'form': {'fi': form['fi'], 'en': form['en']}, 'strengths': [s['strength'] for s in form['strengths'] if s['strength']]}
+    form, strengths = max(forms, key=lambda x: sum(n for _, n in x[1]))
+    return {'atc': code, 'brand': page['brand'], 'form': {'fi': form['fi'], 'en': form['en']}, 'strengths': [strength for strength, _ in strengths if strength]}
 
 
 def titles_of(page):
@@ -392,9 +396,10 @@ def gone_names(register_packs, day, withdrawn=()):
 
 
 def left_dates(register_packs, day):
-    """{package number: the date on which the package left the market}, also under its earlier numbers. A package can lose its number when it leaves."""
+    """({package number: the date on which the package left the market}, {package number: the date on which it leaves}), also under the earlier numbers. A package can lose
+    its number when it leaves."""
     exits = {number: exit_state(register_packs[vnr], day) for number, vnr in owners(register_packs, unnumbered=True).items()}
-    return {number: gone for number, (state, gone) in exits.items() if state == 'left' and gone != CLEAN_UP}
+    return tuple({number: gone for number, (state, gone) in exits.items() if state == wanted and gone != CLEAN_UP} for wanted in ('left', 'leaves'))
 
 
 def follow_rows(pages, register_packs, day):
@@ -441,6 +446,20 @@ def differences(days, pages, meta, current, register_packs):
     if any((p['runs'][-1] if p['runs'] and p['runs'][-2] == len(days) else None) != p.get('on') for p in rows):
         why.append('days')
     return why
+
+
+def read_pages(site, meta, codes):
+    """{ATC code: page} from the files site/a/*.json that `publish_pages` has just written, for the files made from them (word_groups.py, boxes.py). `codes` are the codes it
+    wrote. A file of another build, or a missing one, is an error: a list made from the rest would say too little and look whole."""
+    pages = {}
+    for path in sorted((Path(site) / 'a').glob('*.json')):
+        shard = json.loads(path.read_text(encoding='utf-8'))
+        if shard['generated_at'] != meta['generated_at']:
+            raise ValueError('the medicine pages are of another build')
+        pages.update(shard['pages'])
+    if missing := set(codes) ^ set(pages):
+        raise ValueError(f'the medicine pages are not whole ({len(missing)} differ)')
+    return pages
 
 
 def publish_pages(site, snapshots, meta, register_packs, notices, known, since, day, withdrawn=()):

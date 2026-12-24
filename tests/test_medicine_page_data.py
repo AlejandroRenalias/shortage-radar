@@ -44,9 +44,10 @@ def test_market_state_needs_the_flag_and_the_dates_to_agree():
     record = lambda market, entry='', exit_='': {'market': market, 'entry': entry, 'exit': exit_}
     assert market_state([record('1')], DAY) == 'yes'
     assert market_state([record('0')], DAY) == 'no'
-    assert market_state([record('1', '2020-01-01', '2026-01-01')], DAY) == 'no'  # the exit date has passed
+    assert market_state([record('1', '2020-01-01', DAY)], DAY) == 'yes'  # on the date itself the flag decides
     assert market_state([record('0', '2020-01-01')], DAY) == 'no'  # the flag wins on the register's day
-    for unknown in ([], [record(None)], [record('')], [record('1'), record('0')]):
+    for unknown in ([], [record(None)], [record('')], [record('1'), record('0')],
+                    [record('1', '2020-01-01', '2026-01-01')], [record('1', '2027-01-01')]):  # the flag is on, and the exit date has passed or the entry is to come
         assert market_state(unknown, DAY) is None
 
 

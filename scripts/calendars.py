@@ -11,14 +11,14 @@ in a calendar keeps working when the register gives the package a new number. Th
 The build never fails because of this module: after an error there are no calendar files, and the medicine page does not offer them.
 """
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from changes import date_text
 from medicine_pages import package_number, representative
 from packs import name_with_strength
 from site_url import SITE_URL
-from triage import one_per_vnr
+from triage import one_per_vnr, real_day
 
 HOST = SITE_URL.split('//')[1].strip('/')
 LANGS = ('fi', 'en')
@@ -56,14 +56,6 @@ TEXTS = {
 }
 
 
-def real_day(value):
-    """The date of an ISO day, or None when it is missing or no real day."""
-    try:
-        return date.fromisoformat(value or '')
-    except ValueError:
-        return None
-
-
 def standing_notice(notices):
     """The notice that stands for the package, as in lib.js lookup: a current one first, else the most recently seen one."""
     current = sorted((e for e in notices if not e['removed_on']), key=lambda e: e['NordicArticleNumber'])
@@ -99,13 +91,14 @@ def fold(line):
     return '\r\n '.join(out)
 
 
-def calendar(number, e, snapshot_date, lang):
-    """The text of the calendar file of one package number, from the notice `e` that stands for the package."""
-    t, stamp = TEXTS[lang], snapshot_date.replace('-', '') + 'T000000Z'
+def calendar(number, e, snapshot_date, lang, built):
+    """The text of the calendar file of one package number, from the notice `e` that stands for the package. `built` is the time of the build, the revision of the events: the list
+    can change twice in a day. There is no METHOD, because the file is a calendar to read and not a scheduling message, which would need an organizer (RFC 5546, 3.2.1)."""
+    t, stamp = TEXTS[lang], datetime.fromisoformat(built).astimezone(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
     pack = (e.get('pack_label') or {}).get(lang) or e.get('pack') or ''
     name = ', '.join(filter(None, (name_with_strength(e.get('name') or number, e.get('strength') or '', lang, pack), pack)))
     page = f'{SITE_URL}medicine.html?vnr={number}'
-    lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Shortage Radar//Medicine shortages in Finland//' + lang.upper(), 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Shortage Radar//Medicine shortages in Finland//' + lang.upper(), 'CALSCALE:GREGORIAN',
              'NAME:' + escape(t['calendar'].format(name=name)), 'X-WR-CALNAME:' + escape(t['calendar'].format(name=name)), 'X-WR-CALDESC:' + escape(t['about']),
              'REFRESH-INTERVAL;VALUE=DURATION:PT12H', 'X-PUBLISHED-TTL:PT12H']
     for kind, day, key, values in days_of(e, snapshot_date):
@@ -118,16 +111,19 @@ def calendar(number, e, snapshot_date, lang):
 
 def published_notices(site, built):
     """({number: its notices}, the day of the list) from every p/NN.json, as the medicine page finds them (lib.js, packageMatches)."""
-    by_number, days = {}, set()
+    by_number, days, files = {}, set(), 0
     for path in sorted((Path(site) / 'p').glob('[0-9][0-9].json')):
         shard = json.loads(path.read_text(encoding='utf-8'))
         if shard.get('generated_at') != built:
             raise ValueError('p/NN.json and the calendars come from different builds')
         days.add(shard['snapshot_date'])
+        files += 1
         for e in shard['events'] + shard.get('linked_events', []):
             for number in {e['NordicArticleNumber'], package_number(e), *(e.get('package_aliases') or [])}:
                 mine = by_number.setdefault(number, [])
                 e not in mine and mine.append(e)   # a notice is in the shard of each of its numbers
+    if files != 100:
+        raise ValueError(f'{files} of the 100 files p/NN.json are there')
     if len(days) != 1:
         raise ValueError('p/NN.json holds lists of different days')
     return by_number, days.pop()
@@ -143,7 +139,7 @@ def publish_calendars(site, meta):
     try:
         clear()
         by_number, day = published_notices(site, meta['generated_at'])
-        files = {(lang, number): calendar(number, standing_notice(notices), day, lang) for number, notices in by_number.items() if number.isdigit() and len(number) == 6 for lang in LANGS}
+        files = {(lang, number): calendar(number, standing_notice(notices), day, lang, meta['generated_at']) for number, notices in by_number.items() if number.isdigit() and len(number) == 6 for lang in LANGS}
         for lang in LANGS:
             (folder / lang).mkdir(parents=True, exist_ok=True)
         for (lang, number), text in files.items():

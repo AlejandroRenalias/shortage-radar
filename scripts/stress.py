@@ -143,14 +143,17 @@ def lost(doc, away, count, maker):
 def build_stress(meta, register_packs, sellers, release, state, codes_open={}, groups_open=()):
     """The file. `state` is the answer of `states`; `codes_open` ({ATC code: numbers}, possible_codes) and `groups_open` (pack_size.possible_packages)
     are the medicines with a pack that could be left. `unplaced` counts the packs without a square: those without one ATC code, and those that could be
-    left under a code that no pack in the file has."""
+    left under a code that no pack in the file has; the substitution group of a pack without a code is open when that pack is, or could be, left."""
     origin = makers(sellers, register_packs)
-    found, unplaced = [], set()
+    found, unplaced, groups_unplaced = [], set(), set()
     for vnr in state:
         pack = register_packs[vnr]
         code = one(p['atc'] for p in records(pack))
         if not code:
             unplaced.add(vnr)
+            # It has no square, but it can be the pack that is left of its substitution group.
+            if state[vnr] != SHORT:
+                groups_unplaced.update(p['group'] for p in records(pack) if p['group'])
             continue
         found.append((code, ' / '.join(sorted({' '.join(p['name'].split()) for p in records(pack)})), vnr))
     found.sort(key=lambda p: (p[0], p[1].casefold(), p[2]))
@@ -179,7 +182,7 @@ def build_stress(meta, register_packs, sellers, release, state, codes_open={}, g
     unplaced |= {vnr for code, numbers in codes_open.items() if code not in codes for vnr in numbers}
     # A pack of the file that is not settled, or that is left and has no seller, makes its medicines open too.
     unknown = [(code, group_of[vnr]) for code, _, vnr in found if state[vnr] == OPEN or state[vnr] == LEFT and vnr not in origin]
-    codes_open, groups_open = {*codes_open, *(code for code, _ in unknown)}, {*groups_open, *(group for _, group in unknown)}
+    codes_open, groups_open = {*codes_open, *(code for code, _ in unknown)}, {*groups_open, *groups_unplaced, *(group for _, group in unknown)}
     atc = [[*texts, critical(of_code[texts[0]]), int(texts[0] in codes_open)] for texts in substance_names((code, records(register_packs[vnr])) for code, _, vnr in found)]
     doc = dict({'v': V}, **{k: meta[k] for k in META_KEYS}, kanta={'version': release.version, 'valid_from': release.valid_from, 'valid_to': release.valid_to},
                companies=names, atc=atc, groups=[[key, a, strength, form, critical(vnr for _, vnr in grouped[key]), int(key in groups_open)] for a, strength, form, key in rows],

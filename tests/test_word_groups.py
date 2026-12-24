@@ -1,3 +1,4 @@
+import functools
 import json
 import os
 import re
@@ -11,7 +12,8 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import word_groups
 SITE = ROOT / 'site'
 META = {'snapshot_date': '2026-12-23', 'generated_at': '2026-12-23T06:00:00Z'}
-GROUPS = json.loads((ROOT / 'data/word-groups.json').read_text(encoding='utf-8'))['groups']
+SOURCE = json.loads((ROOT / 'data/word-groups.json').read_text(encoding='utf-8'))
+GROUPS, OWN_USE = SOURCE['groups'], SOURCE['own_use']
 # Without a build these tests are skipped, except where REQUIRE_BUILD is set (the CI job that builds the site): there a missing file fails.
 built = pytest.mark.skipif(not os.environ.get('REQUIRE_BUILD') and not ((SITE / 'words.json').exists() and (SITE / 'names.json').exists()), reason='The site is not built')
 
@@ -48,12 +50,54 @@ def test_a_medicine_of_two_groups_is_written_once():
 
 def test_a_code_with_two_uses_counts_the_packages_of_the_group():
     packs = [{'vnr': '000001', 'name': 'Zyban', 'on': 1}, {'vnr': '000002', 'name': 'Zyban'}, {'vnr': '000003', 'name': 'Voxra', 'on': 1}]
-    pages = {'N06AX12': dict(page(), forms=[{'strengths': [{'packs': packs}]}], fi='bupropioni', en='Bupropion')}
-    smoking = dict(group('smoking', codes=['N06AX12']), only={'N06AX12': 'Zyban'})
+    pages = {'N06AX12': dict(page(), forms=[{'strengths': [{'strength': '150 mg', 'packs': packs}]}], fi='bupropioni', en='Bupropion')}
+    smoking = dict(group('smoking', codes=['N06AX12']), only={'N06AX12': ['Zyban']})
     mood = dict(group('mood', codes=['N06A']), without={'N06AX12': ['Zyban']})
     doc = word_groups.build([smoking, group('all', codes=['N06A']), mood], pages, META)
     assert [(m[3], m[5], m[6]) for m in doc['medicines']] == [('Zyban', 1, 2), ('', 2, 3), ('', 1, 1)] and [g['rows'] for g in doc['groups']] == [[0], [1], [2]]
-    assert word_groups.faults([dict(smoking, without={'N05CD08': ['Dormicum']})]) == ['smoking: a trade name for N05CD08, which is not of the group']
+    assert word_groups.faults([dict(smoking, without={'N05CD08': ['Dormicum']})]) == ['smoking: a product of N05CD08, which is not of the group']
+    assert word_groups.faults([dict(smoking, only={'N06AX12': 'Zyban'})]) == ['smoking: the products of N06AX12 are not a list']
+
+
+def strengths(name, *rows, **more):
+    """A page with a package of `name` in each strength."""
+    return dict(page(), forms=[{'strengths': [{'strength': s, 'packs': [{'vnr': f'{i:06d}', 'name': name}]} for i, s in enumerate(rows)]}], **more)
+
+
+def test_a_product_with_a_use_of_its_own_is_only_in_the_groups_named_for_it():
+    pages = {'C07AA05': dict(page(), forms=[{'strengths': [{'strength': '40 mg', 'packs': [{'vnr': '000001', 'name': 'Propral'}]}, {'strength': '3.75 mg/ml', 'packs': [{'vnr': '000002', 'name': 'Hemangiol', 'on': 1}]}]}]),
+             'L04AC18': strengths('Skyrizi', '150 mg', '360 mg', '600 mg')}
+    own = {'C07AA05': {'Hemangiol': []}, 'L04AC18': {'Skyrizi 150 mg': ['skin'], 'Skyrizi 360 mg': ['bowel'], 'Skyrizi 600 mg': ['bowel']}}
+    groups = [group('heart', codes=['C07']), group('skin', codes=['L04AC']), group('bowel', codes=['L04AC']), group('all', codes=['L04AC'])]
+    assert word_groups.faults(groups, own) == []
+    doc = word_groups.build(groups, pages, META, own, ['poison'])
+    # The birthmark medicine counts in no group, also when it is on the list; a group with no product left has no medicine.
+    assert [(g['id'], [doc['medicines'][i][5:7] for i in g['rows']]) for g in doc['groups']] == [('heart', [[0, 1]]), ('skin', [[0, 1]]), ('bowel', [[0, 2]])]
+    assert doc['names'] == {'0': [[], ['Hemangiol']], '1': [[], ['Skyrizi 360 mg', 'Skyrizi 600 mg']], '2': [[], ['Skyrizi 150 mg']]} and doc['not_names'] == ['poison']
+    assert word_groups.faults(groups, {'C07AA05': {'Hemangiol': ['skin', 'none']}}) == ['Hemangiol: skin is not a group with C07AA05', 'Hemangiol: none is not a group with C07AA05']
+
+
+def test_a_product_ends_at_a_space():
+    label = word_groups.product({'name': 'Xeljanz', 'strength': '1  mg/ml'})
+    assert label == 'Xeljanz 1 mg/ml' and [word_groups.of_product(label, [x]) for x in ('Xeljanz', 'Xeljanz 1 mg/ml', 'Xeljanz 1 mg', 'Xel', 'Xeljanz 1 mg/ml XR')] == [True, True, False, False, False]
+
+
+def test_a_strength_stands_for_every_product_with_it():
+    assert [word_groups.of_product('Xarelto 10 mg', [x]) for x in ('10 mg', '0 mg', '1 mg', '10 mg/ml', '10')] == [True, False, False, False, False]
+    # A name without a strength, and one that holds a number itself, are no strength.
+    assert not word_groups.of_product('Olimel N9', ['9']) and not word_groups.of_product('Xarelto', ['10 mg'])
+    # A package with two strengths is another product: a starter pack of 15 mg and 20 mg is for a blood clot only.
+    assert not any(word_groups.of_product(x, ['15 mg', '20 mg']) for x in ('Xarelto 15 mg + 20 mg', 'Xarelto 15 mg / 20 mg', 'Xarelto 15 mg/20 mg'))
+    doc = word_groups.build([dict(group('af', codes=['B01AF']), only={'B01AF01': ['15 mg', '20 mg']})], {'B01AF01': strengths('Xarelto', '2.5 mg', '10 mg', '15 mg', '20 mg')}, META)
+    assert (doc['medicines'][0][3], doc['medicines'][0][6]) == ('15 mg, 20 mg', 2)
+
+
+def test_the_brackets_name_the_products_of_the_group():
+    tell = lambda only, pages: word_groups.build([dict(group('g', codes=['G04']), only={'G04BE08': only})], {'G04BE08': pages}, META)['medicines'][0][3]
+    assert tell(['Cialis'], strengths('Cialis', '5 mg', '20 mg')) == 'Cialis'
+    assert tell(['Cialis 5 mg', 'Other 5 mg'], strengths('Cialis', '5 mg', '20 mg')) == '5 mg' and tell(['Cialis 5 mg', 'Cialis 2.5 mg'], strengths('Cialis', '2.5 mg', '5 mg', '20 mg')) == '2.5 mg, 5 mg'
+    pens = dict(page(), forms=[{'strengths': [{'strength': '0.3 mg/annos', 'packs': [{'vnr': str(i), 'name': n} for i, n in enumerate(('Jext', 'Epipen', 'Adrenalin'))]}]}])
+    assert tell(['Epipen', 'Jext', 'Gone'], pens) == 'Epipen, Jext'
 
 
 @pytest.mark.parametrize('groups, fault', [
@@ -66,30 +110,31 @@ def test_a_fault_in_the_file_is_found(groups, fault):
     assert fault in word_groups.faults(groups)
 
 
-def publish(tmp_path, monkeypatch, groups, generated_at=META['generated_at']):
+def publish(tmp_path, monkeypatch, groups, generated_at=META['generated_at'], codes=('C02AC05',)):
     (tmp_path / 'a').mkdir()
     (tmp_path / 'a/C02.json').write_text(json.dumps({'generated_at': generated_at, 'pages': {'C02AC05': page(1)}}), encoding='utf-8')
     (tmp_path / 'words.json').write_text('old', encoding='utf-8')
     source = tmp_path / 'groups.json'
-    source.write_text(json.dumps({'groups': groups}), encoding='utf-8')
+    source.write_text(json.dumps({'groups': groups, 'own_use': {}, 'not_names': ['poison']}), encoding='utf-8')
     monkeypatch.setattr(word_groups, 'SOURCE', source)
-    return word_groups.publish_words(tmp_path, META)
+    return word_groups.publish_words(tmp_path, META, codes)
 
 
 def test_the_file_is_written(tmp_path, monkeypatch):
     assert publish(tmp_path, monkeypatch, [group()]) == []
     doc = json.loads((tmp_path / 'words.json').read_text(encoding='utf-8'))
-    assert (doc['v'], doc['generated_at'], len(doc['groups'])) == (1, META['generated_at'], 1)
+    assert (doc['v'], doc['generated_at'], len(doc['groups'])) == (word_groups.V, META['generated_at'], 1)
 
 
-@pytest.mark.parametrize('groups, generated_at', [([group(codes=['x'])], META['generated_at']), ([group()], 'another build')])
-def test_nothing_is_written_with_a_fault_or_from_another_build(tmp_path, monkeypatch, capsys, groups, generated_at):
-    assert publish(tmp_path, monkeypatch, groups, generated_at)
+# A page that the build made and that is not in the files, and a page too many, are faults as well: a group without its medicine would look whole.
+@pytest.mark.parametrize('groups, generated_at, codes', [([group(codes=['x'])], META['generated_at'], ['C02AC05']), ([group()], 'another build', ['C02AC05']), ([group()], META['generated_at'], ['C02AC05', 'C02CA01']), ([group()], META['generated_at'], [])])
+def test_nothing_is_written_with_a_fault_or_from_another_build(tmp_path, monkeypatch, capsys, groups, generated_at, codes):
+    assert publish(tmp_path, monkeypatch, groups, generated_at, codes)
     assert not (tmp_path / 'words.json').exists() and '::warning::' in capsys.readouterr().out
 
 
 def test_the_groups_have_no_fault():
-    assert word_groups.faults(GROUPS) == []
+    assert word_groups.faults(GROUPS, OWN_USE) == []
 
 
 def test_the_words_are_no_emergency_and_a_choice_stays_short():
@@ -103,6 +148,66 @@ def test_the_words_are_no_emergency_and_a_choice_stays_short():
     assert {word: n for word, n in count.items() if n > 6} == {}
 
 
+@functools.lru_cache(maxsize=None)
+def built_pages():
+    return {code: page for path in (SITE / 'a').glob('*.json') for code, page in json.loads(path.read_text(encoding='utf-8'))['pages'].items()}
+
+
+def products_of(id):
+    """The products of a group in the built file, each as its name and strength."""
+    doc, pages, found = read('words.json'), built_pages(), set()
+    for i in next(g['rows'] for g in doc['groups'] if g['id'] == id):
+        only, without = doc['names'].get(str(i), [[], []])
+        labels = {word_groups.product(p) for p in word_groups.strengths_of(pages[doc['medicines'][i][0]])}
+        found |= {label for label in labels if (not only or word_groups.of_product(label, only)) and not word_groups.of_product(label, without)}
+    return found
+
+
+@built
+def test_medicines_for_opposite_conditions_and_for_another_use_are_not_in_one_answer():
+    doc = read('words.json')
+    codes = {g['id']: {doc['medicines'][i][0] for i in g['rows']} for g in doc['groups']}
+    assert codes['underactive-thyroid'] == {'H03AA01'} and codes['overactive-thyroid'] == {'C07AA05', 'C07AB02', 'C07AB03', 'H03BB01'} and codes['low-blood-sugar'] == {'B05BA03', 'H04AA01'} and not codes['low-blood-sugar'] & codes['high-blood-sugar']
+    has = lambda id, name: any(word_groups.of_product(p, [name]) for p in products_of(id))
+    # A product and the only uses that it is approved for: (in this group, and not in that one).
+    for name, right, wrong in [('Zyban', 'quit-smoking', 'depression'), ('Loxentia', 'incontinence', 'depression'), ('Oracea', 'rosacea', 'antibiotic'), ('Skyrizi 600 mg', 'bowel-disease', 'psoriasis'), ('Emconcor Chf', 'heart-failure', 'blood-pressure'),
+                               ('ZYPADHERA', 'psychosis', 'bipolar'), ('Kyleena', 'birth-control', 'periods'), ('Wegovy', 'weight', 'diabetes'), ('Dormicum', 'sleep', 'epilepsy'), ('Sandimmun 50 mg/ml', 'transplant', 'eczema')]:
+        assert has(right, name) and not has(wrong, name), name
+    assert [id for id in codes if any(has(id, name) for name in ('Hemangiol', 'XGEVA', 'Revatio', 'Tadalafil Aop', 'Zeffix', 'Octostim'))] == []
+
+
+# The approved uses of a product (section 4.1 of its product information at Fimea or EMA): the groups that have it, and the groups that do not.
+APPROVED = [
+    ('Rivaroxaban Sandoz 2.5 mg', 'blood-thinner', 'atrial-fibrillation'), ('Rivaroxaban Krka 10 mg', 'blood-thinner', 'atrial-fibrillation'), ('Xarelto 1 mg/ml', 'blood-thinner', 'atrial-fibrillation'),
+    ('Xarelto 15 mg', 'blood-thinner atrial-fibrillation', ''), ('Rivaroxaban Stada 20 mg', 'blood-thinner atrial-fibrillation', ''), ('Dabigatran etexilate Krka 75 mg', 'blood-thinner', 'atrial-fibrillation'),
+    ('Dabigatran etexilate Sandoz 110 mg', 'blood-thinner atrial-fibrillation', ''), ('Apixaban Orion 2.5 mg', 'blood-thinner atrial-fibrillation', ''),
+    ('Tenoprin 25 mg', 'migraine migraine-prevention overactive-thyroid', 'heart-failure underactive-thyroid'), ('Atenblock 50 mg', 'migraine migraine-prevention overactive-thyroid', 'heart-failure underactive-thyroid'),
+    ('Propral 10 mg', 'overactive-thyroid migraine-prevention angina', 'underactive-thyroid blood-pressure'), ('Propral 40 mg', 'overactive-thyroid migraine-prevention angina blood-pressure', ''), ('Ranoprin 40 mg', 'overactive-thyroid', 'underactive-thyroid'), ('Metoprolin 100 mg', 'overactive-thyroid', 'underactive-thyroid'),
+    ('Seloken Zoc 95 mg', 'migraine-prevention', 'overactive-thyroid'), ('RINVOQ 30 mg', 'hair-loss', ''), ('Napromex 500 mg', 'rheumatism joints', ''), ('Pronaxen 25 mg/ml', 'rheumatism joints', ''),
+    ('Glucos B. Braun 100 mg/ml', 'low-blood-sugar', 'high-blood-sugar'), ('Glucosteril 100 mg/ml', 'low-blood-sugar', 'high-blood-sugar'), ('Glucos B. Braun 50 mg/ml', '', 'low-blood-sugar'), ('Glucos B. Braun 300 mg/ml', '', 'low-blood-sugar'),
+    ('Xeljanz 5 mg', 'rheumatism bowel-disease', ''), ('Xeljanz 10 mg', 'rheumatism bowel-disease', ''), ('Xeljanz 11 mg', 'rheumatism', 'bowel-disease'), ('Xeljanz 1 mg/ml', 'rheumatism', 'bowel-disease'),
+    ('RINVOQ 45 mg', 'rheumatism eczema bowel-disease', ''), ('RINVOQ 15 mg', 'rheumatism eczema bowel-disease', ''),
+    ('Bisoproact 5 mg', 'heart-failure beta-blocker', 'blood-pressure angina arrhythmia'), ('Bisoprolol Ratiopharm 2.5 mg', 'heart-failure beta-blocker', 'blood-pressure angina arrhythmia'),
+    ('Bisoprolol Sandoz 2.5 mg', 'heart-failure beta-blocker', 'blood-pressure angina arrhythmia'), ('Bisoprolol Ratiopharm 5 mg', 'blood-pressure angina beta-blocker', 'heart-failure arrhythmia'),
+    ('Emconcor 5 mg', 'blood-pressure angina beta-blocker', 'heart-failure arrhythmia'), ('Bisoprolol Vitabalans 10 mg', 'blood-pressure angina beta-blocker', 'heart-failure arrhythmia'),
+    ('Bisoprolol Orion 2.5 mg', 'blood-pressure angina heart-failure beta-blocker', 'arrhythmia'),
+    ('Lugesteron 400 mg', '', 'infertility menopause'), ('Lugesteron 300 mg', 'infertility', 'menopause'), ('Lugesteron 200 mg', 'infertility menopause', ''),
+    ('Atarax 25 mg', 'anxiety', 'allergy'), ('Atarax 2 mg/ml', 'anxiety', 'allergy'), ('Hydroxyzine Orifarm 25 mg', 'anxiety', 'allergy'),
+    ('Metohexal 23.75 mg', 'heart-failure blood-pressure beta-blocker', 'migraine migraine-prevention angina arrhythmia'), ('Metoprolol Orion 23.75 mg', 'heart-failure blood-pressure beta-blocker', 'migraine migraine-prevention angina arrhythmia'),
+    ('Metohexal 47.5 mg', 'heart-failure blood-pressure beta-blocker migraine migraine-prevention angina arrhythmia', ''), ('Metoprolin 50 mg', 'blood-pressure beta-blocker migraine migraine-prevention angina arrhythmia', 'heart-failure'),
+    ('Fluanxol 0.5 mg', 'psychosis depression', ''), ('Fluanxol 1 mg', 'psychosis depression', ''), ('Fluanxol 5 mg', 'psychosis', 'depression'),
+    ('Doximed 100 mg', 'antibiotic acne', 'malaria'), ('Doximed 150 mg', 'antibiotic acne', 'malaria'), ('Doxitin 100 mg', 'antibiotic acne', 'malaria'), ('Doxitin 150 mg', 'antibiotic acne', 'malaria'),
+    ('Doximycin 100 mg', 'antibiotic', 'acne malaria'), ('Doximycin 150 mg', 'antibiotic', 'acne malaria'),
+]
+
+
+@built
+def test_a_product_is_in_the_groups_of_its_approved_uses():
+    groups = {id: products_of(id) for _, right, wrong in APPROVED for id in (*right.split(), *wrong.split())}
+    faults = [f'{name}: {"not " * (name not in groups[id])}in {id}' for name, right, wrong in APPROVED for ids, there in ((right, True), (wrong, False)) for id in ids.split() if (name in groups[id]) != there]
+    assert faults == []
+
+
 @built
 def test_every_group_has_medicines_and_every_code_is_used():
     pages = {code for path in (SITE / 'a').glob('*.json') for code in json.loads(path.read_text(encoding='utf-8'))['pages']}
@@ -111,10 +216,10 @@ def test_every_group_has_medicines_and_every_code_is_used():
 
 
 @built
-def test_every_trade_name_has_packages():
+def test_every_product_has_packages():
     pages = {code: page for path in (SITE / 'a').glob('*.json') for code, page in json.loads(path.read_text(encoding='utf-8'))['pages'].items()}
-    named = [(g['id'], code, name) for g in GROUPS for code, names in (*g.get('only', {}).items(), *g.get('without', {}).items()) for name in ([names] if isinstance(names, str) else names)]
-    assert [x for x in named if not any(p['name'].startswith(x[2]) for p in word_groups.packs_of(pages[x[1]]))] == []
+    named = {(code, name) for g in GROUPS for code, names in (*g.get('only', {}).items(), *g.get('without', {}).items()) for name in names} | {(code, name) for code, names in OWN_USE.items() for name in names}
+    assert sorted(x for x in named if not any(word_groups.of_product(word_groups.product(p), [x[1]]) for p in word_groups.strengths_of(pages[x[0]]))) == []
 
 
 @built
@@ -122,7 +227,7 @@ def test_the_counts_are_those_of_the_shortage_list():
     listed = {e['NordicArticleNumber'] for e in read('current.json')['events']}
     pages = {code: page for path in (SITE / 'a').glob('*.json') for code, page in json.loads(path.read_text(encoding='utf-8'))['pages'].items()}
     # A package on the list under an earlier number counts too.
-    split = {code for g in GROUPS for code in (*g.get('only', ()), *g.get('without', ()))}
+    split = {code for g in GROUPS for code in (*g.get('only', ()), *g.get('without', ()))} | set(OWN_USE)
     medicines = read('words.json')['medicines']
     count = {code: (sum(not listed.isdisjoint([p['vnr'], *p.get('old', ())]) for p in word_groups.packs_of(page)), len(word_groups.packs_of(page))) for code, page in pages.items()}
     assert [m for m in medicines if m[0] not in split and (m[5], m[6]) != count[m[0]]] == []

@@ -250,7 +250,8 @@ def test_both_languages_have_the_same_strings_and_the_safety_sentences():
     assert 'does not show that supply returned' in en['bfSafety'] and 'does not show pharmacy stock' in en['bfSafety'] and 'does not mean that there is no treatment' in en['bfLostNote']
     assert 'ei osoita, että saatavuus on palautunut' in fi['bfSafety'] and 'ei näytä apteekkien varastoja' in fi['bfSafety'] and 'ei tarkoita, ettei hoitoa ole' in fi['bfLostNote']
     assert 'in the data' in en['bfLost'] and 'Aineistosta' in fi['bfLost']
-    assert 'ask your pharmacist' in en['bfLeavingNote'] and 'kysy apteekista' in fi['bfLeavingNote'] and 'does not mean that there is no treatment' in en['bfHowLeaving'] and 'can still be short' in en['bfHowMonth']
+    # That another package takes the place of one that leaves is not known, so it is not said.
+    assert 'replace' not in en['bfLeavingNote'] and 'korvata' not in fi['bfLeavingNote'] and 'ask your pharmacist' in en['bfLeavingNote'] and 'kysy apteekista' in fi['bfLeavingNote'] and 'does not mean that there is no treatment' in en['bfHowLeaving'] and 'can still be short' in en['bfHowMonth']
     page = render_pages(749)['briefing.html']
     shown = [key for key in en if f'data-i18n="{key}"' in page]
     assert shown == ['bfTitle', 'bfSafety', 'bfUnavailable', 'bfQuiet', 'bfHowDays', 'bfHowMoved', 'bfHowLost', 'bfHowMonth', 'bfHowLeaving'] and all(en[key].strip('"') in page for key in shown)

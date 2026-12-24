@@ -3,12 +3,15 @@
 const wordKey = text => fold(text).replace(/[\u2019'`\u00b4]/g, '').replace(/[\s-]+/g, ' ').trim();
 // The case endings of a Finnish word that keeps its stem ("verenpaineeseen", "sarkyyn"), without accents. Forms with another stem are in the file.
 const WORD_ENDINGS = ['t', 'n', 'a', 'ta', 'ja', 'ia', 'in', 'an', 'en', 'on', 'un', 'yn', 'iin', 'een', 'seen', 'eseen', 'tta', 'essa', 'esta', 'ella', 'elle', 'ssa', 'sta', 'lla', 'lta', 'lle', 'ksi', 'jen', 'ien', 'iden', 'ihin', 'ita'];
+// "lääke" at the end of a word in all its case endings, with one typing mistake that is common ("lääket", "lääkeitä"). "Lääkitys" and "lääkehoito" are the same.
+// A longer word is another word: "unilääkemyrkytys" is a poisoning.
+const WORD_LAAKE = /laak(?:ity(?:s|sta|kse(?:n|en|t|ssa|sta|lla|lta|lle|na|ksi)?|ksi(?:a|en|in|ssa|sta|lla|lta|lle))|ehoi(?:to(?:a|on|ja|jen|ihin|na|ina)?|do(?:n|t|i?(?:ssa|sta|lla|lta|lle|ksi)))|k?e|k?een|etta|keeseen|keessa|keesta|keella|keelta|keelle|keena|keeksi|et|k?eet?|k?eiden|keitten|k?eita|keisiin|keissa|keista|keilla|keilta|keille|keina|keiksi)(?:ni|si|nsa|mme|nne|en|an)?$/;
 const WORD_TAIL = / ?(?:laake|tabletti|tabletit|pilleri|pillerit|medicines?|medications?|meds|drugs?|tablets?|pills?)$/;
 const WORD_HEAD = /^(?:laak(?:e|keet|keita|etta)|(?:medicines?|medications?|meds|drugs?|tablets?|pills?|something) for) /;
 const wordCache = new WeakMap();
-const wordValid = d => Boolean(d && d.v === 1 && Array.isArray(d.medicines) && Array.isArray(d.groups)
+const wordValid = d => Boolean(d && d.v === 2 && Array.isArray(d.medicines) && Array.isArray(d.groups)
   && d.medicines.every(m => Array.isArray(m) && /^[A-Z]\d\d/.test(m[0]) && m[1] && m[2] && Number.isInteger(m[5]) && Number.isInteger(m[6]) && m[5] >= 0 && m[5] <= m[6] && m[6] > 0 && (m[7] === undefined || Array.isArray(m[7])))
-  && d.groups.every(g => g && g.fi && g.en && Array.isArray(g.fi_words) && Array.isArray(g.en_words) && Array.isArray(g.rows) && g.rows.length && g.rows.every(i => d.medicines[i])));
+  && Array.isArray(d.not_names) && d.groups.every(g => g && g.fi && g.en && Array.isArray(g.fi_words) && Array.isArray(g.en_words) && Array.isArray(g.rows) && g.rows.length && g.rows.every(i => d.medicines[i])));
 // {word: its groups} of the two languages. A title belongs to its own group only, because it is what a choice between groups searches for.
 function wordIndex(doc) {
   let index = wordCache.get(doc);
@@ -24,9 +27,10 @@ function wordIndex(doc) {
 // The groups of the typed word: as it is, with every form of "lääke" as that word, and without a general word around it ("allergy tablets", "medicine for allergy"); then without the ending.
 function wordGroups(text, doc) {
   if (!doc) return [];
-  const {fi, en} = wordIndex(doc), typed = wordKey(text), one = typed.replace(/laak(?:k|e|i)\p{L}*$/u, 'laake'), words = [...new Set([typed, one, one.replace(WORD_TAIL, ''), typed.replace(WORD_HEAD, '')])].filter(k => k.length > 1);
-  const both = k => [...new Set([...(fi.get(k) || []), ...(en.get(k) || [])])];
-  for (const k of words) if (fi.has(k) || en.has(k)) return both(k);
+  const {fi, en} = wordIndex(doc), typed = wordKey(text), one = typed.replace(WORD_LAAKE, 'laake'), words = [...new Set([typed, one, one.replace(WORD_TAIL, ''), typed.replace(WORD_HEAD, '')])].filter(k => k.length > 1);
+  // A word can mean one thing in Finnish and another in English: the language of the page decides.
+  const [own, other] = language === 'fi' ? [fi, en] : [en, fi];
+  for (const k of words) if (own.has(k) || other.has(k)) return own.get(k) || other.get(k);
   for (const k of words) if (k.endsWith('s') && en.has(k.slice(0, -1))) return en.get(k.slice(0, -1));
   for (const k of words) for (const ending of WORD_ENDINGS) { const stem = k.slice(0, -ending.length); if (k.endsWith(ending) && stem.length > 3 && fi.has(stem)) return fi.get(stem); }
   return [];
@@ -42,8 +46,13 @@ function nearGroups(text, doc) {
   const found = begins.length ? begins : all.filter(([k]) => mistyped(k));
   return {begins: begins.length > 0, groups: [...new Set(found.flatMap(([, groups]) => groups))].slice(0, 4)};
 }
+// Whether the typed text is an everyday word without a group for which no similar names are offered: medicines for cancer and a poisoning ("syöpä" is near the names Soparyx and Canderion).
+const wordAlone = (text, doc) => Boolean(doc) && (index => [wordKey(text), wordKey(text).replace(WORD_LAAKE, 'laake')].some(k => index.has(k) || WORD_ENDINGS.some(ending => k.endsWith(ending) && index.has(k.slice(0, -ending.length)))))(new Set(doc.not_names.map(wordKey)));
 const groupTitle = g => language === 'fi' ? g.fi : g.en;
-// Whether a listed package is one of the medicines of a group. `names` limits a code with two uses to some of its trade names.
+// Whether a listed package is one of the medicines of a group. `names` limits a code with several uses to some of its products, written as a name, a name and strength, or a strength
+// alone; a product ends at a space, so "Xeljanz 1 mg" is not "Xeljanz 1 mg/ml". The same rule as of_product in scripts/word_groups.py.
+const productOf = e => `${e.name || ''} ${e.strength || ''}`.replace(/\s+/g, ' ').trim();
 function wordHas(g, doc, e) {
-  return g.rows.some(i => { const [only, without] = (doc.names || {})[i] || ['', []], name = e.name || ''; return doc.medicines[i][0] === e.atc && name.startsWith(only) && !without.some(x => name.startsWith(x)); });
+  const label = `${productOf(e)} `, among = products => products.some(x => label.startsWith(`${x} `) || (/^\d/.test(x) && label.endsWith(` ${x} `) && !/[+/] $/.test(label.slice(0, -x.length - 1))));
+  return g.rows.some(i => { const [only, without] = (doc.names || {})[i] || [[], []]; return doc.medicines[i][0] === e.atc && (!only.length || among(only)) && !among(without); });
 }

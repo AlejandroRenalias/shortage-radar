@@ -70,14 +70,16 @@ def test_a_difference_from_the_medicine_pages_is_a_fault(change, fault):
 
 def test_the_file_is_written_only_from_pages_of_the_same_build(tmp_path, capsys):
     pages = {'B01AA03': page(('3 mg', [pack('000001', on=1)]))}
-    assert boxes.publish_boxes(site(tmp_path, pages), META) == []
+    assert boxes.publish_boxes(site(tmp_path, pages), META, ['B01AA03']) == []
     assert json.loads((tmp_path / 'boxes.json').read_text(encoding='utf-8'))['generated_at'] == META['generated_at']
-    assert boxes.publish_boxes(tmp_path, dict(META, generated_at='later')) and not (tmp_path / 'boxes.json').exists()
+    assert boxes.publish_boxes(tmp_path, dict(META, generated_at='later'), ['B01AA03']) and not (tmp_path / 'boxes.json').exists()
+    # A medicine that the build made and whose file is not there: the list would look whole without it.
+    assert boxes.publish_boxes(tmp_path, META, ['B01AA03', 'C01AA05']) and not (tmp_path / 'boxes.json').exists()
     assert '::warning::' in capsys.readouterr().out
 
 
 def test_no_medicine_pages_leaves_no_old_file(tmp_path, capsys):
-    assert boxes.publish_boxes(site(tmp_path, {}), META) == ['no medicine pages'] and not (tmp_path / 'boxes.json').exists()
+    assert boxes.publish_boxes(site(tmp_path, {}), META, []) == ['no medicine pages'] and not (tmp_path / 'boxes.json').exists()
     assert '::warning::' in capsys.readouterr().out
 
 

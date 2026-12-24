@@ -6,7 +6,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-from leaving import AHEAD, BACK, leaving
+from leaving import AHEAD, BACK, exit_state, leaving
 from triage import exit_date, leaves_on, market_state
 
 DAY = '2026-12-22'
@@ -41,8 +41,18 @@ def test_the_date_of_leaving_is_given_only_when_all_records_agree_and_the_packag
     assert exit_date([record('2027-01-01'), record()]) == exit_date([record()]) == exit_date([record(None)]) == ''
     assert leaves_on([record('2027-01-01')], DAY) == '2027-01-01'
     assert leaves_on([record('2027-01-01', market='0')], DAY) is None and leaves_on([record('2027-01-01'), record('2027-01-02')], DAY) is None
-    # The day itself is the first day off the market, as for an alternative.
-    assert leaves_on([record(DAY, market='1')], DAY) is None
+    # On the day itself the market flag decides. A day that has passed with the flag still on is a register that does not agree with itself.
+    assert leaves_on([record(DAY, market='1')], DAY) == DAY and leaves_on([record(DAY, market='0')], DAY) is None and leaves_on([record('2020-01-01', market='1')], DAY) is None
+    # A text that is no real day is no date.
+    assert exit_date([record('2027-02-30')]) == exit_date([record('soon')]) == '' and leaves_on([record('2027-02-30')], DAY) is None
+
+
+@pytest.mark.parametrize('exit_day', ['2020-01-01', DAY, '2027-01-01'])
+@pytest.mark.parametrize('market', ['1', '0', None])
+def test_the_market_state_and_the_words_for_leaving_never_disagree(exit_day, market):
+    records = [dict(record(exit_day), market=market)]
+    state, words = market_state(records, DAY), exit_state(pack(*records), DAY)[0]
+    assert (state, words) == {'1': (None, None) if exit_day < DAY else ('yes', 'leaves'), '0': ('no', 'left' if exit_day <= DAY else None), None: (None, None)}[market]
 
 
 def test_the_two_lists_are_the_next_two_weeks_and_the_last_one():

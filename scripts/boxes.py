@@ -9,7 +9,7 @@ codes of the other pages with the same medicine]."""
 import json
 from pathlib import Path
 
-from substances import packs_of
+from substances import packs_of, read_pages
 
 V = 1
 META_KEYS = ('snapshot_date', 'generated_at')
@@ -65,18 +65,13 @@ def differences(doc, pages, current):
     return why
 
 
-def publish_boxes(site, meta):
-    """Write site/boxes.json from the medicine pages just written, or nothing when they are missing or differ (a warning is printed; the home page then answers with
+def publish_boxes(site, meta, codes):
+    """Write site/boxes.json from the medicine pages just written (their `codes`), or nothing when they are missing or differ (a warning is printed; the home page then answers with
     cards and says that the boxes could not be checked). Never raises; an old file is removed first."""
     out, doc = Path(site) / 'boxes.json', {}
     try:
         out.unlink(missing_ok=True)
-        pages = {}
-        for path in sorted((Path(site) / 'a').glob('*.json')):
-            shard = json.loads(path.read_text(encoding='utf-8'))
-            if shard['generated_at'] != meta['generated_at']:
-                raise ValueError('the medicine pages are of another build')
-            pages.update(shard['pages'])
+        pages = read_pages(site, meta, codes)
         current = json.loads((Path(site) / 'current.json').read_text(encoding='utf-8'))
         doc = build(pages, meta, current)
         why = differences(doc, pages, current) if pages else ['no medicine pages']

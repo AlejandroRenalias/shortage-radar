@@ -199,7 +199,7 @@ test('a word inside the name of a substance offers that substance, and Add asks'
 });
 
 test('an everyday word is not a medicine: Add says to type a name', async () => {
-  const page = await home({files: {'words.json': {v: 1, ...meta, medicines: [['B01AA03', 'varfariini', 'warfarin', '', 0, 0, 3]], names: {}, groups: [{id: 'blood', fi: 'Verenohennuslääkkeet', en: 'Blood thinners', fi_words: ['verenohennus'], en_words: ['blood thinner'], rows: [0]}]}}});
+  const page = await home({files: {'words.json': {v: 2, not_names: [], ...meta, medicines: [['B01AA03', 'varfariini', 'warfarin', '', 0, 0, 3]], names: {}, groups: [{id: 'blood', fi: 'Verenohennuslääkkeet', en: 'Blood thinners', fi_words: ['verenohennus'], en_words: ['blood thinner'], rows: [0]}]}}});
   await page.add('blood thinner');
   assert.match(text(page.get('pt-results').innerHTML), /^To add a medicine, type its name\. Blood thinners/);
   assert.equal(page.saved(), undefined);

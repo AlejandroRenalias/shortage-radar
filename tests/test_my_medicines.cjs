@@ -248,6 +248,40 @@ test('data of an earlier day does not take back a change that another tab found 
   page.run('storeChanges').call(null, page.run(`new Map([['111111', followView('111111', ${JSON.stringify(shardOf([ev('111111')]))})]])`)); assert.deepEqual(saved(storage).pending, [later]);
 });
 
+// Two builds of one day have the same data date: only the build time tells which answer is newer.
+test('a page that is open since an earlier build of the day does not turn a newer change back', () => {
+  const at = time => `2026-12-01T${time}:00.123456+00:00`, row = left => ['Panadol', '500 mg', 'x', 'x', 'N02BE01', '2026-12-01', left, ''];
+  const listed = {...shardOf([ev('111111')]), generated_at: at('06:00'), packs: {'111111': row(0)}}, left = {...shardOf([ev('111111', {removed_on: DAY1, last_seen: '2026-11-30'})]), generated_at: at('14:00'), packs: {'111111': row(1)}};
+  const storage = withStorage([], []), page = makePage({page: 'x', storage}); load(page, ['i18n.js', 'lib.js']);
+  const view = shard => page.run(`followView('111111', ${JSON.stringify(shard)}, '${shard.generated_at}')`), store = shard => page.run('storeChanges').call(null, new Map([['111111', view(shard)]])), kinds = () => saved(storage).pending.map(p => p.kind);
+  assert.equal(page.run('followAdd').call(null, ['111111'], view(listed)), ''); assert.equal(saved(storage).items[0].at, at('06:00'));
+  store(left); assert.deepEqual(kinds(), ['left', 'gone']); assert.equal(saved(storage).items[0].at, at('14:00'));
+  const text = storage.map.get(KEY);
+  store(listed); assert.equal(storage.map.get(KEY), text, 'the older answer writes nothing');
+  page.run('markSeen()'); store(listed); assert.deepEqual(kinds(), [], 'nor does it say that the package came back');
+  assert.equal(page.run('fwFresh').call(null, saved(storage).items[0], view(listed)), null, 'it is shown as "could not check"');
+  // A newer build of the day is compared, and one of the same time too.
+  store({...listed, generated_at: at('15:30')}); assert.deepEqual(kinds(), ['entered']);
+  // A build time that cannot be read is dropped, and the item stays.
+  assert.deepEqual(plain(page.run(`fwItem(${JSON.stringify(item('111111', {at: 'soon'}))})`)), item('111111'));
+});
+
+test('a change that waits to be read stays when the next file does not know about it', () => {
+  const row = (leaves, left) => ['Panadol', '500 mg', 'x', 'x', 'N02BE01', leaves, left, ''], saw = {alone: false, leaves: null, gone: false};
+  const waiting = [{vnr: '111111', kind: 'alone', date: DAY1, from: null, to: null}, {vnr: '111111', kind: 'leaves', date: DAY1, from: null, to: '2027-01-01'}];
+  const after = (over, pack) => {
+    const storage = withStorage([item('111111', saw)], waiting), page = makePage({page: 'x', storage}); load(page, ['i18n.js', 'lib.js']);
+    page.run('storeChanges').call(null, page.run(`new Map([['111111', followView('111111', ${JSON.stringify({...shardOf([ev('111111', over)], '2026-12-02'), packs: {'111111': pack}})})]])`));
+    return saved(storage).pending.map(p => p.kind);
+  };
+  // The register does not settle the market, and the notice does not say whether there are others.
+  assert.deepEqual(after({}, row('', null)), ['alone', 'leaves']);
+  // What the file does know replaces them: the others are back and the date is gone, or the package is off the list, where the others are not told.
+  assert.deepEqual(after({impact: 'substitute'}, row('', 0)), []);
+  assert.deepEqual(after({impact: 'no_alternative'}, row('2027-02-01', 0)), ['alone', 'leaves']);
+  assert.deepEqual(after({removed_on: '2026-12-02'}, row('', null)), ['leaves', 'left']);
+});
+
 test('two tabs with data of different builds do not answer each other without end', async () => {
   const storage = withStorage([item('111111')], []), files = end => filesOf({'p/11.json': shardOf([ev('111111', {EndingDate: end})])});
   const a = await myPage({storage, files: files('2027-01-31')}), b = await myPage({storage, files: files('2027-03-01')});

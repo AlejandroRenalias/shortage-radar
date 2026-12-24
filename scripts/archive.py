@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from build import ROOT, read_snapshot
+from snapshots import ROOT, read_snapshot
 
 URL = 'https://data.pilvi.fimea.fi/avoin-data/Shortages.txt'
 
