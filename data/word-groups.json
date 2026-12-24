@@ -428,7 +428,7 @@
   "D07AD01": {"Clobex": ["psoriasis", "steroid-cream"]},
   "D10AX03": {"Skinoren 200 mg/g": ["acne"]},
   "G02BA03": {"Jaydess": ["birth-control"], "Kyleena": ["birth-control"]},
-  "G03DA04": {"Crinone": ["infertility"], "Cyclogest": ["infertility"], "Lugesteron 300 mg": ["infertility"], "Lugesteron 400 mg": ["infertility"], "Lutinus": ["infertility"], "Prolutex": ["infertility"]},
+  "G03DA04": {"Crinone": ["infertility"], "Cyclogest": ["infertility"], "Lugesteron 300 mg": ["infertility"], "Lugesteron 400 mg": [], "Lutinus": ["infertility"], "Prolutex": ["infertility"]},
   "G04BE03": {"Granpidam": [], "Revastad": [], "Revatio": []},
   "G04BE08": {"Tadalafil Aop": []},
   "H01BA02": {"Minirin 2.5 mikrog/annos": [], "Octostim": []},
