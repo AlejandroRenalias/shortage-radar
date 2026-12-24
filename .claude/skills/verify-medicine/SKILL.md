@@ -9,7 +9,7 @@ description: Check the medical facts of a Shortage Radar change against official
 4. Type the changed words into the search of the built page (see the `verify` skill):
    - Two opposite conditions, for example an underactive and an overactive thyroid, must not give the same medicines.
    - A word can mean something else in the other language: Finnish "angiina" is tonsillitis, English "angina" is heart pain.
-5. Give a fresh subagent the diff and the rules in `AGENTS.md`, without your reasoning, your results or a list of suspected faults. "No findings" is a valid answer. Check each finding yourself.
-6. Report one table: item, result (pass, fail or unverified) and evidence. Failures first.
+5. Have the change reviewed by a fresh subagent and list every one of its findings, as in steps 6 and 7 of `.claude/skills/verify/SKILL.md`. When both skills run, one subagent and one list are enough.
+6. Report the medicines in one table: item, result (pass, fail or unverified) and evidence. Failures first.
 
-Do not mark the pull request ready or merge it while an item fails or is unverified: list those items and ask the owner. If the owner accepts an unverified item, the pull request says under "Limits" what was not checked.
+Do not mark the pull request ready or merge it while an item fails or is unverified, or a finding is open: list them and ask the owner. If the owner accepts an unverified item, the pull request says under "Limits" what was not checked.

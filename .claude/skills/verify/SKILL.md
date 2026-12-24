@@ -8,6 +8,8 @@ description: Check a change to Shortage Radar by building the site, using it lik
 3. Use the change like a visitor, then try to break it: a misspelled, very long or empty text, HTML in a field, the same thing twice, Back and reload, a data file that does not load. Judge what the page shows, not what the function or the data file returns.
 4. Run `python -m pytest -q` with the Python version of `.github/workflows/test.yml` (two tests of `tests/test_history_cards.py` fail on 3.13), and `node --test $(ls tests/*.cjs | grep -v exhaustive)`. Leave `tests/test_names_exhaustive.cjs` to CI: on a built site it takes about six minutes.
 5. If the change links a medicine, a strength or a search word to a use or an illness, run the `verify-medicine` skill too.
-6. Say what you ran and what it showed, failures first. What you did not run is unverified. If the site did not build or start, give the error.
+6. Start one fresh subagent to review the change, read only. Give it only the diff and the rules in `AGENTS.md`, without your reasoning, your results or a list of suspected faults. It numbers its findings; "no findings" is a valid answer.
+7. Check each finding yourself and list every one in your answer to the owner, not in the pull request text: its number, the finding in the subagent's own words, "agree", "disagree" or "unverified", the proof (an official text, a failing test or what the page showed), and "fixed" or "open". Never leave one out or merge two, also when it is minor or older than the change. End with the count, for example "Subagent found 11, listed 11".
+8. Say what you ran and what it showed, failures first. What you did not run is unverified. If the site did not build or start, give the error.
 
-Fix what fails and check it again before the pull request is marked ready or merged.
+Fix what fails and check it again before the pull request is marked ready or merged. Leave a finding open when you disagree with it, cannot check it or it is older than the change, and wait for the owner's decision before the pull request is marked ready or merged.
