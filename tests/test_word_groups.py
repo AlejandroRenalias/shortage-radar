@@ -179,6 +179,7 @@ APPROVED = [
     ('Rivaroxaban Sandoz 2.5 mg', 'blood-thinner', 'atrial-fibrillation'), ('Rivaroxaban Krka 10 mg', 'blood-thinner', 'atrial-fibrillation'), ('Xarelto 1 mg/ml', 'blood-thinner', 'atrial-fibrillation'),
     ('Xarelto 15 mg', 'blood-thinner atrial-fibrillation', ''), ('Rivaroxaban Stada 20 mg', 'blood-thinner atrial-fibrillation', ''), ('Dabigatran etexilate Krka 75 mg', 'blood-thinner', 'atrial-fibrillation'),
     ('Dabigatran etexilate Sandoz 110 mg', 'blood-thinner atrial-fibrillation', ''), ('Apixaban Orion 2.5 mg', 'blood-thinner atrial-fibrillation', ''),
+    ('Atarax 25 mg', 'anxiety', 'allergy'), ('Atarax 2 mg/ml', 'anxiety', 'allergy'), ('Hydroxyzine Orifarm 25 mg', 'anxiety', 'allergy'),
     ('Metohexal 23.75 mg', 'heart-failure blood-pressure beta-blocker', 'migraine migraine-prevention angina arrhythmia'), ('Metoprolol Orion 23.75 mg', 'heart-failure blood-pressure beta-blocker', 'migraine migraine-prevention angina arrhythmia'),
     ('Metohexal 47.5 mg', 'heart-failure blood-pressure beta-blocker migraine migraine-prevention angina arrhythmia', ''), ('Metoprolin 50 mg', 'blood-pressure beta-blocker migraine migraine-prevention angina arrhythmia', 'heart-failure'),
     ('Fluanxol 0.5 mg', 'psychosis depression', ''), ('Fluanxol 1 mg', 'psychosis depression', ''), ('Fluanxol 5 mg', 'psychosis', 'depression'),

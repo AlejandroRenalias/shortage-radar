@@ -146,7 +146,7 @@
   {"id": "allergy", 
    "fi": {"title": "Allergialääkkeet", "words": ["allergia", "allergialääke", "siitepölyallergia", "heinänuha", "allerginen nuha", "allergisen nuhan", "allergiseen nuhaan", "nokkosihottuma", "allergiatabletti", "allergiatabletit", "allergiatabletin", "allergiatabletteja", "eläinallergia", "nenäsuihke", "nenäsumute", "nenäsumutteen", "nenäsumutteet", "nenäsumutteita", "silmätipat", "silmätippa", "silmätippoja", "silmätippoihin", "silmätippojen"]}, 
    "en": {"title": "Allergy medicines", "words": ["allergy", "allergies", "allergic", "alergy", "alergies", "allergie", "hay fever", "hayfever", "hay feaver", "hey fever", "pollen allergy", "hives", "nettle rash", "urticaria", "nose spray", "nasal spray", "nosespray", "nasalspray", "eye drops", "eyedrops", "eyedrop"]}, 
-   "codes": ["R06A", "R01AC", "R01AD", "R01BA52", "S01GX", "V01AA", "C01CA24", "N05BB01"], "not": ["R06AA09", "R06AA59", "R06AE03", "R06AE05"], "only": {"C01CA24": ["EURneffy", "Epipen", "Jext"]}},
+   "codes": ["R06A", "R01AC", "R01AD", "R01BA52", "S01GX", "V01AA", "C01CA24"], "not": ["R06AA09", "R06AA59", "R06AE03", "R06AE05"], "only": {"C01CA24": ["EURneffy", "Epipen", "Jext"]}},
   {"id": "antihistamine", 
    "fi": {"title": "Antihistamiinit", "words": ["antihistamiini", "antihistamiineja"]}, 
    "en": {"title": "Antihistamines", "words": ["antihistamine", "anti-histamine"]}, 
