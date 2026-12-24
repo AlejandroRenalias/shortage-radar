@@ -249,7 +249,7 @@ APPROVED = [
     ('Ibumax 400 mg', '', 'rheumatism migraine migraine-prevention'),
     ('Ibusal 400 mg', '', 'rheumatism migraine migraine-prevention'),
     ('Ibuxin 400 mg', '', 'rheumatism migraine migraine-prevention'),
-    ('Pronaxen 250 mg', '', 'rheumatism migraine migraine-prevention'),
+    ('Pronaxen 250 mg', '', 'rheumatism migraine migraine-prevention joints'),
     ('Napromex 500 mg', 'migraine migraine-prevention', ''),
     ('Miranax 550 mg', 'migraine migraine-prevention', ''),
     ('Pronaxen 500 mg', 'migraine migraine-prevention', ''),
