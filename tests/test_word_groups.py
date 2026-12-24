@@ -310,6 +310,7 @@ APPROVED = [
     ('Gepretix 200 mg', 'periods', ''),
     ('Lugesteron 300 mg', '', 'periods'),
     ('Crinone 8 %', '', 'periods'),
+    ('Vempadix 25 mikrog', 'menopause migraine-prevention', ''),
 ]
 
 

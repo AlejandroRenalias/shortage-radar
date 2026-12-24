@@ -254,7 +254,7 @@
   {"id": "menopause", 
    "fi": {"title": "Lääkkeet vaihdevuosien oireisiin", "words": ["vaihdevuodet", "vaihdevuosien", "vaihdevuosiin", "vaihdevuosia", "vaihdevuosioire", "menopaussi", "kuumat aallot", "kuuma aalto", "kuumia aaltoja", "kuumiin aaltoihin", "hormonikorvaushoito", "hormonikorvaushoidon", "hormonikorvaushoidot", "hormonihoito", "hormonihoidon", "hormonihoidot", "hormonilaastari", "hormonilaastareita", "hormoni", "hormoneja", "korvaushoito"]}, 
    "en": {"title": "Menopause medicines", "words": ["menopause", "menapause", "menapaus", "menopausal", "perimenopause", "hot flush", "hot flash", "hotflush", "hrt", "hormone replacement", "hormone"]}, 
-   "codes": ["G03C", "G03F", "G02CX06", "G02CX07", "G03DA04", "G03DB01", "G03XX01", "G02BA03", "G03DA02"], "not": []},
+   "codes": ["G03C", "G03F", "G02CX06", "G02CX07", "G03DA04", "G03DB01", "G03XX01", "G02BA03", "G03DA02", "N02CX02"], "not": []},
   {"id": "incontinence", 
    "fi": {"title": "Lääkkeet virtsankarkailuun", "words": ["virtsankarkailu", "virtsankarkailulääke", "yliaktiivinen rakko", "yliaktiivisen rakon", "yliaktiiviseen rakkoon", "yliaktiivinen virtsarakko", "yliaktiivisen virtsarakon", "yliaktiiviseen virtsarakkoon", "inkontinenssi"]}, 
    "en": {"title": "Bladder control medicines", "words": ["incontinence", "incontinent", "incontinance", "incontenence", "overactive bladder", "over active bladder", "oab"]}, 
