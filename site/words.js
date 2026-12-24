@@ -49,6 +49,8 @@ function nearGroups(text, doc) {
 // Whether the typed text is an everyday word without a group for which no similar names are offered: medicines for cancer and a poisoning ("syöpä" is near the names Soparyx and Canderion).
 const wordAlone = (text, doc) => Boolean(doc) && (index => [wordKey(text), wordKey(text).replace(WORD_LAAKE, 'laake')].some(k => index.has(k) || WORD_ENDINGS.some(ending => k.endsWith(ending) && index.has(k.slice(0, -ending.length)))))(new Set(doc.not_names.map(wordKey)));
 const groupTitle = g => language === 'fi' ? g.fi : g.en;
+// What must be read before the list. The package leaflets of laxatives say not to use them with strong or sudden belly pain, and "kova vatsa" (a hard belly) can be more than constipation.
+const careNote = groups => groups.some(g => g.id === 'constipation') ? `<p class="care-note">${esc(copy[language].bellyPain)}</p>` : '';
 // Whether a listed package is one of the medicines of a group. `names` limits a code with several uses to some of its products, written as a name, a name and strength, or a strength
 // alone; a product ends at a space, so "Xeljanz 1 mg" is not "Xeljanz 1 mg/ml". The same rule as of_product in scripts/word_groups.py.
 const productOf = e => `${e.name || ''} ${e.strength || ''}`.replace(/\s+/g, ' ').trim();

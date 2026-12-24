@@ -1037,6 +1037,8 @@ html[data-page="index"] .stale p{font-weight:700}
 .pt-group .rs-val{font-size:18px}
 .pt-group .pt-note{margin:var(--s4) 0}
 .pt-group .pt-note+.pt-note{margin-top:0}
+/* A warning to read before the medicines of a group, on the home page and the shortage list. */
+p.care-note{grid-column:1/-1;margin:var(--s4) 0;padding:var(--s3) var(--s4);border:1px solid var(--line-strong);border-radius:var(--r-ctl);color:var(--ink);max-width:44rem}
 .pt-named{border-top:1px solid var(--line);padding-top:var(--gap-2)}
 .pt-suggest{gap:0}
 .pt-suggest-list{list-style:none;margin:0;padding:0}

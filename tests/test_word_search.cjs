@@ -225,6 +225,17 @@ test('the strengths in brackets have a decimal comma in Finnish', async () => {
   assert.match(await search('depression', {words}), /Flupentixol<\/span> \(0\.5\u00a0mg, 1\u00a0mg\)/);
 });
 
+test('the answer for constipation has the warning about belly pain above the list, and no other group has it', async () => {
+  const words = doc({medicines: [['A06AD15', 'makrogoli', 'Macrogol', '', 0, 1, 2]], groups: [{id: 'constipation', fi: 'Ummetuslääkkeet', en: 'Constipation medicines', fi_words: ['ummetus', 'kova vatsa'], en_words: ['constipation'], rows: [0]}, {id: 'other', fi: 'Muut lääkkeet', en: 'Other medicines', fi_words: ['muu'], en_words: ['other'], rows: [0]}]});
+  const fi = 'Voimakas tai äkillinen vatsakipu? Älä ota ummetuslääkettä. Ota yhteys terveydenhuoltoon. Hätätilanteessa soita numeroon 112.', en = 'Strong or sudden belly pain? Do not take a laxative. Contact health care. In an emergency, call 112.';
+  for (const [lang, text, warning] of [['fi', 'ummetus', fi], ['fi', 'kova vatsa', fi], ['en', 'constipation', en]]) {
+    const html = await search(text, {words, lang});
+    assert.ok(html.includes(warning), text);
+    assert.ok(html.indexOf(warning) < html.indexOf('rs-rows'), text);
+  }
+  assert.doesNotMatch(await search('other', {words}), /belly pain/);
+});
+
 // Who types a condition must never get the medicines for its opposite, by any word of the two groups, with or without a word around it, on a page in either language.
 const OPPOSITES = [['underactive-thyroid', 'overactive-thyroid'], ['low-blood-sugar', 'high-blood-sugar'], ['constipation', 'diarrhoea'], ['birth-control', 'infertility']];
 // A part of the body or a kind of substance is not a condition: such a word shows the titles of exactly these groups to choose from, and no medicine. Any other word that leads to an opposite is a fault.
