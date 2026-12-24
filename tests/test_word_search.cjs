@@ -216,11 +216,39 @@ test('the built file does not answer or guess for these words', {skip: NOT_BUILT
   }
 });
 
-// What a word must find, by the language of the page: opposite conditions never come together, and a word of one kind of medicine does not give the others.
+// Who types a condition must never get the medicines for its opposite, by any word of the two groups, with or without a word around it, on a page in either language.
+const OPPOSITES = [['underactive-thyroid', 'overactive-thyroid'], ['low-blood-sugar', 'high-blood-sugar'], ['constipation', 'diarrhoea'], ['birth-control', 'infertility']];
+// A part of the body or a kind of substance is not a condition: such a word shows the titles of exactly these groups to choose from, and no medicine. Any other word that leads to an opposite is a fault.
+const CHOICES = [[['stomach-acid', 'constipation', 'diarrhoea', 'nausea'], ['vatsa', 'vatsalääke', 'stomach', 'stomach medicine', 'tummy', 'belly']], [['birth-control', 'menopause'], ['hormoni', 'hormoneja', 'hormone']]];
+const medicinesOf = (lang, text, words) => new Set(foundIn(lang, text, words).flatMap(id => words.groups.find(g => g.id === id).rows).map(i => words.medicines[i][0]));
+test('opposite conditions have no medicine in common', {skip: NOT_BUILT}, () => {
+  const built = JSON.parse(read('words.json')), group = id => built.groups.find(g => g.id === id) || assert.fail(`no group ${id}`);
+  const typed = g => [g.fi, g.en, ...[...g.fi_words, ...g.en_words].filter(w => !CHOICES.some(([, words]) => words.includes(w))).flatMap(w => [w, `${w} lääke`, `${w} medicine`, `medicine for ${w}`])];
+  for (const lang of ['fi', 'en']) for (const [ids, words] of CHOICES) for (const text of words) assert.deepEqual(foundIn(lang, text, built), ids, `${lang} "${text}"`);
+  for (const pair of OPPOSITES) for (const [one, other] of [pair, [...pair].reverse()]) {
+    const wrong = new Set(group(other).rows.map(i => built.medicines[i][0]));
+    for (const lang of ['fi', 'en']) for (const text of typed(group(one))) {
+      const codes = medicinesOf(lang, text, built);
+      assert.ok(codes.size, `${lang} "${text}" finds nothing`);
+      assert.deepEqual([...codes].filter(code => wrong.has(code)), [], `${lang} "${text}" gives medicines of ${other}`);
+    }
+  }
+});
+
+test('"angina" is chest pain: it gives no antibiotics in either language', {skip: NOT_BUILT}, () => {
+  const built = JSON.parse(read('words.json'));
+  for (const lang of ['fi', 'en']) for (const text of ['angina', 'Angina', 'anginan', 'anginaan', 'anginaa', 'anginalääke', 'lääke anginaan', 'angina medicine', 'medicine for angina', 'angina pectoris']) {
+    assert.deepEqual(foundIn(lang, text, built), ['angina'], `${lang} "${text}"`);
+    assert.deepEqual([...medicinesOf(lang, text, built)].filter(code => code.startsWith('J01')), [], `${lang} "${text}"`);
+  }
+  assert.deepEqual(near('angin', built), ['angina']);
+});
+
+// What a word must find, by the language of the page: a word of one kind of medicine does not give the others.
 test('the built file answers these words with the right groups', {skip: NOT_BUILT}, () => {
   const built = JSON.parse(read('words.json'));
   for (const [lang, text, ids] of [['fi', 'kilpirauhasen vajaatoiminta', ['underactive-thyroid']], ['fi', 'kilpirauhasen liikatoiminta', ['overactive-thyroid']], ['en', 'thyroid', ['thyroid']], ['fi', 'matala verensokeri', ['low-blood-sugar']],
-    ['en', 'high blood sugar', ['high-blood-sugar']], ['en', 'angina', ['angina']], ['fi', 'angina', ['antibiotic', 'angina']], ['fi', 'paine', ['blood-pressure', 'glaucoma']], ['fi', 'biologinen lääke', ['biological']], ['fi', 'influenssarokote', ['flu-vaccine']],
+    ['en', 'high blood sugar', ['high-blood-sugar']], ['fi', 'angiina', ['antibiotic']], ['fi', 'paine', ['blood-pressure', 'glaucoma']], ['fi', 'biologinen lääke', ['biological']], ['fi', 'influenssarokote', ['flu-vaccine']],
     ['fi', 'rokote', ['vaccine']], ['fi', 'rautatabletti', ['iron']], ['en', 'afib', ['arrhythmia', 'atrial-fibrillation']], ['fi', 'beetasalpaajat', ['beta-blocker']], ['fi', 'kortisonivoide', ['steroid-cream']]])
     assert.deepEqual(foundIn(lang, text, built).sort(), [...ids].sort(), `${lang} ${text}`);
 });

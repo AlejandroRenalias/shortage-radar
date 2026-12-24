@@ -28,7 +28,7 @@ function wordIndex(doc) {
 function wordGroups(text, doc) {
   if (!doc) return [];
   const {fi, en} = wordIndex(doc), typed = wordKey(text), one = typed.replace(WORD_LAAKE, 'laake'), words = [...new Set([typed, one, one.replace(WORD_TAIL, ''), typed.replace(WORD_HEAD, '')])].filter(k => k.length > 1);
-  // The same word can mean two things: "angina" is chest pain in English and also a throat infection in Finnish. The language of the page decides.
+  // A word can mean one thing in Finnish and another in English: the language of the page decides.
   const [own, other] = language === 'fi' ? [fi, en] : [en, fi];
   for (const k of words) if (own.has(k) || other.has(k)) return own.get(k) || other.get(k);
   for (const k of words) if (k.endsWith('s') && en.has(k.slice(0, -1))) return en.get(k.slice(0, -1));
