@@ -5,7 +5,7 @@
     python scripts/check_pages.py                           list every layout fault of site/
     python scripts/check_pages.py --shard 1/4 ...    one part of the pages (CI runs the parts side by side)
 
---build copies each checkout's code into a temporary folder, gives both copies this checkout's data/ folder and builds both as of the date
+--build copies each checkout's code into a temporary folder, gives both copies this checkout's data/ folder (without the files that belong to the code, OWN) and builds both as of the date
 of the newest capture or source check in it, so the two sites differ only by the code. Every page is opened in Finnish and English. Pages that show one package, group or search get one example of each kind of case. The
 browser's clock is set to the date of the data, so a build gives the same pages on any day; some pages are opened once more a month later,
 when the old-data warnings show. Exit code 1 when a check fails. Needs Playwright with Chromium (version in .github/workflows/test.yml).
@@ -60,7 +60,8 @@ runpy.run_path('scripts/build.py', run_name='__main__')
 """
 
 
-PUBLISHED = 'data/published_pages.txt'
+# The files in data/ that are written by hand and belong to the code that reads them; every other file there is the data of the day.
+OWN = ('data/published_pages.txt', 'data/word-groups.json')
 
 
 def files_of(checkout, *paths):
@@ -70,10 +71,11 @@ def files_of(checkout, *paths):
 
 
 def stage(code_root, data_root, destination):
-    """A copy to build in: the code of `code_root` with the data/ folder of `data_root`. The list of published pages belongs to the code: it
-    is read with the page list in scripts/pilot_list.py, so a checkout builds with its own."""
-    for source, names in ((code_root, [n for n in files_of(code_root) if not n.startswith('data/') or n == PUBLISHED]),
-                          (data_root, [n for n in files_of(data_root, 'data') if n != PUBLISHED])):
+    """A copy to build in: the code of `code_root` with the data/ folder of `data_root`. The files of OWN belong to the code, so a checkout builds
+    with its own: the list of published pages is read with the page list in scripts/pilot_list.py, and the everyday words have the format that
+    scripts/word_groups.py of the same checkout reads. A word that is taken out of the list is then a loss, as any other."""
+    for source, names in ((code_root, [n for n in files_of(code_root) if not n.startswith('data/') or n in OWN]),
+                          (data_root, [n for n in files_of(data_root, 'data') if n not in OWN])):
         for name in names:
             (destination / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source / name, destination / name)
