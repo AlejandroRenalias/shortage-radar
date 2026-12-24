@@ -1,3 +1,4 @@
+import functools
 import json
 import os
 import re
@@ -81,6 +82,14 @@ def test_a_product_ends_at_a_space():
     assert label == 'Xeljanz 1 mg/ml' and [word_groups.of_product(label, [x]) for x in ('Xeljanz', 'Xeljanz 1 mg/ml', 'Xeljanz 1 mg', 'Xel', 'Xeljanz 1 mg/ml XR')] == [True, True, False, False, False]
 
 
+def test_a_strength_stands_for_every_product_with_it():
+    assert [word_groups.of_product('Xarelto 10 mg', [x]) for x in ('10 mg', '0 mg', '1 mg', '10 mg/ml', '10')] == [True, False, False, False, False]
+    # A name without a strength, and one that holds a number itself, are no strength.
+    assert not word_groups.of_product('Olimel N9', ['9']) and not word_groups.of_product('Xarelto', ['10 mg'])
+    doc = word_groups.build([dict(group('af', codes=['B01AF']), only={'B01AF01': ['15 mg', '20 mg']})], {'B01AF01': strengths('Xarelto', '2.5 mg', '10 mg', '15 mg', '20 mg')}, META)
+    assert (doc['medicines'][0][3], doc['medicines'][0][6]) == ('15 mg, 20 mg', 2)
+
+
 def test_the_brackets_name_the_products_of_the_group():
     tell = lambda only, pages: word_groups.build([dict(group('g', codes=['G04']), only={'G04BE08': only})], {'G04BE08': pages}, META)['medicines'][0][3]
     assert tell(['Cialis'], strengths('Cialis', '5 mg', '20 mg')) == 'Cialis'
@@ -137,24 +146,47 @@ def test_the_words_are_no_emergency_and_a_choice_stays_short():
     assert {word: n for word, n in count.items() if n > 6} == {}
 
 
+@functools.lru_cache(maxsize=None)
+def built_pages():
+    return {code: page for path in (SITE / 'a').glob('*.json') for code, page in json.loads(path.read_text(encoding='utf-8'))['pages'].items()}
+
+
+def products_of(id):
+    """The products of a group in the built file, each as its name and strength."""
+    doc, pages, found = read('words.json'), built_pages(), set()
+    for i in next(g['rows'] for g in doc['groups'] if g['id'] == id):
+        only, without = doc['names'].get(str(i), [[], []])
+        labels = {word_groups.product(p) for p in word_groups.strengths_of(pages[doc['medicines'][i][0]])}
+        found |= {label for label in labels if (not only or word_groups.of_product(label, only)) and not word_groups.of_product(label, without)}
+    return found
+
+
 @built
 def test_medicines_for_opposite_conditions_and_for_another_use_are_not_in_one_answer():
     doc = read('words.json')
     codes = {g['id']: {doc['medicines'][i][0] for i in g['rows']} for g in doc['groups']}
     assert codes['underactive-thyroid'] == {'H03AA01'} and codes['overactive-thyroid'] == {'H03BB01'} and codes['low-blood-sugar'] == {'H04AA01'} and 'H04AA01' not in codes['high-blood-sugar']
-    pages = {code: page for path in (SITE / 'a').glob('*.json') for code, page in json.loads(path.read_text(encoding='utf-8'))['pages'].items()}
-    def products(id):
-        found = set()
-        for i in next(g['rows'] for g in doc['groups'] if g['id'] == id):
-            only, without = doc['names'].get(str(i), [[], []])
-            found |= {label for p in word_groups.strengths_of(pages[doc['medicines'][i][0]]) if (not only or word_groups.of_product(label := word_groups.product(p), only)) and not word_groups.of_product(label := word_groups.product(p), without)}
-        return found
-    has = lambda id, name: any(word_groups.of_product(p, [name]) for p in products(id))
+    has = lambda id, name: any(word_groups.of_product(p, [name]) for p in products_of(id))
     # A product and the only uses that it is approved for: (in this group, and not in that one).
     for name, right, wrong in [('Zyban', 'quit-smoking', 'depression'), ('Loxentia', 'incontinence', 'depression'), ('Oracea', 'rosacea', 'antibiotic'), ('Skyrizi 600 mg', 'bowel-disease', 'psoriasis'), ('Emconcor Chf', 'heart-failure', 'blood-pressure'),
                                ('ZYPADHERA', 'psychosis', 'bipolar'), ('Kyleena', 'birth-control', 'periods'), ('Wegovy', 'weight', 'diabetes'), ('Dormicum', 'sleep', 'epilepsy'), ('Sandimmun 50 mg/ml', 'transplant', 'eczema')]:
         assert has(right, name) and not has(wrong, name), name
     assert [id for id in codes if any(has(id, name) for name in ('Hemangiol', 'XGEVA', 'Revatio', 'Tadalafil Aop', 'Zeffix', 'Octostim'))] == []
+
+
+# The approved uses of a product (section 4.1 of its product information at Fimea or EMA): the groups that have it, and the groups that do not.
+APPROVED = [
+    ('Rivaroxaban Sandoz 2.5 mg', 'blood-thinner', 'atrial-fibrillation'), ('Rivaroxaban Krka 10 mg', 'blood-thinner', 'atrial-fibrillation'), ('Xarelto 1 mg/ml', 'blood-thinner', 'atrial-fibrillation'),
+    ('Xarelto 15 mg', 'blood-thinner atrial-fibrillation', ''), ('Rivaroxaban Stada 20 mg', 'blood-thinner atrial-fibrillation', ''), ('Dabigatran etexilate Krka 75 mg', 'blood-thinner', 'atrial-fibrillation'),
+    ('Dabigatran etexilate Sandoz 110 mg', 'blood-thinner atrial-fibrillation', ''), ('Apixaban Orion 2.5 mg', 'blood-thinner atrial-fibrillation', ''),
+]
+
+
+@built
+def test_a_product_is_in_the_groups_of_its_approved_uses():
+    groups = {id: products_of(id) for _, right, wrong in APPROVED for id in (*right.split(), *wrong.split())}
+    faults = [f'{name}: {"not " * (name not in groups[id])}in {id}' for name, right, wrong in APPROVED for ids, there in ((right, True), (wrong, False)) for id in ids.split() if (name in groups[id]) != there]
+    assert faults == []
 
 
 @built
