@@ -356,7 +356,8 @@ def test_a_product_is_in_the_groups_of_its_approved_uses():
 
 @built
 def test_a_word_for_eye_drops_or_a_nasal_spray_gives_only_those_forms():
-    way = {'silm': re.compile(r'silmatip|eye ?drop'), 'nen': re.compile(r'nenasu|nenatip|nuhasuihke|(nose|nasal) ?spray')}
+    # The whole beginning of the word: "kalvopäällysteinen", a film-coated tablet, ends in "nen".
+    way = {'silmä': re.compile(r'silmatip|eye ?drop'), 'nenä': re.compile(r'nenasu|nenatip|nuhasuihke|(nose|nasal) ?spray')}
     of = {form: [g['id'] for g in GROUPS if any(word.search(word_groups.key(w)) for lang in ('fi', 'en') for w in g[lang]['words'])] for form, word in way.items()}
     assert all(of.values()) and [(id, p) for form, ids in of.items() for id in ids for p in sorted(products_of(id, forms=True)) if form not in p[1].lower()] == []
 
