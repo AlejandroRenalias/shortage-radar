@@ -382,7 +382,7 @@
   {"id": "periods", 
    "fi": {"title": "Lääkkeet runsaisiin tai epäsäännöllisiin kuukautisiin", "words": ["runsaat kuukautiset", "epäsäännölliset kuukautiset"]}, 
    "en": {"title": "Medicines for heavy or irregular periods", "words": ["heavy period", "heavy menstruation", "irregular period"]}, 
-   "codes": ["B02AA02", "G03DC02", "G03DC03", "G03DA02", "G03DB01", "G02BA03"], "not": []},
+   "codes": ["B02AA02", "G03DC02", "G03DC03", "G03DA02", "G03DB01", "G02BA03", "G03DA04"], "not": [], "only": {"G03DA04": ["Gepretix"]}},
   {"id": "period-delay", 
    "fi": {"title": "Lääkkeet kuukautisten siirtämiseen", "words": ["kuukautisten siirto", "kuukautisten siirtäminen"]}, 
    "en": {"title": "Medicines to delay a period", "words": ["delay period", "period delay", "delay my period"]}, 

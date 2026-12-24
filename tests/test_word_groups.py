@@ -306,6 +306,10 @@ APPROVED = [
     ('Pred Forte 10 mg/ml', '', 'allergy'),
     ('Monopex 1 mg/ml', '', 'allergy'),
     ('Maxitrol 1 mg + 3500 IU + 6000 IU', '', 'allergy'),
+    ('Gepretix 100 mg', 'periods', ''),
+    ('Gepretix 200 mg', 'periods', ''),
+    ('Lugesteron 300 mg', '', 'periods'),
+    ('Crinone 8 %', '', 'periods'),
 ]
 
 
