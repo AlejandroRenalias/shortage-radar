@@ -40,10 +40,10 @@ def product(p):
     return ' '.join(f'{p["name"]} {p["strength"]}'.split())
 
 
-def of_product(label, products):
-    """Is the package one of the products? A product begins the label and ends at a space, so "Xeljanz 1 mg" is not "Xeljanz 1 mg/ml". A strength alone ends it, and is not
-    the second one of two."""
-    return any(f'{label} '.startswith(f'{name} ') or (name[0].isdigit() and label.endswith(f' {name}') and not label[:-len(name)].endswith(('+ ', '/ '))) for name in products)
+def of_product(label, products, form=''):
+    """Is the package one of the products? A product begins the label and ends at a space, so "Xeljanz 1 mg" is not "Xeljanz 1 mg/ml". It can go on with the form, when that alone
+    tells two products apart ("Ketipinor 200 mg depottabletti"). A strength alone ends the label, and is not the second one of two."""
+    return any(f'{label} {form} '.startswith(f'{name} ') or (name[0].isdigit() and label.endswith(f' {name}') and not label[:-len(name)].endswith(('+ ', '/ '))) for name in products)
 
 
 def left_out(code, group, own_use):
@@ -55,7 +55,7 @@ def label_of(only, packs):
     """What stands in brackets after a medicine of which the group has some products only: the one product, their strengths when there are one or two, or up to three products."""
     if len(only) == 1:
         return only[0]
-    strengths, names = {p['strength'] for p in packs}, [name for name in only if any(of_product(product(p), [name]) for p in packs)]
+    strengths, names = {p['strength'] for p in packs}, [name for name in only if any(of_product(product(p), [name], p['form']) for p in packs)]
     if len(strengths) < 3 and all(re.fullmatch(r'[\d.]+ mg', s) for s in strengths):
         return ', '.join(sorted(strengths, key=lambda s: float(s.split()[0])))
     return ', '.join(names) if len(names) < 4 else ''
@@ -83,8 +83,8 @@ def faults(groups, own_use={}):
 
 
 def strengths_of(page):
-    """The packages of a page, each with its strength."""
-    return [dict(p, strength=s['strength']) for form in page['forms'] for s in form['strengths'] for p in s['packs']]
+    """The packages of a page, each with its strength and form."""
+    return [dict(p, strength=s['strength'], form=form.get('fi', '')) for form in page['forms'] for s in form['strengths'] for p in s['packs']]
 
 
 def tell_apart(rows, medicines, pages):
@@ -119,7 +119,7 @@ def build(groups, pages, meta, own_use={}, not_names=()):
             if not belongs(code, group):
                 continue
             only, without = tuple(group.get('only', {}).get(code, ())), tuple(left_out(code, group, own_use))
-            packs = [p for p in strengths_of(pages[code]) if (not only or of_product(product(p), only)) and not of_product(product(p), without)]
+            packs = [p for p in strengths_of(pages[code]) if (not only or of_product(product(p), only, p['form'])) and not of_product(product(p), without, p['form'])]
             if not packs:
                 continue
             if (code, only, without) not in place:

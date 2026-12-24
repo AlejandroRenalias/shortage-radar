@@ -290,6 +290,9 @@ test('the shortage list finds as many packages of each medicine as the built fil
   // A strength alone stands for every product with it.
   const xarelto = {atc: 'A', name: 'Xarelto', strength: '10 mg'};
   assert.deepEqual([[['10 mg'], []], [['0 mg'], []], [['15 mg', '20 mg'], []], [['10 mg/ml'], []], [[], ['10 mg']]].map(names => has(xarelto, names)), [true, false, false, false, false]);
+  // The form tells two products with the same name and strength apart.
+  const depot = {atc: 'A', name: 'Ketipinor', strength: '200 mg', form: 'depottabletti'}, tablet = {...depot, form: 'tabletti, kalvopäällysteinen'}, unknown = {...depot, form: undefined};
+  assert.deepEqual([depot, tablet, unknown].map(e => [['Ketipinor 200 mg depottabletti'], ['Ketipinor 200 mg'], ['200 mg'], ['depottabletti']].map(only => has(e, [only, []]))), [[true, true, true, false], [false, true, true, false], [false, true, true, false]]);
   // A package with two strengths is another product.
   assert.deepEqual(['20 mg', '15 mg + 20 mg', '15 mg / 20 mg', '15 mg/20 mg'].map(strength => has({...xarelto, strength}, [['15 mg', '20 mg'], []])), [true, false, false, false]);
 });

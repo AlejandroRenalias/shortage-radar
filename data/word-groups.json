@@ -114,7 +114,7 @@
   {"id": "depression", 
    "fi": {"title": "Masennuslääkkeet", "words": ["masennus", "masennuksen", "masennukseen", "masennuslääke", "mielialalääke"]}, 
    "en": {"title": "Depression medicines", "words": ["depression", "depressed", "depresion", "depressive", "antidepressant", "anti-depressant", "antidepresant", "antidepressent"]}, 
-   "codes": ["N06A", "N06AX12", "N05AF01", "N05AL01", "N05AH04"], "not": [], "only": {"N05AF01": ["Fluanxol 0.5 mg", "Fluanxol 1 mg"], "N05AH04": ["Biquetan", "Ketipinor 50 mg", "Ketipinor 400 mg", "Quetiapin Hexal", "Quetiapin Ratiopharm", "Quetiapine Accord 150 mg", "Seroquel Prolong"]}},
+   "codes": ["N06A", "N06AX12", "N05AF01", "N05AL01", "N05AH04"], "not": [], "only": {"N05AF01": ["Fluanxol 0.5 mg", "Fluanxol 1 mg"], "N05AH04": ["Biquetan", "Ketipinor 50 mg", "Ketipinor 200 mg depottabletti", "Ketipinor 300 mg depottabletti", "Ketipinor 400 mg", "Quetiapin Hexal", "Quetiapin Ratiopharm", "Quetiapine Accord 150 mg", "Seroquel Prolong"]}},
   {"id": "ssri", 
    "fi": {"title": "SSRI-lääkkeet", "words": ["SSRI"]}, 
    "en": {"title": "SSRI medicines", "words": ["ssri"]}, 

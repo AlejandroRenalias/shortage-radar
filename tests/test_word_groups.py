@@ -82,6 +82,12 @@ def test_a_product_ends_at_a_space():
     assert label == 'Xeljanz 1 mg/ml' and [word_groups.of_product(label, [x]) for x in ('Xeljanz', 'Xeljanz 1 mg/ml', 'Xeljanz 1 mg', 'Xel', 'Xeljanz 1 mg/ml XR')] == [True, True, False, False, False]
 
 
+def test_a_form_tells_two_products_with_the_same_name_and_strength_apart():
+    tablets = dict(page(), forms=[{'fi': fi, 'strengths': [{'strength': '200 mg', 'packs': [{'vnr': vnr, 'name': 'Ketipinor'}]}]} for fi, vnr in (('depottabletti', '000001'), ('tabletti, kalvopäällysteinen', '000002'))])
+    count = lambda name: [m[6] for m in word_groups.build([dict(group('g', codes=['N05AH']), only={'N05AH04': [name]})], {'N05AH04': tablets}, META)['medicines']]
+    assert [count(x) for x in ('Ketipinor 200 mg', 'Ketipinor 200 mg depottabletti', 'Ketipinor 200 mg depot', 'depottabletti', '200 mg')] == [[2], [1], [], [], [2]]
+
+
 def test_a_strength_stands_for_every_product_with_it():
     assert [word_groups.of_product('Xarelto 10 mg', [x]) for x in ('10 mg', '0 mg', '1 mg', '10 mg/ml', '10')] == [True, False, False, False, False]
     # A name without a strength, and one that holds a number itself, are no strength.
@@ -154,12 +160,14 @@ def built_pages():
 
 
 def products_of(id):
-    """The products of a group in the built file, each as its name and strength."""
+    """The products of a group in the built file, each as its name and strength, and as its name, strength and form."""
     doc, pages, found = read('words.json'), built_pages(), set()
     for i in next(g['rows'] for g in doc['groups'] if g['id'] == id):
         only, without = doc['names'].get(str(i), [[], []])
-        labels = {word_groups.product(p) for p in word_groups.strengths_of(pages[doc['medicines'][i][0]])}
-        found |= {label for label in labels if (not only or word_groups.of_product(label, only)) and not word_groups.of_product(label, without)}
+        for p in word_groups.strengths_of(pages[doc['medicines'][i][0]]):
+            label, form = word_groups.product(p), p['form']
+            if (not only or word_groups.of_product(label, only, form)) and not word_groups.of_product(label, without, form):
+                found |= {label, f'{label} {form}'}
     return found
 
 
@@ -269,9 +277,10 @@ APPROVED = [
     ('Quetiapine Teva 25 mg', 'psychosis', 'depression'),
     ('Quetiapine Accord 25 mg', 'psychosis', 'depression'),
     ('Ketipinor 25 mg', 'psychosis', 'depression'),
-    # The prolonged-release and the ordinary tablet have the same name and strength, and only the first has the use.
-    ('Ketipinor 200 mg', '', 'depression'),
-    ('Ketipinor 300 mg', '', 'depression'),
+    ('Ketipinor 200 mg depottabletti', 'depression psychosis', ''),
+    ('Ketipinor 300 mg depottabletti', 'depression psychosis', ''),
+    ('Ketipinor 200 mg tabletti, kalvopäällysteinen', 'psychosis', 'depression'),
+    ('Ketipinor 300 mg tabletti, kalvopäällysteinen', 'psychosis', 'depression'),
     ('Celeston Chronodose (3+3) mg/ml', 'hair-loss', ''),
     ('Depo-Medrol 40 mg/ml', 'hair-loss', ''),
     ('Betapred 4 mg/ml', '', 'hair-loss'),
@@ -336,7 +345,7 @@ def test_every_group_has_medicines_and_every_code_is_used():
 def test_every_product_has_packages():
     pages = {code: page for path in (SITE / 'a').glob('*.json') for code, page in json.loads(path.read_text(encoding='utf-8'))['pages'].items()}
     named = {(code, name) for g in GROUPS for code, names in (*g.get('only', {}).items(), *g.get('without', {}).items()) for name in names} | {(code, name) for code, names in OWN_USE.items() for name in names}
-    assert sorted(x for x in named if not any(word_groups.of_product(word_groups.product(p), [x[1]]) for p in word_groups.strengths_of(pages[x[0]]))) == []
+    assert sorted(x for x in named if not any(word_groups.of_product(word_groups.product(p), [x[1]], p['form']) for p in word_groups.strengths_of(pages[x[0]]))) == []
 
 
 @built
