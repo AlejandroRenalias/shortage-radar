@@ -21,6 +21,13 @@ Shortage Radar is a static site and archive of reported medicine shortages in Fi
 - CSS, font size or check-threshold changes: run both locally before the first push.
 - Never weaken a check, threshold or allow-list to make CI pass.
 
+## Sessions and skills
+
+- Start of a session: list the latest pull requests before planning, and read the text of those that touch the task: `gh api 'repos/{owner}/{repo}/pulls?state=all&sort=updated&direction=desc&per_page=10' --jq '.[] | [.number, .state, .title] | @tsv'`.
+- Commit and push each finished step to the branch, so that a new session can continue from it.
+- Before a pull request that changes `site/`, `scripts/` or `data/` is marked ready or merged: `/verify`.
+- Review blockers on a pull request: `/fix-blockers`.
+
 ## Design and data rules
 
 - Page design and wording: `docs/DESIGN.md`. Data, build and matching: `docs/internals.md`.
