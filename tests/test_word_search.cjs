@@ -251,6 +251,9 @@ test('"angina" is chest pain: it gives no antibiotics in either language', {skip
     assert.deepEqual([...medicinesOf(lang, text, built)].filter(code => code.startsWith('J01')), [], `${lang} "${text}"`);
   }
   assert.deepEqual(near('angin', built), ['angina']);
+  for (const text of ['rasitusrintakipu', 'rasitusrintakivun', 'rasitusrintakipuun', 'rasitusrintakipulääke']) assert.deepEqual(foundIn('fi', text, built), ['angina'], text);
+  // Chest pain alone can be an emergency.
+  for (const text of ['rintakipu', 'rintakivun']) assert.deepEqual(foundIn('fi', text, built), [], text);
 });
 
 // What a word must find, by the language of the page: a word of one kind of medicine does not give the others.

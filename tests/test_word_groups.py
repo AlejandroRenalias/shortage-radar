@@ -277,6 +277,10 @@ APPROVED = [
     ('Betapred 4 mg/ml', '', 'hair-loss'),
     ('Solu-Medrol 40 mg', '', 'hair-loss'),
     ('Medrol 4 mg', '', 'hair-loss'),
+    ('Albetol 100 mg', 'angina blood-pressure', ''),
+    ('Albetol 200 mg', 'angina blood-pressure', ''),
+    ('Albetol 10 mg/ml', 'blood-pressure', 'angina'),
+    ('Labetalol S.A.L.F. 5 mg/ml', 'blood-pressure', 'angina'),
 ]
 
 
