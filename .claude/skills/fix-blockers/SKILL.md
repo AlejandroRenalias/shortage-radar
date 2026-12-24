@@ -29,6 +29,7 @@ Input: the pull request number and the blocker list. If one is missing, ask for 
 ## Report
 
 - The pull request number, the commit, the test counts, the state of CI and one line for each blocker.
+- Every review finding from the `verify` skill, with its count.
 - What failed, was skipped or is unverified.
 
 ## Limits
