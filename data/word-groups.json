@@ -451,7 +451,7 @@
   "N05AH03": {"ZYPADHERA": ["psychosis"]},
   "N05AX08": {"OKEDI": ["psychosis"], "Risperdal Consta": ["psychosis"], "Risperidon ratiopharm 25 mg": ["psychosis"], "Risperidon ratiopharm 37.5 mg": ["psychosis"], "Risperidon ratiopharm 50 mg": ["psychosis"]},
   "N05AX12": {"Abilify Maintena": ["psychosis"]},
-  "N05CD08": {"Dormicum": ["sleep", "benzodiazepine"], "Midazolam Accord": [], "Midazolam Accordpharma": [], "Midazolam hameln": [], "Ozalin": []},
+  "N05CD08": {"Dormicum": ["sleep", "benzodiazepine"], "Midazolam Accord": ["benzodiazepine"], "Midazolam Accordpharma": ["benzodiazepine"], "Midazolam hameln": ["benzodiazepine"], "Ozalin": ["benzodiazepine"]},
   "N06AX12": {"Zyban": ["quit-smoking"]},
   "N06AX21": {"Duloxetin Stada 20 mg": ["incontinence"], "Duloxetin Stada 40 mg": ["incontinence"], "Duloxetine Accordpharma 40 mg": ["incontinence"], "Loxentia": ["incontinence"]},
   "S01CA01": {"Ducressa": [], "Tobrasone": []}

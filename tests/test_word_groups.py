@@ -311,6 +311,10 @@ APPROVED = [
     ('Lugesteron 300 mg', '', 'periods'),
     ('Crinone 8 %', '', 'periods'),
     ('Vempadix 25 mikrog', 'menopause migraine-prevention', ''),
+    ('Midazolam Accord 5 mg/ml', 'benzodiazepine', 'sleep epilepsy'),
+    ('Midazolam Accordpharma 1 mg/ml', 'benzodiazepine', 'sleep epilepsy'),
+    ('Midazolam hameln 1 mg/ml', 'benzodiazepine', 'sleep epilepsy'),
+    ('Ozalin 2 mg/ml', 'benzodiazepine', 'sleep epilepsy'),
 ]
 
 
