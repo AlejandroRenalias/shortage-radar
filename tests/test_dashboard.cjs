@@ -1386,11 +1386,13 @@ const REMOVED = [
   {NordicArticleNumber:'141019', name:'Ibutabs', strength:'200 mg', form:'tabletti', substances:'Ibuprofen', atc:'M01AE01', Company:'Orion', first_seen:'2024-11-18', last_seen:'2024-11-18', removed_on:'2026-09-15', removed_after_gap:true}
 ];
 const CURRENT = [{NordicArticleNumber:'100001', name:'Buranagel', strength:'50 mg/g', substances:'Ibuprofen', atc:'M02AA13', form:'geeli', Company:'Orion', UnavailableFrom:'2026-02-02', EndingDate:'2027-02-01', removed_on:null}];
-// Runs shortages.js against a fake page with the given search; fetch serves current.json and removed.json and records what was asked for.
-async function listPage(search, {failRemoved = false, lang = 'en', gate = null, after = null, words = null} = {}) {
+// Everyday words that loaded, without a group: "nothing found" is an answer only once they are read.
+const NO_WORDS = {v: 2, not_names: [], medicines: [], groups: []};
+// Runs shortages.js against a fake page with the given search; fetch serves current.json, removed.json and words.json and records what was asked for.
+async function listPage(search, {failRemoved = false, lang = 'en', gate = null, after = null, words = NO_WORDS} = {}) {
   const elements = {}, requested = [];
   const get = id => elements[id] ||= {textContent:'', innerHTML:'', hidden:false, value:'', parentElement:{hidden:false}, dataset:{}, handlers:{}, addEventListener(type, fn){ this.handlers[type] = fn; }, setAttribute(){}, open:false};
-  const files = {'current.json': {events: CURRENT, snapshot_date:'2026-11-21'}, 'removed.json': {events: REMOVED}, ...(words ? {'words.json': words} : {})};
+  const files = {'current.json': {events: CURRENT, snapshot_date:'2026-11-21'}, 'removed.json': {events: REMOVED}, 'words.json': words};
   const fetch = url => { requested.push(url); return failRemoved && url === 'removed.json' ? Promise.reject(Error(url)) : (url === 'current.json' && gate ? gate : Promise.resolve()).then(() => ({ok:true, json:() => Promise.resolve(files[url])})); };
   const root = {dataset:{}, classList:{remove(){}}};
   const document = {getElementById:get, documentElement:root, querySelector:() => ({checked:false, value:''}), querySelectorAll:() => []};

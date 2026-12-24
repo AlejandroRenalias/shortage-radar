@@ -21,7 +21,8 @@ function load(scripts, search = '', events = []) {
   const get = id => elements[id] ||= {textContent: '', innerHTML: '', hidden: true, href: '', value: '', checked: false, open: false, dataset: {}, parentElement: {}, addEventListener() {}, setAttribute() {}, blur() {}};
   const document = {getElementById: get, documentElement: {dataset: {}, classList: {add() {}, remove() {}, toggle() {}}}, querySelector: () => ({}), querySelectorAll: () => []};
   const env = vm.createContext({Intl, Date, URLSearchParams, URL, setTimeout, clearTimeout, matchMedia: () => ({matches: false}), document, navigator: {language: 'en'}, localStorage: {getItem: () => null, setItem() {}},
-    fetch: () => Promise.resolve({ok: true, json: () => Promise.resolve({events, snapshot_date: '2026-12-03'})}), location: {search, href: 'https://example.test/page' + search}, history: {replaceState() {}}, window: {addEventListener() {}}});
+    // The everyday words are read, without a group: "0 packages" is an answer only then.
+    fetch: url => Promise.resolve({ok: true, json: () => Promise.resolve(url === 'words.json' ? {v: 2, not_names: [], medicines: [], groups: []} : {events, snapshot_date: '2026-12-03'})}), location: {search, href: 'https://example.test/page' + search}, history: {replaceState() {}}, window: {addEventListener() {}}});
   vm.runInContext(['i18n.js', 'lib.js', ...scripts].map(read).join('\n'), env);
   return [env, get];
 }
