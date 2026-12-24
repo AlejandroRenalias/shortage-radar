@@ -283,6 +283,22 @@ test('"eye drops" gives eye medicines only, and "nasal spray" nose medicines onl
   for (const code of ['R06AE07', 'S01GX08', 'R01AD09']) assert.ok(medicinesOf('fi', 'allergia', built).has(code) && medicinesOf('en', 'allergy', built).has(code), code);
 });
 
+// Quetiapine, flupentixol and sulpiride are antipsychotics that are approved for depression too: they are medicines for the illness, not antidepressants.
+test('a word for antidepressants gives no antipsychotics, and the word for depression keeps quetiapine', {skip: NOT_BUILT}, () => {
+  const built = JSON.parse(read('words.json'));
+  for (const lang of ['fi', 'en']) {
+    for (const text of ['masennuslääke', 'Masennuslääkkeet', 'masennuslääkkeen', 'masennuslääkkeitä', 'masennuslääkitys', 'masennus lääke', 'masennus lääkkeet', 'antidepressant', 'antidepressants', 'anti-depressant', 'anti depressants', 'antidepressant tablets', 'antidepresant', 'antidepressent']) {
+      const codes = [...medicinesOf(lang, text, built)];
+      assert.ok(codes.includes('N06AB10'), `${lang} "${text}"`);
+      assert.deepEqual(codes.filter(code => !code.startsWith('N06A')), [], `${lang} "${text}"`);
+    }
+    for (const text of ['masennus', 'masennukseen', 'masennuksen', 'lääkkeet masennukseen', 'depression', 'depression medicine', 'medicine for depression']) {
+      const codes = medicinesOf(lang, text, built);
+      for (const code of ['N05AH04', 'N06AB10']) assert.ok(codes.has(code), `${lang} "${text}" ${code}`);
+    }
+  }
+});
+
 // What a word must find, by the language of the page: a word of one kind of medicine does not give the others.
 test('the built file answers these words with the right groups', {skip: NOT_BUILT}, () => {
   const built = JSON.parse(read('words.json'));
