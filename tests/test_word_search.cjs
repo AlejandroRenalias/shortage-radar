@@ -51,6 +51,9 @@ test('a longer or another word is not taken for a word of a group', () => {
   for (const text of ['', 'u', 'unimedic', 'coldrex', 'coldycin', 'nuhasuihke', 'verenpainemittari', 'matala verenpaine', 'keuhkoverenpaine', 'blood', 'pill', 'lääke', 'medicine', 'tabletti', 'unia']) assert.deepEqual(found(text), [], text);
   // "lääke" only in its own forms: a poisoning or an overdose is not a question about sleep.
   for (const text of ['unilääkemyrkytys', 'unilääkeyliannostus', 'unilääkeriippuvuus', 'verenpainelääkemittari']) assert.deepEqual([...found(text), ...near(text)], [], text);
+  // A treatment with the medicine is the same question.
+  for (const text of ['unilääkehoito', 'unilääkehoidon', 'unilääkehoitoon', 'uni lääkehoito']) assert.deepEqual(found(text), ['sleep'], text);
+  for (const text of ['unilääkehoitovirhe', 'unilääkehoitaja']) assert.deepEqual([...found(text), ...near(text)], [], text);
   for (const text of ['unilääkettä', 'unilääkkeiden', 'unilääkkeitä', 'unilääkkeellä', 'unilääkkeeni', 'unilääket', 'unilääkeitä']) assert.deepEqual(found(text), ['sleep'], text);
 });
 
@@ -249,7 +252,8 @@ test('the built file answers these words with the right groups', {skip: NOT_BUIL
   const built = JSON.parse(read('words.json'));
   for (const [lang, text, ids] of [['fi', 'kilpirauhasen vajaatoiminta', ['underactive-thyroid']], ['fi', 'kilpirauhasen liikatoiminta', ['overactive-thyroid']], ['en', 'thyroid', ['thyroid']], ['fi', 'matala verensokeri', ['low-blood-sugar']],
     ['en', 'high blood sugar', ['high-blood-sugar']], ['fi', 'angiina', ['antibiotic']], ['fi', 'paine', ['blood-pressure', 'glaucoma']], ['fi', 'biologinen lääke', ['biological']], ['fi', 'influenssarokote', ['flu-vaccine']],
-    ['fi', 'rokote', ['vaccine']], ['fi', 'rautatabletti', ['iron']], ['en', 'afib', ['arrhythmia', 'atrial-fibrillation']], ['fi', 'beetasalpaajat', ['beta-blocker']], ['fi', 'kortisonivoide', ['steroid-cream']]])
+    ['fi', 'rokote', ['vaccine']], ['fi', 'rautatabletti', ['iron']], ['en', 'afib', ['arrhythmia', 'atrial-fibrillation']], ['fi', 'beetasalpaajat', ['beta-blocker']], ['fi', 'kortisonivoide', ['steroid-cream']],
+    ['fi', 'kova vatsa', ['constipation']], ['fi', 'kovaan vatsaan', ['constipation']], ['fi', 'oksennustauti', ['nausea']], ['fi', 'oksennustaudin', ['nausea']], ['en', 'nail infection', ['fungus']], ['fi', 'verenpainelääkehoito', ['blood-pressure']]])
     assert.deepEqual(foundIn(lang, text, built).sort(), [...ids].sort(), `${lang} ${text}`);
 });
 
