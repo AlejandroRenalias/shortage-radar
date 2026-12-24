@@ -179,6 +179,8 @@ APPROVED = [
     ('Rivaroxaban Sandoz 2.5 mg', 'blood-thinner', 'atrial-fibrillation'), ('Rivaroxaban Krka 10 mg', 'blood-thinner', 'atrial-fibrillation'), ('Xarelto 1 mg/ml', 'blood-thinner', 'atrial-fibrillation'),
     ('Xarelto 15 mg', 'blood-thinner atrial-fibrillation', ''), ('Rivaroxaban Stada 20 mg', 'blood-thinner atrial-fibrillation', ''), ('Dabigatran etexilate Krka 75 mg', 'blood-thinner', 'atrial-fibrillation'),
     ('Dabigatran etexilate Sandoz 110 mg', 'blood-thinner atrial-fibrillation', ''), ('Apixaban Orion 2.5 mg', 'blood-thinner atrial-fibrillation', ''),
+    ('Xeljanz 5 mg', 'rheumatism bowel-disease', ''), ('Xeljanz 10 mg', 'rheumatism bowel-disease', ''), ('Xeljanz 11 mg', 'rheumatism', 'bowel-disease'), ('Xeljanz 1 mg/ml', 'rheumatism', 'bowel-disease'),
+    ('RINVOQ 45 mg', 'rheumatism eczema bowel-disease', ''), ('RINVOQ 15 mg', 'rheumatism eczema bowel-disease', ''),
     ('Bisoproact 5 mg', 'heart-failure beta-blocker', 'blood-pressure angina arrhythmia'), ('Bisoprolol Ratiopharm 2.5 mg', 'heart-failure beta-blocker', 'blood-pressure angina arrhythmia'),
     ('Bisoprolol Sandoz 2.5 mg', 'heart-failure beta-blocker', 'blood-pressure angina arrhythmia'), ('Bisoprolol Ratiopharm 5 mg', 'blood-pressure angina beta-blocker', 'heart-failure arrhythmia'),
     ('Emconcor 5 mg', 'blood-pressure angina beta-blocker', 'heart-failure arrhythmia'), ('Bisoprolol Vitabalans 10 mg', 'blood-pressure angina beta-blocker', 'heart-failure arrhythmia'),
