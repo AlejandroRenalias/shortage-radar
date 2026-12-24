@@ -170,15 +170,15 @@ def built_pages():
     return {code: page for path in (SITE / 'a').glob('*.json') for code, page in json.loads(path.read_text(encoding='utf-8'))['pages'].items()}
 
 
-def products_of(id):
-    """The products of a group in the built file, each as its name and strength, and as its name, strength and form."""
+def products_of(id, forms=False):
+    """The products of a group in the built file, each as its name and strength, and as its name, strength and form; with `forms` as (name and strength, form)."""
     doc, pages, found = read('words.json'), built_pages(), set()
     for i in next(g['rows'] for g in doc['groups'] if g['id'] == id):
         only, without = doc['names'].get(str(i), [[], []])
         for p in word_groups.strengths_of(pages[doc['medicines'][i][0]]):
             label, form = word_groups.product(p), p['form']
             if (not only or word_groups.of_product(label, only, form)) and not word_groups.of_product(label, without, form):
-                found |= {label, f'{label} {form}'}
+                found |= {(label, form)} if forms else {label, f'{label} {form}'}
     return found
 
 
@@ -346,6 +346,13 @@ def test_a_product_is_in_the_groups_of_its_approved_uses():
     groups = {id: products_of(id) for _, right, wrong in APPROVED for id in (*right.split(), *wrong.split())}
     faults = [f'{name}: {"not " * (name not in groups[id])}in {id}' for name, right, wrong in APPROVED for ids, there in ((right, True), (wrong, False)) for id in ids.split() if (name in groups[id]) != there]
     assert faults == []
+
+
+@built
+def test_a_word_for_eye_drops_or_a_nasal_spray_gives_only_those_forms():
+    way = {'silm': re.compile(r'silmatip|eye ?drop'), 'nen': re.compile(r'nenasu|nenatip|nuhasuihke|(nose|nasal) ?spray')}
+    of = {form: [g['id'] for g in GROUPS if any(word.search(word_groups.key(w)) for lang in ('fi', 'en') for w in g[lang]['words'])] for form, word in way.items()}
+    assert all(of.values()) and [(id, p) for form, ids in of.items() for id in ids for p in sorted(products_of(id, forms=True)) if form not in p[1].lower()] == []
 
 
 @built

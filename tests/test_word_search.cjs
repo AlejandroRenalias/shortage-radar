@@ -267,6 +267,22 @@ test('"angina" is chest pain: it gives no antibiotics in either language', {skip
   for (const text of ['rintakipu', 'rintakivun']) assert.deepEqual(foundIn('fi', text, built), [], text);
 });
 
+// A word for a way of taking a medicine gives only the medicines that are taken that way: no tablets for eye drops.
+test('"eye drops" gives eye medicines only, and "nasal spray" nose medicines only', {skip: NOT_BUILT}, () => {
+  const built = JSON.parse(read('words.json'));
+  const eye = ['silmätipat', 'silmätippa', 'silmätippoja', 'silmätippoihin', 'silmätippojen', 'silmätippalääke', 'eye drops', 'eyedrops', 'eyedrop', 'eye drops medicine'];
+  const nose = ['nenäsuihke', 'nenäsuihkeet', 'nenäsuihketta', 'nenäsumute', 'nenäsumutteen', 'nenäsumutteet', 'nenäsumutteita', 'nenätipat', 'nenätippa', 'nenätippoja', 'nuhasuihke', 'nose spray', 'nose sprays', 'nasal spray', 'nasal sprays', 'nosespray', 'nasalspray'];
+  for (const [texts, code] of [[eye, /^S0[13]/], [nose, /^R01A/]]) for (const lang of ['fi', 'en']) for (const text of texts) {
+    const codes = medicinesOf(lang, text, built);
+    assert.ok(codes.size, `${lang} "${text}" finds nothing`);
+    assert.deepEqual([...codes].filter(c => !code.test(c)), [], `${lang} "${text}"`);
+  }
+  // The same for a word that is almost finished.
+  for (const [text, ids] of [['silmätip', ['allergy-eyes', 'glaucoma', 'eye-infection', 'dry-eyes']], ['eye drop', ['allergy-eyes', 'glaucoma', 'eye-infection', 'dry-eyes']], ['nenäsuih', ['allergy-nose', 'nose-spray']], ['nasal spra', ['allergy-nose', 'nose-spray']]]) assert.deepEqual(near(text, built).sort(), [...ids].sort(), text);
+  // The allergy medicines still have the tablets, the eye drops and the nasal sprays.
+  for (const code of ['R06AE07', 'S01GX08', 'R01AD09']) assert.ok(medicinesOf('fi', 'allergia', built).has(code) && medicinesOf('en', 'allergy', built).has(code), code);
+});
+
 // What a word must find, by the language of the page: a word of one kind of medicine does not give the others.
 test('the built file answers these words with the right groups', {skip: NOT_BUILT}, () => {
   const built = JSON.parse(read('words.json'));
