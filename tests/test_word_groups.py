@@ -101,9 +101,20 @@ def test_a_strength_stands_for_every_product_with_it():
 def test_the_brackets_name_the_products_of_the_group():
     tell = lambda only, pages: word_groups.build([dict(group('g', codes=['G04']), only={'G04BE08': only})], {'G04BE08': pages}, META)['medicines'][0][3]
     assert tell(['Cialis'], strengths('Cialis', '5 mg', '20 mg')) == 'Cialis'
+    # A strength stands there only when every product with it is in the group.
+    two = dict(page(), forms=[{'strengths': [{'strength': '5 mg', 'packs': [{'vnr': str(i), 'name': n} for i, n in enumerate(('Cialis', 'Cialis', 'Other', 'Third'))]}]}])
+    assert tell(['Cialis 5 mg', 'Other 5 mg'], two) == 'Cialis 5 mg, Other 5 mg' and tell(['Cialis 5 mg', 'Other 5 mg', 'Third'], two) == '5 mg'
     assert tell(['Cialis 5 mg', 'Other 5 mg'], strengths('Cialis', '5 mg', '20 mg')) == '5 mg' and tell(['Cialis 5 mg', 'Cialis 2.5 mg'], strengths('Cialis', '2.5 mg', '5 mg', '20 mg')) == '2.5 mg, 5 mg'
     pens = dict(page(), forms=[{'strengths': [{'strength': '0.3 mg/annos', 'packs': [{'vnr': str(i), 'name': n} for i, n in enumerate(('Jext', 'Epipen', 'Adrenalin'))]}]}])
     assert tell(['Epipen', 'Jext', 'Gone'], pens) == 'Epipen, Jext'
+
+
+def test_more_than_three_products_are_named_by_the_most_common_one_and_others():
+    many = dict(page(), forms=[{'strengths': [{'strength': '600 mg', 'packs': [{'vnr': str(i), 'name': n} for i, n in enumerate('ABBCDE')]}]}])
+    row = lambda only: word_groups.build([dict(group('g', codes=['M01']), **({'only': {'M01AE01': only}} if only else {}))], {'M01AE01': many}, META)['medicines'][0]
+    assert row(['A', 'B 600 mg', 'C', 'D'])[3:] == ['', 0, 0, 5, ['B 600 mg', 'B 600 mg', 1]]
+    # The group has all products: nothing to say.
+    assert row(['A', 'B', 'C', 'D', 'E'])[3:] == ['600 mg', 0, 0, 6] and row([])[7:] == []
 
 
 @pytest.mark.parametrize('groups, fault', [

@@ -51,14 +51,18 @@ def left_out(code, group, own_use):
     return [*group.get('without', {}).get(code, ()), *(name for name, ids in own_use.get(code, {}).items() if group['id'] not in ids)]
 
 
-def label_of(only, packs):
-    """What stands in brackets after a medicine of which the group has some products only: the one product, their strengths when there are one or two, or up to three products."""
+def label_of(only, packs, rest):
+    """What stands in brackets after a medicine of which the group has some products only, and the mark after it: the one product, their strengths when there are one or two that
+    no package of the `rest` has, up to three products, or the most common product "and others"."""
     if len(only) == 1:
-        return only[0]
+        return only[0], []
     strengths, names = {p['strength'] for p in packs}, [name for name in only if any(of_product(product(p), [name], p['form']) for p in packs)]
-    if len(strengths) < 3 and all(re.fullmatch(r'[\d.]+ mg', s) for s in strengths):
-        return ', '.join(sorted(strengths, key=lambda s: float(s.split()[0])))
-    return ', '.join(names) if len(names) < 4 else ''
+    if len(strengths) < 3 and all(re.fullmatch(r'[\d.]+ mg', s) for s in strengths) and not strengths & {p['strength'] for p in rest}:
+        return ', '.join(sorted(strengths, key=lambda s: float(s.split()[0]))), []
+    if len(names) < 4 or not rest:
+        return ', '.join(names) if len(names) < 4 else '', []
+    count = Counter(name for name in names for p in packs if of_product(product(p), [name], p['form']))
+    return '', [[*[min(names, key=lambda n: (-count[n], n))] * 2, 1]]
 
 
 def faults(groups, own_use={}):
@@ -110,7 +114,7 @@ def tell_apart(rows, medicines, pages):
 def build(groups, pages, meta, own_use={}, not_names=()):
     """The document of site/words.json. A medicine is a page with a package on the market: [code, Finnish name, English name, trade name in brackets,
     1 when the English name is missing, 2 when the Finnish one is, packages on the shortage list, packages, and what tells it from a medicine with the same name
-    in its group (tell_apart)]. `names` has the products of a medicine of which the group has some only: {place: [the products, or none for all, [the products left out]]}.
+    in its group (tell_apart) or the most common product when the group has only some, more than three (label_of)]. `names` has the products of a medicine of which the group has some only: {place: [the products, or none for all, [the products left out]]}.
     A group without medicines is left out. `not_names` are everyday words without a group for which the search guesses no similar names (medicines for cancer, a poisoning)."""
     medicines, place, names, out = [], {}, {}, []
     for group in groups:
@@ -119,13 +123,15 @@ def build(groups, pages, meta, own_use={}, not_names=()):
             if not belongs(code, group):
                 continue
             only, without = tuple(group.get('only', {}).get(code, ())), tuple(left_out(code, group, own_use))
-            packs = [p for p in strengths_of(pages[code]) if (not only or of_product(product(p), only, p['form'])) and not of_product(product(p), without, p['form'])]
+            every = strengths_of(pages[code])
+            packs = [p for p in every if (not only or of_product(product(p), only, p['form'])) and not of_product(product(p), without, p['form'])]
             if not packs:
                 continue
             if (code, only, without) not in place:
                 page, place[code, only, without] = pages[code], len(medicines)
-                medicines.append([code, page['fi'], page['en'], label_of(only, packs) if only else page['brand'], 1 if page['finnish'] else 2 if page['english'] else 0,
-                                  sum('on' in p for p in packs), len(packs)])
+                label, mark = label_of(only, packs, [p for p in every if p not in packs]) if only else (page['brand'], [])
+                medicines.append([code, page['fi'], page['en'], label, 1 if page['finnish'] else 2 if page['english'] else 0,
+                                  sum('on' in p for p in packs), len(packs), *mark])
                 if only or without:
                     names[str(place[code, only, without])] = [list(only), list(without)]
             rows.append(place[code, only, without])
