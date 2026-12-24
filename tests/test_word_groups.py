@@ -257,6 +257,21 @@ APPROVED = [
     ('Clopidogrel Krka 75 mg', 'atrial-fibrillation blood-thinner', ''),
     ('Clopidogrel Viatris 75 mg', 'atrial-fibrillation blood-thinner', ''),
     ('Plavix 75 mg', 'atrial-fibrillation blood-thinner', ''),
+    ('Suprium 50 mg', 'depression psychosis', ''),
+    ('Suprium 200 mg', 'depression psychosis', ''),
+    ('Biquetan 300 mg', 'depression psychosis', ''),
+    ('Seroquel Prolong 50 mg', 'depression psychosis', ''),
+    ('Quetiapin Hexal 200 mg', 'depression psychosis', ''),
+    ('Quetiapin Ratiopharm 400 mg', 'depression psychosis', ''),
+    ('Quetiapine Accord 150 mg', 'depression psychosis', ''),
+    ('Ketipinor 400 mg', 'depression psychosis', ''),
+    ('Seroquel 100 mg', 'psychosis', 'depression'),
+    ('Quetiapine Teva 25 mg', 'psychosis', 'depression'),
+    ('Quetiapine Accord 25 mg', 'psychosis', 'depression'),
+    ('Ketipinor 25 mg', 'psychosis', 'depression'),
+    # The prolonged-release and the ordinary tablet have the same name and strength, and only the first has the use.
+    ('Ketipinor 200 mg', '', 'depression'),
+    ('Ketipinor 300 mg', '', 'depression'),
 ]
 
 
