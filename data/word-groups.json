@@ -110,7 +110,7 @@
   {"id": "benzodiazepine", 
    "fi": {"title": "Bentsodiatsepiinit", "words": ["bentso", "bentsoja", "bentsodiatsepiini"]}, 
    "en": {"title": "Benzodiazepines", "words": ["benzo", "benzodiazepine"]}, 
-   "codes": ["N05BA", "N05CD", "N03AE"], "not": ["N05CD14"]},
+   "codes": ["N05BA", "N05CD", "N03AE"], "not": []},
   {"id": "depression", 
    "fi": {"title": "Masennuslääkkeet", "words": ["masennus", "masennuksen", "masennukseen", "masennuslääke", "mielialalääke"]}, 
    "en": {"title": "Depression medicines", "words": ["depression", "depressed", "depresion", "depressive", "antidepressant", "anti-depressant", "antidepresant", "antidepressent"]}, 

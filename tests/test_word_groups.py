@@ -335,6 +335,8 @@ APPROVED = [
     ('Midazolam Accordpharma 1 mg/ml', 'benzodiazepine', 'sleep epilepsy'),
     ('Midazolam hameln 1 mg/ml', 'benzodiazepine', 'sleep epilepsy'),
     ('Ozalin 2 mg/ml', 'benzodiazepine', 'sleep epilepsy'),
+    ('Byfavo 20 mg', 'benzodiazepine', 'sleep epilepsy'),
+    ('Byfavo 50 mg', 'benzodiazepine', 'sleep epilepsy'),
 ]
 
 
