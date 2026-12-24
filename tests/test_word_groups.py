@@ -165,7 +165,7 @@ def products_of(id):
 def test_medicines_for_opposite_conditions_and_for_another_use_are_not_in_one_answer():
     doc = read('words.json')
     codes = {g['id']: {doc['medicines'][i][0] for i in g['rows']} for g in doc['groups']}
-    assert codes['underactive-thyroid'] == {'H03AA01'} and codes['overactive-thyroid'] == {'H03BB01'} and codes['low-blood-sugar'] == {'H04AA01'} and 'H04AA01' not in codes['high-blood-sugar']
+    assert codes['underactive-thyroid'] == {'H03AA01'} and codes['overactive-thyroid'] == {'C07AA05', 'C07AB02', 'C07AB03', 'H03BB01'} and codes['low-blood-sugar'] == {'B05BA03', 'H04AA01'} and not codes['low-blood-sugar'] & codes['high-blood-sugar']
     has = lambda id, name: any(word_groups.of_product(p, [name]) for p in products_of(id))
     # A product and the only uses that it is approved for: (in this group, and not in that one).
     for name, right, wrong in [('Zyban', 'quit-smoking', 'depression'), ('Loxentia', 'incontinence', 'depression'), ('Oracea', 'rosacea', 'antibiotic'), ('Skyrizi 600 mg', 'bowel-disease', 'psoriasis'), ('Emconcor Chf', 'heart-failure', 'blood-pressure'),
@@ -179,6 +179,10 @@ APPROVED = [
     ('Rivaroxaban Sandoz 2.5 mg', 'blood-thinner', 'atrial-fibrillation'), ('Rivaroxaban Krka 10 mg', 'blood-thinner', 'atrial-fibrillation'), ('Xarelto 1 mg/ml', 'blood-thinner', 'atrial-fibrillation'),
     ('Xarelto 15 mg', 'blood-thinner atrial-fibrillation', ''), ('Rivaroxaban Stada 20 mg', 'blood-thinner atrial-fibrillation', ''), ('Dabigatran etexilate Krka 75 mg', 'blood-thinner', 'atrial-fibrillation'),
     ('Dabigatran etexilate Sandoz 110 mg', 'blood-thinner atrial-fibrillation', ''), ('Apixaban Orion 2.5 mg', 'blood-thinner atrial-fibrillation', ''),
+    ('Tenoprin 25 mg', 'migraine migraine-prevention overactive-thyroid', 'heart-failure underactive-thyroid'), ('Atenblock 50 mg', 'migraine migraine-prevention overactive-thyroid', 'heart-failure underactive-thyroid'),
+    ('Propral 10 mg', 'overactive-thyroid migraine-prevention', 'underactive-thyroid'), ('Ranoprin 40 mg', 'overactive-thyroid', 'underactive-thyroid'), ('Metoprolin 100 mg', 'overactive-thyroid', 'underactive-thyroid'),
+    ('Seloken Zoc 95 mg', 'migraine-prevention', 'overactive-thyroid'), ('RINVOQ 30 mg', 'hair-loss', ''), ('Napromex 500 mg', 'rheumatism joints', ''), ('Pronaxen 25 mg/ml', 'rheumatism joints', ''),
+    ('Glucos B. Braun 100 mg/ml', 'low-blood-sugar', 'high-blood-sugar'), ('Glucosteril 100 mg/ml', 'low-blood-sugar', 'high-blood-sugar'), ('Glucos B. Braun 50 mg/ml', '', 'low-blood-sugar'), ('Glucos B. Braun 300 mg/ml', '', 'low-blood-sugar'),
     ('Xeljanz 5 mg', 'rheumatism bowel-disease', ''), ('Xeljanz 10 mg', 'rheumatism bowel-disease', ''), ('Xeljanz 11 mg', 'rheumatism', 'bowel-disease'), ('Xeljanz 1 mg/ml', 'rheumatism', 'bowel-disease'),
     ('RINVOQ 45 mg', 'rheumatism eczema bowel-disease', ''), ('RINVOQ 15 mg', 'rheumatism eczema bowel-disease', ''),
     ('Bisoproact 5 mg', 'heart-failure beta-blocker', 'blood-pressure angina arrhythmia'), ('Bisoprolol Ratiopharm 2.5 mg', 'heart-failure beta-blocker', 'blood-pressure angina arrhythmia'),
