@@ -86,6 +86,8 @@ def test_a_strength_stands_for_every_product_with_it():
     assert [word_groups.of_product('Xarelto 10 mg', [x]) for x in ('10 mg', '0 mg', '1 mg', '10 mg/ml', '10')] == [True, False, False, False, False]
     # A name without a strength, and one that holds a number itself, are no strength.
     assert not word_groups.of_product('Olimel N9', ['9']) and not word_groups.of_product('Xarelto', ['10 mg'])
+    # A package with two strengths is another product: a starter pack of 15 mg and 20 mg is for a blood clot only.
+    assert not any(word_groups.of_product(x, ['15 mg', '20 mg']) for x in ('Xarelto 15 mg + 20 mg', 'Xarelto 15 mg / 20 mg', 'Xarelto 15 mg/20 mg'))
     doc = word_groups.build([dict(group('af', codes=['B01AF']), only={'B01AF01': ['15 mg', '20 mg']})], {'B01AF01': strengths('Xarelto', '2.5 mg', '10 mg', '15 mg', '20 mg')}, META)
     assert (doc['medicines'][0][3], doc['medicines'][0][6]) == ('15 mg, 20 mg', 2)
 

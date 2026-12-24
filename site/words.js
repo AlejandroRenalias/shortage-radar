@@ -53,6 +53,6 @@ const groupTitle = g => language === 'fi' ? g.fi : g.en;
 // alone; a product ends at a space, so "Xeljanz 1 mg" is not "Xeljanz 1 mg/ml". The same rule as of_product in scripts/word_groups.py.
 const productOf = e => `${e.name || ''} ${e.strength || ''}`.replace(/\s+/g, ' ').trim();
 function wordHas(g, doc, e) {
-  const label = `${productOf(e)} `, among = products => products.some(x => label.startsWith(`${x} `) || (/^\d/.test(x) && label.endsWith(` ${x} `)));
+  const label = `${productOf(e)} `, among = products => products.some(x => label.startsWith(`${x} `) || (/^\d/.test(x) && label.endsWith(` ${x} `) && !/[+/] $/.test(label.slice(0, -x.length - 1))));
   return g.rows.some(i => { const [only, without] = (doc.names || {})[i] || [[], []]; return doc.medicines[i][0] === e.atc && (!only.length || among(only)) && !among(without); });
 }
