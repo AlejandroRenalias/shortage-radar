@@ -314,6 +314,7 @@ test('a substance and a package that left the list say it too, and a page with l
   const row = words(search('yaz', names, 'en', [], [past]));
   assert.match(row, /Yaz 1 mg .*Not on the market since 15 Dec 2026\. Earlier on the list\. Last seen on 15 Dec 2026\. .*If you use this medicine, ask your doctor or pharmacist\./); assert.match(row, /Leaving the list does not show that supply returned\./); assert.doesNotMatch(row, /Not on Fimea/);
   assert.match(words(search('yaz', names, 'en', [], [{...past, left_market: undefined}])), /Yaz 1 mg .*Not on Fimea’s list now\. Earlier on the list/);
+  assert.match(words(search('yaz', names, 'en', [], [{...past, left_market: undefined, leaves: '2027-01-15'}])), /Yaz 1 mg .*Not on Fimea’s list now\. Leaves the market on 15 Jan 2027 Earlier on the list/);
 });
 
 test('a card and a row have the date of leaving the market in place of an estimated end that has no day on the market after it', () => {

@@ -15,6 +15,7 @@ basic register:
 The register is current only, so the history of "newly critical" groups is rebuilt from the shortage
 captures with today's group membership and the market dates the register gives for each package.
 """
+import re
 from datetime import date, timedelta
 
 from gaps import is_gap
@@ -25,6 +26,7 @@ UNKNOWN = 'unknown'
 # The old name of a level, still accepted when reading and still written next to the new key in counts. Remove after one release.
 ALIASES = {'critical': 'no_alternative'}
 MAX_NAMED_SUBSTANCES = 2
+DAY = re.compile(r'\d{4}-\d\d-\d\d')
 # A group must be without alternatives in this many consecutive captures before it counts as newly critical,
 # and must have had an alternative in as many captures before, so a one-capture glitch does not make an event.
 CONFIRM_CAPTURES = 2
@@ -139,37 +141,47 @@ def on_market(p, day):
     return market_dates_apply(p, day) if p.get('entry') else p.get('market') == '1'
 
 
+def real_day(text):
+    """The date of a text like "2027-01-01", or None when it is missing or no real day ("2027-02-30"). The same rule as parsedDate in site/lib.js."""
+    try:
+        return date.fromisoformat(text) if text and DAY.fullmatch(text) else None
+    except ValueError:
+        return None
+
+
 def market_state(records, day):
     """Is a package on the market, from its register records (each {'market', 'entry', 'exit'}): 'yes', 'no', or None when the data does not tell.
-    The same two tests as for an alternative on the register's day: the flag `Kaupan` and the market dates. A record without the flag, or records
-    that disagree, tell nothing. This says nothing about pharmacy stock."""
-    states = {None if p.get('market') not in ('0', '1') else 'yes' if p['market'] == '1' and on_market(p, day) else 'no' for p in records}
+    The flag `Kaupan` 0 says no. The flag 1 says yes when the market dates allow it; on the date of leaving itself the flag decides. The flag 1 with a date of leaving that has
+    passed (a register from before that date), or with a coming date of entry, does not agree with itself and tells nothing, as a record without the flag, or records that disagree.
+    exit_state (leaving.py) says "leaves" and "left" by this answer. An alternative needs more: is_available_alternative. This says nothing about pharmacy stock."""
+    def of(p):
+        if p.get('market') != '1':
+            return 'no' if p.get('market') == '0' else None
+        return 'yes' if on_market(p, day) or p.get('exit') == day >= (p.get('entry') or '') else None
+    states = {of(p) for p in records}
     return states.pop() if len(states) == 1 else None
 
 
 def exit_date(records):
-    """The date of leaving the market that all register records of a package give, '' when they give none or do not agree."""
+    """The date of leaving the market that all register records of a package give, '' when they give none, do not agree, or give no real day."""
     dates = {p.get('exit') or '' for p in records}
-    return dates.pop() if len(dates) == 1 else ''
+    gone = dates.pop() if len(dates) == 1 else ''
+    return gone if real_day(gone) else ''
 
 
 def leaves_on(records, day):
-    """The coming date on which a package that is on the market leaves it, by its register records, or None."""
+    """The date, today or later, on which a package that is on the market leaves it, by its register records, or None."""
     gone = exit_date(records)
-    return gone if gone > day and market_state(records, day) == 'yes' else None
+    return gone if gone >= day and market_state(records, day) == 'yes' else None
 
 
 def shown_exit(notice):
     """(the date of leaving the market, whether it has left) of a current notice whose package has no day on the market after the estimated end: it leaves by the day after that
     end, the first day without it, or has left. None: the estimate is shown. The same rule as endShown in site/lib.js; the build puts `market_exit` and `market_left` on the notices (leaving.exit_state)."""
-    gone = notice.get('market_exit')
-    if not gone or notice.get('removed_on'):
+    gone, end = real_day(notice.get('market_exit')), real_day(notice.get('EndingDate'))
+    if not gone or notice.get('removed_on') or not notice.get('market_left') and end and gone - end > timedelta(days=1):
         return None
-    try:
-        stays = not notice.get('market_left') and date.fromisoformat(gone) - date.fromisoformat(notice.get('EndingDate') or '') > timedelta(days=1)
-    except ValueError:  # no estimated end, or one that is not a date
-        stays = False
-    return None if stays else (gone, bool(notice.get('market_left')))
+    return notice['market_exit'], bool(notice.get('market_left'))
 
 
 def is_available_alternative(p, listed, day, register_day=False):

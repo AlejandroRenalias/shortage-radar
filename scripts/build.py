@@ -9,7 +9,6 @@ import os
 import re
 import unicodedata
 from itertools import permutations
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import assets
@@ -28,10 +27,10 @@ from pages import render_pages
 from site_url import SITE_URL
 from removed import removed_index
 from slices import package_shards, summary
+from snapshots import HEADER, ROOT, read_snapshot
 from source_age import register_date
 from triage import UNKNOWN, is_available_alternative, leaves_on, level, market_dates_apply, market_state, medicine_name, newly_critical, none_left_since, register_flag
 
-ROOT = Path(__file__).resolve().parents[1]
 # MAX_GAP_DAYS (scripts/gaps.py): captures further apart than this are not joined into one continuous series,
 # and a change of an end date across a wider gap is not counted (end_date_changes).
 # Product fields kept out of the shortage events: the holder, and the route and flag details the critical medicines join reads.
@@ -63,40 +62,8 @@ def week_file(week, metadata):
     return None if week is None else dict(week, source_metadata=metadata)
 
 
-HEADER = ['NordicArticleNumber', 'Valid', 'UnavailableFrom', 'EndingDate', 'DateOfTheNotification', 'Updated', 'Company']
-
-
 def helsinki_today():
     return datetime.now(ZoneInfo('Europe/Helsinki')).date().isoformat()
-
-
-def read_snapshot(path):
-    if not path.read_bytes().endswith(b'\n'):
-        raise ValueError(f'{path}: missing final newline')
-    with path.open(encoding='utf-8-sig', newline='') as f:
-        reader = csv.DictReader(f, delimiter=';', strict=True)
-        if reader.fieldnames != HEADER:
-            raise ValueError(f'{path}: unexpected header')
-        rows = list(reader)
-    if not rows:
-        raise ValueError(f'{path}: no rows')
-    seen = set()
-    for row in rows:
-        if None in row or any(row[k] is None for k in HEADER) or not re.fullmatch(r'[0-9]{6}', row['NordicArticleNumber']):
-            raise ValueError(f'{path}: malformed row {row}')
-        if any(not row[k].strip() for k in HEADER):
-            raise ValueError(f'{path}: empty required field')
-        # Fimea reports ongoing notices as K and notices that have not started as E.
-        if row['Valid'] not in ('K', 'E'):
-            raise ValueError(f"{path}: unsupported shortage status {row['Valid']!r} for VNR {row['NordicArticleNumber']}")
-        key = notice_key(row)
-        if key in seen:
-            raise ValueError(f'{path}: duplicate event identity {key}')
-        seen.add(key)
-        for k in ('UnavailableFrom', 'EndingDate', 'DateOfTheNotification', 'Updated'):
-            if row[k]:
-                date.fromisoformat(row[k])
-    return rows
 
 
 def group_key(product):
@@ -661,10 +628,11 @@ def build():
     (ROOT / 'site/names.json').write_text(json.dumps(name_index(names, metadata.get('register_date') or '', pages), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     # Everyday words for the search of the home page (words.json) (word_groups.py): made from the medicine pages just written; whatever happens there, the build goes on.
     from word_groups import publish_words
-    publish_words(ROOT / 'site', meta)
+    codes = pages['codes'] if pages else ()
+    publish_words(ROOT / 'site', meta, codes)
     # The medicine boxes of the home page (boxes.json) (boxes.py): made from the same pages; whatever happens there, the build goes on.
     from boxes import publish_boxes
-    publish_boxes(ROOT / 'site', meta)
+    publish_boxes(ROOT / 'site', meta, codes)
     # The pages that load no other data (the EU critical medicines pages, 404) read this for the freshness banner and footer, from the same build.
     (ROOT / 'site/source.json').write_text(json.dumps(meta, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     shard_dir = ROOT / 'site/p'
@@ -706,9 +674,9 @@ def build():
         publish_calendars(ROOT / 'site', meta)
     except Exception as error:
         print(f'::warning::Calendars not built: {type(error).__name__}: {ascii(str(error))}')
-    # A package that left the list and the market: the search says when it left the market, as it does for a name.
-    left_market = left_dates(register_packs, day)
-    (ROOT / 'site/removed.json').write_text(json.dumps(dict(meta, events=[dict(r, **{k: v for k, v in (('substance_fi', search_words.get(r['NordicArticleNumber'])), ('left_market', left_market.get(r['NordicArticleNumber']))) if v}) for r in removed_index(es)]), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    # A package that left the list and has left the market, or leaves it: the search says when, as it does for a name.
+    left_market, leaves_market = left_dates(register_packs, day)
+    (ROOT / 'site/removed.json').write_text(json.dumps(dict(meta, events=[dict(r, **{k: v for k, v in (('substance_fi', search_words.get(r['NordicArticleNumber'])), ('left_market', left_market.get(r['NordicArticleNumber'])), ('leaves', leaves_market.get(r['NordicArticleNumber']))) if v}) for r in removed_index(es)]), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     home = summary(current, meta)
     (ROOT / 'site/summary.json').write_text(json.dumps(home, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     # The Finnish medicine pages of the list (laake/<slug>.html), the A to Ö index page and the sitemap (pilot_pages.py). Unsafe data gives a

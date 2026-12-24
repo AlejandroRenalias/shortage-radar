@@ -251,7 +251,8 @@ function leftNote(week, note) { const t = copy[language], n = week.left_on_end; 
 const numberText = n => new Intl.NumberFormat(language === 'fi' ? 'fi-FI' : 'en-GB').format(n);
 // Ordered so specific forms are matched before general ingredients of their names.
 const forms = ["silmätipat", "korvatipat", "nenäsumute", "inhalaatio", "injektio", "infuusio", "emulsiovoide", "purutabletti", "resoribletti", "tabletti", "kapseli", "laastari", "oraaliliuos", "oraalisuspensio", "voide", "geeli", "shampoo", "peräpuikko", "peräruisk"];
-function parsedDate(s) { if (!/^\d{4}-\d{2}-\d{2}$/.test(s || '')) return null; const d = new Date(`${s}T00:00:00Z`); return Number.isNaN(d.valueOf()) ? null : d; }
+// The day of a text like "2027-01-01", or null; a day that does not exist ("2027-02-30") is null too. The same rule as real_day in scripts/triage.py.
+function parsedDate(s) { if (!/^\d{4}-\d{2}-\d{2}$/.test(s || '')) return null; const d = new Date(`${s}T00:00:00Z`); return Number.isNaN(d.valueOf()) || d.toISOString().slice(0, 10) !== s ? null : d; }
 const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function formatDate(d) { return language === 'fi' ? `${d.getUTCDate()}.${d.getUTCMonth()+1}.${d.getUTCFullYear()}` : `${d.getUTCDate()} ${months[d.getUTCMonth()]} ${d.getUTCFullYear()}`; }
 function dateText(s) { const d=parsedDate(s); return d ? formatDate(d) : '—'; }
@@ -562,6 +563,8 @@ function pastNotes(e) {
   for (const g of e.gaps || []) notes.push(t.tlGap(d(g.from), d(g.to)));
   if (e.removed_on) notes.push(e.removed_after_gap ? t.tlGap(d(e.last_seen), d(e.removed_on)) : t.pastGone(d(e.removed_on)));
   if (endDateText(e)) notes.push(endDateText(e));
+  // The register's date of leaving the market: a package can leave it, or have left, whether or not it is on the list.
+  if (parsedDate(e.left_market)) notes.push(t.ptLeftMarket(d(e.left_market))); else if (parsedDate(e.leaves)) notes.push(t.sbEnds(d(e.leaves)));
   return notes;
 }
 // The page a search result opens: the medicine page when the build made one for the package (scripts/medicine_pages.py), else the package page.
@@ -864,16 +867,19 @@ const FOLLOW_KEY = 'sr-follow-v1', FOLLOW_MAX = 50, FOLLOW_KINDS = ['entered', '
 // A package can have one change of each part at a time: its place on the list, the other interchangeable packages, and its date of leaving the market.
 const fwPart = kind => ['alone', 'other'].includes(kind) ? 'others' : ['leaves', 'gone'].includes(kind) ? 'market' : 'list';
 const fwObject = x => !!x && typeof x === 'object' && !Array.isArray(x);
-const fwDate = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && parsedDate(x) !== null && parsedDate(x).toISOString().slice(0, 10) === x;
+const fwDate = x => typeof x === 'string' && parsedDate(x) !== null;
 const fwEnd = x => x === null || fwDate(x);
+const fwTime = x => typeof x === 'string' && !Number.isNaN(Date.parse(x));
 const fwVnr = x => typeof x === 'string' && /^\d{6}$/.test(x);
 // `alone` (true: no interchangeable package is outside the list; null: the data does not say), `leaves` (the date of leaving the market or null) and `gone` (true: it has left) came
-// later than the rest: an item without them, or with a value that cannot be read, has them filled in from the next data file without a change.
+// later than the rest: an item without them, or with a value that cannot be read, has them filled in from the next data file without a change. `at` is the build time (generated_at) of
+// the newest file that the item was compared with: several builds can have the same data date.
 function fwItem(x) {
   if (!(fwObject(x) && fwVnr(x.vnr) && typeof x.listed === 'boolean' && fwEnd(x.end) && fwDate(x.seen) && fwDate(x.since) && (x.listed || x.end === null))) return null;
   const item = {vnr: x.vnr, listed: x.listed, end: x.end, seen: x.seen, since: x.since};
   if ([true, false, null].includes(x.alone)) item.alone = x.alone;
   if (fwEnd(x.leaves) && typeof x.gone === 'boolean') { item.leaves = x.leaves; item.gone = x.gone; }
+  if (fwTime(x.at)) item.at = x.at;
   return item;
 }
 function fwPending(x) {
@@ -942,7 +948,7 @@ function followView(vnr, shard, build) {
   if (!usableShard(shard, vnr, build)) return null;
   const found = lookup(vnr, shard);
   // A package that was never on the list has no notice: it is known from `packs`, the register's packages of the substance pages.
-  const pack = followPack(shard, vnr), market = pack && pack.gone !== null ? {leaves: pack.leaves, gone: pack.gone} : {};
+  const pack = followPack(shard, vnr), market = {...(pack && pack.gone !== null ? {leaves: pack.leaves, gone: pack.gone} : {}), ...(fwTime(shard.generated_at) ? {at: shard.generated_at} : {})};
   if (found.state === 'missing') return {found: !!pack, listed: false, end: null, date: shard.snapshot_date, event: null, pack, alone: null, ...market};
   const listed = found.state !== 'left', event = found.events[0];
   const alone = listed && ['no_alternative', 'substitute'].includes(event.impact) ? event.impact === 'no_alternative' : null;
@@ -985,7 +991,7 @@ function followChanges(item, view) {
 // is kept while the file does not say.
 function followFill(item, view) {
   if (!view || !view.found) return item;
-  const kinds = followChanges(item, view).map(p => fwPart(p.kind)), next = {...item};
+  const kinds = followChanges(item, view).map(p => fwPart(p.kind)), next = {...item, at: view.at || item.at};
   if (!item.listed || item.alone === undefined || (view.alone !== null && !kinds.includes('others'))) next.alone = view.alone;
   if (!kinds.includes('market') && view.leaves !== undefined) { next.leaves = view.leaves; next.gone = view.gone; }
   return next;
@@ -1007,8 +1013,11 @@ function loadFollowViews(vnrs, cache = new Map()) {
     return views;
   });
 }
-// An answer older than what the visitor already saw (the saved `seen` date) is not compared and not written: it counts as "could not check".
-const fwFresh = (item, view) => view && view.date >= item.seen ? view : null;
+// An answer older than what the visitor already saw (the saved `seen` date), or of an older build than the last one compared, is not compared and not written: it counts as "could not
+// check". A page that has been open since an earlier build of the same day would otherwise turn a newer change back.
+const fwFresh = (item, view) => view && view.date >= item.seen && !(item.at && view.at && Date.parse(view.at) < Date.parse(item.at)) ? view : null;
+// Whether an answer says anything about the part of a change that waits to be read. A change that it does not know about stays: `alone` of a listed package, and the date of leaving.
+const fwKnows = (view, part) => part === 'market' ? view.leaves !== undefined : part === 'others' ? !view.listed || view.alone !== null : true;
 // Stores what the comparison found, as the pending changes of each package that could be checked. A package that could not be checked keeps its pending change.
 // The saved state is not touched here: it changes only when changes are marked as seen (markSeen) or on first follow. The list is read again first, so an answer that is older than
 // what another tab saved (seen, or a change of a later day) writes nothing. When the write fails the change is still returned in `shown` (and `unsaved` is true) so the page can show it for this visit;
@@ -1019,7 +1028,7 @@ function storeChanges(views) {
   const result = updateFollow(({items, pending}) => {
     disk = pending;
     const fresh = item => { const v = fwFresh(item, views.get(item.vnr)); return v && pending.some(p => p.vnr === item.vnr && p.date > v.date) ? null : v; };
-    const next = pending.filter(p => { const item = items.find(i => i.vnr === p.vnr), v = item && fresh(item); return item && p.date >= item.seen && !(v && v.found); });
+    const next = pending.filter(p => { const item = items.find(i => i.vnr === p.vnr), v = item && fresh(item); return item && p.date >= item.seen && !(v && v.found && fwKnows(v, fwPart(p.kind))); });
     for (const item of items) next.push(...followChanges(item, fresh(item)));
     intended = next;
     const key = list => JSON.stringify(list.map(one).sort()), filled = items.map(item => followFill(item, fresh(item)));
@@ -1042,7 +1051,7 @@ function followSeen({kind, to}) {
     leaves: {leaves: to, gone: false}, gone: {leaves: to, gone: true}}[kind];
 }
 // A package as it is saved when the visitor starts to follow it: everything that the file says now, so that the next change is one.
-const followNew = (vnr, view) => ({vnr, listed: view.listed, end: view.end, seen: view.date, since: followToday(), alone: view.alone, leaves: view.leaves, gone: view.gone});
+const followNew = (vnr, view) => ({vnr, listed: view.listed, end: view.end, seen: view.date, since: followToday(), alone: view.alone, leaves: view.leaves, gone: view.gone, at: view.at});
 // Whether one of `vnrs` (a package and its earlier numbers) is followed; stops following it; and follows the first of them, unless one is followed already.
 // The last two return '' or why it could not: 'limit' or 'full'.
 const followHas = (items, vnrs) => items.some(x => vnrs.includes(x.vnr));

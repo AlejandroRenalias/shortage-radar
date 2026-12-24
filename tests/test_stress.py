@@ -114,6 +114,14 @@ def test_a_pack_that_the_register_does_not_settle_keeps_its_medicine_open(other)
     assert [p[5] for p in doc['packs']] == [LEFT] + [OPEN] * ('000002' in other)
 
 
+@pytest.mark.parametrize('free, lost_groups', [(True, set()), (False, {0})])
+def test_a_pack_without_a_code_keeps_its_substitution_group_open(free, lost_groups):
+    # The pack without an ATC code has no square, but it can be the one that is left of the group. When it is short itself, it is not.
+    register = {'000001': pack(), '000002': pack(atc='', free=free)}
+    doc = built(register, {'000001': sold('A'), '000002': sold('B')}, listed=() if free else ['000002'])
+    assert doc['unplaced'] == 1 and lost(doc, [doc['companies'].index('A')], 'group', False) == lost_groups
+
+
 def test_a_pack_that_only_kanta_has_keeps_its_medicine_open():
     register = {'000001': pack(), '000002': pack(atc='A02BC01', group='0200')}
     sellers = {'000001': sold('A'), '000002': sold('A')}

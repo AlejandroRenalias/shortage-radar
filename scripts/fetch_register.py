@@ -30,8 +30,8 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from archive import ROOT, download
-from build import read_snapshot
 from register_check import RegisterInvalid, RegisterJoinError, check, require_join
+from snapshots import read_snapshot
 from source_age import STALE_DAYS, iso_day
 
 MIN_BYTES = 1_000_000

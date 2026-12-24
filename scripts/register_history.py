@@ -31,7 +31,7 @@ import xml.etree.ElementTree as ET
 from datetime import timedelta
 from pathlib import Path
 
-from build import ROOT
+from snapshots import ROOT
 from source_age import iso_day, register_date
 from triage import register_flag
 

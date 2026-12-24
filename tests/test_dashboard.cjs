@@ -406,6 +406,9 @@ test('every form falls into one of the twelve pictograms, and each pictogram is 
 
 test('dates use fixed abbreviations and Finnish numeric format', () => {
   assert.equal(context.dateText('2026-09-21'), '21 Sep 2026');
+  // A day that does not exist is no date: a browser alone reads 30 February as 2 March.
+  for (const day of ['2027-02-30', '2027-13-01', '2026-02-29']) assert.equal(context.dateText(day), '—', day);
+  assert.equal(context.dateText('2028-02-29'), '29 Feb 2028');
   setLanguage(context, 'fi');
   assert.equal(context.dateText('2026-09-21'), '21.9.2026');
   assert.equal(context.timestampText('2026-11-21T00:30:00Z'), '21.11.2026 klo 2.30 Suomen aikaa');
@@ -1419,6 +1422,8 @@ test('gaps between captures are shown as not observed, also for a removal after 
   assert.ok(inside.includes('Not observed between 23 Sep 2026 and 20 Oct 2026.'), inside.join('|'));
   // A removal one capture after the last sighting is the date of a capture, not a gap.
   assert.ok(!plain(context.pastNotes(REMOVED[0])).some(x => /Not observed/.test(x)));
+  assert.equal(plain(context.pastNotes({...REMOVED[0], leaves: '2027-01-15'})).at(-1), 'Leaves the market on 15 Jan 2027');
+  assert.equal(plain(context.pastNotes({...REMOVED[0], left_market: '2026-12-01', leaves: '2026-12-01'})).at(-1), 'Not on the market since 1 Dec 2026.');
   setLanguage(context, 'fi');
   assert.ok(plain(context.pastNotes(REMOVED[1])).includes('Ei havaintoja välillä 18.11.2024–15.9.2026.'));
   setLanguage(context, 'en');

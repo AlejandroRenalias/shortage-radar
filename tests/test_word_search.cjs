@@ -10,7 +10,7 @@ const NOT_BUILT = !process.env.REQUIRE_BUILD && !fs.existsSync('site/words.json'
 const plain = value => JSON.parse(JSON.stringify(value));
 const rows = [['C07AB07', 'bisoprololi', 'Bisoprolol', '', 0, 7, 45], ['C09AA02', 'enalapriili', 'Enalapril', '', 0, 6, 29], ['C08CA01', 'amlodipiini', 'Amlodipine', '', 0, 0, 60],
   ['N05CJ01', 'daridoreksantti', 'Daridorexant', 'QUVIVIQ', 0, 1, 3], ['R01AX06', 'mupirosiini', 'mupirosiini', '', 1, 0, 1], ['C01BD01', 'amiodaroni', 'Amiodarone', '', 0, 0, 3]];
-const doc = (more = {}) => Object.assign({v: 1, snapshot_date: '2026-12-23', generated_at: BUILD, medicines: rows, groups: [
+const doc = (more = {}) => Object.assign({v: 2, not_names: ['syöpä', 'syöpälääke'], snapshot_date: '2026-12-23', generated_at: BUILD, medicines: rows, groups: [
   {id: 'blood-pressure', fi: 'Verenpainelääkkeet', en: 'Blood pressure medicines', fi_words: ['verenpaine', 'verenpainelääke', 'sydän'], en_words: ['blood pressure', 'heart'], rows: [2, 1, 0]},
   {id: 'sleep', fi: 'Unilääkkeet', en: 'Sleep medicines', fi_words: ['uni', 'unilääke', 'unettomuus', 'unettomuuteen'], en_words: ['sleeping pill', "can't sleep"], rows: [3]},
   {id: 'nose', fi: 'Lääkkeet tukkoiseen nenään', en: 'Blocked nose medicines', fi_words: ['nuha'], en_words: ['cold'], rows: [4]},
@@ -39,6 +39,8 @@ const [env] = page({}), given = doc();
 const found = (text, words = given) => { env.text = text; env.words = words; return plain(vm.runInContext('wordGroups(text, words).map(g => g.id)', env)); };
 const near = (text, words = given) => { env.text = text; env.words = words; return plain(vm.runInContext('nearGroups(text, words).groups.map(g => g.id)', env)); };
 
+const foundIn = (lang, text, words = given) => { vm.runInContext(`language = '${lang}'`, env); try { return found(text, words); } finally { vm.runInContext("language = 'en'", env); } };
+
 test('a word finds its group as people write it', () => {
   for (const text of ['verenpaine', 'Verenpaine ', 'VERENPAINE', 'verenpainelääke', 'verenpainelaake', 'verenpainelääkkeet', 'verenpainelääkkeitä', 'verenpainelääkitys', 'verenpaine lääke', 'verenpaineeseen',
     'verenpainetta', 'blood pressure', 'blood-pressure', 'blood pressure medicine', 'blood pressure tablets', 'Blood pressure medicines', 'medicine for blood pressure', 'lääke verenpaineeseen', 'lääkkeet verenpaineeseen']) assert.deepEqual(found(text), ['blood-pressure'], text);
@@ -47,6 +49,37 @@ test('a word finds its group as people write it', () => {
 
 test('a longer or another word is not taken for a word of a group', () => {
   for (const text of ['', 'u', 'unimedic', 'coldrex', 'coldycin', 'nuhasuihke', 'verenpainemittari', 'matala verenpaine', 'keuhkoverenpaine', 'blood', 'pill', 'lääke', 'medicine', 'tabletti', 'unia']) assert.deepEqual(found(text), [], text);
+  // "lääke" only in its own forms: a poisoning or an overdose is not a question about sleep.
+  for (const text of ['unilääkemyrkytys', 'unilääkeyliannostus', 'unilääkeriippuvuus', 'verenpainelääkemittari']) assert.deepEqual([...found(text), ...near(text)], [], text);
+  for (const text of ['unilääkettä', 'unilääkkeiden', 'unilääkkeitä', 'unilääkkeellä', 'unilääkkeeni', 'unilääket', 'unilääkeitä']) assert.deepEqual(found(text), ['sleep'], text);
+});
+
+test('a word that means another thing in the other language follows the language of the page', () => {
+  const words = doc();
+  words.groups[0].en_words.push('angina'); words.groups[0].fi_words.push('angina'); words.groups[2].fi_words.push('angina');
+  assert.deepEqual(foundIn('en', 'angina', words), ['blood-pressure']);
+  assert.deepEqual(foundIn('fi', 'angina', words), ['blood-pressure', 'nose']);
+  for (const lang of ['fi', 'en']) assert.deepEqual([foundIn(lang, 'nuha', words), foundIn(lang, 'heart', words)], [['nose'], ['blood-pressure', 'rhythm']]);
+});
+
+test('no similar names are offered for a word that the site has no answer for', async () => {
+  const like = {names: ['Syöpex|5 mg'], substances: []}, current = [{...listed, name: 'Syöpex'}];
+  const [env, get] = page({'names.json': like, 'words.json': doc()});
+  env.given = {generated_at: BUILD, rows: current};
+  vm.runInContext("currentBuild = given; currentRows = relevant(given.rows); pastRows = []; snapshotDate = '2026-12-23';", env);
+  const type = async text => { env.text = text; vm.runInContext('readQuery(text, true)', env); for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve)); return get('pt-results').innerHTML; };
+  assert.match(await type('syöpix'), /Did you mean.*Syöpex/);
+  for (const text of ['syöpä', 'Syöpä ', 'syöpään', 'syöpälääkkeet']) { const html = await type(text); assert.match(html, /We did not find this name/, text); assert.doesNotMatch(html, /Syöpex|Did you mean/, text); }
+});
+
+test('a medicine that is called just what was typed is in view, and so is a name that a notice may be about', async () => {
+  const words = doc();
+  words.groups[1].fi_words.push('kihomato');
+  const kihomato = {...listed, name: 'Kihomato', strength: '', NordicArticleNumber: '100002'}, one = await search('Kihomato', {words, current: [kihomato]});
+  assert.match(one, /Sleep medicines.*<details class="rs-more pt-named" open><summary>1 medicine name matches this word\. It is on the shortage list\./);
+  assert.match(await search('cold'), /<details class="rs-more pt-named"><summary>/);
+  const unsure = await search('Kihomato', {words, current: [{...listed, unresolved_search: [{name: 'Kihomato', strength: ''}]}]});
+  assert.match(unsure, /^<article class="pt-card pt-notfound"><p class="pt-state">We could not confirm whether the reported shortage matches this name\..*Sleep medicines/);
 });
 
 test('a word of several groups gives a choice, and each title opens its own group', async () => {
@@ -111,7 +144,7 @@ test('a word that is not finished or mistyped is offered', async () => {
 });
 
 test('without the words, or with words of another build, the search answers names only', async () => {
-  for (const words of [null, doc({generated_at: 'another'}), doc({v: 2}), doc({medicines: rows.map((m, i) => i ? m : [...m.slice(0, 5), 5, 3])})]) {
+  for (const words of [null, doc({generated_at: 'another'}), doc({v: 1}), doc({not_names: undefined}), doc({medicines: rows.map((m, i) => i ? m : [...m.slice(0, 5), 5, 3])})]) {
     assert.match(await search('blood pressure', {words}), /Search by illness does not work now\. Search by the name of the medicine\..*We did not find this name/);
     assert.match(await search('coldrex', {words}), /Coldrex/);
     assert.doesNotMatch(await search('coldrex', {words}), /Search by illness/);
@@ -168,9 +201,9 @@ test('the built file passes the checks of the page', {skip: NOT_BUILT}, () => {
   const [env] = page({}), built = JSON.parse(read('words.json'));
   env.words = built;
   assert.equal(vm.runInContext('wordValid(words)', env), true);
-  for (const g of built.groups) {
-    for (const title of [g.fi, g.en]) assert.deepEqual(found(title, built), [g.id], title);
-    for (const word of [...g.fi_words, ...g.en_words]) assert.ok(found(word, built).includes(g.id), `${g.id}: ${word}`);
+  for (const g of built.groups) for (const lang of ['fi', 'en']) {
+    for (const title of [g.fi, g.en]) assert.deepEqual(foundIn(lang, title, built), [g.id], title);
+    for (const word of g[`${lang}_words`]) assert.ok(foundIn(lang, word, built).includes(g.id), `${g.id}: ${word}`);
   }
 });
 
@@ -183,11 +216,32 @@ test('the built file does not answer or guess for these words', {skip: NOT_BUILT
   }
 });
 
+// What a word must find, by the language of the page: opposite conditions never come together, and a word of one kind of medicine does not give the others.
+test('the built file answers these words with the right groups', {skip: NOT_BUILT}, () => {
+  const built = JSON.parse(read('words.json'));
+  for (const [lang, text, ids] of [['fi', 'kilpirauhasen vajaatoiminta', ['underactive-thyroid']], ['fi', 'kilpirauhasen liikatoiminta', ['overactive-thyroid']], ['en', 'thyroid', ['thyroid']], ['fi', 'matala verensokeri', ['low-blood-sugar']],
+    ['en', 'high blood sugar', ['high-blood-sugar']], ['en', 'angina', ['angina']], ['fi', 'angina', ['antibiotic', 'angina']], ['fi', 'paine', ['blood-pressure', 'glaucoma']], ['fi', 'biologinen lääke', ['biological']], ['fi', 'influenssarokote', ['flu-vaccine']],
+    ['fi', 'rokote', ['vaccine']], ['fi', 'rautatabletti', ['iron']], ['en', 'afib', ['arrhythmia', 'atrial-fibrillation']], ['fi', 'beetasalpaajat', ['beta-blocker']], ['fi', 'kortisonivoide', ['steroid-cream']]])
+    assert.deepEqual(foundIn(lang, text, built).sort(), [...ids].sort(), `${lang} ${text}`);
+});
+
+// The build counts the packages of a group on the list (word_groups.py), and the shortage list picks them again (wordHas): both from the products of the group.
+test('the shortage list finds as many packages of each medicine as the built file counts', {skip: NOT_BUILT || !fs.existsSync('site/current.json')}, () => {
+  const [env] = page({}), built = JSON.parse(read('words.json')), rows = JSON.parse(read('current.json')).events;
+  env.words = built; env.rows = rows;
+  const count = plain(vm.runInContext('words.medicines.map((m, i) => new Set(rows.filter(e => wordHas({rows: [i]}, words, e)).map(e => e.current_vnr || e.NordicArticleNumber)).size)', env));
+  for (const [i, m] of built.medicines.entries()) assert.equal(count[i], m[5], `${m[0]} ${m[2]} ${m[3]}`);
+  // A strength is a part of the product.
+  const has = (e, names) => { env.e = e; env.names = names; return vm.runInContext("wordHas({rows: [0]}, {medicines: [['A']], names: {0: names}}, e)", env); };
+  const xeljanz = {atc: 'A', name: 'Xeljanz', strength: '1  mg/ml'};
+  assert.deepEqual([[['Xeljanz 1 mg/ml'], []], [['Xeljanz 1 mg'], []], [['Xeljanz'], []], [['Xel'], []], [[], ['Xeljanz 1 mg/ml']], [[], ['Xeljanz 1 mg']]].map(names => has(xeljanz, names)), [true, false, true, false, false, true]);
+});
+
 // ---- the shortage list (site/shortages.js)
 const LIST = [['300001', 'Elvanse', 'N06BA12', 'Lisdexamfetamine'], ['300002', 'Burana', 'M01AE01', 'Ibuprofen'], ['300003', 'Zyban', 'N06AX12', 'Bupropion'], ['300004', 'Voxra', 'N06AX12', 'Bupropion'], ['300005', 'Adhdol', 'A01AA01', 'Else'], ['300006', 'Badhdix', 'A01AA01', 'Else']]
   .map(([NordicArticleNumber, name, atc, substances]) => ({NordicArticleNumber, name, atc, substances, strength: '30 mg', Valid: 'K', UnavailableFrom: '2026-11-01', EndingDate: '2027-02-01', removed_on: null}));
-const LIST_WORDS = (more = {}) => ({v: 1, snapshot_date: '2026-12-23', generated_at: BUILD, medicines: [['N06BA12', 'lisdeksamfetamiini', 'Lisdexamfetamine', '', 0, 1, 6], ['N06AX12', 'bupropioni', 'Bupropion', 'Zyban', 0, 1, 1], ['N06AX12', 'bupropioni', 'Bupropion', '', 0, 1, 4]],
-  names: {1: ['Zyban', []], 2: ['', ['Zyban']]}, groups: [{id: 'adhd', fi: 'ADHD-lääkkeet', en: 'ADHD medicines', fi_words: ['adhd'], en_words: ['adhd'], rows: [0]}, {id: 'smoke', fi: 'Tupakoinnin lopettaminen', en: 'Stop smoking medicines', fi_words: ['tupakka'], en_words: ['smoking'], rows: [1]},
+const LIST_WORDS = (more = {}) => ({v: 2, not_names: [], snapshot_date: '2026-12-23', generated_at: BUILD, medicines: [['N06BA12', 'lisdeksamfetamiini', 'Lisdexamfetamine', '', 0, 1, 6], ['N06AX12', 'bupropioni', 'Bupropion', 'Zyban', 0, 1, 1], ['N06AX12', 'bupropioni', 'Bupropion', '', 0, 1, 4]],
+  names: {1: [['Zyban'], []], 2: [[], ['Zyban']]}, groups: [{id: 'adhd', fi: 'ADHD-lääkkeet', en: 'ADHD medicines', fi_words: ['adhd'], en_words: ['adhd'], rows: [0]}, {id: 'smoke', fi: 'Tupakoinnin lopettaminen', en: 'Stop smoking medicines', fi_words: ['tupakka'], en_words: ['smoking'], rows: [1]},
     {id: 'mood', fi: 'Masennuslääkkeet', en: 'Depression medicines', fi_words: ['masennus'], en_words: ['depression'], rows: [2]}], ...more});
 async function listFor(search, {words = LIST_WORDS(), lang = 'en'} = {}) {
   const elements = {}, requests = [], get = id => elements[id] ||= {textContent: '', innerHTML: '', value: '', hidden: true, open: false, dataset: {}, className: '', parentElement: {hidden: false}, addEventListener() {}, setAttribute() {}};
@@ -218,7 +272,7 @@ test('a code with two uses is limited to the trade names of the group', async ()
 
 test('the shortage list reads the everyday words only for a search, and a name search does not need them', async () => {
   assert.equal((await listFor('')).requests.includes('words.json'), false);
-  for (const words of [null, LIST_WORDS({generated_at: '2026-12-22T06:00:00Z'}), LIST_WORDS({v: 2})]) {
+  for (const words of [null, LIST_WORDS({generated_at: '2026-12-22T06:00:00Z'}), LIST_WORDS({v: 1})]) {
     assert.deepEqual((await listFor('?q=burana', {words})).vnrs, ['300002']);
     const {vnrs, count} = await listFor('?q=adhd', {words});
     assert.deepEqual(vnrs, ['300005', '300006']); assert.equal(count, '2 packages');

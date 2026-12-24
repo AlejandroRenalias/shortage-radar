@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import calendars
 from calendars import TEXTS, calendar, fold, publish_calendars, standing_notice
 
-DAY = '2026-12-21'
+DAY, BUILT = '2026-12-21', '2026-12-21T07:30:05.123456+02:00'
 
 
 def notice(vnr='000001', **change):
@@ -37,39 +37,46 @@ def read(text):
 
 
 def test_a_package_on_the_list_has_its_start_and_its_estimated_end():
-    head, start, end = read(calendar('000001', notice(), DAY, 'en'))
+    head, start, end = read(calendar('000001', notice(), DAY, 'en', BUILT))
     assert head['X-WR-CALNAME'] == head['NAME'] == 'Shortage: Ketipinor 2.5 mg, 100 tablets' and 'does not show pharmacy stock' in head['X-WR-CALDESC']
     assert (start['UID'], start['DTSTART;VALUE=DATE'], start['DTEND;VALUE=DATE']) == ('000001-start@shortage-radar.pages.dev', '20261101', '20261102')
     assert (end['UID'], end['DTSTART;VALUE=DATE'], end['DTEND;VALUE=DATE']) == ('000001-end@shortage-radar.pages.dev', '20270131', '20270201')
     assert end['SUMMARY'] == 'Company’s estimated end of shortage: Ketipinor 2.5 mg, 100 tablets'
     assert 'it can change. It does not mean that a pharmacy has the package on this day. Ask your pharmacy.' in end['DESCRIPTION']
     assert 'From Fimea’s list of 21 Dec 2026.' in end['DESCRIPTION'] and end['URL'].endswith('/medicine.html?vnr=000001') and end['TRANSP'] == 'TRANSPARENT'
-    fi = read(calendar('000001', notice(), DAY, 'fi'))
+    fi = read(calendar('000001', notice(), DAY, 'fi', BUILT))
     assert fi[2]['SUMMARY'] == 'Yrityksen arvio häiriön päättymisestä: Ketipinor 2,5 mg, 100 tablettia' and 'Fimean listalta 21.12.2026' in fi[2]['DESCRIPTION']
 
 
 def test_the_day_moves_and_keeps_its_identity():
-    one, two = (read(calendar('000001', notice(EndingDate=d), DAY, 'en'))[2] for d in ('2027-01-31', '2027-03-01'))
+    one, two = (read(calendar('000001', notice(EndingDate=d), DAY, 'en', BUILT))[2] for d in ('2027-01-31', '2027-03-01'))
     assert one['UID'] == two['UID'] and one['DTSTART;VALUE=DATE'] != two['DTSTART;VALUE=DATE']
+
+
+def test_a_second_list_of_the_day_is_a_newer_revision():
+    first, second = (read(calendar('000001', notice(), DAY, 'en', built)) for built in (BUILT, '2026-12-21T14:00:00+00:00'))
+    assert [(e['DTSTAMP'], e['LAST-MODIFIED']) for e in first[1:]] == [('20261221T053005Z',) * 2] * 2 and second[1]['DTSTAMP'] == '20261221T140000Z'
+    # A calendar to read is not a scheduling message: with a METHOD every event would need an organizer.
+    assert 'METHOD' not in first[0] and 'ORGANIZER' not in first[1]
 
 
 def test_a_date_that_is_missing_or_unreadable_gives_no_day():
     for bad in ('', None, '2027-02-30', 'soon'):
-        assert [e['UID'].split('@')[0] for e in read(calendar('000001', notice(EndingDate=bad), DAY, 'en'))[1:]] == ['000001-start']
+        assert [e['UID'].split('@')[0] for e in read(calendar('000001', notice(EndingDate=bad), DAY, 'en', BUILT))[1:]] == ['000001-start']
 
 
 def test_an_estimate_that_has_passed_says_that_the_package_was_still_listed():
-    end = read(calendar('000001', notice(EndingDate='2026-12-20'), DAY, 'en'))[2]
+    end = read(calendar('000001', notice(EndingDate='2026-12-20'), DAY, 'en', BUILT))[2]
     assert end['DESCRIPTION'].startswith('This day has passed, and the package was still on the list on 21 Dec 2026.')
-    assert 'can change' in read(calendar('000001', notice(EndingDate=DAY), DAY, 'en'))[2]['DESCRIPTION']
+    assert 'can change' in read(calendar('000001', notice(EndingDate=DAY), DAY, 'en', BUILT))[2]['DESCRIPTION']
 
 
 def test_a_package_that_left_has_only_that_day_and_no_promise():
     gone = notice(removed_on='2026-12-05', last_seen='2026-12-04')
-    parts = read(calendar('000001', gone, DAY, 'en'))
+    parts = read(calendar('000001', gone, DAY, 'en', BUILT))
     assert len(parts) == 2 and parts[1]['UID'].startswith('000001-left@') and parts[1]['DTSTART;VALUE=DATE'] == '20261205'
     assert 'This does not mean that a pharmacy has it. Ask your pharmacy.' in parts[1]['DESCRIPTION']
-    late = read(calendar('000001', dict(gone, removed_after_gap=True), DAY, 'en'))[1]['DESCRIPTION']
+    late = read(calendar('000001', dict(gone, removed_after_gap=True), DAY, 'en', BUILT))[1]['DESCRIPTION']
     assert late.startswith('The package left the list after 4 Dec 2026 and by this day.')
 
 
@@ -84,7 +91,7 @@ def test_lines_are_folded_by_bytes_and_text_cannot_break_out():
     line = 'SUMMARY:' + 'ä€x' * 60
     folded = fold(line)
     assert all(len(part.encode('utf-8')) <= 75 for part in folded.split('\r\n')) and folded.replace('\r\n ', '') == line
-    evil = read(calendar('000001', notice(name='A;B,C\\D\nEND:VEVENT'), DAY, 'en'))
+    evil = read(calendar('000001', notice(name='A;B,C\\D\nEND:VEVENT'), DAY, 'en', BUILT))
     assert len(evil) == 3 and evil[1]['SUMMARY'].startswith('Reported start of shortage: A;B,C\\D\nEND:VEVENT')
 
 
@@ -93,9 +100,10 @@ def test_no_text_says_available_or_loses_a_language():
     assert not any('saatavilla' in t for t in TEXTS['fi'].values())
 
 
-def shards(tmp_path, events, built='b', day=DAY):
+def shards(tmp_path, events, built=BUILT, day=DAY):
     (tmp_path / 'p').mkdir(exist_ok=True)
-    (tmp_path / 'p/01.json').write_text(json.dumps({'generated_at': built, 'snapshot_date': day, 'events': events}), encoding='utf-8')
+    for n in range(100):
+        (tmp_path / f'p/{n:02}.json').write_text(json.dumps({'generated_at': built, 'snapshot_date': day, 'events': events if n == 1 else []}), encoding='utf-8')
     return tmp_path
 
 
@@ -103,7 +111,7 @@ def test_every_number_of_a_package_has_a_file_in_both_languages(tmp_path):
     site = shards(tmp_path, [notice('000009', package_vnr='000001', package_aliases=['000009', '000008']), notice('12')])
     (site / 'c/fi').mkdir(parents=True)
     (site / 'c/fi/777777.ics').write_text('old', encoding='utf-8')
-    assert publish_calendars(site, {'generated_at': 'b'}) == 6
+    assert publish_calendars(site, {'generated_at': BUILT}) == 6
     assert sorted(p.relative_to(site / 'c').as_posix() for p in site.glob('c/*/*')) == [f'{lang}/00000{n}.ics' for lang in ('en', 'fi') for n in (1, 8, 9)]
     # An address keeps the number that it was subscribed with.
     assert 'UID:000008-end@' in (site / 'c/en/000008.ics').read_text(encoding='utf-8')
@@ -111,13 +119,18 @@ def test_every_number_of_a_package_has_a_file_in_both_languages(tmp_path):
 
 def test_an_error_leaves_no_file_and_never_stops_the_build(tmp_path, capsys, monkeypatch):
     site = shards(tmp_path, [notice()])
-    assert publish_calendars(site, {'generated_at': 'b'}) == 2
+    assert publish_calendars(site, {'generated_at': BUILT}) == 2
     assert publish_calendars(site, {'generated_at': 'another build'}) == 0 and not list(site.glob('c/*/*.ics'))
-    assert publish_calendars(site, {'generated_at': 'b'}) == 2
+    assert publish_calendars(site, {'generated_at': BUILT}) == 2
+    # Without one of the files the packages of it would have no calendar, and nothing would say so.
+    (site / 'p/57.json').rename(site / 'kept.json')
+    assert publish_calendars(site, {'generated_at': BUILT}) == 0 and not list(site.glob('c/*/*.ics'))
+    (site / 'kept.json').rename(site / 'p/57.json')
+    assert publish_calendars(site, {'generated_at': BUILT}) == 2
     monkeypatch.setattr(calendars, 'calendar', lambda *a: 1 / 0)
-    assert publish_calendars(site, {'generated_at': 'b'}) == 0 and not list(site.glob('c/*/*.ics'))
-    assert publish_calendars(tmp_path / 'nothing', {'generated_at': 'b'}) == 0
-    assert capsys.readouterr().out.count('::warning::Calendars not built') == 3
+    assert publish_calendars(site, {'generated_at': BUILT}) == 0 and not list(site.glob('c/*/*.ics'))
+    assert publish_calendars(tmp_path / 'nothing', {'generated_at': BUILT}) == 0
+    assert capsys.readouterr().out.count('::warning::Calendars not built') == 4
 
 
 def test_the_built_files_cover_every_package_of_the_medicine_page():

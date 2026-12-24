@@ -12,7 +12,7 @@ whose records do not tell. It says nothing about which medicine can replace anot
 from datetime import date, timedelta
 
 from medicine_map import before_comma, one, owners, substance_names
-from triage import exit_date, medicine_name, on_market, one_per_vnr
+from triage import exit_date, leaves_on, market_state, medicine_name, on_market, one_per_vnr
 
 AHEAD = 14
 BACK = 7
@@ -45,12 +45,12 @@ def codes_of(pack):
 
 
 def exit_state(pack, day):
-    """('leaves' or 'left' or None, the date of leaving the market). On the date itself the market flag decides. None without one date in all records, and when the flag
-    does not agree with the date."""
-    gone, flag = exit_date(pack['records']), one(r['market'] for r in pack['records'])
-    if gone and flag == '1' and (gone == day or gone > day and pack['market'] == 'yes'):
+    """('leaves' or 'left' or None, the date of leaving the market), by the one decision on the market state (triage.market_state): on the date itself the market flag decides.
+    None without one date in all records, and when the flag does not agree with the date."""
+    gone = exit_date(pack['records'])
+    if leaves_on(pack['records'], day):
         return 'leaves', gone
-    return ('left' if gone and flag == '0' and gone <= day else None), gone
+    return ('left' if gone and gone <= day and market_state(pack['records'], day) == 'no' else None), gone
 
 
 def by_substance(register_packs):

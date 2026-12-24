@@ -1,8 +1,10 @@
 """Everyday words for the search of the home page: site/words.json, the medicines behind words like "blood pressure" or "verenpaine".
 
 data/word-groups.json is written by hand. Each group has a title and words in Finnish and English and the ATC codes of its medicines: `codes` are codes or
-beginnings of codes, and `not` are those left out again; the longest one that fits a code decides. `only` keeps the packages of one trade name of a code that
-has two uses ({"N06AX12": "Zyban"}: the others are for depression), and `without` leaves out the packages of some names. A word of several groups gives a choice between them.
+beginnings of codes, and `not` are those left out again; the longest one that fits a code decides. A code can hold products with different approved uses. `only` keeps some products
+of a code ({"N06AX12": ["Zyban"]}: the others are for depression), and `without` leaves some out. A product is written as its name, or as its name and strength ("Skyrizi 360 mg").
+`own_use` ({code: {product: [ids of groups]}}) has the products with another approved use than the rest of their code: they are only in the groups named there, or in none
+("Hemangiol", propranolol for a birthmark of babies). A strength that is only a usual dose of one use is no reason to leave it out. A word of several groups gives a choice between them.
 The medicines and their counts are those of the medicine pages (site/a/*.json, substances.py), which the rows link to, so both say the same; only a row of a
 code with two uses counts fewer packages than its page. A group says what the medicines are mainly used for. It never says that one can replace another, or that a medicine is available."""
 import json
@@ -11,11 +13,11 @@ import unicodedata
 from collections import Counter
 from pathlib import Path
 
-from substances import link, packs_of
+from substances import link, packs_of, read_pages
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'data/word-groups.json'
-V = 1
+V = 2
 META_KEYS = ('snapshot_date', 'generated_at')
 CODE = re.compile(r'[A-Z](\d\d([A-Z]([A-Z](\d\d)?)?)?)?')
 
@@ -32,15 +34,43 @@ def belongs(code, group):
     return fit(group['codes']) > fit(group.get('not', ()))
 
 
-def faults(groups):
+def product(p):
+    """How a package is compared with the products of `only`, `without` and `own_use`: its name and strength. The same as productOf in site/words.js."""
+    return ' '.join(f'{p["name"]} {p["strength"]}'.split())
+
+
+def of_product(label, products):
+    """Is the package one of the products? A product begins the label and ends at a space, so "Xeljanz 1 mg" is not "Xeljanz 1 mg/ml"."""
+    return any(f'{label} '.startswith(f'{name} ') for name in products)
+
+
+def left_out(code, group, own_use):
+    """The products of a code that are not in the group: those the group leaves out, and those with a use of their own elsewhere."""
+    return [*group.get('without', {}).get(code, ()), *(name for name, ids in own_use.get(code, {}).items() if group['id'] not in ids)]
+
+
+def label_of(only, packs):
+    """What stands in brackets after a medicine of which the group has some products only: the one product, their strengths when there are one or two, or up to three products."""
+    if len(only) == 1:
+        return only[0]
+    strengths, names = {p['strength'] for p in packs}, [name for name in only if any(of_product(product(p), [name]) for p in packs)]
+    if len(strengths) < 3 and all(re.fullmatch(r'[\d.]+ mg', s) for s in strengths):
+        return ', '.join(sorted(strengths, key=lambda s: float(s.split()[0])))
+    return ', '.join(names) if len(names) < 4 else ''
+
+
+def faults(groups, own_use={}):
     """What is wrong with the hand-written groups, as texts."""
-    out, titles = [], {}
+    out, titles, by_id = [], {}, {g['id']: g for g in groups}
+    for code, products in own_use.items():
+        out += [f'{name}: {id} is not a group with {code}' for name, ids in products.items() for id in ids if id not in by_id or not belongs(code, by_id[id])]
     if len({g['id'] for g in groups}) != len(groups):
         out.append('an id is used twice')
     for g in groups:
         out += [f'{g["id"]}: {c} is not an ATC code' for c in (*g['codes'], *g.get('not', ())) if not CODE.fullmatch(c)]
         out += [f'{g["id"]}: {c} is both in and out' for c in set(g['codes']) & set(g.get('not', ()))]
-        out += [f'{g["id"]}: a trade name for {c}, which is not of the group' for c in (*g.get('only', ()), *g.get('without', ())) if not belongs(c, g)]
+        out += [f'{g["id"]}: a product of {c}, which is not of the group' for c in (*g.get('only', ()), *g.get('without', ())) if not belongs(c, g)]
+        out += [f'{g["id"]}: the products of {c} are not a list' for x in ('only', 'without') for c, names in g.get(x, {}).items() if not isinstance(names, list) or not names]
         for language in ('fi', 'en'):
             titles.setdefault(key(g[language]['title']), set()).add(g['id'])
             words = [key(w) for w in g[language]['words']]
@@ -48,6 +78,11 @@ def faults(groups):
             out += [f'{g["id"]}: a word is too short' for w in words if len(w) < 2]
     # A title is the answer to a choice, so it must lead to its own group.
     return out + [f'the title {title} is used by {len(ids)} groups' for title, ids in titles.items() if len(ids) > 1]
+
+
+def strengths_of(page):
+    """The packages of a page, each with its strength."""
+    return [dict(p, strength=s['strength']) for form in page['forms'] for s in form['strengths'] for p in s['packs']]
 
 
 def tell_apart(rows, medicines, pages):
@@ -70,49 +105,47 @@ def tell_apart(rows, medicines, pages):
                 medicines[row][7:] = [mark]
 
 
-def build(groups, pages, meta):
+def build(groups, pages, meta, own_use={}, not_names=()):
     """The document of site/words.json. A medicine is a page with a package on the market: [code, Finnish name, English name, trade name in brackets,
     1 when the English name is missing, 2 when the Finnish one is, packages on the shortage list, packages, and what tells it from a medicine with the same name
-    in its group (tell_apart)]. `names` has the trade names of a medicine of a code with two uses: {place: [the beginning of its names, [beginnings of the names left out]]}.
-    A group without medicines is left out."""
+    in its group (tell_apart)]. `names` has the products of a medicine of which the group has some only: {place: [the products, or none for all, [the products left out]]}.
+    A group without medicines is left out. `not_names` are everyday words without a group for which the search guesses no similar names (medicines for cancer, a poisoning)."""
     medicines, place, names, out = [], {}, {}, []
     for group in groups:
         rows = []
         for code in sorted(pages):
-            only, without = group.get('only', {}).get(code, ''), tuple(group.get('without', {}).get(code, ()))
-            packs = [p for p in packs_of(pages[code]) if p['name'].startswith(only) and not p['name'].startswith(without)]
-            if not packs or not belongs(code, group):
+            if not belongs(code, group):
+                continue
+            only, without = tuple(group.get('only', {}).get(code, ())), tuple(left_out(code, group, own_use))
+            packs = [p for p in strengths_of(pages[code]) if (not only or of_product(product(p), only)) and not of_product(product(p), without)]
+            if not packs:
                 continue
             if (code, only, without) not in place:
                 page, place[code, only, without] = pages[code], len(medicines)
-                medicines.append([code, page['fi'], page['en'], only or page['brand'], 1 if page['finnish'] else 2 if page['english'] else 0,
+                medicines.append([code, page['fi'], page['en'], label_of(only, packs) if only else page['brand'], 1 if page['finnish'] else 2 if page['english'] else 0,
                                   sum('on' in p for p in packs), len(packs)])
                 if only or without:
-                    names[str(place[code, only, without])] = [only, list(without)]
+                    names[str(place[code, only, without])] = [list(only), list(without)]
             rows.append(place[code, only, without])
         if rows:
             tell_apart(rows, medicines, pages)
             out.append({'id': group['id'], 'fi': group['fi']['title'], 'en': group['en']['title'], 'fi_words': group['fi']['words'],
                         'en_words': group['en']['words'], 'rows': rows})
-    return dict({'v': V}, **{k: meta[k] for k in META_KEYS}, medicines=medicines, names=names, groups=out)
+    return dict({'v': V}, **{k: meta[k] for k in META_KEYS}, medicines=medicines, names=names, not_names=list(not_names), groups=out)
 
 
-def publish_words(site, meta):
-    """Write site/words.json from the medicine pages just written, or nothing when they are missing or the groups have a fault (a warning is printed; the
+def publish_words(site, meta, codes):
+    """Write site/words.json from the medicine pages just written (their `codes`), or nothing when they are missing or the groups have a fault (a warning is printed; the
     search then answers names only). Never raises; an old file is removed first."""
     out = Path(site) / 'words.json'
     try:
         out.unlink(missing_ok=True)
-        groups = json.loads(SOURCE.read_text(encoding='utf-8'))['groups']
-        pages = {}
-        for path in sorted((Path(site) / 'a').glob('*.json')):
-            shard = json.loads(path.read_text(encoding='utf-8'))
-            if shard['generated_at'] != meta['generated_at']:
-                raise ValueError('the medicine pages are of another build')
-            pages.update(shard['pages'])
-        why = faults(groups) if pages else ['no medicine pages']
+        source = json.loads(SOURCE.read_text(encoding='utf-8'))
+        groups, own_use, not_names = source['groups'], source['own_use'], source['not_names']
+        pages = read_pages(site, meta, codes)
+        why = faults(groups, own_use) if pages else ['no medicine pages']
         if not why:
-            doc = build(groups, pages, meta)
+            doc = build(groups, pages, meta, own_use, not_names)
             temp = out.with_suffix('.tmp')
             temp.write_text(json.dumps(doc, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
             temp.replace(out)
