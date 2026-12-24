@@ -185,7 +185,7 @@
    "codes": ["R01AA", "R01AB", "R01AD", "R01AX03", "R01AX10", "R01BA", "R05X"], "not": []},
   {"id": "nose-spray", 
    "fi": {"title": "Nenäsumutteet ja -tipat nuhaan", "words": ["nuhasuihke", "nenäsuihke", "nenäsumute", "nenäsumutteen", "nenäsumutteet", "nenäsumutteita", "nenätipat", "nenätippa", "nenätippoja", "nenätippoihin", "nenätippojen"]}, 
-   "en": {"title": "Nasal sprays for a blocked or runny nose", "words": ["nose spray", "nasal spray", "nosespray", "nasalspray"]}, 
+   "en": {"title": "Nasal sprays and drops for a blocked or runny nose", "words": ["nose spray", "nasal spray", "nosespray", "nasalspray"]}, 
    "codes": ["R01AA", "R01AB", "R01AD", "R01AX03", "R01AX10"], "not": []},
   {"id": "antibiotic", 
    "fi": {"title": "Antibiootit", "words": ["antibiootti", "antibiootit", "antibiootin", "antibiootteja", "antibiootilla", "antibioottikuuri", "antibioottikuureja", "antibiotti", "antibiotit", "poskiontelotulehdus", "poskiontelotulehduksen", "poskiontelotulehdukseen", "poskiontelotulehdukset", "poskiontelotulehduksia", "nielutulehdus", "nielutulehduksen", "nielutulehdukseen", "nielutulehdukset", "nielutulehduksia", "angiina", "keuhkokuume", "bakteeritulehdus", "bakteeritulehduksen", "bakteeritulehdukseen", "bakteeritulehdukset", "bakteeritulehduksia", "borrelioosi", "korvatulehdus", "korvatulehduksen", "korvatulehdukseen", "korvatulehdukset", "korvatulehduksia"]}, 
