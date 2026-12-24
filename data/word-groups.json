@@ -22,7 +22,7 @@
   {"id": "atrial-fibrillation", 
    "fi": {"title": "Verenohennuslääkkeet eteisvärinään", "words": ["eteisvärinä", "flimmeri"]}, 
    "en": {"title": "Blood thinners for atrial fibrillation", "words": ["atrial fibrillation", "afib", "a-fib"]}, 
-   "codes": ["B01AA03", "B01AE07", "B01AF"], "not": [], "only": {"B01AE07": ["110 mg", "150 mg"], "B01AF01": ["15 mg", "20 mg"]}},
+   "codes": ["B01AA03", "B01AE07", "B01AF", "B01AC04"], "not": [], "only": {"B01AE07": ["110 mg", "150 mg"], "B01AF01": ["15 mg", "20 mg"]}},
   {"id": "cholesterol", 
    "fi": {"title": "Kolesterolilääkkeet", "words": ["kolesteroli", "kolesterolilääke", "korkea kolesteroli", "korkean kolesterolin", "korkeaan kolesteroliin", "kolestroli"]}, 
    "en": {"title": "Cholesterol medicines", "words": ["cholesterol", "cholestrol", "colesterol", "cholesteral", "cholestorol", "kolesterol", "high cholesterol", "high cholestrol"]}, 

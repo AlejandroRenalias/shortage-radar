@@ -253,6 +253,10 @@ APPROVED = [
     ('Ibuprofen Sandoz 600 mg', '', 'migraine migraine-prevention'),
     ('Ibumax Lysin 400 mg', '', 'migraine migraine-prevention'),
     ('Keto 25 mg', '', 'migraine migraine-prevention'),
+    ('Clopidogrel Orion 75 mg', 'atrial-fibrillation blood-thinner', ''),
+    ('Clopidogrel Krka 75 mg', 'atrial-fibrillation blood-thinner', ''),
+    ('Clopidogrel Viatris 75 mg', 'atrial-fibrillation blood-thinner', ''),
+    ('Plavix 75 mg', 'atrial-fibrillation blood-thinner', ''),
 ]
 
 
