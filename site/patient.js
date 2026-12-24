@@ -221,8 +221,9 @@ function suggestedLabels(names, near) {
 const choiceMarkup = (lead, labels) => `<article class="pt-card pt-suggest">${stateLine(lead)}<ul class="pt-suggest-list">${labels.map(label => `<li><button type="button" class="pt-suggest-name" data-pt-query="${esc(label)}">${esc(label)}</button></li>`).join('')}</ul></article>`;
 const WORD_ROWS = 6;
 // `apart` ([Finnish, English, 1 when there are others]) tells a medicine from another one with the same name: its form, or the name of a package.
+// `brand` can hold strengths ("0.5 mg, 1 mg"), which are written as everywhere else.
 function wordRow([code, fi, en, brand, foreign, on, all, apart]) {
-  const t = copy[language], kind = apart ? apart[language === 'fi' ? 0 : 1] : '', extra = [brand, apart && apart[2] ? t.ptWordOthers(kind) : kind].filter(Boolean).join(', '), name = language === 'fi' ? fi : en, mark = language !== 'fi' && foreign === 1 ? ' lang="fi"' : language === 'fi' && foreign === 2 ? ' lang="en"' : '';
+  const t = copy[language], kind = apart ? apart[language === 'fi' ? 0 : 1] : '', extra = [strengthText({strength: brand}), apart && apart[2] ? t.ptWordOthers(kind) : kind].filter(Boolean).join(', '), name = language === 'fi' ? fi : en, mark = language !== 'fi' && foreign === 1 ? ' lang="fi"' : language === 'fi' && foreign === 2 ? ' lang="en"' : '';
   return `<li><a class="rs-name" href="${esc(substanceHref(code))}"><span${mark}>${esc(name.charAt(0).toLocaleUpperCase(language) + name.slice(1))}</span>${extra ? ` (${esc(extra)})` : ''}</a><span class="rs-val">${esc(t.ptWordOf(numberText(on), numberText(all)))}</span></li>`;
 }
 // The medicines of one group: those with a package on the list first, the most packages first; the rest under a fold.

@@ -219,6 +219,12 @@ test('the built file does not answer or guess for these words', {skip: NOT_BUILT
   }
 });
 
+test('the strengths in brackets have a decimal comma in Finnish', async () => {
+  const words = doc({medicines: [['N05AF01', 'flupentiksoli', 'Flupentixol', '0.5 mg, 1 mg', 0, 1, 2]], groups: [{id: 'mood', fi: 'Masennuslääkkeet', en: 'Depression medicines', fi_words: ['masennus'], en_words: ['depression'], rows: [0]}]});
+  assert.match(await search('masennus', {words, lang: 'fi'}), /Flupentiksoli<\/span> \(0,5\u00a0mg, 1\u00a0mg\)/);
+  assert.match(await search('depression', {words}), /Flupentixol<\/span> \(0\.5\u00a0mg, 1\u00a0mg\)/);
+});
+
 // Who types a condition must never get the medicines for its opposite, by any word of the two groups, with or without a word around it, on a page in either language.
 const OPPOSITES = [['underactive-thyroid', 'overactive-thyroid'], ['low-blood-sugar', 'high-blood-sugar'], ['constipation', 'diarrhoea'], ['birth-control', 'infertility']];
 // A part of the body or a kind of substance is not a condition: such a word shows the titles of exactly these groups to choose from, and no medicine. Any other word that leads to an opposite is a fault.
