@@ -1387,10 +1387,10 @@ const REMOVED = [
 ];
 const CURRENT = [{NordicArticleNumber:'100001', name:'Buranagel', strength:'50 mg/g', substances:'Ibuprofen', atc:'M02AA13', form:'geeli', Company:'Orion', UnavailableFrom:'2026-02-02', EndingDate:'2027-02-01', removed_on:null}];
 // Runs shortages.js against a fake page with the given search; fetch serves current.json and removed.json and records what was asked for.
-async function listPage(search, {failRemoved = false, lang = 'en', gate = null, after = null} = {}) {
+async function listPage(search, {failRemoved = false, lang = 'en', gate = null, after = null, words = null} = {}) {
   const elements = {}, requested = [];
   const get = id => elements[id] ||= {textContent:'', innerHTML:'', hidden:false, value:'', parentElement:{hidden:false}, dataset:{}, handlers:{}, addEventListener(type, fn){ this.handlers[type] = fn; }, setAttribute(){}, open:false};
-  const files = {'current.json': {events: CURRENT, snapshot_date:'2026-11-21'}, 'removed.json': {events: REMOVED}};
+  const files = {'current.json': {events: CURRENT, snapshot_date:'2026-11-21'}, 'removed.json': {events: REMOVED}, ...(words ? {'words.json': words} : {})};
   const fetch = url => { requested.push(url); return failRemoved && url === 'removed.json' ? Promise.reject(Error(url)) : (url === 'current.json' && gate ? gate : Promise.resolve()).then(() => ({ok:true, json:() => Promise.resolve(files[url])})); };
   const root = {dataset:{}, classList:{remove(){}}};
   const document = {getElementById:get, documentElement:root, querySelector:() => ({checked:false, value:''}), querySelectorAll:() => []};
@@ -1401,6 +1401,16 @@ async function listPage(search, {failRemoved = false, lang = 'en', gate = null, 
   if (after) { await after(get); await settle(); }
   return {settle, list:get('list').innerHTML, count:get('result-count').textContent, requested, root, get};
 }
+
+test('the shortage list has the warning about belly pain above the packages for constipation only', async () => {
+  const words = {v:2, not_names:[], medicines:[['M02AA13', 'ibuprofeeni', 'Ibuprofen', '', 0, 1, 1]], groups:[{id:'constipation', fi:'Ummetuslääkkeet', en:'Constipation medicines', fi_words:['ummetus'], en_words:['constipation'], rows:[0]}, {id:'other', fi:'Muut', en:'Other medicines', fi_words:['muu'], en_words:['other'], rows:[0]}]};
+  for (const [search, lang, warning] of [['?q=constipation', 'en', /^<p class="care-note">Strong or sudden belly pain\?/], ['?q=ummetus', 'fi', /^<p class="care-note">Voimakas tai äkillinen vatsakipu\?/]]) {
+    const page = await listPage(search, {words, lang});
+    assert.match(page.list, warning);
+    assert.match(page.list, /Buranagel/);
+  }
+  for (const search of ['?q=other', '?q=buranagel', '']) assert.doesNotMatch((await listPage(search, {words})).list, /belly pain/);
+});
 
 test('a past package shows when it was last seen in a capture, never as supply returned, and links to its archived page', () => {
   setLanguage(context, 'en');

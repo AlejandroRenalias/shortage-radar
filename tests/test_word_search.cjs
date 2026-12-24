@@ -225,6 +225,17 @@ test('the strengths in brackets have a decimal comma in Finnish', async () => {
   assert.match(await search('depression', {words}), /Flupentixol<\/span> \(0\.5\u00a0mg, 1\u00a0mg\)/);
 });
 
+test('the answer for constipation has the warning about belly pain above the list, and no other group has it', async () => {
+  const words = doc({medicines: [['A06AD15', 'makrogoli', 'Macrogol', '', 0, 1, 2]], groups: [{id: 'constipation', fi: 'Ummetuslääkkeet', en: 'Constipation medicines', fi_words: ['ummetus', 'kova vatsa'], en_words: ['constipation'], rows: [0]}, {id: 'other', fi: 'Muut lääkkeet', en: 'Other medicines', fi_words: ['muu'], en_words: ['other'], rows: [0]}]});
+  const fi = 'Voimakas tai äkillinen vatsakipu? Älä ota ummetuslääkettä. Ota yhteys terveydenhuoltoon. Hätätilanteessa soita numeroon 112.', en = 'Strong or sudden belly pain? Do not take a laxative. Contact health care. In an emergency, call 112.';
+  for (const [lang, text, warning] of [['fi', 'ummetus', fi], ['fi', 'kova vatsa', fi], ['en', 'constipation', en]]) {
+    const html = await search(text, {words, lang});
+    assert.ok(html.includes(warning), text);
+    assert.ok(html.indexOf(warning) < html.indexOf('rs-rows'), text);
+  }
+  assert.doesNotMatch(await search('other', {words}), /belly pain/);
+});
+
 // Who types a condition must never get the medicines for its opposite, by any word of the two groups, with or without a word around it, on a page in either language.
 const OPPOSITES = [['underactive-thyroid', 'overactive-thyroid'], ['low-blood-sugar', 'high-blood-sugar'], ['constipation', 'diarrhoea'], ['birth-control', 'infertility']];
 // A part of the body or a kind of substance is not a condition: such a word shows the titles of exactly these groups to choose from, and no medicine. Any other word that leads to an opposite is a fault.
@@ -251,6 +262,41 @@ test('"angina" is chest pain: it gives no antibiotics in either language', {skip
     assert.deepEqual([...medicinesOf(lang, text, built)].filter(code => code.startsWith('J01')), [], `${lang} "${text}"`);
   }
   assert.deepEqual(near('angin', built), ['angina']);
+  for (const text of ['rasitusrintakipu', 'rasitusrintakivun', 'rasitusrintakipuun', 'rasitusrintakipulääke']) assert.deepEqual(foundIn('fi', text, built), ['angina'], text);
+  // Chest pain alone can be an emergency.
+  for (const text of ['rintakipu', 'rintakivun']) assert.deepEqual(foundIn('fi', text, built), [], text);
+});
+
+// A word for a way of taking a medicine gives only the medicines that are taken that way: no tablets for eye drops.
+test('"eye drops" gives eye medicines only, and "nasal spray" nose medicines only', {skip: NOT_BUILT}, () => {
+  const built = JSON.parse(read('words.json'));
+  const eye = ['silmätipat', 'silmätippa', 'silmätippoja', 'silmätippoihin', 'silmätippojen', 'silmätippalääke', 'eye drops', 'eyedrops', 'eyedrop', 'eye drops medicine'];
+  const nose = ['nenäsuihke', 'nenäsuihkeet', 'nenäsuihketta', 'nenäsumute', 'nenäsumutteen', 'nenäsumutteet', 'nenäsumutteita', 'nenätipat', 'nenätippa', 'nenätippoja', 'nuhasuihke', 'nose spray', 'nose sprays', 'nasal spray', 'nasal sprays', 'nosespray', 'nasalspray'];
+  for (const [texts, code] of [[eye, /^S0[13]/], [nose, /^R01A/]]) for (const lang of ['fi', 'en']) for (const text of texts) {
+    const codes = medicinesOf(lang, text, built);
+    assert.ok(codes.size, `${lang} "${text}" finds nothing`);
+    assert.deepEqual([...codes].filter(c => !code.test(c)), [], `${lang} "${text}"`);
+  }
+  // The same for a word that is almost finished.
+  for (const [text, ids] of [['silmätip', ['allergy-eyes', 'glaucoma', 'eye-infection', 'dry-eyes']], ['eye drop', ['allergy-eyes', 'glaucoma', 'eye-infection', 'dry-eyes']], ['nenäsuih', ['allergy-nose', 'nose-spray']], ['nasal spra', ['allergy-nose', 'nose-spray']]]) assert.deepEqual(near(text, built).sort(), [...ids].sort(), text);
+  // The allergy medicines still have the tablets, the eye drops and the nasal sprays.
+  for (const code of ['R06AE07', 'S01GX08', 'R01AD09']) assert.ok(medicinesOf('fi', 'allergia', built).has(code) && medicinesOf('en', 'allergy', built).has(code), code);
+});
+
+// Quetiapine, flupentixol and sulpiride are antipsychotics that are approved for depression too: they are medicines for the illness, not antidepressants.
+test('a word for antidepressants gives no antipsychotics, and the word for depression keeps quetiapine', {skip: NOT_BUILT}, () => {
+  const built = JSON.parse(read('words.json'));
+  for (const lang of ['fi', 'en']) {
+    for (const text of ['masennuslääke', 'Masennuslääkkeet', 'masennuslääkkeen', 'masennuslääkkeitä', 'masennuslääkitys', 'masennus lääke', 'masennus lääkkeet', 'mielialalääke', 'mielialalääkkeet', 'antidepressant', 'antidepressants', 'anti-depressant', 'anti depressants', 'antidepressant tablets', 'antidepresant', 'antidepressent']) {
+      const codes = [...medicinesOf(lang, text, built)];
+      assert.ok(codes.includes('N06AB10'), `${lang} "${text}"`);
+      assert.deepEqual(codes.filter(code => !code.startsWith('N06A')), [], `${lang} "${text}"`);
+    }
+    for (const text of ['masennus', 'masennukseen', 'masennuksen', 'lääkkeet masennukseen', 'depression', 'depression medicine', 'medicine for depression']) {
+      const codes = medicinesOf(lang, text, built);
+      for (const code of ['N05AH04', 'N06AB10']) assert.ok(codes.has(code), `${lang} "${text}" ${code}`);
+    }
+  }
 });
 
 // What a word must find, by the language of the page: a word of one kind of medicine does not give the others.
@@ -276,6 +322,9 @@ test('the shortage list finds as many packages of each medicine as the built fil
   // A strength alone stands for every product with it.
   const xarelto = {atc: 'A', name: 'Xarelto', strength: '10 mg'};
   assert.deepEqual([[['10 mg'], []], [['0 mg'], []], [['15 mg', '20 mg'], []], [['10 mg/ml'], []], [[], ['10 mg']]].map(names => has(xarelto, names)), [true, false, false, false, false]);
+  // The form tells two products with the same name and strength apart.
+  const depot = {atc: 'A', name: 'Ketipinor', strength: '200 mg', form: 'depottabletti'}, tablet = {...depot, form: 'tabletti, kalvopäällysteinen'}, unknown = {...depot, form: undefined};
+  assert.deepEqual([depot, tablet, unknown].map(e => [['Ketipinor 200 mg depottabletti'], ['Ketipinor 200 mg'], ['200 mg'], ['depottabletti']].map(only => has(e, [only, []]))), [[true, true, true, false], [false, true, true, false], [false, true, true, false]]);
   // A package with two strengths is another product.
   assert.deepEqual(['20 mg', '15 mg + 20 mg', '15 mg / 20 mg', '15 mg/20 mg'].map(strength => has({...xarelto, strength}, [['15 mg', '20 mg'], []])), [true, false, false, false]);
 });

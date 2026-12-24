@@ -82,6 +82,12 @@ def test_a_product_ends_at_a_space():
     assert label == 'Xeljanz 1 mg/ml' and [word_groups.of_product(label, [x]) for x in ('Xeljanz', 'Xeljanz 1 mg/ml', 'Xeljanz 1 mg', 'Xel', 'Xeljanz 1 mg/ml XR')] == [True, True, False, False, False]
 
 
+def test_a_form_tells_two_products_with_the_same_name_and_strength_apart():
+    tablets = dict(page(), forms=[{'fi': fi, 'strengths': [{'strength': '200 mg', 'packs': [{'vnr': vnr, 'name': 'Ketipinor'}]}]} for fi, vnr in (('depottabletti', '000001'), ('tabletti, kalvopäällysteinen', '000002'))])
+    count = lambda name: [m[6] for m in word_groups.build([dict(group('g', codes=['N05AH']), only={'N05AH04': [name]})], {'N05AH04': tablets}, META)['medicines']]
+    assert [count(x) for x in ('Ketipinor 200 mg', 'Ketipinor 200 mg depottabletti', 'Ketipinor 200 mg depot', 'depottabletti', '200 mg')] == [[2], [1], [], [], [2]]
+
+
 def test_a_strength_stands_for_every_product_with_it():
     assert [word_groups.of_product('Xarelto 10 mg', [x]) for x in ('10 mg', '0 mg', '1 mg', '10 mg/ml', '10')] == [True, False, False, False, False]
     # A name without a strength, and one that holds a number itself, are no strength.
@@ -95,9 +101,20 @@ def test_a_strength_stands_for_every_product_with_it():
 def test_the_brackets_name_the_products_of_the_group():
     tell = lambda only, pages: word_groups.build([dict(group('g', codes=['G04']), only={'G04BE08': only})], {'G04BE08': pages}, META)['medicines'][0][3]
     assert tell(['Cialis'], strengths('Cialis', '5 mg', '20 mg')) == 'Cialis'
+    # A strength stands there only when every product with it is in the group.
+    two = dict(page(), forms=[{'strengths': [{'strength': '5 mg', 'packs': [{'vnr': str(i), 'name': n} for i, n in enumerate(('Cialis', 'Cialis', 'Other', 'Third'))]}]}])
+    assert tell(['Cialis 5 mg', 'Other 5 mg'], two) == 'Cialis 5 mg, Other 5 mg' and tell(['Cialis 5 mg', 'Other 5 mg', 'Third'], two) == '5 mg'
     assert tell(['Cialis 5 mg', 'Other 5 mg'], strengths('Cialis', '5 mg', '20 mg')) == '5 mg' and tell(['Cialis 5 mg', 'Cialis 2.5 mg'], strengths('Cialis', '2.5 mg', '5 mg', '20 mg')) == '2.5 mg, 5 mg'
     pens = dict(page(), forms=[{'strengths': [{'strength': '0.3 mg/annos', 'packs': [{'vnr': str(i), 'name': n} for i, n in enumerate(('Jext', 'Epipen', 'Adrenalin'))]}]}])
     assert tell(['Epipen', 'Jext', 'Gone'], pens) == 'Epipen, Jext'
+
+
+def test_more_than_three_products_are_named_by_the_most_common_one_and_others():
+    many = dict(page(), forms=[{'strengths': [{'strength': '600 mg', 'packs': [{'vnr': str(i), 'name': n} for i, n in enumerate('ABBCDE')]}]}])
+    row = lambda only: word_groups.build([dict(group('g', codes=['M01']), **({'only': {'M01AE01': only}} if only else {}))], {'M01AE01': many}, META)['medicines'][0]
+    assert row(['A', 'B 600 mg', 'C', 'D'])[3:] == ['', 0, 0, 5, ['B 600 mg', 'B 600 mg', 1]]
+    # The group has all products: nothing to say.
+    assert row(['A', 'B', 'C', 'D', 'E'])[3:] == ['600 mg', 0, 0, 6] and row([])[7:] == []
 
 
 @pytest.mark.parametrize('groups, fault', [
@@ -153,13 +170,15 @@ def built_pages():
     return {code: page for path in (SITE / 'a').glob('*.json') for code, page in json.loads(path.read_text(encoding='utf-8'))['pages'].items()}
 
 
-def products_of(id):
-    """The products of a group in the built file, each as its name and strength."""
+def products_of(id, forms=False):
+    """The products of a group in the built file, each as its name and strength, and as its name, strength and form; with `forms` as (name and strength, form)."""
     doc, pages, found = read('words.json'), built_pages(), set()
     for i in next(g['rows'] for g in doc['groups'] if g['id'] == id):
         only, without = doc['names'].get(str(i), [[], []])
-        labels = {word_groups.product(p) for p in word_groups.strengths_of(pages[doc['medicines'][i][0]])}
-        found |= {label for label in labels if (not only or word_groups.of_product(label, only)) and not word_groups.of_product(label, without)}
+        for p in word_groups.strengths_of(pages[doc['medicines'][i][0]]):
+            label, form = word_groups.product(p), p['form']
+            if (not only or word_groups.of_product(label, only, form)) and not word_groups.of_product(label, without, form):
+                found |= {(label, form)} if forms else {label, f'{label} {form}'}
     return found
 
 
@@ -198,6 +217,133 @@ APPROVED = [
     ('Fluanxol 0.5 mg', 'psychosis depression', ''), ('Fluanxol 1 mg', 'psychosis depression', ''), ('Fluanxol 5 mg', 'psychosis', 'depression'),
     ('Doximed 100 mg', 'antibiotic acne', 'malaria'), ('Doximed 150 mg', 'antibiotic acne', 'malaria'), ('Doxitin 100 mg', 'antibiotic acne', 'malaria'), ('Doxitin 150 mg', 'antibiotic acne', 'malaria'),
     ('Doximycin 100 mg', 'antibiotic', 'acne malaria'), ('Doximycin 150 mg', 'antibiotic', 'acne malaria'),
+    ('Burana 600 mg', 'rheumatism', ''),
+    ('Burana 800 mg', 'rheumatism', ''),
+    ('Ibumax 600 mg', 'rheumatism', ''),
+    ('Ibumetin 600 mg', 'rheumatism', ''),
+    ('Ibuprofen Sandoz 600 mg', 'rheumatism', ''),
+    ('Ibuxin 800 mg', 'rheumatism', ''),
+    ('Keto 100 mg', 'rheumatism', ''),
+    ('Motifene Dual 75 mg', 'rheumatism', ''),
+    ('Voltaren 25 mg/ml', 'rheumatism', ''),
+    ('Voltaren 50 mg', 'rheumatism', ''),
+    ('Voltaren Retard 75 mg', 'rheumatism', ''),
+    ('Celeston Chronodose (3+3) mg/ml', 'rheumatism', ''),
+    ('Dexacur 4 mg/ml', 'rheumatism', ''),
+    ('Zeqmelit 8 mg', 'rheumatism', ''),
+    ('Deflazacort XGX Pharma 6 mg', 'rheumatism', ''),
+    ('Ibumax Lysin 400 mg', '', 'rheumatism'),
+    ('Ibutabs 400 mg', '', 'rheumatism'),
+    ('Burana 20 mg/ml', '', 'rheumatism'),
+    ('Ibuprofen B. Braun 600 mg', '', 'rheumatism'),
+    ('Keto 25 mg', '', 'rheumatism'),
+    ('Ketorin 25 mg', '', 'rheumatism'),
+    ('Voltaren Rapid 50 mg', '', 'rheumatism'),
+    ('Dicuno 50 mg', '', 'rheumatism'),
+    ('Betapred 4 mg/ml', '', 'rheumatism'),
+    ('Dexametason Abcur 4 mg', '', 'rheumatism'),
+    ('Dexamethasone Orifarm 4 mg', '', 'rheumatism'),
+    ('Neofordex 40 mg', '', 'rheumatism'),
+    # A self-care package and one on prescription have the same name and strength, and only the text of the second names the use: left out.
+    ('Burana 400 mg', '', 'rheumatism migraine migraine-prevention'),
+    ('Ibumax 400 mg', '', 'rheumatism migraine migraine-prevention'),
+    ('Ibusal 400 mg', '', 'rheumatism migraine migraine-prevention'),
+    ('Ibuxin 400 mg', '', 'rheumatism migraine migraine-prevention'),
+    ('Pronaxen 250 mg', '', 'rheumatism migraine migraine-prevention joints'),
+    ('Napromex 500 mg', 'migraine migraine-prevention', ''),
+    ('Miranax 550 mg', 'migraine migraine-prevention', ''),
+    ('Pronaxen 500 mg', 'migraine migraine-prevention', ''),
+    ('Burana 600 mg', 'migraine migraine-prevention', ''),
+    ('Ibumetin 600 mg', 'migraine migraine-prevention', ''),
+    ('Ibuxin 800 mg', 'migraine migraine-prevention', ''),
+    ('Keto 100 mg', 'migraine migraine-prevention', ''),
+    ('Ibumax 800 mg', 'migraine', 'migraine-prevention'),
+    ('Burana-Caps 400 mg', 'migraine', 'migraine-prevention'),
+    ('Ibulinecaps 400 mg', 'migraine', 'migraine-prevention'),
+    ('Ibuxin rapid 400 mg', 'migraine', 'migraine-prevention'),
+    ('Ibuprofen Farmalider 40 mg/ml', 'migraine', 'migraine-prevention'),
+    ('Voltaren 100 mg', 'migraine', 'migraine-prevention'),
+    ('Voltaren Rapid 50 mg', 'migraine', 'migraine-prevention'),
+    ('Diclomex Rapid 50 mg', 'migraine', 'migraine-prevention'),
+    ('Dicuno 50 mg', 'migraine', 'migraine-prevention'),
+    ('Voltaren 50 mg', '', 'migraine migraine-prevention'),
+    ('Voltaren Retard 100 mg', '', 'migraine migraine-prevention'),
+    ('Ibutabs 400 mg', '', 'migraine migraine-prevention'),
+    ('Ibuprofen Sandoz 600 mg', '', 'migraine migraine-prevention'),
+    ('Ibumax Lysin 400 mg', '', 'migraine migraine-prevention'),
+    ('Keto 25 mg', '', 'migraine migraine-prevention'),
+    ('Clopidogrel Orion 75 mg', 'atrial-fibrillation blood-thinner', ''),
+    ('Clopidogrel Krka 75 mg', 'atrial-fibrillation blood-thinner', ''),
+    ('Clopidogrel Viatris 75 mg', 'atrial-fibrillation blood-thinner', ''),
+    ('Plavix 75 mg', 'atrial-fibrillation blood-thinner', ''),
+    ('Plavix 300 mg', 'atrial-fibrillation blood-thinner', ''),
+    ('Grepid 75 mg', 'atrial-fibrillation blood-thinner', ''),
+    ('Suprium 50 mg', 'depression psychosis', ''),
+    ('Suprium 200 mg', 'depression psychosis', ''),
+    ('Biquetan 300 mg', 'depression psychosis', ''),
+    ('Seroquel Prolong 50 mg', 'depression psychosis', ''),
+    ('Quetiapin Hexal 200 mg', 'depression psychosis', ''),
+    ('Quetiapin Ratiopharm 400 mg', 'depression psychosis', ''),
+    ('Quetiapine Accord 150 mg', 'depression psychosis', ''),
+    ('Ketipinor 400 mg', 'depression psychosis', ''),
+    ('Seroquel 100 mg', 'psychosis', 'depression'),
+    ('Quetiapine Teva 25 mg', 'psychosis', 'depression'),
+    ('Quetiapine Accord 25 mg', 'psychosis', 'depression'),
+    ('Ketipinor 25 mg', 'psychosis', 'depression'),
+    ('Ketipinor 200 mg depottabletti', 'depression psychosis', ''),
+    ('Ketipinor 300 mg depottabletti', 'depression psychosis', ''),
+    ('Ketipinor 200 mg tabletti, kalvopäällysteinen', 'psychosis', 'depression'),
+    ('Ketipinor 300 mg tabletti, kalvopäällysteinen', 'psychosis', 'depression'),
+    ('Celeston Chronodose (3+3) mg/ml', 'hair-loss', ''),
+    ('Depo-Medrol 40 mg/ml', 'hair-loss', ''),
+    ('Betapred 4 mg/ml', '', 'hair-loss'),
+    ('Solu-Medrol 40 mg', '', 'hair-loss'),
+    ('Medrol 4 mg', '', 'hair-loss'),
+    ('Albetol 100 mg', 'angina blood-pressure', ''),
+    ('Albetol 200 mg', 'angina blood-pressure', ''),
+    ('Albetol 10 mg/ml', 'blood-pressure', 'angina'),
+    ('Labetalol S.A.L.F. 5 mg/ml', 'blood-pressure', 'angina'),
+    ('Montelukast Orion 10 mg', 'allergy', ''),
+    ('Montelukast Sandoz 10 mg', 'allergy', ''),
+    ('Singulair 10 mg', 'allergy', ''),
+    ('Celeston Chronodose (3+3) mg/ml', 'allergy', ''),
+    ('Betapred 4 mg/ml', 'allergy', ''),
+    ('Oradexon 5 mg/ml', 'allergy', ''),
+    ('Medrol 4 mg', 'allergy', ''),
+    ('Prednisolon 5 mg', 'allergy', ''),
+    ('Prednison 5 mg', 'allergy', ''),
+    ('Solu-Cortef 100 mg', 'allergy', ''),
+    ('Deflazacort XGX Pharma 6 mg', 'allergy', ''),
+    ('Oftan Dexa 1 mg/ml', 'allergy', ''),
+    ('Softacort 3.35 mg/ml', 'allergy', ''),
+    ('Ultracortenol 5 mg/g', 'allergy', ''),
+    ('FML LIQUIFILM 1 mg/ml', 'allergy', ''),
+    ('Oftan Dexa-Chlora', 'allergy', ''),
+    ('Montelukast Krka 4 mg', '', 'allergy'),
+    ('Montelukast Orion 5 mg', '', 'allergy'),
+    ('Dexametason Abcur 1 mg', '', 'allergy'),
+    ('Dexavit 4 mg/ml', '', 'allergy'),
+    ('Hydrocortison 10 mg', '', 'allergy'),
+    ('Lederspan 20 mg/ml', '', 'allergy'),
+    ('Pred Forte 10 mg/ml', '', 'allergy'),
+    ('Monopex 1 mg/ml', '', 'allergy'),
+    ('Maxitrol 1 mg + 3500 IU + 6000 IU', '', 'allergy'),
+    ('Gepretix 100 mg', 'periods', ''),
+    ('Gepretix 200 mg', 'periods', ''),
+    ('Qlaira', 'periods birth-control', ''),
+    # Lugesteron 100 and 200 mg name functional bleeding disorders, not heavy or irregular periods.
+    ('Lugesteron 100 mg', 'infertility menopause', 'periods'),
+    ('Lugesteron 200 mg', '', 'periods'),
+    ('Lugesteron 300 mg', '', 'periods'),
+    ('Lugesteron 400 mg', '', 'periods'),
+    ('Crinone 8 %', '', 'periods'),
+    ('Vempadix 25 mikrog', 'menopause migraine-prevention', ''),
+    ('Midazolam Accord 5 mg/ml', 'benzodiazepine', 'sleep epilepsy'),
+    ('Midazolam Accordpharma 1 mg/ml', 'benzodiazepine', 'sleep epilepsy'),
+    ('Midazolam hameln 1 mg/ml', 'benzodiazepine', 'sleep epilepsy'),
+    ('Ozalin 2 mg/ml', 'benzodiazepine', 'sleep epilepsy'),
+    ('Byfavo 20 mg', 'benzodiazepine', 'sleep epilepsy'),
+    ('Byfavo 50 mg', 'benzodiazepine', 'sleep epilepsy'),
 ]
 
 
@@ -206,6 +352,14 @@ def test_a_product_is_in_the_groups_of_its_approved_uses():
     groups = {id: products_of(id) for _, right, wrong in APPROVED for id in (*right.split(), *wrong.split())}
     faults = [f'{name}: {"not " * (name not in groups[id])}in {id}' for name, right, wrong in APPROVED for ids, there in ((right, True), (wrong, False)) for id in ids.split() if (name in groups[id]) != there]
     assert faults == []
+
+
+@built
+def test_a_word_for_eye_drops_or_a_nasal_spray_gives_only_those_forms():
+    # The whole beginning of the word: "kalvopäällysteinen", a film-coated tablet, ends in "nen".
+    way = {'silmä': re.compile(r'silmatip|eye ?drop'), 'nenä': re.compile(r'nenasu|nenatip|nuhasuihke|(nose|nasal) ?spray')}
+    of = {form: [g['id'] for g in GROUPS if any(word.search(word_groups.key(w)) for lang in ('fi', 'en') for w in g[lang]['words'])] for form, word in way.items()}
+    assert all(of.values()) and [(id, p) for form, ids in of.items() for id in ids for p in sorted(products_of(id, forms=True)) if form not in p[1].lower()] == []
 
 
 @built
@@ -219,7 +373,7 @@ def test_every_group_has_medicines_and_every_code_is_used():
 def test_every_product_has_packages():
     pages = {code: page for path in (SITE / 'a').glob('*.json') for code, page in json.loads(path.read_text(encoding='utf-8'))['pages'].items()}
     named = {(code, name) for g in GROUPS for code, names in (*g.get('only', {}).items(), *g.get('without', {}).items()) for name in names} | {(code, name) for code, names in OWN_USE.items() for name in names}
-    assert sorted(x for x in named if not any(word_groups.of_product(word_groups.product(p), [x[1]]) for p in word_groups.strengths_of(pages[x[0]]))) == []
+    assert sorted(x for x in named if not any(word_groups.of_product(word_groups.product(p), [x[1]], p['form']) for p in word_groups.strengths_of(pages[x[0]]))) == []
 
 
 @built

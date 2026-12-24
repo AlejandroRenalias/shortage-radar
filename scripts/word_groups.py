@@ -2,8 +2,9 @@
 
 data/word-groups.json is written by hand. Each group has a title and words in Finnish and English and the ATC codes of its medicines: `codes` are codes or
 beginnings of codes, and `not` are those left out again; the longest one that fits a code decides. A code can hold products with different approved uses. `only` keeps some products
-of a code ({"N06AX12": ["Zyban"]}: the others are for depression), and `without` leaves some out. A product is written as its name, or as its name and strength ("Skyrizi 360 mg");
-a strength alone ("15 mg") stands for every product of the code with it, but not for a package of two strengths ("15 mg + 20 mg").
+of a code ({"N06AX12": ["Zyban"]}: the others are for depression), and `without` leaves some out. A product is written as its name, as its name and strength ("Skyrizi 360 mg"),
+or with its form too when only the form tells two products apart ("Ketipinor 200 mg depottabletti"). A strength alone ("15 mg") stands for every product of the code with it, but not for a package of two strengths ("15 mg + 20 mg").
+The prescription status of a package is not read: a product is in a group with all its packages or with none.
 `own_use` ({code: {product: [ids of groups]}}) has the products with another approved use than the rest of their code: they are only in the groups named there, or in none
 ("Hemangiol", propranolol for a birthmark of babies). A strength that is only a usual dose of one use is no reason to leave it out. A word of several groups gives a choice between them.
 The medicines and their counts are those of the medicine pages (site/a/*.json, substances.py), which the rows link to, so both say the same; only a row of a
@@ -40,10 +41,10 @@ def product(p):
     return ' '.join(f'{p["name"]} {p["strength"]}'.split())
 
 
-def of_product(label, products):
-    """Is the package one of the products? A product begins the label and ends at a space, so "Xeljanz 1 mg" is not "Xeljanz 1 mg/ml". A strength alone ends it, and is not
-    the second one of two."""
-    return any(f'{label} '.startswith(f'{name} ') or (name[0].isdigit() and label.endswith(f' {name}') and not label[:-len(name)].endswith(('+ ', '/ '))) for name in products)
+def of_product(label, products, form=''):
+    """Is the package one of the products? A product begins the label and ends at a space, so "Xeljanz 1 mg" is not "Xeljanz 1 mg/ml". It can go on with the form, when that alone
+    tells two products apart ("Ketipinor 200 mg depottabletti"). A strength alone ends the label, and is not the second one of two."""
+    return any(f'{label} {form} '.startswith(f'{name} ') or (name[0].isdigit() and label.endswith(f' {name}') and not label[:-len(name)].endswith(('+ ', '/ '))) for name in products)
 
 
 def left_out(code, group, own_use):
@@ -51,14 +52,18 @@ def left_out(code, group, own_use):
     return [*group.get('without', {}).get(code, ()), *(name for name, ids in own_use.get(code, {}).items() if group['id'] not in ids)]
 
 
-def label_of(only, packs):
-    """What stands in brackets after a medicine of which the group has some products only: the one product, their strengths when there are one or two, or up to three products."""
+def label_of(only, packs, rest):
+    """What stands in brackets after a medicine of which the group has some products only, and the mark after it: the one product, their strengths when there are one or two that
+    no package of the `rest` has, up to three products, or the most common product "and others"."""
     if len(only) == 1:
-        return only[0]
-    strengths, names = {p['strength'] for p in packs}, [name for name in only if any(of_product(product(p), [name]) for p in packs)]
-    if len(strengths) < 3 and all(re.fullmatch(r'[\d.]+ mg', s) for s in strengths):
-        return ', '.join(sorted(strengths, key=lambda s: float(s.split()[0])))
-    return ', '.join(names) if len(names) < 4 else ''
+        return only[0], []
+    strengths, names = {p['strength'] for p in packs}, [name for name in only if any(of_product(product(p), [name], p['form']) for p in packs)]
+    if len(strengths) < 3 and all(re.fullmatch(r'[\d.]+ mg', s) for s in strengths) and not strengths & {p['strength'] for p in rest}:
+        return ', '.join(sorted(strengths, key=lambda s: float(s.split()[0]))), []
+    if len(names) < 4 or not rest:
+        return ', '.join(names) if len(names) < 4 else '', []
+    count = Counter(name for name in names for p in packs if of_product(product(p), [name], p['form']))
+    return '', [[*[min(names, key=lambda n: (-count[n], n))] * 2, 1]]
 
 
 def faults(groups, own_use={}):
@@ -83,8 +88,8 @@ def faults(groups, own_use={}):
 
 
 def strengths_of(page):
-    """The packages of a page, each with its strength."""
-    return [dict(p, strength=s['strength']) for form in page['forms'] for s in form['strengths'] for p in s['packs']]
+    """The packages of a page, each with its strength and form."""
+    return [dict(p, strength=s['strength'], form=form.get('fi', '')) for form in page['forms'] for s in form['strengths'] for p in s['packs']]
 
 
 def tell_apart(rows, medicines, pages):
@@ -110,7 +115,7 @@ def tell_apart(rows, medicines, pages):
 def build(groups, pages, meta, own_use={}, not_names=()):
     """The document of site/words.json. A medicine is a page with a package on the market: [code, Finnish name, English name, trade name in brackets,
     1 when the English name is missing, 2 when the Finnish one is, packages on the shortage list, packages, and what tells it from a medicine with the same name
-    in its group (tell_apart)]. `names` has the products of a medicine of which the group has some only: {place: [the products, or none for all, [the products left out]]}.
+    in its group (tell_apart) or the most common product when the group has only some, more than three (label_of)]. `names` has the products of a medicine of which the group has some only: {place: [the products, or none for all, [the products left out]]}.
     A group without medicines is left out. `not_names` are everyday words without a group for which the search guesses no similar names (medicines for cancer, a poisoning)."""
     medicines, place, names, out = [], {}, {}, []
     for group in groups:
@@ -119,13 +124,15 @@ def build(groups, pages, meta, own_use={}, not_names=()):
             if not belongs(code, group):
                 continue
             only, without = tuple(group.get('only', {}).get(code, ())), tuple(left_out(code, group, own_use))
-            packs = [p for p in strengths_of(pages[code]) if (not only or of_product(product(p), only)) and not of_product(product(p), without)]
+            every = strengths_of(pages[code])
+            packs = [p for p in every if (not only or of_product(product(p), only, p['form'])) and not of_product(product(p), without, p['form'])]
             if not packs:
                 continue
             if (code, only, without) not in place:
                 page, place[code, only, without] = pages[code], len(medicines)
-                medicines.append([code, page['fi'], page['en'], label_of(only, packs) if only else page['brand'], 1 if page['finnish'] else 2 if page['english'] else 0,
-                                  sum('on' in p for p in packs), len(packs)])
+                label, mark = label_of(only, packs, [p for p in every if p not in packs]) if only else (page['brand'], [])
+                medicines.append([code, page['fi'], page['en'], label, 1 if page['finnish'] else 2 if page['english'] else 0,
+                                  sum('on' in p for p in packs), len(packs), *mark])
                 if only or without:
                     names[str(place[code, only, without])] = [list(only), list(without)]
             rows.append(place[code, only, without])

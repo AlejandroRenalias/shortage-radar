@@ -220,7 +220,8 @@ function suggestedLabels(names, near) {
 }
 const choiceMarkup = (lead, labels) => `<article class="pt-card pt-suggest">${stateLine(lead)}<ul class="pt-suggest-list">${labels.map(label => `<li><button type="button" class="pt-suggest-name" data-pt-query="${esc(label)}">${esc(label)}</button></li>`).join('')}</ul></article>`;
 const WORD_ROWS = 6;
-// `apart` ([Finnish, English, 1 when there are others]) tells a medicine from another one with the same name: its form, or the name of a package.
+// `apart` ([Finnish, English, 1 when there are others]) tells a medicine from another one with the same name: its form, or the name of a package. When the group has
+// only some products of the medicine, it is the most common of them.
 // `brand` can hold strengths ("0.5 mg, 1 mg"), which are written as everywhere else.
 function wordRow([code, fi, en, brand, foreign, on, all, apart]) {
   const t = copy[language], kind = apart ? apart[language === 'fi' ? 0 : 1] : '', extra = [strengthText({strength: brand}), apart && apart[2] ? t.ptWordOthers(kind) : kind].filter(Boolean).join(', '), name = language === 'fi' ? fi : en, mark = language !== 'fi' && foreign === 1 ? ' lang="fi"' : language === 'fi' && foreign === 2 ? ' lang="en"' : '';
@@ -233,7 +234,7 @@ function groupMarkup(g, doc) {
   const fold = (label, part) => `<details class="rs-more"><summary>${esc(label)}</summary>${list(part)}</details>`, first = on.length ? on : rest;
   // One row more is shown instead of a fold with one row.
   const shown = first.length <= WORD_ROWS + 1 ? first.length : WORD_ROWS;
-  return `<section class="pt-group" aria-labelledby="pt-group-title"><h2 id="pt-group-title">${esc(groupTitle(g))}</h2><p>${esc(t.ptWordCount(on.length, rows.length))}</p>`
+  return `<section class="pt-group" aria-labelledby="pt-group-title"><h2 id="pt-group-title">${esc(groupTitle(g))}</h2><p>${esc(t.ptWordCount(on.length, rows.length))}</p>${careNote([g])}`
     + `<p class="rs-lh"><span>${esc(t.thMedicine)}</span><span>${esc(t.ptWordHead)}</span></p>${list(first.slice(0, shown))}`
     + (first.length > shown ? `<details class="rs-more"><summary>${esc(t.rsShowAll(numberText(first.length)))}</summary>${list(first.slice(shown))}</details>` : '')
     + (on.length && rest.length ? fold(t.ptWordRest(rest.length), rest) : '')
