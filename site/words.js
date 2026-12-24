@@ -5,7 +5,7 @@ const wordKey = text => fold(text).replace(/[\u2019'`\u00b4]/g, '').replace(/[\s
 const WORD_ENDINGS = ['t', 'n', 'a', 'ta', 'ja', 'ia', 'in', 'an', 'en', 'on', 'un', 'yn', 'iin', 'een', 'seen', 'eseen', 'tta', 'essa', 'esta', 'ella', 'elle', 'ssa', 'sta', 'lla', 'lta', 'lle', 'ksi', 'jen', 'ien', 'iden', 'ihin', 'ita'];
 // "lääke" at the end of a word in all its case endings, with one typing mistake that is common ("lääket", "lääkeitä"). "Lääkitys" and "lääkehoito" are the same.
 // A longer word is another word: "unilääkemyrkytys" is a poisoning.
-const WORD_LAAKE = /laak(?:ity(?:s|ksen|sta|kseen|kset|ksia)|ehoi(?:to|toa|toon|toja|tojen|toihin|don|dot|dossa|dosta|dolla|dolle)|k?e|k?een|etta|keeseen|keessa|keesta|keella|keelta|keelle|keena|keeksi|et|k?eet?|k?eiden|keitten|k?eita|keisiin|keissa|keista|keilla|keilta|keille|keina|keiksi)(?:ni|si|nsa|mme|nne|en|an)?$/;
+const WORD_LAAKE = /laak(?:ity(?:s|sta|kse(?:n|en|t|ssa|sta|lla|lta|lle|na|ksi)?|ksi(?:a|en|in|ssa|sta|lla|lta|lle))|ehoi(?:to(?:a|on|ja|jen|ihin|na|ina)?|do(?:n|t|i?(?:ssa|sta|lla|lta|lle|ksi)))|k?e|k?een|etta|keeseen|keessa|keesta|keella|keelta|keelle|keena|keeksi|et|k?eet?|k?eiden|keitten|k?eita|keisiin|keissa|keista|keilla|keilta|keille|keina|keiksi)(?:ni|si|nsa|mme|nne|en|an)?$/;
 const WORD_TAIL = / ?(?:laake|tabletti|tabletit|pilleri|pillerit|medicines?|medications?|meds|drugs?|tablets?|pills?)$/;
 const WORD_HEAD = /^(?:laak(?:e|keet|keita|etta)|(?:medicines?|medications?|meds|drugs?|tablets?|pills?|something) for) /;
 const wordCache = new WeakMap();

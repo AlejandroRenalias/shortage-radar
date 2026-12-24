@@ -52,8 +52,8 @@ test('a longer or another word is not taken for a word of a group', () => {
   // "lääke" only in its own forms: a poisoning or an overdose is not a question about sleep.
   for (const text of ['unilääkemyrkytys', 'unilääkeyliannostus', 'unilääkeriippuvuus', 'verenpainelääkemittari']) assert.deepEqual([...found(text), ...near(text)], [], text);
   // A treatment with the medicine is the same question.
-  for (const text of ['unilääkehoito', 'unilääkehoidon', 'unilääkehoitoon', 'uni lääkehoito']) assert.deepEqual(found(text), ['sleep'], text);
-  for (const text of ['unilääkehoitovirhe', 'unilääkehoitaja']) assert.deepEqual([...found(text), ...near(text)], [], text);
+  for (const text of ['unilääkehoito', 'unilääkehoidon', 'unilääkehoitoon', 'uni lääkehoito', 'unilääkehoidolta', 'unilääkehoidoksi', 'unilääkehoitona', 'unilääkehoidoissa', 'unilääkehoitoni', 'unilääkitys', 'unilääkityksen', 'unilääkityksellä', 'unilääkitykseni', 'unilääkityksiin']) assert.deepEqual(found(text), ['sleep'], text);
+  for (const text of ['unilääkehoitovirhe', 'unilääkehoitaja', 'unilääkitysvirhe']) assert.deepEqual([...found(text), ...near(text)], [], text);
   for (const text of ['unilääkettä', 'unilääkkeiden', 'unilääkkeitä', 'unilääkkeellä', 'unilääkkeeni', 'unilääket', 'unilääkeitä']) assert.deepEqual(found(text), ['sleep'], text);
 });
 
