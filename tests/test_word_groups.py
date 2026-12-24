@@ -272,6 +272,11 @@ APPROVED = [
     # The prolonged-release and the ordinary tablet have the same name and strength, and only the first has the use.
     ('Ketipinor 200 mg', '', 'depression'),
     ('Ketipinor 300 mg', '', 'depression'),
+    ('Celeston Chronodose (3+3) mg/ml', 'hair-loss', ''),
+    ('Depo-Medrol 40 mg/ml', 'hair-loss', ''),
+    ('Betapred 4 mg/ml', '', 'hair-loss'),
+    ('Solu-Medrol 40 mg', '', 'hair-loss'),
+    ('Medrol 4 mg', '', 'hair-loss'),
 ]
 
 

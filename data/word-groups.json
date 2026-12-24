@@ -394,7 +394,7 @@
   {"id": "hair-loss", 
    "fi": {"title": "Lääkkeet hiustenlähtöön", "words": ["hiustenlähtö", "kaljuuntuminen"]}, 
    "en": {"title": "Hair loss medicines", "words": ["hair loss", "hairloss", "losing hair", "hair falling out", "hair fall", "baldness"]}, 
-   "codes": ["D11AX01", "D11AX10", "L04AF08", "L04AF02", "L04AF03"], "not": []},
+   "codes": ["D11AX01", "D11AX10", "L04AF08", "L04AF02", "L04AF03", "H02AB01", "H02AB04"], "not": [], "only": {"H02AB01": ["Celeston Chronodose"], "H02AB04": ["Depo-Medrol"]}},
   {"id": "rosacea", 
    "fi": {"title": "Lääkkeet ruusufinniin", "words": ["ruusufinni", "ruusufinnejä", "rosacea", "roseacea", "rosacia", "rosecea"]}, 
    "en": {"title": "Rosacea medicines", "words": ["rosacea", "roseacea", "rosacia", "rosecea"]}, 
