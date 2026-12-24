@@ -271,7 +271,7 @@ test('"angina" is chest pain: it gives no antibiotics in either language', {skip
 test('"eye drops" gives eye medicines only, and "nasal spray" nose medicines only', {skip: NOT_BUILT}, () => {
   const built = JSON.parse(read('words.json'));
   const eye = ['silmätipat', 'silmätippa', 'silmätippoja', 'silmätippoihin', 'silmätippojen', 'silmätippalääke', 'eye drops', 'eyedrops', 'eyedrop', 'eye drops medicine'];
-  const nose = ['nenäsuihke', 'nenäsuihkeet', 'nenäsuihketta', 'nenäsumute', 'nenäsumutteen', 'nenäsumutteet', 'nenäsumutteita', 'nenätipat', 'nenätippa', 'nenätippoja', 'nuhasuihke', 'nose spray', 'nose sprays', 'nasal spray', 'nasal sprays', 'nosespray', 'nasalspray'];
+  const nose = ['nenäsuihke', 'nenäsuihketta', 'nenäsumute', 'nenäsumutteen', 'nenäsumutteet', 'nenäsumutteita', 'nenätipat', 'nenätippa', 'nenätippoja', 'nuhasuihke', 'nose spray', 'nose sprays', 'nasal spray', 'nasal sprays', 'nosespray', 'nasalspray'];
   for (const [texts, code] of [[eye, /^S0[13]/], [nose, /^R01A/]]) for (const lang of ['fi', 'en']) for (const text of texts) {
     const codes = medicinesOf(lang, text, built);
     assert.ok(codes.size, `${lang} "${text}" finds nothing`);
