@@ -422,7 +422,7 @@
   "B01AB01": {"Heparin Leo 100 IU/ml": []},
   "C03CA01": {"Furesis 500 mg": ["heart-failure", "diuretic"], "Vesix Special": ["heart-failure", "diuretic"]},
   "C07AA05": {"Hemangiol": []},
-  "C07AB02": {"Metopocor 1 mg/ml": ["arrhythmia", "beta-blocker"], "Seloken 1 mg/ml": ["arrhythmia", "beta-blocker"]},
+  "C07AB02": {"23.75 mg": ["heart-failure", "blood-pressure", "beta-blocker"], "Metoprolin": ["blood-pressure", "angina", "arrhythmia", "migraine", "migraine-prevention", "beta-blocker"], "Metopocor 1 mg/ml": ["arrhythmia", "beta-blocker"], "Seloken 1 mg/ml": ["arrhythmia", "beta-blocker"]},
   "C07AB07": {"Emconcor Chf": ["heart-failure", "beta-blocker"]},
   "C08DA01": {"Veramacor": ["arrhythmia"]},
   "D07AD01": {"Clobex": ["psoriasis", "steroid-cream"]},
