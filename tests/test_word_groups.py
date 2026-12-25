@@ -462,9 +462,7 @@ APPROVED = [
     ('Dexavit 4 mg/ml', 'joints', 'gout'),
     ('Lederspan 20 mg/ml', 'joints', 'gout'),
     ('Solomet Depot C. Bupivacain. Hydrochlorid. 40 mg/ml + 5 mg/ml', 'joints', 'gout'),
-    ('Pamol 1000 mg', 'joints', 'gout'),
     ('Panadol Extend 665 mg', 'joints', 'gout'),
-    ('Panadol Forte 1000 mg', 'joints', 'gout'),
     ('Para-Tabs 500 mg', 'joints', 'gout'),
     ('Para-Tabs 1000 mg', 'joints', 'gout'),
     ('Mobic 15 mg', 'joints', 'gout'),
@@ -500,6 +498,9 @@ APPROVED = [
     ('Voltaren 100 mg', '', 'gout joints'),
     ('Voltaren Retard 75 mg', '', 'gout joints'),
     ('Voltaren Retard 100 mg', '', 'gout joints'),
+    # These name osteoarthritis, and aches and fever only for the use without a prescription. Both have self-care packages.
+    ('Pamol 1000 mg', '', 'gout joints'),
+    ('Panadol Forte 1000 mg', '', 'gout joints'),
     # These gels name sprains, strains and bruises only, Giduxa mild joint pain. Hyalgan has no text at Fimea.
     ('Buranagel 50 mg/g', '', 'gout joints'),
     ('Diclofenac ratiopharm 23.2 mg/g', '', 'gout joints'),
