@@ -93,18 +93,21 @@ function bxSisters(item) {
 const bxForms = rows => [...new Map(rows.map(r => [formKey(bxDoc.forms[r[1]]), bxDoc.forms[r[1]]])).values()];
 // Under the name: the strength of the box, and its form, or how many forms it has. With sisters it also has what tells it from them: the first of its forms, the one trade name of the page, or its
 // strengths when the form is the same too.
-function bxSmall(item, rows) {
-  const t = copy[language], sisters = rows.length ? bxSisters(item) : [], all = item.form ? [bxFormNow(item.form)] : bxForms(rows), known = all.filter(formKey), forms = known.length ? known : all, brand = sisters.length && !item.name && bxDoc.pages[item.atc][2], parts = [item.strength ? strengthText({strength: item.strength}) : '', brand || ''];
-  if (forms.length > 1) parts.push(sisters.length && !brand ? t.ptWordOthers(formName(forms[0])) : t.bxForms(numberText(forms.length)));
-  else if (forms.length) parts.push(formName(forms[0]));
+// Each part is [text, form]: `form` is the one that the text names and that is marked as Finnish when it has no English name (formHtml in lib.js).
+function bxParts(item, rows) {
+  const t = copy[language], sisters = rows.length ? bxSisters(item) : [], all = item.form ? [bxFormNow(item.form)] : bxForms(rows), known = all.filter(formKey), forms = known.length ? known : all, brand = sisters.length && !item.name && bxDoc.pages[item.atc][2], parts = [[item.strength ? strengthText({strength: item.strength}) : ''], [brand || '']];
+  if (forms.length > 1) parts.push(sisters.length && !brand ? [t.ptWordOthers(formName(forms[0])), forms[0]] : [t.bxForms(numberText(forms.length))]);
+  else if (forms.length) parts.push([formName(forms[0]), forms[0]]);
   // A form that is not known can be one of the others, so it is not counted with them.
-  if (forms.length < all.length) parts.push(t.formUnknown);
+  if (forms.length < all.length) parts.push([t.formUnknown]);
   if (sisters.length && item.name && !item.strength) {
     const strengths = [...new Set(rows.map(r => r[2]).filter(Boolean))], first = atc => bxForms(bxRowsOf({atc, name: item.name, strength: ''}))[0];
-    if (strengths.length === 1 && sisters.some(atc => formKey(first(atc)) === formKey(forms[0]))) parts.push(strengthText({strength: strengths[0]}));
+    if (strengths.length === 1 && sisters.some(atc => formKey(first(atc)) === formKey(forms[0]))) parts.push([strengthText({strength: strengths[0]})]);
   }
-  return parts.filter(Boolean).join(', ');
+  return parts.filter(([text]) => text);
 }
+const bxSmall = (item, rows) => bxParts(item, rows).map(([text]) => text).join(', ');
+const bxSmallHtml = (item, rows) => bxParts(item, rows).map(([text, form]) => form && formLang(form) ? esc(text).replace(esc(formName(form)), () => formHtml(form)) : esc(language === 'fi' ? hyphenated(text) : text)).join(', ');
 // The whole name of a box for a screen reader: two boxes can differ in the strength or the form only.
 const bxLabel = item => [bxTitle(item), bxSmall(item, bxRowsOf(item))].filter(Boolean).join(', ');
 // A name that the register data give to a listed package in two ways: whether it is on the list is not known.
@@ -156,8 +159,8 @@ function bxHref(item, strength, form = item.form && bxFormNow(item.form)) {
 function bxLine(item, line, forms) {
   const t = copy[language], form = bxDoc.forms[line.form], on = line.digits.replace(/0/g, '').length, [name] = line.names, dates = bxDates(line.numbers);
   // The link has said the form to a screen reader.
-  const other = line.names.size === 1 && item.name && fold(name) !== fold(item.name) ? esc(name) : '', small = [other, forms ? `<span aria-hidden="true">${other ? ', ' : ''}${esc(formName(form))}</span>` : ''].join('');
-  return `<li><a href="${esc(bxHref(item, line.strength, forms ? form : undefined))}">${esc(line.strength ? strengthText({strength: line.strength}) : t.sbNoStrength)}${forms ? `<span class="sr-only">, ${esc(formName(form))}</span>` : ''}</a>${bxSquares(line.digits)}<span class="sp-n">${esc(t.mmOf(numberText(on), numberText(line.digits.length)))}<span class="sr-only"> ${esc(t.sbOnList)}</span></span>`
+  const other = line.names.size === 1 && item.name && fold(name) !== fold(item.name) ? esc(name) : '', small = [other, forms ? `<span aria-hidden="true">${other ? ', ' : ''}${formHtml(form)}</span>` : ''].join('');
+  return `<li><a href="${esc(bxHref(item, line.strength, forms ? form : undefined))}">${esc(line.strength ? strengthText({strength: line.strength}) : t.sbNoStrength)}${forms ? `<span class="sr-only">, ${formHtml(form, formName(form))}</span>` : ''}</a>${bxSquares(line.digits)}<span class="sp-n">${esc(t.mmOf(numberText(on), numberText(line.digits.length)))}<span class="sr-only"> ${esc(t.sbOnList)}</span></span>`
     + `${small ? `<small>${small}</small>` : ''}${dates.map(x => `<small class="bx-date${x.soon ? ' bx-soon' : ''}">${esc(x.text)}</small>`).join('')}</li>`;
 }
 // Strengths with a package on the list come first; those after the eighth are behind "Show all". `id`: the id of the box. Its sheet and the button in it have their own ids after it, so the focus can come back after a redraw.
@@ -173,9 +176,9 @@ function bxSheet(item, facts, saved, id) {
 // Brings an opened box into view: first what it opened, then the box itself, which stays in view when both do not fit.
 function bxShow(box) { for (const el of [box && box.nextElementSibling, box]) if (el && el.scrollIntoView) el.scrollIntoView({block: 'nearest'}); }
 function bxBox(item, i, prefix, saved) {
-  const facts = bxFacts(item), [color, words, date] = bxBand(item, facts), key = bxKey(item), open = bxOpen === key, id = `${prefix}-${i}`, title = bxTitle(item), small = bxSmall(item, facts.rows);
+  const facts = bxFacts(item), [color, words, date] = bxBand(item, facts), key = bxKey(item), open = bxOpen === key, id = `${prefix}-${i}`, title = bxTitle(item), small = bxSmallHtml(item, facts.rows);
   const p = bxDoc && !item.name && bxDoc.pages[item.atc], mark = p && language !== 'fi' && p[3] === 1 ? ' lang="fi"' : p && language === 'fi' && p[3] === 2 ? ' lang="en"' : '';
-  return `<li><button type="button" class="my-box bx-box my-${color}" id="${id}" data-bx-open="${esc(key)}" aria-expanded="${open}"><span class="my-what"><b${/[^\s/-]{12}/.test(title) ? ' class="my-long"' : ''}${mark}>${nameHtml(item.name || language !== 'fi' || mark ? title : hyphenated(title))}</b>${small ? `<span>${esc(language === 'fi' ? hyphenated(small) : small)}</span>` : ''}${bxSquares(facts.digits)}</span>`
+  return `<li><button type="button" class="my-box bx-box my-${color}" id="${id}" data-bx-open="${esc(key)}" aria-expanded="${open}"><span class="my-what"><b${/[^\s/-]{12}/.test(title) ? ' class="my-long"' : ''}${mark}>${nameHtml(item.name || language !== 'fi' || mark ? title : hyphenated(title))}</b>${small ? `<span>${small}</span>` : ''}${bxSquares(facts.digits)}</span>`
     + `<span class="my-band"><span>${esc(words)}</span>${date ? `<strong>${esc(nearDate(date))}</strong>` : ''}</span></button>${open ? bxSheet(item, facts, saved, id) : ''}</li>`;
 }
 // `prefix` begins the ids of the boxes. `saved`: whether an item is on the list of this device.

@@ -318,6 +318,8 @@ const formLang = ([fi, en]) => language !== 'fi' && fi && !en ? 'fi' : '';
 // Finnish words break between syllables: before a consonant that a vowel follows. Browsers often have no Finnish hyphenation, and a long substance name then broke anywhere.
 const hyphenated = title => title.replace(/\p{L}{11,}/gu, word => word.replace(/([a-zåäö]{2})(?=[bcdfghjklmnpqrstvwxz][aeiouyåäö][a-zåäö])/gi, '$1\u00ad'));
 const formBroken = form => language === 'fi' || formLang(form) ? hyphenated(formName(form)) : formName(form);
+// The same for the markup of a page: a Finnish text on an English page is marked, so that a screen reader says it in Finnish.
+const formHtml = (form, text = formBroken(form)) => formLang(form) ? `<span lang="fi">${esc(text)}</span>` : esc(text);
 // The same form, however the register writes it.
 const formKey = ([fi, en]) => fold(en || fi).replace(/\s+/g, ' ').trim();
 function packText(e) { return (e.pack_label && e.pack_label[language]) || e.pack || ''; }
@@ -587,7 +589,7 @@ function pastRow(e, level = 3) {
   const t = copy[language], spec = [strengthShown(e), packText(e)].filter(Boolean);
   return `<article class="pkg pkg-past"><p class="pkg-tab">${uiIcon('ended', 18)}<span>${esc(t.pastStatus)}</span></p>`
     + `<div class="pkg-main"><span class="pkg-icon" title="${esc(kindLabel(formKind(e.form)))}">${formIcon(formKind(e.form), 40)}</span><div class="pkg-id"><h${level} class="pkg-name"><a href="${esc(resultHref(e))}">${nameHtml(e.name || t.unavailable)}</a></h${level}>`
-    + (spec.length ? `<p class="form pkg-spec">${spec.map(x => `<span>${esc(x)}</span>`).join(' ')}</p>` : '')
+    + (spec.length ? `<p class="form pkg-spec">${spec.map(x => `<span>${esc(x)}</span>`).join(' ')}</p>` : '') + `<p class="row-form">${formLine(noticeForm(e), e.NordicArticleNumber)}</p>`
     + `<ul class="past-notes">${pastNotes(e).map(x => `<li>${esc(x)}</li>`).join('')}</ul></div></div></article>`;
 }
 
@@ -634,12 +636,12 @@ function altCell(e, sizes) {
 function listRow(e, now, groupLink = true, sizes = false) {
   const t = copy[language], start = parsedDate(e.UnavailableFrom), end = parsedDate(e.EndingDate), status = statusOf(e, now), last = endShown(e, t.backLabel);
   const late = status === 'now' && end && end.valueOf() < now && !last.exit;
-  const spec = [strengthShown(e), packText(e)].filter(Boolean), kind = [formText(e.form), groupName(e.atc)].filter(Boolean);
+  const spec = [strengthShown(e), packText(e)].filter(Boolean), group = groupName(e.atc);
   const startNote = !start ? '' : status === 'soon' ? (startPassed(e, now) ? t.startPassedShort : '') : t.daysAgo(daysBetween(start.valueOf(), now));
   const parts = list => list.map(x => `<span>${esc(x)}</span>`).join(' ');
   const cell = (name, label, value, note, keep) => `<td class="cell-date cell-${name}"><span class="cell-k${keep ? ' cell-keep' : ''}">${esc(label)}</span> <span class="cell-v">${esc(value)}</span>${note}</td>`;
   return `<tr class="row row-${status}"><th scope="row" class="cell-med"><a class="row-name" href="${esc(resultHref(e, groupLink))}">${nameHtml(e.name || t.unavailable)}</a>`
-    + (spec.length ? `<span class="row-spec">${parts(spec)}</span>` : '') + (kind.length ? `<span class="row-kind">${parts(kind)}</span>` : '')
+    + (spec.length ? `<span class="row-spec">${parts(spec)}</span>` : '') + `<span class="row-form">${formLine(noticeForm(e), e.NordicArticleNumber)}</span>` + (group ? `<span class="row-kind">${esc(group)}</span>` : '')
     + (groupLink && e.substitution_group && !isVet(e) ? `<a class="row-group" href="group.html?g=${encodeURIComponent(e.substitution_group)}">${esc(t.grpPackages)}</a>` : '') + '</th>'
     + `<td class="cell-status"><span class="st ${{now: 'short', soon: 'soon'}[status] || 'ok'}">${esc(statusLabel(status))}</span></td>`
     + cell('start', status === 'soon' ? t.startsLabel : t.fromLabel, dateText(e.UnavailableFrom), startNote ? `<small>${esc(startNote)}</small>` : '', status === 'soon')
@@ -969,11 +971,20 @@ function followView(vnr, shard, build) {
 }
 // The form of a package, [Finnish, English], and whether its number has to be shown too (`twin`): another package has the same name, strength, pack size and form, or the form is not known
 // (`forms` of the data file, substances.py). Without a row the notice has the form in Finnish, and whether there is another such package is not known.
-function followForm(shard, vnr, event) {
-  const row = fwObject(shard) && fwObject(shard.forms) ? shard.forms[vnr] : undefined, known = Array.isArray(row) && [row[0], row[1]].every(x => typeof x === 'string');
+const followForm = (shard, vnr, event) => formOf(fwObject(shard) && fwObject(shard.forms) ? shard.forms[vnr] : undefined, event);
+// The same for a notice of current.json, removed.json or summary.json, which has the row itself.
+const noticeForm = e => formOf(e.form_names, e);
+function formOf(row, event) {
+  const known = Array.isArray(row) && [row[0], row[1]].every(x => typeof x === 'string');
   const form = known ? [row[0], row[1]] : [event && typeof event.form === 'string' ? event.form : '', ''];
   return {form, twin: !known || !form[0] || row[2] === 1};
 }
+// The line with the form in a row of the list, on a card of the search and on the follow button of the medicine page: the form, and the number when the form is not enough. The number stays on one line.
+const vnrShown = vnr => copy[language].mdVnr(vnr).replace(' ', '\u00a0');
+const formLine = ({form, twin}, vnr) => formHtml(form) + (twin ? `, ${esc(vnrShown(vnr))}` : '');
+// The words of a follow button for a screen reader: all that the button shows, in one piece (WCAG 2.5.3, Label in Name), and then what else tells the package from the others.
+const followLabel = (word, shown, rest) => `${word} ${shown.replace(/\u00ad/g, '')}${rest ? `: ${rest}` : ''}`;
+const followRest = (e, vnr = '') => [nameWithStrength(e) || e.name, packText(e), vnr ? copy[language].mdVnr(vnr) : ''].filter(Boolean).join(', ');
 // What tells a followed package from the others with the same name: the strength, the form, the pack size, and the number when they are not enough. `spec`: the words of a screen reader for a button.
 const packageSpec = (e, {form, twin}, vnr) => [nameWithStrength(e) || e.name, formName(form), packText(e), twin ? copy[language].mdVnr(vnr) : ''].filter(Boolean).join(', ');
 // The register's row of a package: {name, strength, label: {en, fi}, atc, leaves, gone, ends, ended}, or null when the file has none or it cannot be read. `leaves` is the date of leaving the market

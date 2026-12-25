@@ -555,7 +555,7 @@ for (const lang of ['en', 'fi']) {
     const saved = [{atc: 'D08AG02', name: 'Jodi', strength: ''}, {atc: 'D08AG02', name: 'Betadine', strength: '100 mg/ml', form: forms[0]}, {atc: 'G01AX11', name: 'Betadine', strength: ''}, {atc: 'D08AG02', name: 'Outo', strength: ''}, {atc: 'D08AG02', name: '', strength: ''}];
     const page = await home({files, lang, saved}), marked = html => [...softless(html).matchAll(/<span lang="fi">([^<]*)<\/span>/g)].map(m => m[1]), boxesNow = () => page.get('pt-boxes').innerHTML;
     const small = [...softless(boxesNow()).matchAll(/<\/b><span>([\s\S]*?)<\/span><span class="sp-squares/g)].map(m => m[1]), mark = lang === 'en' ? `<span lang="fi">${finnish}</span>` : finnish;
-    assert.deepEqual(small.map(html => html.replace(/, (?:vahvuus|strength).*$/, '')).slice(0, 4), [mark, `100 mg/ml, ${mark}`, lang === 'en' ? `${mark} and others` : `${finnish} ym.`, w.unknown]);
+    assert.deepEqual(small.slice(0, 4), [mark, `100 mg/ml, ${mark}`, `${lang === 'en' ? `${mark} and others` : `${finnish} ym.`}, 200 mg`, w.unknown]);
     assert.ok(small.every(html => html.split(finnish).length === html.split(mark).length), small.join('\n'));
     // An open box has the form twice in a line: in the link for a screen reader, and under it for the eye.
     await page.tap('pt-boxes', {bxOpen: 'G01AX11|betadine|'}, 'pt-mine-2');

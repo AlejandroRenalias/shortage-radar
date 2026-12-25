@@ -311,9 +311,9 @@ function removePharmacy() {
 // Follow this package: the visitor's own list on this device (see "Follow" in lib.js). Only the VNR and the state are saved. The button says the form of the package, and its number when another one
 // has the same name, strength, form and pack size; its label says all of them.
 function followMarkup() {
-  const t = copy[language], e = lookup(vnr, shard).events[0] || {}, own = followForm(shard, vnr, e), foreign = formLang(own.form);
-  return `<div class="follow"><button type="button" class="btn-quiet follow-btn" id="follow-btn" aria-pressed="false" data-name="${esc(packageSpec(e, own, vnr))}"><span id="follow-word">${esc(t.followButton)}</span>`
-    + `<small${foreign ? ` lang="${foreign}"` : ''}>${esc([formBroken(own.form), own.twin ? t.mdVnr(vnr).replace(' ', '\u00a0') : ''].filter(Boolean).join(', '))}</small></button>`
+  const t = copy[language], e = lookup(vnr, shard).events[0] || {}, own = followForm(shard, vnr, e);
+  return `<div class="follow"><button type="button" class="btn-quiet follow-btn" id="follow-btn" aria-pressed="false" data-name="${esc(followRest(e))}"><span id="follow-word">${esc(t.followButton)}</span>`
+    + `<small id="follow-form">${formLine(own, vnr)}</small></button>`
     + `<p class="follow-note" id="follow-note">${esc(t.followNote)}</p><a class="follow-link" id="follow-link" href="my.html" hidden>${esc(t.followMyLink)}</a></div>`;
 }
 // The package's days for a calendar that subscribes to them (scripts/calendars.py). webcal: opens the calendar app of a phone or computer that has one;
@@ -357,7 +357,7 @@ function syncFollow() {
   const waiting = !following && view === undefined;
   button.setAttribute('aria-pressed', String(following));
   $('follow-word').textContent = following ? t.followingButton : t.followButton;
-  button.setAttribute('aria-label', `${$('follow-word').textContent}: ${button.dataset.name}`);
+  button.setAttribute('aria-label', followLabel($('follow-word').textContent, $('follow-form').textContent, button.dataset.name));
   button.disabled = blocked || followMessage === 'full' || unverified || waiting;
   $('follow-link').hidden = !following;
   $('follow-note').textContent = blocked ? t.followBlocked : followMessage === 'full' ? t.followFull : unverified ? t.followUnverified : followMessage === 'limit' ? t.followLimit : t.followNote;

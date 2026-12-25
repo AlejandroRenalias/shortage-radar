@@ -624,6 +624,12 @@ def build():
     from substances import left_dates, publish_pages
     pages = publish_pages(ROOT / 'site', snapshots, meta, register_packs, current, {e['NordicArticleNumber'] for e in es}, none_left_since(snapshots, members, register_day), day,
                           {name for name, all_of_them in names.get('withdrawn', {}).items() if all_of_them}, es)
+    # The form of each package, and whether its number has to be shown too, for the rows of the list and the cards of the search: the rule of the followed packages (`forms` of p/NN.json).
+    # It is known only now, so the list is written once more; without the medicine pages a row shows the form of its notice, and the number.
+    forms = pages['forms'] if pages else {}
+    with_form = lambda e: dict(e, form_names=forms[e['NordicArticleNumber']]) if e['NordicArticleNumber'] in forms else e
+    current_data['events'] = [with_form(e) for e in current_data['events']]
+    (ROOT / 'site/current.json').write_text(json.dumps(current_data, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     # The name index of the home page: every register name, so a name that was never short is not answered with "not found", and the page that it opens.
     (ROOT / 'site/names.json').write_text(json.dumps(name_index(names, metadata.get('register_date') or '', pages), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     # Everyday words for the search of the home page (words.json) (word_groups.py): made from the medicine pages just written; whatever happens there, the build goes on.
@@ -676,8 +682,9 @@ def build():
         print(f'::warning::Calendars not built: {type(error).__name__}: {ascii(str(error))}')
     # A package that left the list and has left the market, or leaves it: the search says when, as it does for a name.
     left_market, leaves_market = left_dates(register_packs, day)
-    (ROOT / 'site/removed.json').write_text(json.dumps(dict(meta, events=[dict(r, **{k: v for k, v in (('substance_fi', search_words.get(r['NordicArticleNumber'])), ('left_market', left_market.get(r['NordicArticleNumber'])), ('leaves', leaves_market.get(r['NordicArticleNumber']))) if v}) for r in removed_index(es)]), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    (ROOT / 'site/removed.json').write_text(json.dumps(dict(meta, events=[dict(with_form(r), **{k: v for k, v in (('substance_fi', search_words.get(r['NordicArticleNumber'])), ('left_market', left_market.get(r['NordicArticleNumber'])), ('leaves', leaves_market.get(r['NordicArticleNumber']))) if v}) for r in removed_index(es)]), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     home = summary(current, meta)
+    home['newest'] = [with_form(e) for e in home['newest']]
     (ROOT / 'site/summary.json').write_text(json.dumps(home, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     # The Finnish medicine pages of the list (laake/<slug>.html), the A to Ö index page and the sitemap (pilot_pages.py). Unsafe data gives a
     # neutral page that is not indexed and not in the sitemap; any other failure fails the build (also checked at the end), because the

@@ -171,9 +171,10 @@ function answerFor(text, now, past, names, pastFailed = false, near = true) {
   return items.length ? items : [{state: names ? 'notfound' : 'unchecked'}];
 }
 const stateLine = text => `<p class="pt-state">${esc(text)}</p>`;
+// `e.own`: the form of a package that is on no list, from its own file. The name and the form have ids, for the names of the card and its link.
 function packageHead(e, id) {
   const t = copy[language], pack = packText(e);
-  return `<h2 class="pt-name" id="${id}">${esc(nameWithStrength(e) || t.unavailable)}</h2>` + (pack ? `<p class="pt-pack">${esc(pack)}</p>` : '');
+  return `<h2 class="pt-name" id="${id}">${esc(nameWithStrength(e) || t.unavailable)}</h2>` + (pack ? `<p class="pt-pack">${esc(pack)}</p>` : '') + `<p class="pt-form" id="${id}-form">${formLine(e.own || noticeForm(e), e.vnr || e.NordicArticleNumber)}</p>`;
 }
 // The source line of every card carries the data date of the list, not the date of the visit.
 const sourceLine = () => `<p class="pt-source">${esc(copy[language].ptSource(dateText(snapshotDate)))}</p>`;
@@ -188,7 +189,7 @@ function pageFor(items, names) {
 }
 // The row of a package number that is on no list, from the file of the package (p/NN.json): its name, its status and the page of its medicine.
 function numberRow(vnr, pack) {
-  return {state: 'registered', e: {name: nameWithStrength(pack), pack_label: pack.label, atc: pack.atc, vnr, leaves: pack.leaves || '', left: pack.gone}};
+  return {state: 'registered', e: {name: nameWithStrength(pack), pack_label: pack.label, atc: pack.atc, vnr, leaves: pack.leaves || '', left: pack.gone, own: {form: pack.form, twin: pack.twin}}};
 }
 // The date on which a name or a package that is not on the list leaves the market, by the register, or ''.
 const leavingText = e => !leftMarket(e) && parsedDate(e.leaves) ? copy[language].sbEnds(dateText(e.leaves)) : '';
@@ -261,10 +262,10 @@ function cardMarkup(item, i) {
   if (item.state === 'notfound') return `<article class="pt-card pt-notfound">${stateLine(t.ptNotFound)}<p class="pt-earlier">${esc(t.ptNotFoundNote)}</p><p class="pt-next">${esc(t.ptNotFoundNext)}</p></article>`;
   const e = item.e, soon = statusOf(e) === 'soon', href = medicineHref(e), last = endShown(e, t.ptEndLabel);
   const sign = `<p class="pt-sign"><span class="st ${soon ? 'soon' : 'short'}">${esc(soon ? t.soon : t.out)}</span></p>`;
-  return `<article class="pt-card pt-shortage${soon ? ' pt-upcoming' : ''}" aria-labelledby="${id}"><div class="pt-head">${packageHead(e, id)}${sign}${stateLine(soon ? t.ptShortageSoon : t.ptShortage)}</div>`
+  return `<article class="pt-card pt-shortage${soon ? ' pt-upcoming' : ''}" aria-labelledby="${id} ${id}-form"><div class="pt-head">${packageHead(e, id)}${sign}${stateLine(soon ? t.ptShortageSoon : t.ptShortage)}</div>`
     + `<div class="pt-when"><dl class="pt-dates"><div><dt>${esc(soon ? t.startsLabel : t.ptStartLabel)}</dt><dd>${esc(dateText(e.UnavailableFrom))}</dd></div><div><dt>${esc(last.label)}</dt><dd>${esc(last.date)}</dd></div></dl>`
     + (startPassed(e) ? `<p class="pt-earlier">${esc(t.startPassedShort)}</p>` : '') + '</div>'
-    + (href ? `<a class="pt-open" href="${href}" aria-describedby="${id}">${esc(t.ptOpen)}</a>` : '')
+    + (href ? `<a class="pt-open" href="${href}" aria-describedby="${id} ${id}-form">${esc(t.ptOpen)}</a>` : '')
     + '</article>';
 }
 // The name index loads on the first search, so a visit without a search does not pay for it. It is retried when the visitor searches again.
@@ -295,7 +296,7 @@ const numberPacks = new Map();
 function askNumber(vnr) {
   if (numberPacks.has(vnr)) return;
   numberPacks.set(vnr, undefined);
-  loadFollowViews([vnr]).then(views => { const view = views.get(vnr); numberPacks.set(vnr, view && view.pack ? {...view.pack, form: view.form} : null); }).catch(() => numberPacks.set(vnr, null)).then(render);
+  loadFollowViews([vnr]).then(views => { const view = views.get(vnr); numberPacks.set(vnr, view && view.pack ? {...view.pack, form: view.form, twin: view.twin} : null); }).catch(() => numberPacks.set(vnr, null)).then(render);
 }
 // The count sentence with its two numbers and the word after each marked: the words and the order are those of heroLine.
 function countMarkup(line, now, soon) {

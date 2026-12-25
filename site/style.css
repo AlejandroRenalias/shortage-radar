@@ -715,9 +715,8 @@ html[data-page="shortages"] .group-now span{color:var(--red)}
 html[data-page="shortages"] .group-soon span{color:var(--soon)}
 html:is([data-page="shortages"],[data-page="professionals"]) .cell-med{font-weight:400;overflow-wrap:anywhere}
 html:is([data-page="shortages"],[data-page="professionals"]) .row-name{font-family:var(--head);font-size:20px;font-weight:700;line-height:1.35}
-html:is([data-page="shortages"],[data-page="professionals"]) :is(.row-spec,.row-kind){display:block}
+html:is([data-page="shortages"],[data-page="professionals"]) :is(.row-spec,.row-form,.row-kind){display:block}
 html:is([data-page="shortages"],[data-page="professionals"]) .row-spec>span:not(:last-child)::after{content:","}
-html:is([data-page="shortages"],[data-page="professionals"]) .row-kind>span:not(:last-child)::after{content:"."}
 html:is([data-page="shortages"],[data-page="professionals"]) :is(.row-kind,.cell-date small){color:var(--muted);font-size:16px}
 html:is([data-page="shortages"],[data-page="professionals"]) .row-group{display:inline-block;padding-block:var(--s1);font-size:16px}
 html:is([data-page="shortages"],[data-page="professionals"]) .cell-date .cell-v{font-size:18px}
@@ -749,7 +748,7 @@ html[data-page="shortages"] .crit-count{white-space:nowrap}
 html[data-page="shortages"] .crit-packages{padding:0 0 var(--gap-4)}
 /* Packages that are no longer on the list: plain rows */
 html[data-page="shortages"] .pkg{display:block;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:var(--gap-3) 0;overflow:visible;background:none}
-html[data-page="shortages"] .pkg :is(.pkg-tab,.pkg-main,.pkg-name,.pkg-spec){padding:0;margin:0}
+html[data-page="shortages"] .pkg :is(.pkg-tab,.pkg-main,.pkg-name,.pkg-spec,.row-form){padding:0;margin:0}
 html[data-page="shortages"] .pkg-tab{font-size:16px;font-weight:700;color:var(--ok)}
 html[data-page="shortages"] .pkg :is(.pkg-tab .uicon,.pkg-icon){display:none}
 html[data-page="shortages"] .pkg-main{display:block}
