@@ -291,10 +291,34 @@ test('the home page tells both that search by illness does not work and that the
   assert.match(html, /Name search is limited now[\s\S]*Purevax RCPCh/);
 });
 
+test('without the name index the home page says that the list is loading while the words load, and then shows the group', async () => {
+  for (const [query, before, after] of [['migraine', /Other migraine preparations/, /Migraine medicines/], ['pain', /We could not check this name now/, /Pain medicines/]]) {
+    let open;
+    const page = await homePage({words: new Promise(resolve => { open = () => resolve(HOME.words()); })});
+    page.files['names.json'] = null;
+    const {html, loading} = await page.type(query);
+    assert.ok(html.startsWith(HOME_LOADING.en) && !loading, query);
+    assert.match(html, /Name search is limited now/);
+    assert.match(html, before);
+    open();
+    const read = (await page.shown()).html;
+    assert.match(read, /^<section class="pt-group"/);
+    assert.match(read, after);
+  }
+});
+
 test('every search of the home page has the note when the words failed: a name that is not found, a package number and an ATC code', async () => {
   for (const lang of ['fi', 'en']) for (const query of ['zzzzzz', '036935', 'N02CC99', 'famvir', 'buranna']) {
     const {html} = await (await homePage({lang, words: null})).type(query), {html: read} = await (await homePage({lang})).type(query);
     assert.equal(html, HOME_NOTE[lang] + read, query);
+  }
+});
+
+test('a package number has its answer while the words load, without a word about them', async () => {
+  for (const lang of ['fi', 'en']) for (const query of ['036935', '600002']) {
+    const {html, loading} = await (await homePage({lang, words: new Promise(() => {})})).type(query);
+    assert.equal(html, (await (await homePage({lang})).type(query)).html, query);
+    assert.ok(html && !loading, query);
   }
 });
 
