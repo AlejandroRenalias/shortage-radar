@@ -57,8 +57,8 @@ const NOTE = 'Not on the list does not mean that a pharmacy has it.';
 test('a name is added with the Add button and stays as a box: a square for each package and how many are on the list', async () => {
   const page = await home();
   assert.equal(page.get('pt-boxes').hidden, true);
-  assert.deepEqual(shown(await page.add('Estradot')), [['Estradot', '01', 'on', '1 of 2 on the list']]);
-  assert.deepEqual(shown(await page.add('concerta')), [['Concerta', '00', 'off', 'Not on the list'], ['Estradot', '01', 'on', '1 of 2 on the list']]);
+  assert.deepEqual(shown(await page.add('Estradot')), [['Estradot Transdermal patch', '01', 'on', '1 of 2 on the list']]);
+  assert.deepEqual(shown(await page.add('concerta')), [['Concerta Prolonged-release tablet', '00', 'off', 'Not on the list'], ['Estradot Transdermal patch', '01', 'on', '1 of 2 on the list']]);
   assert.deepEqual(page.saved(), ['N06BA04|Concerta|', 'G03CA03|Estradot|']);
   assert.equal(page.get('pt-boxes').hidden, false);
   // The field is empty for the next name, the answer is gone, and the name is said to a screen reader.
@@ -85,7 +85,7 @@ test('no request tells which names were added', async () => {
 
 test('a typed name is answered with its box before it is added, with a line for each strength', async () => {
   const page = await home(), html = await page.type('Estradot');
-  assert.deepEqual(shown(html), [['Estradot', '01', 'on', '1 of 2 on the list']]);
+  assert.deepEqual(shown(html), [['Estradot Transdermal patch', '01', 'on', '1 of 2 on the list']]);
   assert.match(text(html), /25 microg\/24 hours 0 of 1 on the list 50 microg\/24 hours 1 of 1 on the list Estimated end: 1 Feb 2027/);
   assert.match(html, /data-bx-add="G03CA03\|estradot\|"/);
   assert.ok(html.includes(NOTE));
@@ -97,34 +97,34 @@ test('a typed name is answered with its box before it is added, with a line for 
 
 test('a link with a name answers it and saves nothing', async () => {
   const page = await home({search: '?q=Estradot'});
-  assert.deepEqual(shown(page.get('pt-results').innerHTML), [['Estradot', '01', 'on', '1 of 2 on the list']]);
+  assert.deepEqual(shown(page.get('pt-results').innerHTML), [['Estradot Transdermal patch', '01', 'on', '1 of 2 on the list']]);
   assert.equal(page.saved(), undefined);
 });
 
 test('with a typed strength the box has that strength only', async () => {
   const page = await home();
-  assert.deepEqual(shown(await page.add('estradot 50')), [['Estradot 50 microg/24 hours', '1', 'on', 'On the list']]);
-  assert.deepEqual(shown(await page.add('concerta 18 mg')).slice(0, 1), [['Concerta 18 mg', '0', 'off', 'Not on the list']]);
+  assert.deepEqual(shown(await page.add('estradot 50')), [['Estradot 50 microg/24 hours, Transdermal patch', '1', 'on', 'On the list']]);
+  assert.deepEqual(shown(await page.add('concerta 18 mg')).slice(0, 1), [['Concerta 18 mg, Prolonged-release tablet', '0', 'off', 'Not on the list']]);
   assert.deepEqual(page.saved(), ['N06BA04|Concerta|18 mg', 'G03CA03|Estradot|50 mikrog/24 h']);
 });
 
 test('a name also holds the longer names that begin with it, and never another name', async () => {
   const page = await home();
-  assert.deepEqual(shown(await page.add('marevan')), [['Marevan', '000', 'off', 'Not on the list']]);
-  assert.deepEqual(shown(await page.add('marevan forte')).slice(0, 1), [['Marevan Forte', '0', 'off', 'Not on the list']]);
+  assert.deepEqual(shown(await page.add('marevan')), [['Marevan Tablet', '000', 'off', 'Not on the list']]);
+  assert.deepEqual(shown(await page.add('marevan forte')).slice(0, 1), [['Marevan Forte Tablet', '0', 'off', 'Not on the list']]);
   vm.runInContext('this.has = nameStarts', page.env);
   for (const [name, head, expected] of [['Marevan Forte', 'Marevan', true], ['Marevan', 'Marevan Forte', false], ['Buranagel', 'Burana', false], ['Burana-C', 'Burana', true], ['Ibuprofen Orion', 'ibuprofen', true]]) assert.equal(Boolean(page.env.has(name, head)), expected, `${name} / ${head}`);
 });
 
 test('a substance is a box too, and its packages that start later or leave the market are told apart from those on the list', async () => {
   const page = await home();
-  assert.deepEqual(shown(await page.add('estradiol')), [['Estradiol', '012', 'on', '2 of 3 on the list']]);
-  assert.deepEqual(shown(await page.add('estrofem')).slice(0, 1), [['Estrofem', '2', 'soon', 'Shortage coming']]);
+  assert.deepEqual(shown(await page.add('estradiol')), [['Estradiol 2 forms', '012', 'on', '2 of 3 on the list']]);
+  assert.deepEqual(shown(await page.add('estrofem')).slice(0, 1), [['Estrofem Tablet', '2', 'soon', 'Shortage coming']]);
   const [[name, squares, color, words]] = shown(await page.add('thyroxin'));
-  assert.deepEqual([name, squares, color], ['Thyroxin', '00', 'go']);
+  assert.deepEqual([name, squares, color], ['Thyroxin Tablet', '00', 'go']);
   assert.match(words, /^leaves the market 31 Jan/, 'the date on which the last package leaves');
   await page.tap('pt-boxes', {bxOpen: 'G03CA03||'});
-  assert.match(text(page.get('pt-boxes').innerHTML), /1 mg 1 of 1 on the list Tablet Reported start: 5 Jan 2027/);
+  assert.match(text(page.get('pt-boxes').innerHTML), /1 mg , Tablet 1 of 1 on the list Tablet Reported start: 5 Jan 2027/);
   assert.ok(text(page.get('pt-boxes').innerHTML).includes(vm.runInContext('copy.en.sbUnclear(2)', page.env)), 'the packages with unclear register data are named');
 });
 
@@ -132,7 +132,7 @@ test('several names: the visitor chooses, and nothing is added by guess', async 
   const page = await home();
   await page.add('est');
   const html = page.get('pt-results').innerHTML;
-  assert.deepEqual(shown(html).map(x => x[0]), ['Estradot', 'Estrofem']);
+  assert.deepEqual(shown(html).map(x => x[0]), ['Estradot Transdermal patch', 'Estrofem Tablet']);
   assert.ok(html.includes('Tap your medicine, then “Add”.'));
   assert.equal(page.saved(), undefined);
 });
@@ -153,7 +153,7 @@ test('a substance with several pages has a box for each, with what tells them ap
   const page = await home({files});
   await page.add('diclofenac');
   assert.equal(page.saved(), undefined);
-  assert.deepEqual(shown(page.get('pt-results').innerHTML), [['Diclofenac Cream', '000', 'off', 'Not on the list'], ['Diclofenac Tablet and others', '00', 'off', 'Not on the list'], ['Diclofenac Dropmed', '1', 'on', 'On the list']]);
+  assert.deepEqual(shown(page.get('pt-results').innerHTML), [['Diclofenac Cream', '000', 'off', 'Not on the list'], ['Diclofenac Tablet and others', '00', 'off', 'Not on the list'], ['Diclofenac Dropmed, Cream', '1', 'on', 'On the list']]);
   await page.tap('pt-results', {bxAdd: 'M02AA15||'});
   assert.deepEqual(shown(page.get('pt-boxes').innerHTML), [['Diclofenac Cream', '000', 'off', 'Not on the list']], 'the saved box also says which one it is');
 });
@@ -172,7 +172,7 @@ test('Add never saves a medicine with another name than the typed one', async ()
     const page = await home({files});
     await page.add(typed);
     assert.equal(page.saved(), undefined, typed);
-    assert.deepEqual(shown(page.get('pt-results').innerHTML).map(x => x[0]), [box], typed);
+    assert.deepEqual(shown(page.get('pt-results').innerHTML).map(x => x[0]), [`${box} Tablet`], typed);
     assert.ok(page.get('pt-results').innerHTML.includes('Tap your medicine, then “Add”.'), typed);
   }
   // The beginning of the only name is enough.
@@ -185,14 +185,14 @@ test('a strength that several packages begin with is a choice, and each has its 
   const page = await home({files: withPages({A10BD11: ['linagliptiini ja metformiini', 'linagliptin and metformin', '', 0, {}, [['Twomed', 1, '2.5 mg / 850 mg', '0'], ['Twomed', 1, '2.5 mg / 1000 mg', '0']], []]})});
   await page.add('twomed 2.5');
   assert.equal(page.saved(), undefined);
-  assert.deepEqual(shown(page.get('pt-results').innerHTML).map(x => x[0]), ['Twomed 2.5 mg / 850 mg', 'Twomed 2.5 mg / 1000 mg']);
+  assert.deepEqual(shown(page.get('pt-results').innerHTML).map(x => x[0]), ['Twomed 2.5 mg / 850 mg, Tablet', 'Twomed 2.5 mg / 1000 mg, Tablet']);
 });
 
 test('a word inside the name of a substance offers that substance, and Add asks', async () => {
   const page = await home({files: withPages({H03AA01: ['levotyroksiininatrium', 'levothyroxine', '', 0, {}, [['Thyroxin', 1, '100 mikrog', '00'], ['Other', 1, '100 mikrog', '0']], []]})});
   await page.add('tyroksiini');
   assert.equal(page.saved(), undefined);
-  assert.equal(shown(page.get('pt-results').innerHTML)[0][0], 'Levothyroxine');
+  assert.equal(shown(page.get('pt-results').innerHTML)[0][0], 'Levothyroxine Tablet');
   // The trade name itself is not replaced by the substance that has the same letters.
   await page.add('thyroxin');
   assert.deepEqual(page.saved(), ['H03AA01|Thyroxin|']);
@@ -275,7 +275,7 @@ test('long Finnish substance names can break between syllables; trade names and 
 
 test('people come before animals, and an animal medicine cannot be added', async () => {
   const page = await home(), html = await page.type('amoxicillin');
-  assert.deepEqual(shown(html).map(x => x[0]), ['Amoxicillin']);
+  assert.deepEqual(shown(html).map(x => x[0]), ['Amoxicillin Tablet']);
   assert.ok(html.indexOf('Synulox') > html.indexOf('</ul>'), 'the animal medicine is after the boxes');
   assert.match(html, /<details[^>]*><summary>Other names \(1\)<\/summary>/);
   await page.add('synulox');
@@ -295,7 +295,7 @@ test('a name that is not on the market is not added and keeps its own answer', a
 
 test('a package number adds the name and strength of that package', async () => {
   const page = await home();
-  assert.deepEqual(shown(await page.add('200002')), [['Estradot 50 microg/24 hours', '1', 'on', 'On the list']]);
+  assert.deepEqual(shown(await page.add('200002')), [['Estradot 50 microg/24 hours, Transdermal patch', '1', 'on', 'On the list']]);
   // The file of a package can write the strength in another way (1500 mg, 1.5 g): its box is of the name.
   const env = page.env;
   assert.equal(vm.runInContext(`JSON.stringify(bxForPackage({atc: 'B01AA03', name: 'Marevan', strength: '0.003 g'}))`, env), JSON.stringify({atc: 'B01AA03', name: 'Marevan', strength: ''}));
@@ -339,7 +339,7 @@ test('storage that is blocked or full: the answer is there, nothing is saved and
 test('saved text that is not a list of names shows no box; entries that do not fit are left out', async () => {
   for (const saved of ['{', '[]', '{"v":2,"items":[]}', 'null']) assert.equal((await home({saved})).get('pt-boxes').hidden, true, saved);
   const page = await home({saved: JSON.stringify({v: 1, items: [null, {atc: '../x', name: 'a', strength: ''}, {atc: 'N06BA04', name: 5, strength: ''}, {atc: 'N06BA04', name: 'Concerta', strength: ''}, {atc: 'N06BA04', name: 'concerta', strength: ''}]})});
-  assert.deepEqual(shown(page.get('pt-boxes').innerHTML), [['Concerta', '00', 'off', 'Not on the list']]);
+  assert.deepEqual(shown(page.get('pt-boxes').innerHTML), [['Concerta Prolonged-release tablet', '00', 'off', 'Not on the list']]);
 });
 
 test('a saved name that has no package now says so, and does not say "not on the list"', async () => {
@@ -375,7 +375,7 @@ test('a search does not wait for a slow boxes.json longer than 3 seconds, and sh
   assert.match(page.get('pt-results').innerHTML, /Fimea lists a shortage\./);
   assert.equal(page.get('loading').hidden, true);
   release(); await page.settle();
-  assert.deepEqual(shown(page.get('pt-results').innerHTML), [['Estradot', '01', 'on', '1 of 2 on the list']]);
+  assert.deepEqual(shown(page.get('pt-results').innerHTML), [['Estradot Transdermal patch', '01', 'on', '1 of 2 on the list']]);
 });
 
 test('a saved substance keeps its name when boxes.json does not load', async () => {
@@ -388,7 +388,7 @@ test('a saved substance keeps its name when boxes.json does not load', async () 
 
 test('a name that the register gives to a listed package in two ways is not said to be off the list', async () => {
   const page = await home({files: {'boxes.json': boxes({unresolved: [{name: 'Marevan', strength: '3 mg'}]})}, saved: [{atc: 'B01AA03', name: 'Marevan', strength: ''}]});
-  assert.deepEqual(shown(page.get('pt-boxes').innerHTML), [['Marevan', '000', 'unknown', 'Could not check now']]);
+  assert.deepEqual(shown(page.get('pt-boxes').innerHTML), [['Marevan Tablet', '000', 'unknown', 'Could not check now']]);
 });
 
 test('Add before the files are here adds the name when they come; typing on cancels it', async () => {
@@ -440,7 +440,7 @@ test('another tab changes the list: the boxes follow', async () => {
   const page = await home();
   page.map.set(KEY, JSON.stringify({v: 1, items: [{atc: 'B01AA03', name: 'Marevan', strength: ''}]}));
   page.fireWindow('storage', {key: KEY}); await page.settle();
-  assert.deepEqual(shown(page.get('pt-boxes').innerHTML), [['Marevan', '000', 'off', 'Not on the list']]);
+  assert.deepEqual(shown(page.get('pt-boxes').innerHTML), [['Marevan Tablet', '000', 'off', 'Not on the list']]);
 });
 
 test('hostile text in the file, in the saved list and in the notices is shown as text', async () => {
@@ -459,9 +459,171 @@ test('hostile text in the file, in the saved list and in the notices is shown as
 
 test('the texts are in Finnish too', async () => {
   const page = await home({lang: 'fi'});
-  assert.deepEqual(shown(await page.add('Estradot')), [['Estradot', '01', 'on', '1/2 listalla']]);
-  assert.deepEqual(shown(await page.add('varfariini')).slice(0, 1), [['Varfariini', '000', 'off', 'Ei listalla']]);
+  assert.deepEqual(shown(await page.add('Estradot')), [['Estradot Laastari', '01', 'on', '1/2 listalla']]);
+  assert.deepEqual(shown(await page.add('varfariini')).slice(0, 1), [['Varfariini Tabletti', '000', 'off', 'Ei listalla']]);
   assert.match(page.get('pt-boxes').innerHTML, /Tallennettu vain tälle laitteelle\./);
+});
+
+// ---- one name and strength in several forms: the box says so, and a typed form leads to the packages of that form only
+
+const KETIPINOR = {...FILES(), 'boxes.json': boxes({forms: [['depottabletti', 'Prolonged-release tablet'], ['tabletti, kalvopäällysteinen', 'Film-coated tablet'], ['', '']], pages: {
+  N05AH04: ['ketiapiini', 'Quetiapine', '', 0, {}, [['Ketipinor', 0, '200 mg', '1', ['386574']], ['Ketipinor', 1, '200 mg', '0'], ['Ketipinor', 1, '25 mg', '00'], ['Seroquel Prolong', 0, '200 mg', '0']], []],
+  B02BD06: ['tekijä', 'Factor', '', 0, {}, [['Haemate', 2, '500 IU', '0']], []]}}),
+  'current.json': {...meta, events: [notice('386574', 'Ketipinor', '200 mg', 'N05AH04', {substances: 'Quetiapine', substance_fi: 'ketiapiini', form: 'depottabletti'})], source_metadata: {}},
+  'names.json': {...meta, names: ['Ketipinor|25 mg|200 mg', 'Seroquel Prolong|200 mg', 'Haemate|500 IU'], substances: ['Quetiapine', 'ketiapiini'], codes: ['N05AH04', 'B02BD06'], name_pages: [0, 0, 1], substance_pages: [0, 0]},
+  'words.json': {v: 2, not_names: [], ...meta, medicines: [], groups: []}};
+const ket = more => home({files: KETIPINOR, ...more}), KET200 = {atc: 'N05AH04', name: 'Ketipinor', strength: '200 mg'}, softless = html => html.replace(/\u00ad/g, '').replace(/\u00a0/g, ' ');
+const hashOf = html => [...html.matchAll(/<li><a href="([^"]*)"/g)].map(m => Object.fromEntries(new URLSearchParams(m[1].replace(/&amp;/g, '&').split('#')[1])));
+const IN = {
+  en: {two: '2 forms', depot: 'Prolonged-release tablet', film: 'Film-coated tablet', unknown: 'Form not known', on: 'On the list', off: 'Not on the list', half: '1 of 2 on the list', add: 'Add', remove: 'Remove', typed: ['Ketipinor 200 mg prolonged-release tablet', 'ketipinor prolonged-release 200 mg', 'Ketipinor 200 mg depottabletti'], other: ['ketipinor 200 mg film-coated tablet', 'Ketipinor 200 mg, Film-coated tablet'], both: 'ketipinor 200 mg tablets', none: 'ketipinor 200 mg capsule', mean: 'Did you mean'},
+  fi: {two: '2 lääkemuotoa', depot: 'Depottabletti', film: 'Tabletti, kalvopäällysteinen', unknown: 'Lääkemuoto ei tiedossa', on: 'Listalla', off: 'Ei listalla', half: '1/2 listalla', add: 'Lisää', remove: 'Poista', typed: ['Ketipinor 200 mg depottabletti', 'ketipinor depottabletit 200 mg', 'Ketipinor 200 mg prolonged-release tablet'], other: ['ketipinor 200 mg kalvopäällysteinen', 'Ketipinor 200 mg, Tabletti, kalvopäällysteinen'], both: 'ketipinor 200 mg tabletti', none: 'ketipinor 200 mg kapseli', mean: 'Tarkoititko'}};
+
+for (const lang of ['en', 'fi']) {
+  const w = IN[lang];
+  test(`a box says its form, or how many forms it covers, also to a screen reader (${lang})`, async () => {
+    const page = await ket({lang, saved: [KET200, {atc: 'N05AH04', name: 'Ketipinor', strength: '25 mg'}, {atc: 'N05AH04', name: '', strength: ''}, {atc: 'B02BD06', name: 'Haemate', strength: ''}]});
+    assert.deepEqual(shown(softless(page.get('pt-boxes').innerHTML)).map(x => x[0]), [`Ketipinor 200 mg, ${w.two}`, `Ketipinor 25 mg, ${w.film}`, `${lang === 'fi' ? 'Ketiapiini' : 'Quetiapine'} ${w.two}`, `Haemate ${w.unknown}`]);
+    await page.tap('pt-boxes', {bxOpen: 'N05AH04|ketipinor|200mg'}, 'pt-mine-0');
+    const html = softless(page.get('pt-boxes').innerHTML), sheet = html.slice(html.indexOf('bx-sheet'), html.indexOf('my-acts'));
+    assert.ok(html.includes(`aria-label="${w.remove}: Ketipinor, 200 mg, ${w.two}"`), html);
+    // A line for each form, and each opens its own.
+    assert.ok(text('<x ' + sheet).includes(w.depot) && text('<x ' + sheet).includes(w.film));
+    assert.deepEqual(hashOf(sheet).map(x => [x.name, x.strength, x.form]), [['Ketipinor', '200 mg', 'prolonged-release tablet'], ['Ketipinor', '200 mg', 'film-coated tablet']]);
+    // The name of a link is the strength and the form: two links with the same name would go to different places.
+    assert.deepEqual([...sheet.matchAll(/<li><a [^>]*>([\s\S]*?)<\/a>/g)].map(m => text(m[1])), [`200 mg , ${w.depot}`, `200 mg , ${w.film}`]);
+  });
+
+  test(`a typed form finds the packages of that form, and the box is of that form when it is added (${lang})`, async () => {
+    for (const typed of w.typed) {
+      const page = await ket({lang}), html = softless(await page.type(typed));
+      assert.deepEqual(shown(html), [[`Ketipinor 200 mg, ${w.depot}`, '1', 'on', w.on]], typed);
+      assert.deepEqual(hashOf(html).map(x => [x.name, x.strength, x.form]), [['Ketipinor', '200 mg', 'prolonged-release tablet']], typed);
+      assert.ok(html.includes(`aria-label="${w.add}: Ketipinor, 200 mg, ${w.depot}"`), typed);
+      await page.add(typed);
+      assert.deepEqual(JSON.parse(page.map.get(KEY)).items, [{...KET200, form: ['depottabletti', 'Prolonged-release tablet']}], typed);
+      assert.ok(page.get('pt-said').textContent.includes(w.depot) && page.get('pt-said').textContent.includes('200'), page.get('pt-said').textContent);
+      assert.deepEqual(shown(softless(page.get('pt-boxes').innerHTML)), [[`Ketipinor 200 mg, ${w.depot}`, '1', 'on', w.on]]);
+    }
+    for (const typed of w.other) assert.deepEqual(shown(softless(await (await ket({lang})).type(typed))), [[`Ketipinor 200 mg, ${w.film}`, '0', 'off', w.off]], typed);
+    // The word for the form without a strength, and with the name of the substance.
+    assert.deepEqual(shown(softless(await (await ket({lang})).type(`ketipinor ${w.depot}`))).map(x => x[0]), [`Ketipinor ${w.depot}`]);
+    assert.deepEqual(shown(softless(await (await ket({lang})).type(`${lang === 'fi' ? 'ketiapiini' : 'quetiapine'} 200 mg ${w.depot}`))).map(x => x.slice(0, 2)).slice(0, 1), [[`${lang === 'fi' ? 'Ketiapiini' : 'Quetiapine'} 200 mg, ${w.depot}`, '10']]);
+  });
+
+  test(`a word that fits several forms gives a box for each, and nothing is added without a choice (${lang})`, async () => {
+    const page = await ket({lang}), html = softless(await page.type(w.both));
+    // The form that begins with the word is first ("tabletti" is also in "depottabletti").
+    assert.deepEqual(shown(html).map(x => x[0]), [`Ketipinor 200 mg, ${w.film}`, `Ketipinor 200 mg, ${w.depot}`]);
+    await page.add(w.both); assert.equal(page.saved(), undefined);
+    // A form that the medicine does not have is not answered with another one.
+    const none = await (await ket({lang})).type(w.none); assert.deepEqual(shown(none), []); assert.ok(none.includes(w.mean) && none.includes('Ketipinor'), none);
+  });
+
+  test(`without the boxes a typed form still finds only the notices of that form (${lang})`, async () => {
+    const files = {...KETIPINOR, 'boxes.json': undefined}, html = await (await home({files, lang})).type(w.typed[0]);
+    assert.match(html, /href="medicine\.html\?vnr=386574"/);
+    assert.doesNotMatch(await (await home({files, lang})).type(w.other[0]), /vnr=386574/);
+  });
+
+  test(`a package number adds the box of its own form (${lang})`, async () => {
+    const page = await ket({lang}), html = softless(await page.add('386574'));
+    assert.deepEqual(shown(html), [[`Ketipinor 200 mg, ${w.depot}`, '1', 'on', w.on]]);
+    // One that was never on the list has its form in its own file. Without a known form the box has every form of the name and strength.
+    for (const [forms, box] of [[{'180996': ['tabletti, kalvopäällysteinen', 'Film-coated tablet']}, w.film], [{'180996': ['', '', 1]}, w.two], [undefined, w.two]]) {
+      const files = {...KETIPINOR, 'p/96.json': {v: 1, ...meta, events: [], groups: {}, packs: {'180996': ['Ketipinor', '200 mg', '100 tablets', '100 tablettia', 'N05AH04', '', 0, '']}, forms}};
+      const other = await home({files, lang}); await other.type('180996'); await other.settle();
+      assert.equal(shown(softless(await other.add('180996')))[0][0], `Ketipinor 200 mg, ${box}`);
+    }
+  });
+}
+
+test('what is added keeps the form apart, and boxes that were saved before are as they were', async () => {
+  // The text as it is on a device from before the forms were shown.
+  const before = '{"v":1,"items":[{"atc":"N05AH04","name":"Ketipinor","strength":"200 mg"},{"atc":"N05AH04","name":"","strength":"","title":["ketiapiini","Quetiapine"]}]}', page = await ket({saved: before});
+  assert.equal(page.map.get(KEY), before);
+  assert.deepEqual(shown(page.get('pt-boxes').innerHTML), [['Ketipinor 200 mg, 2 forms', '10', 'on', '1 of 2 on the list'], ['Quetiapine 2 forms', '10000', 'on', '1 of 5 on the list']]);
+  await page.add('Ketipinor 200 mg prolonged-release tablet');
+  assert.deepEqual(JSON.parse(page.map.get(KEY)).items, [{...KET200, form: ['depottabletti', 'Prolonged-release tablet']}, ...JSON.parse(before).items]);
+  // Taking one of them away leaves the other.
+  await page.tap('pt-boxes', {bxRemove: 'N05AH04|ketipinor|200mg|depottabletti'});
+  assert.deepEqual(JSON.parse(page.map.get(KEY)).items, JSON.parse(before).items);
+});
+
+test('a word of the name that is also in the name of a form stays with the name, and a form with a slash is read', async () => {
+  const forms = [['injektio-/infuusioneste, liuos', 'Solution for injection/infusion'], ['injektioneste, liuos, esitäytetty kynä', 'Solution for injection in pre-filled pen'], ['lääkelaastari', 'Medicated plaster'], ['kapseli, pehmeä', 'Soft capsule'], ['geeli', 'Gel'], ['tabletti, kalvopäällysteinen + tabletti', '']];
+  const files = {...KETIPINOR, 'boxes.json': boxes({forms, pages: {N04BC07: ['apomorfiini', 'Apomorphine', '', 0, {}, [['Apogo Pen', 0, '10 mg/ml', '0'], ['Apogo Pen', 1, '10 mg/ml', '0']], []], G04CB02: ['dutasteridi', 'Dutasteride', '', 0, {}, [['Dutasteride Medical', 3, '0.5 mg', '0']], []], M02AA13: ['ibuprofeeni', 'Ibuprofen', '', 0, {}, [['Buranagel', 4, '50 mg/g', '0']], []], N03AX25: ['kenobamaatti', 'Cenobamate', '', 0, {}, [['Ontozry', 5, '25 mg + 12.5 mg', '0']], []]}}),
+    'names.json': {...meta, names: ['Apogo Pen|10 mg/ml', 'Dutasteride Medical|0.5 mg', 'Buranagel|50 mg/g', 'Ontozry|25 mg + 12.5 mg'], substances: [], codes: ['N04BC07', 'G04CB02', 'M02AA13', 'N03AX25'], name_pages: [0, 1, 2, 3], substance_pages: []}};
+  for (const [lang, typed, box] of [['fi', 'Apogo Pen 10 mg/ml Injektio-/infuusioneste, liuos', 'Apogo Pen 10 mg/ml, Injektio-/infuusioneste, liuos'], ['en', 'Apogo Pen 10 mg/ml Solution for injection/infusion', 'Apogo Pen 10 mg/ml, Solution for injection/infusion'], ['en', 'Buranagel 50 mg/g Gel', 'Buranagel 50 mg/g, Gel'],
+    ['fi', 'Ontozry 25 mg + 12,5 mg Tabletti, kalvopäällysteinen + tabletti', 'Ontozry 25 mg + 12,5 mg, Tabletti, kalvopäällysteinen + tabletti'],
+    ['en', 'apogo pen 10 mg/ml solution for injection in pre-filled pen', 'Apogo Pen 10 mg/ml, Solution for injection in pre-filled pen'], ['en', 'Dutasteride Medical 0.5 mg Soft capsule', 'Dutasteride Medical 0.5 mg, Soft capsule'], ['fi', 'dutasteride medical 0,5 mg kapseli, pehmeä', 'Dutasteride Medical 0,5 mg, Kapseli, pehmeä']])
+    assert.deepEqual(shown(softless(await (await home({files, lang})).type(typed))).map(x => x[0]).slice(0, 1), [box], typed);
+});
+
+const COMPOUND = (() => {
+  const forms = [['oraaliliuos', 'Oral solution'], ['kapseli, kova', 'Hard capsule'], ['enterokapseli, kova', 'Gastro-resistant hard capsule'], ['jauhe oraalisuspensiota varten', 'Powder for oral suspension'], ['tabletti', 'Tablet'], ['depottabletti', 'Prolonged-release tablet']];
+  return {...KETIPINOR, 'boxes.json': boxes({forms, pages: {N02AA05: ['oksikodoni', 'Oxycodone', '', 0, {}, [['Oxynorm', 0, '10 mg/ml', '0'], ['Oxynorm', 1, '5 mg', '0'], ['Oxynorm', 5, '5 mg', '0']], []], N06AX21: ['duloksetiini', 'Duloxetine', '', 0, {}, [['Loxentia', 2, '30 mg', '0']], []],
+    J01CA04: ['amoksisilliini', 'Amoxicillin', '', 0, {}, [['Amorion', 3, '50 mg/ml', '0'], ['Amorion', 4, '500 mg', '0']], []]}}),
+  'names.json': {...meta, names: ['Oxynorm|10 mg/ml|5 mg', 'Loxentia|30 mg', 'Amorion|50 mg/ml|500 mg'], substances: ['Oxycodone', 'oksikodoni', 'Duloxetine', 'duloksetiini'], codes: ['N02AA05', 'N06AX21', 'J01CA04'], name_pages: [0, 1, 2], substance_pages: [0, 0, 1, 1]}};
+})();
+for (const lang of ['en', 'fi']) test(`a compound word for a form is not answered with another form that begins the same way (${lang})`, async () => {
+  const other = {en: ['Oral solution', 'Powder for oral suspension', 'Prolonged-release tablet'], fi: ['Oraaliliuos', 'Jauhe oraalisuspensiota varten', 'Depottabletti']}[lang];
+  for (const typed of ['oksikodoni oraalisuspensio', 'Oxynorm oraalisuspensio', 'duloksetiini enterotabletti', 'Loxentia 30 mg enterotabletti', 'Amorion oraaliliuos']) {
+    const page = await home({files: COMPOUND, lang}); assert.deepEqual(shown(await page.type(typed)), [], typed);
+    await page.add(typed); assert.equal(page.saved(), undefined, typed);
+  }
+  // The form itself, in other cases too, and a powder for the suspension that was typed.
+  for (const [typed, box] of [['oxynorm oraaliliuosta', `Oxynorm ${other[0]}`], ['Amorion oraalisuspensio', `Amorion ${other[1]}`], ['Oxynorm depottabletteja', `Oxynorm ${other[2]}`]]) {
+    const page = await home({files: COMPOUND, lang}); assert.deepEqual(shown(softless(await page.type(typed))).map(x => x[0]), [box], typed);
+  }
+  // A word that is only a part of the word for the only form ("tabletti", a prolonged-release tablet) is answered, and added only by a choice.
+  for (const [typed, saved] of [['Oxynorm 5 mg depottabletti', 1], ['Oxynorm 5 mg kapseli', 1], ['Amorion 500 mg tabletti', 1]]) {
+    const page = await home({files: COMPOUND, lang}); await page.add(typed); assert.equal((page.saved() || []).length, saved, typed);
+  }
+  const files = {...COMPOUND, 'boxes.json': {...COMPOUND['boxes.json'], pages: {...COMPOUND['boxes.json'].pages, N02AA05: ['oksikodoni', 'Oxycodone', '', 0, {}, [['Oxynorm', 0, '10 mg/ml', '0'], ['Oxynorm', 5, '5 mg', '0']], []]}}};
+  const page = await home({files, lang}); assert.deepEqual(shown(softless(await page.type('Oxynorm tabletti'))).map(x => x[0]), [`Oxynorm ${other[2]}`]);
+  await page.add('Oxynorm tabletti'); assert.equal(page.saved(), undefined);
+});
+
+for (const lang of ['en', 'fi']) test(`a box of one form also counts the packages whose form is not known (${lang})`, async () => {
+  // The register gives the form of a listed package in two ways: the box does not say "Not on the list" without it.
+  const w = IN[lang], forms = KETIPINOR['boxes.json'].forms, files = {...KETIPINOR, 'boxes.json': {...KETIPINOR['boxes.json'], pages: {N05AH04: ['ketiapiini', 'Quetiapine', '', 0, {}, [['Ketipinor', 0, '200 mg', '0'], ['Ketipinor', 1, '200 mg', '0'], ['Ketipinor', 2, '200 mg', '1', ['386574']]], []]}}};
+  assert.deepEqual(forms[2], ['', '']);
+  const page = await home({files, lang}), html = softless(await page.type(w.typed[0]));
+  assert.deepEqual(shown(html), [[`Ketipinor 200 mg, ${w.depot}`, '01', 'on', w.half]]);
+  const lines = [...html.matchAll(/<li><a [\s\S]*?<\/li>/g)].map(m => text(m[0]));
+  assert.equal(lines.length, 2); assert.ok(lines.some(x => x.includes(w.unknown)), lines.join('\n'));
+  // Without a form the box says that one of them is not known: it can be one of the others.
+  const all = await home({files, lang, saved: [KET200]});
+  assert.deepEqual(shown(softless(all.get('pt-boxes').innerHTML)).map(x => x[0]), [`Ketipinor 200 mg, ${w.two}, ${w.unknown}`]);
+});
+
+for (const lang of ['en', 'fi']) test(`a saved box keeps its packages when the English name of its form is new or another one (${lang})`, async () => {
+  const w = IN[lang], now = KETIPINOR['boxes.json'].forms;
+  for (const [saved, forms] of [[['depottabletti', 'Prolonged-release tablet'], [['depottabletti', 'Extended-release tablet'], ...now.slice(1)]], [['depottabletti', ''], now], [['depottabletti', 'Prolonged-release tablet'], [['depottabletti', ''], ...now.slice(1)]]]) {
+    const page = await home({files: {...KETIPINOR, 'boxes.json': {...KETIPINOR['boxes.json'], forms}}, lang, saved: [{...KET200, form: saved}]}), name = lang === 'fi' ? w.depot : forms[0][1] || 'Depottabletti';
+    assert.deepEqual(shown(softless(page.get('pt-boxes').innerHTML)), [[`Ketipinor 200 mg, ${name}`, '1', 'on', w.on]]);
+    // It is the same box when it is searched again, so it is not added a second time.
+    await page.add('Ketipinor 200 mg depottabletti'); assert.equal(page.saved().length, 1);
+  }
+});
+
+test('forms with one English name are one line of an open box, with all their packages', async () => {
+  const forms = [['injektio/infuusioneste, liuos', 'Solution for injection/infusion'], ['injektio-/infuusioneste, liuos', 'Solution for injection/infusion'], ['injektioneste, liuos', 'Solution for injection']];
+  const files = {...KETIPINOR, 'boxes.json': boxes({forms, pages: {A04AA01: ['ondansetroni', 'Ondansetron', '', 0, {}, [['Zofran', 0, '2 mg/ml', '00'], ['Zofran', 1, '2 mg/ml', '01', ['200001']], ['Zofran', 2, '2 mg/ml', '0']], []]}})};
+  const page = await home({files, saved: [{atc: 'A04AA01', name: 'Zofran', strength: ''}]}); await page.tap('pt-boxes', {bxOpen: 'A04AA01|zofran|'}, 'pt-mine-0');
+  const lines = [...page.get('pt-boxes').innerHTML.matchAll(/<li><a [\s\S]*?<\/li>/g)].map(m => text(m[0]).replace(/\u00a0/g, ' '));
+  assert.equal(lines.length, 2, lines.join('\n'));
+  assert.match(lines[0], /injection\/infusion.*1 of 4/); assert.match(lines[1], /injection .*0 of 1/);
+});
+
+test('a saved form that is not one is left out, and the box stays', async () => {
+  for (const form of ['x', [], ['a'], [1, 2], ['', ''], {}, ['a'.repeat(400), '']]) {
+    const page = await ket({saved: [{...KET200, form}]});
+    assert.deepEqual(shown(page.get('pt-boxes').innerHTML), [['Ketipinor 200 mg, 2 forms', '10', 'on', '1 of 2 on the list']], JSON.stringify(form));
+  }
+  // The form of a box can leave the market: the box keeps its form and says that it has no package.
+  const gone = await ket({saved: [{...KET200, form: ['kapseli', 'Capsule']}]});
+  assert.deepEqual(shown(gone.get('pt-boxes').innerHTML), [['Ketipinor 200 mg, Capsule', '', 'unknown', 'No packages in the data now']]);
 });
 
 test('in the built file every listed package for people is found by its name, and its box says that it is on the list', {skip: NOT_BUILT && 'the site is not built'}, async () => {

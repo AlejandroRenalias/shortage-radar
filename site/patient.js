@@ -131,6 +131,7 @@ function suggestionsForText(text, rows, entries) {
 // A typed label is exact when each word starts a word of a name or substance and the strength, if typed, is exactly one the entry has (normalizeStrength in lib.js).
 // When it is not (a typing mistake, a word from the middle of another name, a strength that does not exist), the answer is "Did you mean" with near names, and no statement about the typed text.
 // A typed package number (VNR) with no card gets its own answer; `pastFailed` (removed.json did not load) makes it "could not check".
+// Without `near` no near names are looked for.
 // `names` is the name index ({names, substances}); without it (it could not load) a name that is not on the lists is neither "not on the list" nor "not in the register": the card says it could not be checked.
 // Of several names of one substance page ("Aclidinium", "Aclidinium bromide") the typed one, else the shortest. A name without a page stays.
 function onePerPage(found, q) {
@@ -138,7 +139,7 @@ function onePerPage(found, q) {
   for (const x of found) if (x.e.atc && !(rank(best.get(x.e.atc) || x) < rank(x))) best.set(x.e.atc, x);
   return found.filter(x => !x.e.atc || best.get(x.e.atc) === x);
 }
-function answerFor(text, now, past, names, pastFailed = false) {
+function answerFor(text, now, past, names, pastFailed = false, near = true) {
   const q = String(text || '').trim();
   if (!q) return [];
   const parsed = parseLabel(q), listed = new Set(now.map(packageNumber)), ended = latestPast(past, listed), named = typedSubstance(q, names);
@@ -163,7 +164,7 @@ function answerFor(text, now, past, names, pastFailed = false) {
   const items = [...a.map(e => ({state: 'shortage', e})), ...b.map(e => ({state: 'notlisted', e})), ...registered];
   // A package number is looked up in the list and the earlier lists. The name index has no numbers: on a miss the page asks the file of the package (numberRow).
   if (!items.length && vnr) return [{state: pastFailed ? 'vnrunchecked' : 'vnrnotfound'}];
-  if (!items.length) {
+  if (!items.length && near) {
     const labels = suggestionsForText(q, [...now, ...ended], entries);
     if (labels.length) items.push({state: 'suggest', labels});
   }
@@ -294,7 +295,7 @@ const numberPacks = new Map();
 function askNumber(vnr) {
   if (numberPacks.has(vnr)) return;
   numberPacks.set(vnr, undefined);
-  loadFollowViews([vnr]).then(views => { const view = views.get(vnr); numberPacks.set(vnr, view && view.pack || null); }).catch(() => numberPacks.set(vnr, null)).then(render);
+  loadFollowViews([vnr]).then(views => { const view = views.get(vnr); numberPacks.set(vnr, view && view.pack ? {...view.pack, form: view.form} : null); }).catch(() => numberPacks.set(vnr, null)).then(render);
 }
 // The count sentence with its two numbers and the word after each marked: the words and the order are those of heroLine.
 function countMarkup(line, now, soon) {
@@ -351,8 +352,8 @@ function fill(box, html, top = '') {
 let followViews = new Map(), adding = false, addNote = '', answeredFor = '', focusOn = '', opening = false, answerItems = new Map();   // adding: the visitor pressed Add and the answer is not here yet; addNote: the key of the text that says why nothing was added; focusOn: the id of the element that gets the focus after drawing; opening: it is a box that was opened just now
 function packageBox(item, changed) {
   const t = copy[language], v = followViews.has(item.vnr) ? fwFresh(item, followViews.get(item.vnr)) : undefined, [color, words, date] = followBand(v);
-  const e = v && v.found ? v.event || {name: v.pack.name, strength: v.pack.strength, pack_label: v.pack.label} : null, small = e ? [strengthShown(e), packText(e)].filter(Boolean) : [];
-  return `<li><a class="my-box bx-box my-${color}" href="my.html"><span class="my-what">${changed ? `<span class="my-new">${esc(t.myNew)}</span>` : ''}<b>${esc(e ? e.name : t.myPackage(item.vnr))}</b>${small.map(x => `<span>${esc(x)}</span>`).join('')}</span>`
+  const e = v && v.found ? v.event || {name: v.pack.name, strength: v.pack.strength, pack_label: v.pack.label} : null, small = e ? [strengthShown(e), formBroken(v.form), packText(e), v.twin ? t.mdVnr(item.vnr) : ''] : [], foreign = e && formLang(v.form);
+  return `<li><a class="my-box bx-box my-${color}" href="my.html"><span class="my-what">${changed ? `<span class="my-new">${esc(t.myNew)}</span>` : ''}<b>${esc(e ? e.name : t.myPackage(item.vnr))}</b>${small.map((x, i) => x && `<span${i === 1 && foreign ? ` lang="${foreign}"` : ''}>${esc(x)}</span>`).join('')}</span>`
     + `<span class="my-band"><span>${esc(words)}</span>${date ? `<strong>${esc(parsedDate(date) ? nearDate(date) : date)}</strong>` : ''}</span></a></li>`;
 }
 const whyNot = () => addNote ? `<p class="pt-note pt-why" role="status">${esc(copy[language][addNote])}</p>` : '';
@@ -366,23 +367,53 @@ function renderBoxes() {
   fill(box, box.hidden ? '' : `<h2 class="sr-only">${esc(t.myTitle)}</h2>${query ? '' : whyNot()}<ul class="my-boxes" role="list">${packages(true)}${query ? '' : bxBoxes(names, 'pt-mine', () => true)}${packages(false)}</ul>`
     + `<p class="pt-note">${esc(t.sbNote)}</p><p class="pt-note">${esc(t.bxSaved)}</p>`);
 }
-// The boxes of a typed text, and what is left without one. Without boxes.json every name keeps its card.
-function splitAnswer(items) {
-  if (typedNumber(query) || items.some(item => item.state === 'nameuncertain')) return {boxes: [], rest: items};
-  const {words, strength} = parseLabel(query), substance = typedSubstance(query, registerNames) || (strength ? typedSubstance(words.join(' '), registerNames) : null);
-  const boxes = bxFind(query, substance, items.filter(item => item.state === 'shortage' && !isVet(item.e)).map(item => item.e));
+// The boxes of a typed text, and what is left without one. Without boxes.json every name keeps its card. `fits`: see formAnswer.
+function splitAnswer(items, text = query, fits = null) {
+  if (typedNumber(text) || items.some(item => item.state === 'nameuncertain')) return {boxes: [], rest: items};
+  const {words, strength} = parseLabel(text), substance = typedSubstance(text, registerNames) || (strength ? typedSubstance(words.join(' '), registerNames) : null);
+  const found = bxFind(text, substance, items.filter(item => item.state === 'shortage' && !isVet(item.e)).map(item => item.e)), boxes = fits ? bxOfForms(found, fits) : found;
   if (!boxes.length) return {boxes, rest: items};
   const has = ({state, e}) => state === 'shortage' ? boxes.some(({item}) => bxRowsOf(item).some(r => (r[4] || []).includes(packageNumber(e))))
     : !leftMarket(e) && !e.animal && !isVet(e) && boxes.some(({item}) => item.name ? nameStarts(e.base || e.name, item.name) : item.atc === e.atc);
   return {boxes, rest: items.filter(item => item.e && !has(item))};
 }
+// The answer to a text that says the form too ("Ketipinor 200 mg depottabletti"): {text without the form, items, boxes, rest}, from the same search without those words and only of the packages with that
+// form. No name or strength has such a word, so this is asked only when the whole text finds nothing. Null when the text has no word of a form, or nothing with that form is found: then the page goes
+// on as for every text. A name of the register that has no box has no form to compare. A short word ("kova", "in") counts only beside a longer one of the same form, or as the whole name of one ("Gel").
+function formAnswer(words) {
+  const forms = bxState === 'ready' ? bxDoc.forms : [], english = new Map(forms.map(([fi, en]) => [fold(fi), en])), ofNotice = e => [e.form || '', english.get(fold(e.form)) || formText(e.form)];
+  const list = text => fold(text).split(/\s+/).map(x => x.replace(/[,;]+$/, '')).filter(Boolean), typed = query.split(/\s+/).map(x => x.replace(/[,;]+$/, '')).filter(Boolean), tokens = typed.map(fold);
+  const known = new Map([...forms, ...[...currentRows, ...pastRows].filter(e => e.form).map(ofNotice)].map(form => [form.join(' '), form]));
+  const inForm = (form, word) => formHas(form, word) || form.split(/[^\p{L}]+/u).includes(word), groups = new Map(), add = (is, rank) => { const old = groups.get(is.join()); if (!old || old.rank < rank) groups.set(is.join(), {is, rank}); };
+  for (const [all, form] of known) {
+    // The whole name of a form, as the pages write it, and else the words that the form has. A word can be of the name of the medicine and of a form too ("Apogo Pen", a pen), so what is left has to be a name.
+    for (const name of form.map(list).filter(x => x.length)) for (let at = 0; at + name.length <= tokens.length; at++) if (name.every((word, i) => word === tokens[at + i])) add(tokens.map((_, i) => i >= at && i < at + name.length), 100 + name.length);
+    if (tokens.some(word => formHas(all, word))) { const is = tokens.map(word => inForm(fold(all), word)); add(is, is.filter(Boolean).length); }
+  }
+  for (const {is} of [...groups.values()].sort((x, y) => y.rank - x.rank)) {
+    const asked = tokens.filter((_, i) => is[i]), text = typed.filter((_, i) => !is[i]).join(' '), fits = form => asked.every(word => word === '+' || inForm(fold(form.join(' ')), word));
+    if (!text || wordGroups(text, words).length) continue;
+    const items = answerFor(text, currentRows, pastRows, registerNames, pastFailed, false).filter(({state, e}) => state === 'nameuncertain' || (['shortage', 'notlisted'].includes(state) && fits(ofNotice(e))));
+    const {boxes, rest} = splitAnswer(items, text, fits);
+    // The form with just the typed name comes first, then those that begin with the typed words. "Tabletti" is only a part of "depottabletti": such a box is shown last, and is not added without a choice (`part`).
+    const begins = name => asked.some(word => name[0].startsWith(formStem(word))) && asked.every(word => word === '+' || name.some(x => x.startsWith(formStem(word))));
+    const near = ({item}) => Math.min(...(item.form || bxForms(bxRowsOf(item))[0]).map(list).filter(name => name.length).map(name => name.join(' ') === asked.join(' ') ? 0 : begins(name) ? 1 : 2));
+    if (items.length || boxes.length) return {text, items, rest, boxes: boxes.map(x => ({...x, near: near(x)})).sort((x, y) => x.near - y.near).map(({near, ...x}) => ({...x, part: near === 2 && Boolean(x.item.form)}))};
+  }
+  return null;
+}
 // What the Add button takes without a question: only what was typed. That is the substance with this name when no other page has it, the name just as typed, or the only box when its name begins with the
 // typed text and no medicine is called just that ("Epanutin" has left the market, and Pro-Epanutin is another one). Everything else is a choice. Of a package number, the name and strength of the package.
-function boxToAdd(boxes, items) {
-  if (typedNumber(query)) { const e = items[0] && items[0].e; return e ? bxForPackage(e.vnr ? numberPacks.get(e.vnr) : e) : null; }
+// A box whose form has the typed word only as a part of another word (`part`, see formAnswer) is a choice too.
+function boxToAdd(boxes, items, text) {
+  const item = boxAsTyped(boxes, items, text);
+  return boxes.some(x => x.item === item && x.part) ? null : item;
+}
+function boxAsTyped(boxes, items, text) {
+  if (typedNumber(text)) { const e = items[0] && items[0].e; return e ? bxForPackage(e.vnr ? numberPacks.get(e.vnr) : e) : null; }
   const exact = boxes.filter(x => x.exact).map(x => x.item), [first] = exact;
   if (exact.length) return exact.length === 1 || (!first.name && exact.every(item => bxCovers(first, item))) ? first : null;
-  const typed = parseLabel(query).words.join(' '), only = boxes.length === 1 && registerNames ? boxes[0].item : null, called = group => group.some(e => fold(e.name) === typed);
+  const typed = parseLabel(text).words.join(' '), only = boxes.length === 1 && registerNames ? boxes[0].item : null, called = group => group.some(e => fold(e.name) === typed);
   return only && typed.length >= 3 && fold(only.name).startsWith(typed) && !called(registerEntries(registerNames).trade.groups.get(typed[0]) || []) && !called(bxNames(bxDoc).groups.get(typed[0]) || []) ? only : null;
 }
 // Saves a box and goes back to the boxes of this device. Returns whether it was saved.
@@ -394,7 +425,7 @@ function addBox(item) {
   setQuery('');
   answeredFor = bxOpen = '';
   if (why) addNote = 'bxLimit';
-  say(why ? t.bxLimit : t.bxAdded(bxTitle(item)));
+  say(why ? t.bxLimit : t.bxAdded(bxSaid(item)));
   focusOn = why ? 'pt-question' : 'pt-mine-0';
   return !why;
 }
@@ -407,7 +438,7 @@ function boxTap(e) {
   if (data.bxRemove) {
     const item = bxRead().items.find(x => bxKey(x) === data.bxRemove), why = bxRemove(data.bxRemove);
     addNote = why ? 'followFull' : ''; focusOn = button.id;
-    if (!why && item) say(copy[language].bxRemoved(bxTitle(item)));
+    if (!why && item) say(copy[language].bxRemoved(bxSaid(item)));
     if (!query) { bxOpen = ''; focusOn = bxRead().items.length ? 'pt-mine-0' : 'pt-question'; }
     render();
   }
@@ -454,10 +485,12 @@ function draw() {
   // Cards never wait for the everyday words, nor does an answer without the name index. Another answer without a card does, because the text can be such a word; a number cannot.
   const waiting = wordsLoading && !wordsFailed && !typedNumber(query);
   if (waiting && registerNames && !items.some(item => item.e)) { $('loading').hidden = false; fill(box, ''); $('pt-more-row').hidden = true; return; }
+  const asked = groups.length || items.some(item => item.e) || splitAnswer(items).boxes.length ? null : formAnswer(words), text = asked ? asked.text : query;
+  if (asked) items = asked.items;
   const note = namesFailed && !registerNames ? `<p class="pt-note">${esc(copy[language].ptNamesLimited)}</p>` : '';
   // A name that was never on the list has the page behind its own row.
   // The typed name of a substance has its page above the results, by its name, unless its own row already links there.
-  const named = typedSubstance(query, registerNames), own = named && !(items.length === 1 && items[0].state === 'registered' && items[0].e.atc === named.atc);
+  const named = typedSubstance(text, registerNames), own = named && !(items.length === 1 && items[0].state === 'registered' && items[0].e.atc === named.atc);
   const page = own ? substanceHref(named.atc) : items.some(item => ['shortage', 'notlisted'].includes(item.state)) ? pageFor(items, registerNames) : '';
   const all = page ? `<p class="pt-all"><a href="${esc(page)}">${esc(own ? copy[language].ptPacksOf(named.name) : copy[language].sbAll)}</a></p>` : '';
   if (groups.length) {
@@ -475,10 +508,10 @@ function draw() {
   if (items.length === 1 && items[0].state === 'suggest' && wordAlone(query, words)) items = [{state: 'notfound'}];
   const labels = wordAlone(query, words) ? [] : items.length === 1 && ['suggest', 'notfound', 'unchecked'].includes(items[0].state) ? suggestedLabels(items[0].labels || [], nearGroups(query, words)) : [];
   if (labels.length) items = [{state: 'suggest', labels}];
-  const {boxes, rest} = splitAnswer(items);
+  const {boxes, rest} = asked || splitAnswer(items);
   if (adding) {
     adding = false;
-    const item = boxToAdd(boxes, items);
+    const item = boxToAdd(boxes, items, text);
     if (item && addBox(item)) { draw(); return; }
     if (!item) addNote = !boxes.length && !items.some(x => x.e) ? '' : bxState !== 'ready' ? 'bxDown' : boxes.length ? 'bxChoose' : 'bxCannot';
   }
@@ -488,7 +521,7 @@ function draw() {
   const top = waiting ? (onList ? '' : line(copy[language].ptLoading)) : !words && (wordsFailed || !wordsLoading) ? line(copy[language].wordsDown || copy[language].ptWordsDown) : '';
   const why = whyNot();
   if (boxes.length) {
-    const t = copy[language], limit = Math.ceil(shown / SHOWN) * SHOWN_BOXES, saved = new Set(bxRead().items.map(bxKey)), typed = fold(query.trim());
+    const t = copy[language], limit = Math.ceil(shown / SHOWN) * SHOWN_BOXES, saved = new Set(bxRead().items.map(bxKey)), typed = fold(text.trim());
     if (answeredFor !== query) { answeredFor = query; bxOpen = boxes.length === 1 ? bxKey(boxes[0].item) : ''; }
     answerItems = new Map(boxes.map(({item}) => [bxKey(item), item]));
     // A name without a box that is just what was typed is not folded away ("Epanutin: not on the market"), except beside a substance: an old product was called "Insulin", and that says nothing about insulin.

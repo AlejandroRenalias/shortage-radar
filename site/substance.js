@@ -4,8 +4,8 @@
 const sbParam = (search, name, size) => { try { return (new URLSearchParams(search).get(name) || '').trim().slice(0, size); } catch (_) { return ''; } };
 const sbCode = search => sbParam(search, 'atc', 10).toUpperCase();
 const sbValidCode = code => /^[A-Z][0-9]{2}([A-Z]([A-Z]([0-9]{2})?)?)?$/.test(code);
-// #name=Concerta&strength=18 mg: the box that the visitor came from. What follows # is not sent to the host.
-let sbBox = {name: '', strength: ''};
+// #name=Concerta&strength=18 mg&form=prolonged-release tablet: the box that the visitor came from. What follows # is not sent to the host.
+let sbBox = {name: '', strength: '', form: ''};
 let sbAtc = '', sbVnr = '', sbDoc = null, sbReady = false;   // sbReady: the one request has settled; nothing is shown before
 
 // ---- The file. Anything that does not fit withholds the page, so that no status is ever guessed from a missing field.
@@ -40,8 +40,8 @@ function sbValid(d, code) {
 // ---- The words
 const sbCap = s => s.charAt(0).toLocaleUpperCase(language) + s.slice(1);
 const sbName = page => sbCap(language === 'fi' ? page.fi : page.en);
-// The register writes the form in Finnish. A form without an English name keeps the Finnish text, marked as Finnish.
-const sbForm = f => language === 'fi' || !f.en ? `<span${language === 'fi' ? '' : ' lang="fi"'}>${esc(sbCap(f.fi || copy[language].otherForm))}</span>` : esc(f.en);
+// The register writes the form in Finnish. A form without an English name keeps the Finnish text, marked as Finnish (formName in lib.js).
+const sbForm = f => { const form = [f.fi, f.en]; return language === 'fi' || !f.en ? `<span${formLang(form) ? ' lang="fi"' : ''}>${esc(formName(form))}</span>` : esc(formName(form)); };
 const sbPacks = page => page.forms.flatMap(f => f.strengths.flatMap(s => s.packs));
 const sbShort = iso => dateText(iso);
 
@@ -66,11 +66,12 @@ function sbDate(p) {
   return (was.length ? `<button type="button" class="sp-moved" aria-expanded="false" data-n="${was.length + 1}">${esc(t.sbMoved(was.length + 1))}</button>` : '')
     + `<span>${was.length ? `<span class="sp-older" hidden>${was.join('')}</span>` : ''}${last}<span class="sr-only">${esc(t.sbEnd)} </span><b>${esc(p.end ? sbShort(p.end) : t.notKnown)}</b>${passed ? ` ${esc(t.sbPassed)}` : ''}</span>`;
 }
-// `twin`: another package of the strength has the same name and pack size, so the row and its button also say the number that is on the box.
-function sbPack(p, days, gone = false, twin = false) {
-  const t = copy[language], label = p.label[language === 'fi' ? 1 : 0], name = esc(p.name), number = twin ? t.mdVnr(p.vnr) : '';
+// `twin`: another package of the strength has the same name and pack size, or the form is not known, so the row and its button also say the number that is on the box. `form` and `strength` are those of the section: the
+// button says the form, and its label both.
+function sbPack(p, days, gone = false, twin = false, form = ['', ''], strength = '') {
+  const t = copy[language], what = packageSpec({name: p.name, strength, pack_label: {en: p.label[0], fi: p.label[1]}}, {form, twin}, p.vnr), label = p.label[language === 'fi' ? 1 : 0], name = esc(p.name), number = twin ? t.mdVnr(p.vnr) : '';
   return `<li class="sp-pack"><div class="sp-what">${p.page ? `<a href="medicine.html?vnr=${p.vnr}">${name}</a>` : `<b>${name}</b>`}${label ? ` <small>${esc(label)}</small>` : ''}${number ? `<small class="sp-vnr">${esc(number)}</small>` : ''}${!gone && p.leaves ? `<small class="sp-leaves">${esc((p.left ? t.sbLeft : t.sbLeaves)(sbShort(p.leaves)))}</small>` : ''}</div>`
-    + (gone ? `<div class="sp-when">${esc(sbShort(p.leaves))}</div></li>` : `<button type="button" class="sp-follow" aria-pressed="false" data-vnrs="${[p.vnr, ...(p.old || [])].join(' ')}" data-name="${esc([p.name, label, number].filter(Boolean).join(', '))}">${esc(t.sbFollow)}</button><p class="sp-date">${sbDate(p)}</p>${sbLine(p, days)}<p class="sp-say" role="status"></p></li>`);
+    + (gone ? `<div class="sp-when">${esc(sbShort(p.leaves))}</div></li>` : `<button type="button" class="sp-follow" aria-pressed="false" data-vnrs="${[p.vnr, ...(p.old || [])].join(' ')}" data-name="${esc(what)}"><span>${esc(t.sbFollow)}</span><small${formLang(form) ? ' lang="fi"' : ''}>${esc(formBroken(form))}</small></button><p class="sp-date">${sbDate(p)}</p>${sbLine(p, days)}<p class="sp-say" role="status"></p></li>`);
 }
 // A group of these packages that has no other interchangeable package in the data, and since when ('' when that is not known). The names are written only when it is not true for all rows.
 function sbAlone(packs) {
@@ -78,12 +79,12 @@ function sbAlone(packs) {
   for (const p of packs) if (p.alone !== undefined) { if (!dates.has(p.alone)) dates.set(p.alone, new Set()); dates.get(p.alone).add(p.name); }
   return [...dates].map(([day, names]) => `<p class="sp-alone">${esc(`${packs.every(p => p.alone === day) ? '' : `${[...names].join(', ')}: `}${day ? t.sbAlone(sbShort(day)) : t.sbAloneNow}`)}</p>`).join('');
 }
-function sbStrength(s0, days, open) {
+function sbStrength(s0, days, open, form) {
   const s = sbBox.name ? {...s0, packs: [...s0.packs.filter(sbOwn), ...s0.packs.filter(p => !sbOwn(p))]} : s0;
   const t = copy[language], on = s.packs.filter(p => p.on).length, all = s.packs.length, same = p => JSON.stringify([p.name, p.label]), twin = p => s.packs.filter(x => same(x) === same(p)).length > 1;
   const squares = s.packs.map(p => `<i class="${p.on === 1 ? 'mm-on' : p.on === 2 ? 'mm-soon' : 'mm-off'}"></i>`).join('');
   return `<details class="sp-strength"${open ? ' open' : ''}><summary><strong>${esc(s.strength ? strengthText(s) : t.sbNoStrength)}</strong><span class="sp-squares" aria-hidden="true">${squares}</span><span class="sp-n">${esc(t.mmOf(numberText(on), numberText(all)))}<span class="sr-only"> ${esc(t.sbOnList)}</span></span></summary>`
-    + `${sbAlone(s.packs)}${s.packs.some(p => p.on === 1) ? `<p class="sp-head">${esc(t.sbRowHead)}</p>` : ''}<ul>${s.packs.map(p => sbPack(p, days, false, twin(p))).join('')}</ul><p class="sp-say" role="status"></p></details>`;
+    + `${sbAlone(s.packs)}${s.packs.some(p => p.on === 1) ? `<p class="sp-head">${esc(t.sbRowHead)}</p>` : ''}<ul>${s.packs.map(p => sbPack(p, days, false, twin(p) || !form[0], form, s.strength)).join('')}</ul><p class="sp-say" role="status"></p></details>`;
 }
 // The end of the medicine: it is still to come while the page has packages on the market. A package that has left stays on the page while it is on the list; without any, the line
 // under the name has already said that none is left.
@@ -92,10 +93,12 @@ function sbEnds(page) {
   const t = copy[language], packs = sbPacks(page), coming = packs.some(p => !p.left), day = dateText(page.ends), text = coming ? t.sbEndsText : packs.length ? t.sbEndedText : '';
   return `<section class="pg-panel sp-ends"><h2>${esc(coming ? t.sbEnds(day) : t.sbEnded(day))}</h2>${text ? `<p>${esc(text)}</p>` : ''}<p>${esc(coming ? t.sbEndsAsk : t.sbEndedAsk)}</p></section>`;
 }
-// Whether the visitor came from a package of this strength, also by its earlier number, or from a box with its name or strength.
+// Whether the visitor came from a package of this strength (`s`) of the form `f`, also by its earlier number, or from a box with its name, strength and form, which also counts the
+// packages whose form is not known (boxes.js). A form that the page does not have (`sbBoxForm`) says nothing.
+const sbBoxForm = page => page.forms.some(f => formKey([f.fi, f.en]) === sbBox.form) ? sbBox.form : '';
 const sbOwn = p => Boolean(sbBox.name) && nameStarts(p.name, sbBox.name);
-const sbCame = s => s.packs.some(p => p.vnr === sbVnr || (p.old || []).includes(sbVnr))
-  || Boolean(sbBox.name || sbBox.strength) && (!sbBox.name || s.packs.some(sbOwn)) && (!sbBox.strength || normalizeStrength(s.strength) === normalizeStrength(sbBox.strength));
+const sbCame = (s, f, form) => s.packs.some(p => p.vnr === sbVnr || (p.old || []).includes(sbVnr))
+  || Boolean(sbBox.name || sbBox.strength || form) && (!form || ['', form].includes(formKey([f.fi, f.en]))) && (!sbBox.name || s.packs.some(sbOwn)) && (!sbBox.strength || normalizeStrength(s.strength) === normalizeStrength(sbBox.strength));
 // The heading is the substance. A visitor who came from a trade name also sees that name, with its own count.
 function sbNamed(packs) {
   const t = copy[language], own = packs.filter(sbOwn), on = own.filter(p => p.on).length;
@@ -103,15 +106,15 @@ function sbNamed(packs) {
 }
 // The packages by medicine: a code can have several ("timolol, combinations"), and `of` on a form begins the next one. What the visitor came from is first.
 function sbGroups(page) {
-  const groups = [], has = f => f.strengths.some(sbCame);
+  const groups = [], form = sbBoxForm(page), has = f => f.strengths.some(s => sbCame(s, f, form));
   for (const f of page.forms) { if (!groups.length || f.of !== undefined) groups.push([]); groups[groups.length - 1].push(f); }
   const first = (list, test) => [...list.filter(test), ...list.filter(x => !test(x))];
   return first(groups.map(g => ({of: g[0].of, forms: first(g, has)})), g => g.forms.some(has));
 }
 function sbGroup(g, page, days, open) {
-  const named = g.of !== undefined && (language === 'fi' || g.of !== page.en), h = named ? 'h3' : 'h2';
+  const named = g.of !== undefined && (language === 'fi' || g.of !== page.en), h = named ? 'h3' : 'h2', form = sbBoxForm(page);
   return (named ? `<h2 class="sp-of"><span${language === 'fi' ? ' lang="en"' : ''}>${esc(g.of)}</span></h2>` : '')
-    + g.forms.map(f => `<section class="sp-form"><${h}>${sbForm(f)}</${h}>${f.strengths.map(s => sbStrength(s, days, open || sbCame(s))).join('')}</section>`).join('');
+    + g.forms.map(f => `<section class="sp-form"><${h}>${sbForm(f)}</${h}>${f.strengths.map(s => sbStrength(s, days, open || sbCame(s, f, form), [f.fi, f.en])).join('')}</section>`).join('');
 }
 function sbGone(page, d, closed) {
   const t = copy[language], rows = `<ul>${page.gone.map(p => sbPack(p, d.days, true)).join('')}</ul>`;
@@ -164,8 +167,8 @@ function sbSync() {
   const root = $('substance'), t = copy[language], saved = readFollow(), blocked = saved.status === 'blocked';
   root.querySelectorAll('.sp-follow').forEach(b => {
     const on = followHas(saved.items, sbVnrs(b));
-    b.textContent = on ? t.followingButton : t.sbFollow; b.disabled = blocked;
-    b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-busy', String(sbAsked.has(sbVnrs(b)[0]))); b.setAttribute('aria-label', `${b.textContent}: ${b.dataset.name}`);
+    const word = on ? t.followingButton : t.sbFollow; b.firstElementChild.textContent = word; b.disabled = blocked;
+    b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-busy', String(sbAsked.has(sbVnrs(b)[0]))); b.setAttribute('aria-label', `${word}: ${b.dataset.name}`);
   });
   root.querySelectorAll('.sp-strength').forEach(row => {
     const lines = [...row.querySelectorAll('.sp-say')], mine = [...row.querySelectorAll('.sp-follow')], tapped = mine.findIndex(b => sbVnrs(b)[0] === sbTold.vnr); if (!lines.length) return;
@@ -190,7 +193,7 @@ function sbTap(event) {
 }
 if (typeof document !== 'undefined' && document.documentElement.dataset && document.documentElement.dataset.page === 'substance') {
   sbAtc = sbCode(location.search); sbVnr = sbParam(location.search, 'vnr', 6);
-  sbBox = {name: sbParam((location.hash || '').slice(1), 'name', 200), strength: sbParam((location.hash || '').slice(1), 'strength', 200)};
+  sbBox = {name: sbParam((location.hash || '').slice(1), 'name', 200), strength: sbParam((location.hash || '').slice(1), 'strength', 200), form: formKey(['', sbParam((location.hash || '').slice(1), 'form', 300)])};
   start(sbRender);
   $('substance').addEventListener('click', sbTap);
   window.addEventListener('storage', e => { if (e.key === null || e.key === FOLLOW_KEY) sbSync(); });

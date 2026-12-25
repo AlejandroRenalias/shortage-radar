@@ -55,8 +55,13 @@ function band(vnr) {
   const v = viewOf(vnr), [color, words, date, kind] = followBand(v);
   return [color, words, date, kind ? before(vnr, kind, kind === 'leaves' ? v.leaves : v.end) : undefined];
 }
-// The name, what the name does not say yet of the strength (nameWithStrength), and the pack size.
-function nameParts(vnr) { const e = factsOf(vnr), all = nameOf(vnr), name = (e && e.name) || all; return [name, all.startsWith(name) ? all.slice(name.length).trim() : '', e ? packText(e) : '']; }
+// The name, what the name does not say yet of the strength (nameWithStrength), the form, the pack size, and the package number when another package has all of them (followForm in lib.js).
+function nameParts(vnr) {
+  const e = factsOf(vnr), v = viewOf(vnr), all = nameOf(vnr), name = (e && e.name) || all;
+  return [name, all.startsWith(name) ? all.slice(name.length).trim() : '', ...(e ? [formNode(v.form), packText(e), v.twin ? copy[language].mdVnr(vnr) : ''] : [])];
+}
+// Long Finnish form names can break between syllables. A form without an English name is marked as Finnish.
+function formNode(form) { const n = node('span', '', formBroken(form)); if (formLang(form)) n.setAttribute('lang', formLang(form)); return n; }
 // A name may break after a slash, as in nameHtml (lib.js). A word that would not fit the box at the normal size is a little smaller.
 const nameNode = name => node('b', /[^\s/-]{12}/.test(name) ? 'my-long' : '', ...name.split(/(?<=\/)/).flatMap((x, i) => i ? [node('wbr'), x] : [x]));
 const shownDate = d => parsedDate(d) ? nearDate(d) : d;
@@ -66,7 +71,7 @@ function box(item) {
   b.setAttribute('aria-expanded', String(isOpen));
   // A package on the list that also leaves the market has both dates: the band is of the shortage.
   const old = struck(v && before(item.vnr, 'leaves', v.leaves)), leaves = v && v.listed && v.leaves ? node('span', 'my-goes', `${v.gone ? t.myLeft : t.myLeaves} `, old, old ? ' ' : '', shownDate(v.leaves)) : null;
-  b.appendChild(node('span', 'my-what', pendingOf(item.vnr).length ? node('span', 'my-new', t.myNew) : null, nameNode(name), ...small.filter(Boolean).map(x => node('span', '', x)), leaves));
+  b.appendChild(node('span', 'my-what', pendingOf(item.vnr).length ? node('span', 'my-new', t.myNew) : null, nameNode(name), ...small.filter(Boolean).map(x => typeof x === 'string' ? node('span', '', x) : x), leaves));
   b.appendChild(node('span', 'my-band', node('span', '', words), struck(was), date ? node('strong', '', shownDate(date)) : null));
   return b;
 }
@@ -85,9 +90,9 @@ function sheet(item) {
     if (v.alone && !told('alone')) lines.push(t.sbAloneNow);
     if (pack && pack.ended) lines.push(`${t.sbEndedText} ${t.sbEndedAsk}`); else if (pack && pack.ends && v.leaves) lines.push(t.myEnds(dateText(pack.ends)));
   }
-  const spec = e ? [packText(e), e.Company, t.mdVnr(item.vnr)].filter(Boolean).join(', ') : '', un = control(t.myUnfollow, 'my-act', `my-stop-${item.vnr}`, () => onUnfollow(item.vnr));
+  const spec = e ? [formName(v.form), packText(e), e.Company, t.mdVnr(item.vnr)].filter(Boolean).join(', ') : '', un = control(t.myUnfollow, 'my-act', `my-stop-${item.vnr}`, () => onUnfollow(item.vnr));
   const open = e ? link(pageOf(item.vnr), t.myOpen, 'my-act') : null; if (open) open.setAttribute('id', `my-page-${item.vnr}`);
-  un.setAttribute('aria-label', t.myUnfollowLabel(nameOf(item.vnr)));
+  un.setAttribute('aria-label', t.myUnfollowLabel(e ? packageSpec(e, v, item.vnr) : nameOf(item.vnr)));
   return node('div', 'my-sheet', node('h2', '', nameOf(item.vnr)), spec ? node('p', 'my-spec', spec) : null, ...lines.map(x => node('p', '', x.endsWith('.') ? x : `${x}.`)), node('div', 'my-acts', open, un));
 }
 // The changed packages come first, then the names and the other packages. An open box is followed by its sheet, which the grid puts under the whole row.

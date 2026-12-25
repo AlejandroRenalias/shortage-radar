@@ -222,10 +222,10 @@ async function homePage({words = HOME.words(), lang = 'en'} = {}) {
 }
 const HOME_NOTE = {fi: '<p class="pt-note">Haku sairauden nimellä ei toimi nyt.</p>', en: '<p class="pt-note">Search by illness does not work now.</p>'};
 const HOME_LOADING = {fi: '<p class="pt-note">Ladataan listaa…</p>', en: '<p class="pt-note">Loading the list…</p>'};
-const HOME_SEARCHES = [['migreeni', {fi: /Muut migreenilääkkeet Ei listalla/, en: /Other migraine preparations Not on the list/}, {fi: /Migreenilääkkeet<\/h2>/, en: /Migraine medicines<\/h2>/}, true],
+const HOME_SEARCHES = [['migreeni', {fi: /Muut migreenilääkkeet Tabletti Ei listalla/, en: /Other migraine preparations Tablet Not on the list/}, {fi: /Migreenilääkkeet<\/h2>/, en: /Migraine medicines<\/h2>/}, true],
   ['herpes', {fi: /Purevax RCPCh/, en: /Purevax RCPCh/}, {fi: /Lääkkeet herpekseen<\/h2>/, en: /Herpes medicines<\/h2>/}, false],
   ['kipu', {fi: /Kipurgesic Vet/, en: /Kipurgesic Vet/}, {fi: /Kipulääkkeet<\/h2>/, en: /Pain medicines<\/h2>/}, true],
-  ['Burana', {fi: /Burana Ei listalla Buranagel Listalla/, en: /Burana Not on the list Buranagel On the list/}, null, false]];
+  ['Burana', {fi: /Burana Tabletti Ei listalla Buranagel Tabletti Listalla/, en: /Burana Tablet Not on the list Buranagel Tablet On the list/}, null, false]];
 const flat = html => html.replace(/<(?!\/h2>)[^>]*>/g, ' ').replace(/\u00ad/g, '').replace(/\s+/g, ' ');
 
 for (const lang of ['fi', 'en']) for (const [query, names, group, waits] of HOME_SEARCHES) {

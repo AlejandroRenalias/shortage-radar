@@ -85,8 +85,8 @@ test('a strength has one square for each package and its count, and opens for th
 
 test('a package has its estimate, its days on the list in words, and a link only when it has a page', () => {
   const html = draw(sample()), rows = html.split('<li').slice(1).map(r => '<li' + r.split('</li>')[0]);
-  assert.match(words(rows[0]), /^Ketipinor 100 tablets Follow estimated end 31 Jan 2027$/); assert.equal(html.match(/>Package and its estimated end</g).length, 2, 'said once for each strength with an estimate'); assert.match(rows[0], /href="medicine\.html\?vnr=000001"/); assert.match(rows[0], /aria-label="on the list at least since 1 Dec 2026"/);
-  assert.match(words(rows[3]), /^Ketipinor 100 tablets VNR 000004 leaves the market 1 Feb 2027 Follow not on the list$/); assert.doesNotMatch(rows[3], /<a /); assert.match(rows[3], /aria-label="not on the list on these days"/);
+  assert.match(words(rows[0]), /^Ketipinor 100 tablets Follow Prolonged-release tablet estimated end 31 Jan 2027$/); assert.equal(html.match(/>Package and its estimated end</g).length, 2, 'said once for each strength with an estimate'); assert.match(rows[0], /href="medicine\.html\?vnr=000001"/); assert.match(rows[0], /aria-label="on the list at least since 1 Dec 2026"/);
+  assert.match(words(rows[3]), /^Ketipinor 100 tablets VNR 000004 leaves the market 1 Feb 2027 Follow Prolonged-release tablet not on the list$/); assert.doesNotMatch(rows[3], /<a /); assert.match(rows[3], /aria-label="not on the list on these days"/);
   // Also from a package that has had another number.
   const old = sample(); old.pages.N05AH04.forms[0].strengths[1].packs[1].old = ['999999'];
   assert.deepEqual([...draw(old, {vnr: '999999'}).matchAll(/<details[^>]*>/g)].map(m => / open/.test(m[0])), [false, true, false]);
@@ -108,7 +108,7 @@ test('the date before is crossed out, and the older ones open with a tap', () =>
 
 // A page with one strength of two packages, as sbSync and sbFollowTap see it.
 function followPage({items = [], shard, storage = {}}) {
-  const e = env(), store = new Map([['sr-follow-v1', JSON.stringify({v: 1, items, pending: []})]]), button = (vnrs, name) => ({dataset: {vnrs, name}, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }});
+  const e = env(), store = new Map([['sr-follow-v1', JSON.stringify({v: 1, items, pending: []})]]), button = (vnrs, name) => ({dataset: {vnrs, name}, attrs: {}, firstElementChild: {textContent: ''}, get textContent() { return this.firstElementChild.textContent; }, setAttribute(k, v) { this.attrs[k] = v; }});
   const buttons = [button('000001 999999', 'Ketipinor, 100 tablets'), button('000002', 'Seroquel, 60 tablets')], lines = [{innerHTML: ''}, {innerHTML: ''}, {innerHTML: ''}], strength = {querySelectorAll: q => q === '.sp-say' ? lines : buttons};
   const say = {get innerHTML() { return lines.map(x => x.innerHTML).join(''); }};
   e.localStorage = {getItem: k => { if (storage.blocked) throw new Error('blocked'); return store.get(k) ?? null; }, setItem: (k, v) => { if (storage.full) throw new Error('full'); store.set(k, v); }};
@@ -162,7 +162,7 @@ test('a tap after a failed one asks again', async () => {
 
 test('packages with the same name and pack size are told apart by the number on the box', () => {
   const html = draw(sample({forms: [{fi: 'x', en: 'X', strengths: [{strength: '1 mg', packs: [listed('000001'), listed('000002'), listed('000003', {name: 'Other'})]}, {strength: '2 mg', packs: [listed('000004')]}]}]}));
-  assert.deepEqual(html.match(/VNR \d{6}(?=<)/g), ['VNR 000001', 'VNR 000002']); assert.deepEqual(html.match(/data-name="[^"]*"/g), ['Ketipinor, 100 tablets, VNR 000001', 'Ketipinor, 100 tablets, VNR 000002', 'Other, 100 tablets', 'Ketipinor, 100 tablets'].map(x => `data-name="${x}"`));
+  assert.deepEqual(html.match(/VNR \d{6}(?=<)/g), ['VNR 000001', 'VNR 000002']); assert.deepEqual(html.replace(/\u00a0/g, ' ').match(/data-name="[^"]*"/g), ['Ketipinor 1 mg, X, 100 tablets, VNR 000001', 'Ketipinor 1 mg, X, 100 tablets, VNR 000002', 'Other 1 mg, X, 100 tablets', 'Ketipinor 2 mg, X, 100 tablets'].map(x => `data-name="${x}"`));
 });
 
 test('the days on the list are said as they were seen', () => {
@@ -329,4 +329,29 @@ test('a card and a row have the date of leaving the market in place of an estima
 
 test('the search works with an index of an earlier build, without links to the page', () => {
   for (const q of ['panadol', 'ibuprofen']) { const html = search(q, {names: index.names, substances: index.substances}); assert.ok(html.length > 50, q); assert.doesNotMatch(html, /substance\.html/); }
+});
+
+test('the follow button of a row says the form, and its label the strength, the form and the pack size, in both languages', () => {
+  const say = {en: ['Follow', 'Following', ['Ketipinor 50 mg, Prolonged-release tablet, 100 tablets', 'Ketipinor, Form not known, 100 tablets, VNR 000007'], 'Prolonged-release tablet', 'Uusi muoto'], fi: ['Seuraa', 'Seuraat', ['Ketipinor 50 mg, Depottabletti, 100 tablettia', 'Ketipinor, Lääkemuoto ei tiedossa, 100 tablettia, VNR 000007'], 'Depottabletti', 'Uusi muoto']};
+  const file = sample(); file.pages.N05AH04.forms.push({fi: '', en: '', strengths: [{strength: '', packs: [pack('000007')]}]});
+  for (const [lang, [follow, , names, depot, own]] of Object.entries(say)) {
+    const clean = s => s.replace(/\u00a0/g, ' ').replace(/\u00ad/g, ''), html = clean(draw(file, {lang})), buttons = html.match(/<button[^>]*class="sp-follow"[\s\S]*?<\/button>/g);
+    assert.deepEqual([buttons[0], buttons.at(-1)].map(b => b.match(/data-name="([^"]*)"/)[1]), names);
+    assert.deepEqual([buttons[0], buttons[4]].map(words), [`${follow} ${depot}`, `${follow} ${own}`]);
+    // A Finnish form without an English name is marked as Finnish.
+    assert.equal(/<small lang="fi">Uusi muoto/.test(buttons[4]), lang === 'en');
+    assert.ok(clean(draw(file, {lang})).includes(`<h2><span>${lang === 'fi' ? 'Lääkemuoto ei tiedossa' : 'Form not known'}</span></h2>`));
+  }
+});
+
+test('a visitor who came from one form sees that form first and only it open, in both languages', () => {
+  const two = sample({forms: [{fi: 'tabletti, kalvopäällysteinen', en: 'Film-coated tablet', strengths: [{strength: '200 mg', packs: [pack('180996')]}]}, {fi: 'depottabletti', en: 'Prolonged-release tablet', strengths: [{strength: '200 mg', packs: [listed('386574')]}]}]});
+  for (const lang of ['en', 'fi']) {
+    const at = (form, more) => { const rows = draw(two, {lang, box: {name: 'Ketipinor', strength: '200 mg', form, ...more}}).split('<section class="sp-form"').slice(1); return rows.map(r => [r.match(/data-vnrs="(\d+)/)[1], / open>/.test(r)]); };
+    assert.deepEqual(at('prolonged-release tablet'), [['386574', true], ['180996', false]]);
+    assert.deepEqual(at('film-coated tablet'), [['180996', true], ['386574', false]]);
+    assert.deepEqual(at('prolonged-release tablet', {name: '', strength: ''}), [['386574', true], ['180996', false]]);
+    // Without a form, or with one that the page does not have, both are open as before.
+    for (const form of [undefined, '', 'capsule']) assert.deepEqual(at(form), [['180996', true], ['386574', true]]);
+  }
 });
