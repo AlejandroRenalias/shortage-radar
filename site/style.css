@@ -1648,7 +1648,7 @@ html[data-page="shortages"] .size-note{max-width:72ch;margin:0 0 var(--gap-2);fo
 .sp-pack .sp-vnr{display:block}
 .sp-pack .sp-leaves{display:block;color:var(--red)}
 .sp-when{text-align:right}
-/* A little lower than other buttons, because each row has one: the word and the form of the package. Its area for a finger is at least 50 px high. */
+/* Two lines: the word, and the form of the package. A long form wraps inside the button. Its area for a finger is at least 50 px high. */
 .sp-follow{position:relative;display:grid;align-content:center;gap:2px;align-self:start;max-width:158px;min-height:38px;padding:8px 12px;border:1.5px solid var(--link);border-radius:var(--r-ctl);background:none;color:var(--link);font:inherit;font-size:16px;font-weight:700;line-height:1.2;overflow-wrap:anywhere;cursor:pointer}
 .sp-pack .sp-follow small{font-weight:400;color:inherit}
 .sp-follow::after{content:"";position:absolute;inset:-7.5px -6px}

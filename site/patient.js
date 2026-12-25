@@ -395,15 +395,21 @@ function formAnswer(words) {
     if (!text || wordGroups(text, words).length) continue;
     const items = answerFor(text, currentRows, pastRows, registerNames, pastFailed, false).filter(({state, e}) => state === 'nameuncertain' || (['shortage', 'notlisted'].includes(state) && fits(ofNotice(e))));
     const {boxes, rest} = splitAnswer(items, text, fits);
-    // The form with just the typed name comes first, then those that begin with the word: "tabletti" is also in "depottabletti".
-    const near = ({item}) => Math.min(...(item.form || bxForms(bxRowsOf(item))[0]).map(name => list(name).join(' ') === asked.join(' ') ? 0 : fold(name).startsWith(asked[0].slice(0, 6)) ? 1 : 2));
-    if (items.length || boxes.length) return {text, items, rest, boxes: boxes.map(x => [near(x), x]).sort((x, y) => x[0] - y[0]).map(x => x[1])};
+    // The form with just the typed name comes first, then those that begin with the typed words. "Tabletti" is only a part of "depottabletti": such a box is shown last, and is not added without a choice (`part`).
+    const begins = name => asked.some(word => name[0].startsWith(formStem(word))) && asked.every(word => word === '+' || name.some(x => x.startsWith(formStem(word))));
+    const near = ({item}) => Math.min(...(item.form || bxForms(bxRowsOf(item))[0]).map(list).filter(name => name.length).map(name => name.join(' ') === asked.join(' ') ? 0 : begins(name) ? 1 : 2));
+    if (items.length || boxes.length) return {text, items, rest, boxes: boxes.map(x => ({...x, near: near(x)})).sort((x, y) => x.near - y.near).map(({near, ...x}) => ({...x, part: near === 2 && Boolean(x.item.form)}))};
   }
   return null;
 }
 // What the Add button takes without a question: only what was typed. That is the substance with this name when no other page has it, the name just as typed, or the only box when its name begins with the
 // typed text and no medicine is called just that ("Epanutin" has left the market, and Pro-Epanutin is another one). Everything else is a choice. Of a package number, the name and strength of the package.
+// A box whose form has the typed word only as a part of another word (`part`, see formAnswer) is a choice too.
 function boxToAdd(boxes, items, text) {
+  const item = boxAsTyped(boxes, items, text);
+  return boxes.some(x => x.item === item && x.part) ? null : item;
+}
+function boxAsTyped(boxes, items, text) {
   if (typedNumber(text)) { const e = items[0] && items[0].e; return e ? bxForPackage(e.vnr ? numberPacks.get(e.vnr) : e) : null; }
   const exact = boxes.filter(x => x.exact).map(x => x.item), [first] = exact;
   if (exact.length) return exact.length === 1 || (!first.name && exact.every(item => bxCovers(first, item))) ? first : null;

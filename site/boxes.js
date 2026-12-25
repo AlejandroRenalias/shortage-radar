@@ -13,7 +13,8 @@ function bxItem(x) {
   const formed = Array.isArray(x.form) && x.form.length === 2 && x.form.every(form => bxText(form, 300)) && formKey(x.form);
   return Object.assign({atc: x.atc, name: x.name, strength: x.strength}, titled && {title: [...x.title]}, formed && {form: [...x.form]});
 }
-const bxKey = item => [item.atc, fold(item.name), normalizeStrength(item.strength), ...(item.form ? [formKey(item.form)] : [])].join('|');
+// The form is known by its Finnish text, which is of the register: the English name is of scripts/form_names.py, and can be new or another one at the next visit.
+const bxKey = item => [item.atc, fold(item.name), normalizeStrength(item.strength), ...(item.form ? [fold(item.form[0] || item.form[1])] : [])].join('|');
 function bxParse(text) {
   if (text === null || text === undefined) return {status: 'ok', items: []};
   let d;
@@ -56,7 +57,13 @@ function bxLoad(build, done) {
 }
 
 // ---- What a box holds
-const bxRowsOf = item => bxDoc && bxDoc.pages[item.atc] ? bxDoc.pages[item.atc][5].filter(r => (!item.name || nameStarts(r[0], item.name)) && (!item.strength || normalizeStrength(r[2]) === normalizeStrength(item.strength)) && (!item.form || formKey(bxDoc.forms[r[1]]) === formKey(item.form))) : [];
+// The form of a saved box as the file names it now.
+const bxFormNow = form => bxDoc && form[0] && bxDoc.forms.find(f => fold(f[0]) === fold(form[0])) || form;
+// A box of one form also has the packages whose form the register does not settle: without them it could say "Not on the list" while one of its packages is on it. The open box says which they are.
+function bxRowsOf(item) {
+  const form = item.form && formKey(bxFormNow(item.form)), page = bxDoc && bxDoc.pages[item.atc];
+  return page ? page[5].filter(r => (!item.name || nameStarts(r[0], item.name)) && (!item.strength || normalizeStrength(r[2]) === normalizeStrength(item.strength)) && (!form || ['', form].includes(formKey(bxDoc.forms[r[1]])))) : [];
+}
 // The packages of a box: how many there are, how many are on the list (`now`: have started), and the last date of leaving when every one of them leaves the market.
 function bxFacts(item) {
   const rows = bxRowsOf(item), digits = rows.map(r => r[3]).join(''), days = rows.flatMap(r => Object.values(r[5] || {}));
@@ -87,9 +94,11 @@ const bxForms = rows => [...new Map(rows.map(r => [formKey(bxDoc.forms[r[1]]), b
 // Under the name: the strength of the box, and its form, or how many forms it has. With sisters it also has what tells it from them: the first of its forms, the one trade name of the page, or its
 // strengths when the form is the same too.
 function bxSmall(item, rows) {
-  const t = copy[language], sisters = rows.length ? bxSisters(item) : [], forms = item.form ? [item.form] : bxForms(rows), brand = sisters.length && !item.name && bxDoc.pages[item.atc][2], parts = [item.strength ? strengthText({strength: item.strength}) : '', brand || ''];
+  const t = copy[language], sisters = rows.length ? bxSisters(item) : [], all = item.form ? [bxFormNow(item.form)] : bxForms(rows), known = all.filter(formKey), forms = known.length ? known : all, brand = sisters.length && !item.name && bxDoc.pages[item.atc][2], parts = [item.strength ? strengthText({strength: item.strength}) : '', brand || ''];
   if (forms.length > 1) parts.push(sisters.length && !brand ? t.ptWordOthers(formName(forms[0])) : t.bxForms(numberText(forms.length)));
   else if (forms.length) parts.push(formName(forms[0]));
+  // A form that is not known can be one of the others, so it is not counted with them.
+  if (forms.length < all.length) parts.push(t.formUnknown);
   if (sisters.length && item.name && !item.strength) {
     const strengths = [...new Set(rows.map(r => r[2]).filter(Boolean))], first = atc => bxForms(bxRowsOf({atc, name: item.name, strength: ''}))[0];
     if (strengths.length === 1 && sisters.some(atc => formKey(first(atc)) === formKey(forms[0]))) parts.push(strengthText({strength: strengths[0]}));
@@ -101,7 +110,7 @@ const bxLabel = item => [bxTitle(item), bxSmall(item, bxRowsOf(item))].filter(Bo
 // A name that the register data give to a listed package in two ways: whether it is on the list is not known.
 const bxUnresolved = item => Boolean(item.name && bxDoc.unresolved.some(label => labelMatches(label, parseLabel(item.name))));
 // What is said when a box is added or removed: its name, with the strength and the form that the visitor chose.
-const bxSaid = item => [bxTitle(item), item.strength ? strengthText({strength: item.strength}) : '', item.form ? formName(item.form) : ''].filter(Boolean).join(', ');
+const bxSaid = item => [bxTitle(item), item.strength ? strengthText({strength: item.strength}) : '', item.form ? formName(bxFormNow(item.form)) : ''].filter(Boolean).join(', ');
 // The band of a box: [colour, words, date]. Red: on the list. Amber: on the list, starts later. Black: every package leaves the market. A box that is not on the list has no colour.
 function bxBand(item, facts) {
   const t = copy[language];
@@ -130,16 +139,17 @@ function bxDates(numbers) {
     return {soon: Boolean(soon), text: `${bxCap(label)}: ${[span.join(' – '), days.has('') ? t.notKnown : ''].filter(Boolean).join(', ')}${passed ? ` (${t.sbPassed})` : ''}`};
   });
 }
+// Two Finnish texts can have one English name ("injektio/infuusioneste", "injektio-/infuusioneste"): they are one form, here as in the count of the forms.
 function bxLines(item, facts) {
   const lines = new Map();
   for (const r of facts.rows) {
-    const key = r[1] + '|' + r[2], line = lines.get(key) || {form: r[1], strength: r[2], digits: '', numbers: [], names: new Set()};
+    const key = formKey(bxDoc.forms[r[1]]) + '|' + r[2], line = lines.get(key) || {form: r[1], strength: r[2], digits: '', numbers: [], names: new Set()};
     line.digits += r[3]; line.numbers.push(...(r[4] || [])); line.names.add(r[0]); lines.set(key, line);
   }
   return [...lines.values()];
 }
 // `form`: the one form that the page opens, when the box or its lines have several.
-function bxHref(item, strength, form = item.form) {
+function bxHref(item, strength, form = item.form && bxFormNow(item.form)) {
   const from = new URLSearchParams(Object.assign({}, item.name && {name: item.name}, strength && {strength}, form && formKey(form) && {form: formKey(form)})).toString();
   return `substance.html?atc=${encodeURIComponent(item.atc)}${from ? `#${from}` : ''}`;
 }
@@ -147,12 +157,12 @@ function bxLine(item, line, forms) {
   const t = copy[language], form = bxDoc.forms[line.form], on = line.digits.replace(/0/g, '').length, [name] = line.names, dates = bxDates(line.numbers);
   // The link has said the form to a screen reader.
   const other = line.names.size === 1 && item.name && fold(name) !== fold(item.name) ? esc(name) : '', small = [other, forms ? `<span aria-hidden="true">${other ? ', ' : ''}${esc(formName(form))}</span>` : ''].join('');
-  return `<li><a href="${esc(bxHref(item, line.strength, forms ? form : item.form))}">${esc(line.strength ? strengthText({strength: line.strength}) : t.sbNoStrength)}${forms ? `<span class="sr-only">, ${esc(formName(form))}</span>` : ''}</a>${bxSquares(line.digits)}<span class="sp-n">${esc(t.mmOf(numberText(on), numberText(line.digits.length)))}<span class="sr-only"> ${esc(t.sbOnList)}</span></span>`
+  return `<li><a href="${esc(bxHref(item, line.strength, forms ? form : undefined))}">${esc(line.strength ? strengthText({strength: line.strength}) : t.sbNoStrength)}${forms ? `<span class="sr-only">, ${esc(formName(form))}</span>` : ''}</a>${bxSquares(line.digits)}<span class="sp-n">${esc(t.mmOf(numberText(on), numberText(line.digits.length)))}<span class="sr-only"> ${esc(t.sbOnList)}</span></span>`
     + `${small ? `<small>${small}</small>` : ''}${dates.map(x => `<small class="bx-date${x.soon ? ' bx-soon' : ''}">${esc(x.text)}</small>`).join('')}</li>`;
 }
 // Strengths with a package on the list come first; those after the eighth are behind "Show all". `id`: the id of the box. Its sheet and the button in it have their own ids after it, so the focus can come back after a redraw.
 function bxSheet(item, facts, saved, id) {
-  const t = copy[language], lines = bxLines(item, facts), forms = new Set(lines.map(x => x.form)).size > 1, key = esc(bxKey(item)), page = bxDoc && bxDoc.pages[item.atc];
+  const t = copy[language], lines = bxLines(item, facts), forms = new Set(lines.map(x => formKey(bxDoc.forms[x.form]))).size > 1, key = esc(bxKey(item)), page = bxDoc && bxDoc.pages[item.atc];
   const many = lines.length > BX_ROWS + 1, sorted = many ? [...lines.filter(x => /[12]/.test(x.digits)), ...lines.filter(x => !/[12]/.test(x.digits))] : lines, first = many ? Math.max(BX_ROWS, lines.filter(x => /[12]/.test(x.digits)).length) : lines.length;
   const list = part => `<ul class="bx-lines">${part.map(line => bxLine(item, line, forms)).join('')}</ul>`, unclear = page ? Object.entries(page[4]).reduce((n, [name, x]) => !item.name || nameStarts(name, item.name) ? n + x : n, 0) : 0;
   return `<div class="my-sheet bx-sheet" id="${id}-sheet">${list(sorted.slice(0, first))}${first < lines.length ? `<details class="rs-more"><summary>${esc(t.rsShowAll(numberText(lines.length)))}</summary>${list(sorted.slice(first))}</details>` : ''}`
@@ -188,7 +198,7 @@ function bxNames(doc) {
   bxIndexes.set(doc, names = groupByStart([...rows.values()]));
   return names;
 }
-const bxCovers = (box, item) => box.atc === item.atc && (!box.name || (item.name && nameStarts(item.name, box.name))) && (!box.strength || normalizeStrength(box.strength) === normalizeStrength(item.strength)) && (!box.form || Boolean(item.form) && formKey(box.form) === formKey(item.form));
+const bxCovers = (box, item) => box.atc === item.atc && (!box.name || (item.name && nameStarts(item.name, box.name))) && (!box.strength || normalizeStrength(box.strength) === normalizeStrength(item.strength)) && (!box.form || Boolean(item.form) && formKey(bxFormNow(box.form)) === formKey(bxFormNow(item.form)));
 const bxSize = code => bxFacts({atc: code, name: '', strength: ''}).all;
 // The pages of a typed substance, with the most packages first: the page that the name index opens (`substance`), those named just so, and their sisters.
 function bxPagesOf(typed, substance) {

@@ -108,12 +108,10 @@ function textHas(text, term) {
   }
   return pattern.test(text);
 }
-// Whether a typed word is a word of a form ("tabletit", "prolonged-release", "kalvopäällysteinen,"): its first six letters are in the text of the form, so the ending does not matter. A shorter word than
-// five letters says too little.
-function formHas(form, word) {
-  const letters = fold(word).replace(/[,.;]+$/, '');
-  return letters.length >= 5 && /^\p{L}[\p{L}/-]*$/u.test(letters) && fold(form).includes(letters.slice(0, 6));
-}
+// Whether a typed word is a word of a form ("tabletit", "prolonged-release", "kalvopäällysteinen,"): the text of the form has the word without its ending, which is the last four letters of a long
+// word. Finnish forms are compounds, so the beginning alone is not enough: "oraalisuspensio" is not "oraaliliuos". A word shorter than five letters says too little.
+const formStem = word => { const letters = fold(word).replace(/[,.;]+$/, ''); return letters.slice(0, Math.max(6, letters.length - 4)); };
+const formHas = (form, word) => /^\p{L}[\p{L}/-]{4,}$/u.test(fold(word).replace(/[,.;]+$/, '')) && fold(form).includes(formStem(word));
 function searchMatches(e, query) {
   const number = query.trim();
   if (/^\d{6}$/.test(number) && packageMatches(e, number)) return true;

@@ -428,8 +428,9 @@ def follow_rows(pages, register_packs, day):
 def follow_forms(register_packs, events, followed=None):
     """{number: [form in Finnish, in English]} of the packages that can be followed, with a third value 1 when another of them looks the same: the name, the strength, the pack size
     and the form are the same, so the pages show the package number too. `events`: every notice, current or gone; a package that only a notice has gets its form from the notice.
-    `followed`: the other numbers that can be followed (`follow_rows`), None for every package for people. A form that is missing, or that the records give in several ways, is '' and
-    needs the number. A package and its earlier numbers are one package."""
+    `followed`: the other numbers that can be followed (`follow_rows`), None for every package for people. When the records give the form in several ways, it is that of the notice, which
+    has the record that is on the market (`register` of build.py): the package page shows the same one. A form that is missing, or that nothing settles, is '' and needs the number. A package
+    and its earlier numbers are one package."""
     noticed, owner = {}, owners(register_packs)
     for e in events:
         noticed.setdefault(owner.get(e['NordicArticleNumber'], e['NordicArticleNumber']), []).append(e)
@@ -438,7 +439,8 @@ def follow_forms(register_packs, events, followed=None):
         products, notices = register_packs.get(vnr, {}).get('products', []), noticed.get(vnr, [])
         if vnr.startswith('#') or not notices and not (products and all(p['human'] for p in products) and (followed is None or vnr in followed)):
             continue
-        fi = one(clean(p['form']) for p in products) if products else one(clean(e.get('form') or '') for e in notices)
+        written = {clean(p['form']) for p in products} or {clean(e.get('form') or '') for e in notices}
+        fi = one(written if len(written) == 1 else {clean(e.get('form') or '') for e in notices} & written)
         forms[vnr] = [fi, english_form(fi)]
         # A card shows the words of the notice, or without one those of the register.
         shown = [(e.get('name') or '', e.get('strength') or '', e.get('pack_label') or {}) for e in notices]

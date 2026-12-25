@@ -545,7 +545,7 @@ test('what is added keeps the form apart, and boxes that were saved before are a
   await page.add('Ketipinor 200 mg prolonged-release tablet');
   assert.deepEqual(JSON.parse(page.map.get(KEY)).items, [{...KET200, form: ['depottabletti', 'Prolonged-release tablet']}, ...JSON.parse(before).items]);
   // Taking one of them away leaves the other.
-  await page.tap('pt-boxes', {bxRemove: 'N05AH04|ketipinor|200mg|prolonged-release tablet'});
+  await page.tap('pt-boxes', {bxRemove: 'N05AH04|ketipinor|200mg|depottabletti'});
   assert.deepEqual(JSON.parse(page.map.get(KEY)).items, JSON.parse(before).items);
 });
 
@@ -557,6 +557,63 @@ test('a word of the name that is also in the name of a form stays with the name,
     ['fi', 'Ontozry 25 mg + 12,5 mg Tabletti, kalvopäällysteinen + tabletti', 'Ontozry 25 mg + 12,5 mg, Tabletti, kalvopäällysteinen + tabletti'],
     ['en', 'apogo pen 10 mg/ml solution for injection in pre-filled pen', 'Apogo Pen 10 mg/ml, Solution for injection in pre-filled pen'], ['en', 'Dutasteride Medical 0.5 mg Soft capsule', 'Dutasteride Medical 0.5 mg, Soft capsule'], ['fi', 'dutasteride medical 0,5 mg kapseli, pehmeä', 'Dutasteride Medical 0,5 mg, Kapseli, pehmeä']])
     assert.deepEqual(shown(softless(await (await home({files, lang})).type(typed))).map(x => x[0]).slice(0, 1), [box], typed);
+});
+
+const COMPOUND = (() => {
+  const forms = [['oraaliliuos', 'Oral solution'], ['kapseli, kova', 'Hard capsule'], ['enterokapseli, kova', 'Gastro-resistant hard capsule'], ['jauhe oraalisuspensiota varten', 'Powder for oral suspension'], ['tabletti', 'Tablet'], ['depottabletti', 'Prolonged-release tablet']];
+  return {...KETIPINOR, 'boxes.json': boxes({forms, pages: {N02AA05: ['oksikodoni', 'Oxycodone', '', 0, {}, [['Oxynorm', 0, '10 mg/ml', '0'], ['Oxynorm', 1, '5 mg', '0'], ['Oxynorm', 5, '5 mg', '0']], []], N06AX21: ['duloksetiini', 'Duloxetine', '', 0, {}, [['Loxentia', 2, '30 mg', '0']], []],
+    J01CA04: ['amoksisilliini', 'Amoxicillin', '', 0, {}, [['Amorion', 3, '50 mg/ml', '0'], ['Amorion', 4, '500 mg', '0']], []]}}),
+  'names.json': {...meta, names: ['Oxynorm|10 mg/ml|5 mg', 'Loxentia|30 mg', 'Amorion|50 mg/ml|500 mg'], substances: ['Oxycodone', 'oksikodoni', 'Duloxetine', 'duloksetiini'], codes: ['N02AA05', 'N06AX21', 'J01CA04'], name_pages: [0, 1, 2], substance_pages: [0, 0, 1, 1]}};
+})();
+for (const lang of ['en', 'fi']) test(`a compound word for a form is not answered with another form that begins the same way (${lang})`, async () => {
+  const other = {en: ['Oral solution', 'Powder for oral suspension', 'Prolonged-release tablet'], fi: ['Oraaliliuos', 'Jauhe oraalisuspensiota varten', 'Depottabletti']}[lang];
+  for (const typed of ['oksikodoni oraalisuspensio', 'Oxynorm oraalisuspensio', 'duloksetiini enterotabletti', 'Loxentia 30 mg enterotabletti', 'Amorion oraaliliuos']) {
+    const page = await home({files: COMPOUND, lang}); assert.deepEqual(shown(await page.type(typed)), [], typed);
+    await page.add(typed); assert.equal(page.saved(), undefined, typed);
+  }
+  // The form itself, in other cases too, and a powder for the suspension that was typed.
+  for (const [typed, box] of [['oxynorm oraaliliuosta', `Oxynorm ${other[0]}`], ['Amorion oraalisuspensio', `Amorion ${other[1]}`], ['Oxynorm depottabletteja', `Oxynorm ${other[2]}`]]) {
+    const page = await home({files: COMPOUND, lang}); assert.deepEqual(shown(softless(await page.type(typed))).map(x => x[0]), [box], typed);
+  }
+  // A word that is only a part of the word for the only form ("tabletti", a prolonged-release tablet) is answered, and added only by a choice.
+  for (const [typed, saved] of [['Oxynorm 5 mg depottabletti', 1], ['Oxynorm 5 mg kapseli', 1], ['Amorion 500 mg tabletti', 1]]) {
+    const page = await home({files: COMPOUND, lang}); await page.add(typed); assert.equal((page.saved() || []).length, saved, typed);
+  }
+  const files = {...COMPOUND, 'boxes.json': {...COMPOUND['boxes.json'], pages: {...COMPOUND['boxes.json'].pages, N02AA05: ['oksikodoni', 'Oxycodone', '', 0, {}, [['Oxynorm', 0, '10 mg/ml', '0'], ['Oxynorm', 5, '5 mg', '0']], []]}}};
+  const page = await home({files, lang}); assert.deepEqual(shown(softless(await page.type('Oxynorm tabletti'))).map(x => x[0]), [`Oxynorm ${other[2]}`]);
+  await page.add('Oxynorm tabletti'); assert.equal(page.saved(), undefined);
+});
+
+for (const lang of ['en', 'fi']) test(`a box of one form also counts the packages whose form is not known (${lang})`, async () => {
+  // The register gives the form of a listed package in two ways: the box does not say "Not on the list" without it.
+  const w = IN[lang], forms = KETIPINOR['boxes.json'].forms, files = {...KETIPINOR, 'boxes.json': {...KETIPINOR['boxes.json'], pages: {N05AH04: ['ketiapiini', 'Quetiapine', '', 0, {}, [['Ketipinor', 0, '200 mg', '0'], ['Ketipinor', 1, '200 mg', '0'], ['Ketipinor', 2, '200 mg', '1', ['386574']]], []]}}};
+  assert.deepEqual(forms[2], ['', '']);
+  const page = await home({files, lang}), html = softless(await page.type(w.typed[0]));
+  assert.deepEqual(shown(html), [[`Ketipinor 200 mg, ${w.depot}`, '01', 'on', w.half]]);
+  const lines = [...html.matchAll(/<li><a [\s\S]*?<\/li>/g)].map(m => text(m[0]));
+  assert.equal(lines.length, 2); assert.ok(lines.some(x => x.includes(w.unknown)), lines.join('\n'));
+  // Without a form the box says that one of them is not known: it can be one of the others.
+  const all = await home({files, lang, saved: [KET200]});
+  assert.deepEqual(shown(softless(all.get('pt-boxes').innerHTML)).map(x => x[0]), [`Ketipinor 200 mg, ${w.two}, ${w.unknown}`]);
+});
+
+for (const lang of ['en', 'fi']) test(`a saved box keeps its packages when the English name of its form is new or another one (${lang})`, async () => {
+  const w = IN[lang], now = KETIPINOR['boxes.json'].forms;
+  for (const [saved, forms] of [[['depottabletti', 'Prolonged-release tablet'], [['depottabletti', 'Extended-release tablet'], ...now.slice(1)]], [['depottabletti', ''], now], [['depottabletti', 'Prolonged-release tablet'], [['depottabletti', ''], ...now.slice(1)]]]) {
+    const page = await home({files: {...KETIPINOR, 'boxes.json': {...KETIPINOR['boxes.json'], forms}}, lang, saved: [{...KET200, form: saved}]}), name = lang === 'fi' ? w.depot : forms[0][1] || 'Depottabletti';
+    assert.deepEqual(shown(softless(page.get('pt-boxes').innerHTML)), [[`Ketipinor 200 mg, ${name}`, '1', 'on', w.on]]);
+    // It is the same box when it is searched again, so it is not added a second time.
+    await page.add('Ketipinor 200 mg depottabletti'); assert.equal(page.saved().length, 1);
+  }
+});
+
+test('forms with one English name are one line of an open box, with all their packages', async () => {
+  const forms = [['injektio/infuusioneste, liuos', 'Solution for injection/infusion'], ['injektio-/infuusioneste, liuos', 'Solution for injection/infusion'], ['injektioneste, liuos', 'Solution for injection']];
+  const files = {...KETIPINOR, 'boxes.json': boxes({forms, pages: {A04AA01: ['ondansetroni', 'Ondansetron', '', 0, {}, [['Zofran', 0, '2 mg/ml', '00'], ['Zofran', 1, '2 mg/ml', '01', ['200001']], ['Zofran', 2, '2 mg/ml', '0']], []]}})};
+  const page = await home({files, saved: [{atc: 'A04AA01', name: 'Zofran', strength: ''}]}); await page.tap('pt-boxes', {bxOpen: 'A04AA01|zofran|'}, 'pt-mine-0');
+  const lines = [...page.get('pt-boxes').innerHTML.matchAll(/<li><a [\s\S]*?<\/li>/g)].map(m => text(m[0]).replace(/\u00a0/g, ' '));
+  assert.equal(lines.length, 2, lines.join('\n'));
+  assert.match(lines[0], /injection\/infusion.*1 of 4/); assert.match(lines[1], /injection .*0 of 1/);
 });
 
 test('a saved form that is not one is left out, and the box stays', async () => {

@@ -93,12 +93,12 @@ function sbEnds(page) {
   const t = copy[language], packs = sbPacks(page), coming = packs.some(p => !p.left), day = dateText(page.ends), text = coming ? t.sbEndsText : packs.length ? t.sbEndedText : '';
   return `<section class="pg-panel sp-ends"><h2>${esc(coming ? t.sbEnds(day) : t.sbEnded(day))}</h2>${text ? `<p>${esc(text)}</p>` : ''}<p>${esc(coming ? t.sbEndsAsk : t.sbEndedAsk)}</p></section>`;
 }
-// Whether the visitor came from a package of this strength (`s`) of the form `f`, also by its earlier number, or from a box with its name, strength and form. A form that the page does not have
-// (`sbBoxForm`) says nothing.
+// Whether the visitor came from a package of this strength (`s`) of the form `f`, also by its earlier number, or from a box with its name, strength and form, which also counts the
+// packages whose form is not known (boxes.js). A form that the page does not have (`sbBoxForm`) says nothing.
 const sbBoxForm = page => page.forms.some(f => formKey([f.fi, f.en]) === sbBox.form) ? sbBox.form : '';
 const sbOwn = p => Boolean(sbBox.name) && nameStarts(p.name, sbBox.name);
 const sbCame = (s, f, form) => s.packs.some(p => p.vnr === sbVnr || (p.old || []).includes(sbVnr))
-  || Boolean(sbBox.name || sbBox.strength || form) && (!form || formKey([f.fi, f.en]) === form) && (!sbBox.name || s.packs.some(sbOwn)) && (!sbBox.strength || normalizeStrength(s.strength) === normalizeStrength(sbBox.strength));
+  || Boolean(sbBox.name || sbBox.strength || form) && (!form || ['', form].includes(formKey([f.fi, f.en]))) && (!sbBox.name || s.packs.some(sbOwn)) && (!sbBox.strength || normalizeStrength(s.strength) === normalizeStrength(sbBox.strength));
 // The heading is the substance. A visitor who came from a trade name also sees that name, with its own count.
 function sbNamed(packs) {
   const t = copy[language], own = packs.filter(sbOwn), on = own.filter(p => p.on).length;

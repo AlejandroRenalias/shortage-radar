@@ -952,5 +952,125 @@
     "kind": "warning",
     "text": "Päivät ovat Fimean rekisteristä. Uusi pakkaus voi korvata poistuvan. Jos käytät jotakin näistä, kysy apteekista ajoissa.",
     "reason": "That a new package can take the place of one that leaves was not known from the data, so it is no longer said. The advice to ask the pharmacist in good time stays."
+  },
+  {
+    "page": "index.html*",
+    "kind": "button",
+    "text": "*on the list",
+    "reason": "The box is there, and its text now also has the form of the medicine, or how many forms it has: two packages with the same name, strength and pack size looked the same."
+  },
+  {
+    "page": "index.html*",
+    "kind": "button",
+    "text": "*listalla",
+    "reason": "The box is there, and its text now also has the form of the medicine, or how many forms it has: two packages with the same name, strength and pack size looked the same."
+  },
+  {
+    "page": "index.html*",
+    "kind": "button",
+    "text": "*Shortage coming",
+    "reason": "The box is there, and its text now also has the form of the medicine, or how many forms it has: two packages with the same name, strength and pack size looked the same."
+  },
+  {
+    "page": "index.html*",
+    "kind": "button",
+    "text": "*Häiriö tulossa",
+    "reason": "The box is there, and its text now also has the form of the medicine, or how many forms it has: two packages with the same name, strength and pack size looked the same."
+  },
+  {
+    "page": "index.html?q=*",
+    "kind": "button",
+    "text": "Add: *",
+    "reason": "The button is there, and its label now also has the strength and the form of the box that it adds."
+  },
+  {
+    "page": "index.html?q=*",
+    "kind": "button",
+    "text": "Lisää: *",
+    "reason": "The button is there, and its label now also has the strength and the form of the box that it adds."
+  },
+  {
+    "page": "my.html*",
+    "kind": "button",
+    "text": "*on the list",
+    "reason": "The box is there, and its text now also has the form of the medicine, or how many forms it has: two packages with the same name, strength and pack size looked the same."
+  },
+  {
+    "page": "my.html*",
+    "kind": "button",
+    "text": "*listalla",
+    "reason": "The box is there, and its text now also has the form of the medicine, or how many forms it has: two packages with the same name, strength and pack size looked the same."
+  },
+  {
+    "page": "my.html*",
+    "kind": "button",
+    "text": "*Shortage coming",
+    "reason": "The box is there, and its text now also has the form of the medicine, or how many forms it has: two packages with the same name, strength and pack size looked the same."
+  },
+  {
+    "page": "my.html*",
+    "kind": "button",
+    "text": "*Häiriö tulossa",
+    "reason": "The box is there, and its text now also has the form of the medicine, or how many forms it has: two packages with the same name, strength and pack size looked the same."
+  },
+  {
+    "page": "my.html*",
+    "kind": "button",
+    "text": "*estimated end*",
+    "reason": "The box is there, and its text now also has the form of the medicine, or how many forms it has: two packages with the same name, strength and pack size looked the same."
+  },
+  {
+    "page": "my.html*",
+    "kind": "button",
+    "text": "*arvioitu päättyminen*",
+    "reason": "The box is there, and its text now also has the form of the medicine, or how many forms it has: two packages with the same name, strength and pack size looked the same."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "button",
+    "text": "Follow this package",
+    "reason": "The button is there, and its text now also has the form of the package, and its number when the form is the same too: two packages with the same name, strength and pack size had the same button."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "button",
+    "text": "Following",
+    "reason": "The button is there, and its text now also has the form of the package, and its number when the form is the same too: two packages with the same name, strength and pack size had the same button."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "button",
+    "text": "Seuraa tätä pakkausta",
+    "reason": "The button is there, and its text now also has the form of the package, and its number when the form is the same too: two packages with the same name, strength and pack size had the same button."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "button",
+    "text": "Seuraat",
+    "reason": "The button is there, and its text now also has the form of the package, and its number when the form is the same too: two packages with the same name, strength and pack size had the same button."
+  },
+  {
+    "page": "substance.html*",
+    "kind": "button",
+    "text": "Follow: *",
+    "reason": "The button is there, and its text now also has the form of the package, and its number when the form is the same too: two packages with the same name, strength and pack size had the same button."
+  },
+  {
+    "page": "substance.html*",
+    "kind": "button",
+    "text": "Following: *",
+    "reason": "The button is there, and its text now also has the form of the package, and its number when the form is the same too: two packages with the same name, strength and pack size had the same button."
+  },
+  {
+    "page": "substance.html*",
+    "kind": "button",
+    "text": "Seuraa: *",
+    "reason": "The button is there, and its text now also has the form of the package, and its number when the form is the same too: two packages with the same name, strength and pack size had the same button."
+  },
+  {
+    "page": "substance.html*",
+    "kind": "button",
+    "text": "Seuraat: *",
+    "reason": "The button is there, and its text now also has the form of the package, and its number when the form is the same too: two packages with the same name, strength and pack size had the same button."
   }
 ]

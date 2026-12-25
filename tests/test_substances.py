@@ -475,6 +475,10 @@ def test_a_form_that_the_register_gives_in_two_ways_is_not_known_and_the_number_
     torn = pack(form='depottabletti')
     torn['products'].append(dict(torn['products'][0], form='kapseli, kova'))
     assert follow_forms({'000001': torn, '000002': pack(form='')}, []) == {'000001': ['', '', 1], '000002': ['', '', 1]}
+    # A listed package has the form of its notice, which is of the record that is on the market now: its own page shows that form.
+    row = {'name': 'Ketipinor', 'strength': '25 mg', 'pack_label': {'en': '100 tablets', 'fi': '100 tablettia'}}
+    assert follow_forms({'000001': torn}, [notice('000001', form='depottabletti', **row)]) == {'000001': DEPOT}
+    assert follow_forms({'000001': torn}, [notice('000001', **row)]) == {'000001': ['', '', 1]}
     # Two Finnish texts with one English name look the same in English.
     pair = {'000001': pack(form='depottabletti'), '000002': pack(form='Depottabletti ')}
     assert [row[2:] for row in follow_forms(pair, []).values()] == [[1], [1]]
@@ -508,6 +512,10 @@ def test_in_the_built_files_packages_that_look_the_same_have_their_number_and_ev
                     same = Counter((p['name'].casefold(), *p['label']) for p in strength['packs'])
                     for p in strength['packs']:
                         row = forms[p['vnr']]
+                        # The records differ on the form, and the notice has that of the record on the market.
+                        if not form['fi'] and row[0]:
+                            assert [e['form'] for shard in shards for e in shard['events'] if e['NordicArticleNumber'] == p['vnr']][:1] == [row[0]]
+                            continue
                         if row[0].casefold() != form['fi'].casefold() or row[1] != form['en'] or len(row) == 2 and (not form['fi'] or same[(p['name'].casefold(), *p['label'])] > 1):
                             wrong.append((p['vnr'], row, form['fi'], p['name'], strength['strength']))
     assert not wrong, wrong[:5]
