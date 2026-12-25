@@ -17,6 +17,9 @@
     note.lang = finnish() ? 'fi' : 'en';
     note.textContent = finnish() ? 'Sivu ei latautunut kokonaan. Osa siitä, esimerkiksi haku, ei ehkä toimi. Lataa sivu uudelleen hetken kuluttua.'
       : 'This page did not load completely. Some parts, such as the search, may not work. Load the page again in a moment.';
+    // The link to the source, as in the load error that this message stands for.
+    const source = document.querySelector('#load-error a');
+    if (source) note.append(' ', source.cloneNode(true));
   };
   const tell = () => {
     if (note || !open) return;
@@ -76,7 +79,13 @@
     for (const type of ['input', 'change']) el.dispatchEvent(new Event(type, {bubbles: true}));
   });
   const isOwn = el => !ours.has(el) && /\/assets\/[^/?]+\.(js|css)$/.test(el.src || el.href || '');
-  document.addEventListener('input', e => { if (!root.dataset.appReady) typed.set(e.target, e.target.type === 'checkbox' || e.target.type === 'radio' ? {checked: e.target.checked} : {value: e.target.value}); }, true);
+  document.addEventListener('input', e => {
+    if (root.dataset.appReady) return;
+    const el = e.target;
+    // The last choice goes last: a radio button that is put back takes the choice from the others.
+    typed.delete(el);
+    typed.set(el, el.type === 'checkbox' || el.type === 'radio' ? {checked: el.checked} : {value: el.value});
+  }, true);
   // The language buttons work when only the style sheet is missing.
   document.addEventListener('click', () => setTimeout(() => note && write()));
   // Errors of files do not bubble; only the files of this site count, not a script that the content policy blocks.

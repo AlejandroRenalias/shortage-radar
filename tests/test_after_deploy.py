@@ -178,12 +178,11 @@ ANSWERS = {'index.html': '#pt-results', 'shortages.html': '#list'}
 class Late(Host):
     """The new site. An asset whose name begins with a word of `late` gives 404 as text/html for `seconds` after the first page request.
     With `kept`, the browser keeps that answer for ten minutes at the same address."""
-    late, seconds, kept, first, asked = (), 0, False, None, []
+    late, seconds, kept, first = (), 0, False, None
 
     def do_GET(self):
         url, now = urlsplit(self.path), time.monotonic()
         name = url.path.rsplit('/', 1)[-1]
-        self.asked.append(self.path)
         if '/assets/' not in url.path and url.path.endswith(('.html', '/')) and Late.first is None:
             Late.first = now
         if '/assets/' in url.path and name.split('.')[0] in self.late and now - (Late.first or now) < self.seconds:
@@ -205,22 +204,33 @@ def late(sites):
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     def run(names, seconds, kept=False):
-        Late.late, Late.seconds, Late.kept, Late.first, Late.asked = tuple(names), seconds, kept, None, []
+        Late.late, Late.seconds, Late.kept, Late.first = tuple(names), seconds, kept, None
         return f'http://127.0.0.1:{server.server_port}/'
     yield run
     server.shutdown()
 
 
 def visit(browser, language, url):
-    """A phone in `language` at `url`. The page can still be on its way."""
+    """A phone in `language` at `url`, with the requests of the page in `page.asked`. The page can still be on its way."""
     page = browser.new_context(locale=LANGUAGES[language], **PHONE).new_page()
+    page.asked = []
+    page.on('request', lambda r: page.asked.append((r.url, r.is_navigation_request())))
     page.goto(url, wait_until='commit')
     return page
 
 
-def loads():
+def visits(browser, url):
+    """Every page of MISSING_PAGES in both languages, all open at the same time: (page, language, address)."""
+    return [(visit(browser, language, url + address), language, address) for address in MISSING_PAGES for language in LANGUAGES]
+
+
+def loads(page):
     """How many times the browser asked for a page: 1 when it never loaded the page again."""
-    return sum(urlsplit(p).path.endswith(('.html', '/')) for p in Late.asked)
+    return sum(navigation for _, navigation in page.asked)
+
+
+def files(page):
+    return [url for url, _ in page.asked if '/assets/' in url]
 
 
 def wait_until(page, true, seconds):
@@ -248,39 +258,53 @@ def assert_whole(page, language, address):
 
 
 OWN = {'index.html': 'patient', 'shortages.html': 'shortages', 'medicine.html?vnr=012345': 'medicine'}
+ALL = ('style', 'language', 'i18n', 'lib', 'words', 'boxes', *OWN.values())
 
 
-@pytest.mark.parametrize('language', LANGUAGES)
-@pytest.mark.parametrize('address', MISSING_PAGES)
-@pytest.mark.parametrize('names', [('style',), ('language',), ('i18n',), ('lib',), ('own',), ('style', 'language', 'i18n', 'lib', 'words', 'boxes', 'own')], ids='+'.join)
-def test_a_new_page_repairs_itself_when_its_new_files_come_late(browser, late, language, address, names):
-    url = late([OWN[address] if n == 'own' else n for n in names], 2)
-    page = visit(browser, language, url + address)
-    assert_whole(page, language, address)
-    assert loads() == 1  # never a reload
-    page.context.close()
+@pytest.mark.parametrize('names', [('style',), ('language',), ('i18n',), ('lib',), tuple(OWN.values()), ALL], ids='+'.join)
+def test_a_new_page_repairs_itself_when_its_new_files_come_late(browser, late, names):
+    for page, language, address in visits(browser, late(names, 3)):
+        assert_whole(page, language, address)
+        assert [url for url in files(page) if '?try=' in url], address  # the file was missing at first
+        assert loads(page) == 1  # never a reload
+        page.context.close()
 
 
-@pytest.mark.parametrize('language', LANGUAGES)
-@pytest.mark.parametrize('address', MISSING_PAGES)
-@pytest.mark.parametrize('names', [('style',), ('own',), ('style', 'language', 'i18n', 'lib', 'words', 'boxes', 'own')], ids='+'.join)
-def test_a_new_page_says_so_when_its_new_files_never_come(browser, late, language, address, names):
-    names = [OWN[address] if n == 'own' else n for n in names]
-    page = visit(browser, language, late(names, 3600) + address)
-    page.wait_for_selector('#repair-note', timeout=15000)
-    note = page.locator('#repair-note')
-    assert note.is_visible() and note.inner_text().startswith(NOTE[language]) and note.get_attribute('lang') == language
-    other = NOTE['en' if language == 'fi' else 'fi']
-    assert other not in page.locator('body').inner_text()
-    assert note.bounding_box()['y'] < 740  # on the first screen
-    if names == [OWN[address]]:
-        assert page.locator('.nav a').first.inner_text() == {'fi': 'Etusivu', 'en': 'Home'}[language]
-    assert not page.locator('#loading').is_visible() and not page.locator('#load-error').is_visible()
-    page.wait_for_timeout(1500)
-    asked = [p for p in Late.asked if '/assets/' in p]
-    assert all(sum(p.rsplit('/', 1)[-1].startswith(n + '.') for p in asked) <= 6 for n in names)  # the first request and five more
-    page.wait_for_timeout(1500)
-    assert [p for p in Late.asked if '/assets/' in p] == asked and loads() == 1  # nothing more is asked for, never a reload
+@pytest.mark.parametrize('names', [('style',), tuple(OWN.values()), ALL], ids='+'.join)
+def test_a_new_page_says_so_when_its_new_files_never_come(browser, late, names):
+    open_pages = visits(browser, late(names, 3600))
+    before = []
+    for page, language, address in open_pages:
+        page.wait_for_selector('#repair-note', timeout=15000)
+        note = page.locator('#repair-note')
+        assert note.is_visible() and note.inner_text().startswith(NOTE[language]) and note.get_attribute('lang') == language
+        assert note.locator('a[href*="fimea.fi"]').is_visible()  # the source stays one tap away
+        assert NOTE['en' if language == 'fi' else 'fi'] not in page.locator('body').inner_text()
+        assert note.bounding_box()['y'] < 740  # on the first screen
+        if names == tuple(OWN.values()):
+            assert page.locator('.nav a').first.inner_text() == {'fi': 'Etusivu', 'en': 'Home'}[language]
+        assert not page.locator('#loading').is_visible() and not page.locator('#load-error').is_visible()
+    open_pages[0][0].wait_for_timeout(1000)
+    for page, *_ in open_pages:
+        before.append(files(page))
+        assert all(sum(url.rsplit('/', 1)[-1].startswith(n + '.') for url in before[-1]) <= 6 for n in names)  # the first request and five more
+    open_pages[0][0].wait_for_timeout(4500)  # longer than the longest wait between two tries
+    for (page, *_), asked in zip(open_pages, before):
+        assert files(page) == asked and loads(page) == 1  # nothing more is asked for, never a reload
+        page.context.close()
+
+
+def test_a_filter_chosen_twice_before_the_repair_keeps_the_last_choice(browser, late):
+    page = visit(browser, 'en', late(('shortages',), 3) + 'shortages.html')
+    page.locator('#search').wait_for(state='visible')
+    page.locator('#filters > summary').click()
+    for value in ('now', '', 'now'):
+        page.locator(f'input[name="status"][value="{value}"]').check(force=True)
+    assert page.evaluate('document.documentElement.dataset.appReady') is None
+    page.wait_for_selector('html[data-app-ready="true"]', state='attached', timeout=12000)
+    page.wait_for_load_state('networkidle')
+    assert page.locator('input[name="status"][value="now"]').is_checked()
+    wait_until(page, lambda: 'status=now' in page.url, 5)
     page.context.close()
 
 
@@ -300,7 +324,7 @@ def test_typed_text_stays_and_is_answered_after_the_repair(browser, late, langua
     assert page.evaluate('document.documentElement.dataset.appReady') is None  # typed before the repair
     page.wait_for_selector('html[data-app-ready="true"]', state='attached', timeout=12000)
     wait_until(page, lambda: 'Example' in page.locator(ANSWERS[address]).inner_text(), 5)
-    assert field.input_value() == 'Example' and loads() == 1
+    assert field.input_value() == 'Example' and loads(page) == 1
     page.context.close()
 
 
@@ -318,9 +342,9 @@ def test_a_page_that_loads_normally_asks_for_each_file_once_and_shows_no_message
     page = visit(browser, 'en', late((), 0) + address)
     page.wait_for_selector('html[data-app-ready="true"]', state='attached')
     page.wait_for_load_state('networkidle')
-    asked = [p for p in Late.asked if '/assets/' in p]
+    asked = files(page)
     assert asked and len(asked) == len(set(asked)) and not [p for p in asked if '?' in p]
-    assert page.locator('#repair-note').count() == 0 and loads() == 1
+    assert page.locator('#repair-note').count() == 0 and loads(page) == 1
     page.context.close()
 
 
@@ -335,7 +359,7 @@ def test_a_static_medicine_page_repairs_itself_or_says_so_in_finnish(sites, brow
     else:
         page.wait_for_selector('#repair-note', timeout=15000)
         assert page.locator('#repair-note').inner_text().startswith(NOTE['fi'])
-    assert loads() == 1
+    assert loads(page) == 1
     page.context.close()
 
 
@@ -345,5 +369,5 @@ def test_a_blocked_script_of_the_host_starts_no_repair(browser, late):
     page.wait_for_selector('html[data-app-ready="true"]', state='attached')
     page.evaluate("""() => new Promise(done => { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js';
         s.onerror = () => setTimeout(done, 1500); document.body.append(s); })""")
-    assert page.locator('#repair-note').count() == 0 and not [p for p in Late.asked if '?' in p]
+    assert page.locator('#repair-note').count() == 0 and not [url for url in files(page) if '?' in url]
     page.context.close()
