@@ -374,3 +374,11 @@ for (const lang of ['en', 'fi']) test(`a package whose size is not known has its
   const html = draw(file, {lang}), row = html.split('<li class="sp-pack">').find(x => x.includes(`data-vnrs="${rows[0].vnr}`));
   assert.ok(row.includes(`<small class="sp-vnr">VNR ${rows[0].vnr}</small>`), row);
 });
+
+for (const lang of ['en', 'fi']) test(`a link with a form that its medicine does not have opens the medicine, whatever its form (${lang})`, () => {
+  const file = sample({forms: [{fi: 'rakeet', en: 'Granules', strengths: [{strength: '10 mg', packs: [{...pack('000001'), name: 'Nexium'}]}]}, {fi: 'enterorakeet', en: 'Gastro-resistant granules', strengths: [{strength: '10 mg', packs: [{...pack('000002'), name: 'Other'}]}]}]});
+  const open = box => draw(file, {lang, box}).split('<section class="sp-form"').slice(1).filter(r => / open>/.test(r)).map(r => r.match(/data-vnrs="(\d+)/)[1]);
+  assert.deepEqual(open({name: 'Nexium', strength: '', form: 'gastro-resistant granules'}), ['000001']);
+  assert.deepEqual(open({name: 'Nexium', strength: '', form: 'granules'}), ['000001']);
+  assert.deepEqual(open({name: '', strength: '', form: 'gastro-resistant granules'}), ['000002']);
+});

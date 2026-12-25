@@ -391,14 +391,16 @@ function formAnswer(words) {
     for (const name of form.map(list).filter(x => x.length)) for (let at = 0; at + name.length <= tokens.length; at++) if (name.every((word, i) => word === tokens[at + i])) add(tokens.map((_, i) => i >= at && i < at + name.length), 100 + name.length);
     if (tokens.some(word => formHas(all, word))) { const is = tokens.map(word => inForm(fold(all), word)); add(is, is.filter(Boolean).length); }
   }
+  // Every spelling that the register has for a form (formKey): a page has one of them.
+  const spelled = form => [form, ...forms.filter(x => formKey(x) === formKey(form))];
   for (const {is} of [...groups.values()].sort((x, y) => y.rank - x.rank)) {
-    const asked = tokens.filter((_, i) => is[i]), text = typed.filter((_, i) => !is[i]).join(' '), fits = form => asked.every(word => word === '+' || inForm(fold(form.join(' ')), word));
+    const asked = tokens.filter((_, i) => is[i]), text = typed.filter((_, i) => !is[i]).join(' '), fits = form => spelled(form).some(x => asked.every(word => word === '+' || inForm(fold(x.join(' ')), word)));
     if (!text || wordGroups(text, words).length) continue;
     const items = answerFor(text, currentRows, pastRows, registerNames, pastFailed, false).filter(({state, e}) => state === 'nameuncertain' || (['shortage', 'notlisted'].includes(state) && fits(ofNotice(e))));
     const {boxes, rest} = splitAnswer(items, text, fits);
     // The form with just the typed name comes first, then those that begin with the typed words. "Tabletti" is only a part of "depottabletti": such a box is shown last, and is not added without a choice (`part`).
     const begins = name => asked.some(word => name[0].startsWith(formStem(word))) && asked.every(word => word === '+' || name.some(x => x.startsWith(formStem(word))));
-    const near = ({item}) => Math.min(...(item.form || bxForms(bxRowsOf(item))[0]).map(list).filter(name => name.length).map(name => name.join(' ') === asked.join(' ') ? 0 : begins(name) ? 1 : 2));
+    const near = ({item}) => Math.min(...spelled(item.form || bxForms(bxRowsOf(item))[0]).flat().map(list).filter(name => name.length).map(name => name.join(' ') === asked.join(' ') ? 0 : begins(name) ? 1 : 2));
     if (items.length || boxes.length) return {text, items, rest, boxes: boxes.map(x => ({...x, near: near(x)})).sort((x, y) => x.near - y.near).map(({near, ...x}) => ({...x, part: near === 2 && Boolean(x.item.form)}))};
   }
   return null;

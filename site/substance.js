@@ -94,8 +94,8 @@ function sbEnds(page) {
   return `<section class="pg-panel sp-ends"><h2>${esc(coming ? t.sbEnds(day) : t.sbEnded(day))}</h2>${text ? `<p>${esc(text)}</p>` : ''}<p>${esc(coming ? t.sbEndsAsk : t.sbEndedAsk)}</p></section>`;
 }
 // Whether the visitor came from a package of this strength (`s`) of the form `f`, also by its earlier number, or from a box with its name, strength and form, which also counts the
-// packages whose form is not known (boxes.js). A form that the page does not have (`sbBoxForm`) says nothing.
-const sbBoxForm = page => page.forms.some(f => formKey([f.fi, f.en]) === sbBox.form) ? sbBox.form : '';
+// packages whose form is not known (boxes.js). A form that the page does not have for that name (`sbBoxForm`) says nothing.
+const sbBoxForm = page => page.forms.some(f => formKey([f.fi, f.en]) === sbBox.form && (!sbBox.name || f.strengths.some(s => s.packs.some(sbOwn)))) ? sbBox.form : '';
 const sbOwn = p => Boolean(sbBox.name) && nameStarts(p.name, sbBox.name);
 const sbCame = (s, f, form) => s.packs.some(p => p.vnr === sbVnr || (p.old || []).includes(sbVnr))
   || Boolean(sbBox.name || sbBox.strength || form) && (!form || ['', form].includes(formKey([f.fi, f.en]))) && (!sbBox.name || s.packs.some(sbOwn)) && (!sbBox.strength || normalizeStrength(s.strength) === normalizeStrength(sbBox.strength));

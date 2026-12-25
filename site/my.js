@@ -183,7 +183,8 @@ function render() {
 
 // ---- Actions. Each one reads the list again, changes it and writes it (updateFollow), so a change made in another tab is not lost.
 const savedKey = (list, added) => followText(list.items, list.pending) + list.status + JSON.stringify(added);
-function read() { saved = readFollow(); ({items: names, status: namesStatus} = bxRead()); shownKey = savedKey(saved, names); if (names.length && bxState === 'idle') bxLoad(loadCurrent(), render); }
+// The names are read again with the file: two of them can then be one box (bxKey in boxes.js).
+function read() { saved = readFollow(); ({items: names, status: namesStatus} = bxRead()); shownKey = savedKey(saved, names); if (names.length && bxState === 'idle') bxLoad(loadCurrent(), () => { names = bxRead().items; shownKey = savedKey(saved, names); render(); }); }
 function sync() { read(); render(); }
 function afterWrite(result, focus) {
   failed = !result.ok && result.status !== 'blocked';
