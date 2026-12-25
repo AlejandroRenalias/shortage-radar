@@ -465,6 +465,47 @@ test('a word for antidepressants gives no antipsychotics, and the word for depre
   }
 });
 
+// Hives are not every allergy: a word for hives gives the medicines whose section 4.1 names urticaria, and a word for allergy gives none of those that are approved for hives and not for an allergy.
+const HIVES = {fi: ['nokkosihottuma', 'Nokkosihottumaan', 'nokkosihottuman', 'nokkosihottumalääke', 'lääke nokkosihottumaan', 'nokkosrokko', 'urtikaria', 'urtikarian', 'Lääkkeet nokkosihottumaan', 'hives', 'urticaria'],
+  en: ['hives', 'Hives', 'hives medicine', 'medicine for hives', 'hives tablets', 'nettle rash', 'urticaria', 'Medicines for hives', 'nokkosihottuma']};
+const ALLERGY = {fi: ['allergia', 'allergiaan', 'allergialääke', 'heinänuha', 'heinänuhaan', 'siitepölyallergia', 'allerginen nuha', 'allergiatabletti', 'eläinallergia', 'allergy', 'hay fever'],
+  en: ['allergy', 'allergies', 'allergic', 'allergy tablets', 'medicine for allergy', 'hay fever', 'hayfever', 'pollen allergy', 'allergia', 'heinänuha']};
+// [name, strength, code]: the second list has the strengths that are approved for asthma and nasal polyps only.
+const HIVES_ONLY = [['Xolair', '150 mg', 'R03DX05'], ['Xolair', '300 mg', 'R03DX05'], ['Omlyclo', '150 mg', 'R03DX05'], ['Omlyclo', '300 mg', 'R03DX05'], ['Dupixent', '200 mg', 'D11AH05'], ['Dupixent', '300 mg', 'D11AH05']];
+const NOT_HIVES = [['Xolair', '75 mg', 'R03DX05'], ['Omlyclo', '75 mg', 'R03DX05']];
+test('a word for hives finds Xolair, Omlyclo and Dupixent in the strengths approved for it, and a word for allergy does not', {skip: NOT_BUILT}, () => {
+  const [env] = page({}), built = JSON.parse(read('words.json'));
+  env.words = built;
+  const has = (ids, [name, strength, atc]) => { env.ids = ids; env.e = {name, strength, atc}; return vm.runInContext('words.groups.some(g => ids.includes(g.id) && wordHas(g, words, e))', env); };
+  for (const lang of ['fi', 'en']) {
+    for (const text of HIVES[lang]) {
+      const ids = foundIn(lang, text, built);
+      assert.deepEqual(ids, ['hives'], `${lang} "${text}"`);
+      for (const product of HIVES_ONLY) assert.ok(has(ids, product), `${lang} "${text}" does not find ${product}`);
+      for (const product of NOT_HIVES) assert.ok(!has(ids, product), `${lang} "${text}" finds ${product}`);
+      assert.ok(has(ids, ['Zyrtec', '10 mg', 'R06AE07']), `${lang} "${text}" does not find cetirizine`);
+    }
+    for (const text of ALLERGY[lang]) {
+      const ids = foundIn(lang, text, built);
+      assert.deepEqual(ids, ['allergy'], `${lang} "${text}"`);
+      for (const product of [...HIVES_ONLY, ...NOT_HIVES]) assert.ok(!has(ids, product), `${lang} "${text}" finds ${product}`);
+      assert.ok(has(ids, ['Zyrtec', '10 mg', 'R06AE07']), `${lang} "${text}" does not find cetirizine`);
+    }
+  }
+});
+
+test('the home page and the shortage list show the medicines for hives, in Finnish and English', {skip: NOT_BUILT}, async () => {
+  const built = {...JSON.parse(read('words.json')), generated_at: BUILD, snapshot_date: '2026-12-23'};
+  const list = [['400001', 'Omlyclo', '150 mg', 'R03DX05'], ['400002', 'Omlyclo', '75 mg', 'R03DX05'], ['400003', 'Dupixent', '300 mg', 'D11AH05'], ['400004', 'Zyrtec', '10 mg', 'R06AE07']]
+    .map(([NordicArticleNumber, name, strength, atc]) => ({NordicArticleNumber, name, strength, atc, Valid: 'T', UnavailableFrom: '2027-01-04', EndingDate: '2027-02-01', removed_on: null}));
+  for (const [lang, hives, allergy, medicines] of [['fi', 'nokkosihottuma', 'allergia', ['Omalitsumabi', 'Dupilumabi']], ['en', 'hives', 'allergy', ['Omalizumab', 'Dupilumab']], ['en', 'urticaria', 'hay fever', ['Omalizumab', 'Dupilumab']]]) {
+    const [yes, no] = [await search(hives, {words: built, lang}), await search(allergy, {words: built, lang})];
+    for (const name of medicines) assert.deepEqual([yes.includes(name), no.includes(name)], [true, false], `${lang} ${name}`);
+    const rows = async text => (await listFor(`?q=${encodeURIComponent(text)}`, {words: built, lang, list})).vnrs;
+    assert.deepEqual([await rows(hives), await rows(allergy)], [['400001', '400003', '400004'], ['400004']], lang);
+  }
+});
+
 // What a word must find, by the language of the page: a word of one kind of medicine does not give the others.
 test('the built file answers these words with the right groups', {skip: NOT_BUILT}, () => {
   const built = JSON.parse(read('words.json'));
