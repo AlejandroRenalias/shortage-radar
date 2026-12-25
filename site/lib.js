@@ -112,9 +112,11 @@ function textHas(text, term) {
 // word. Finnish forms are compounds, so the beginning alone is not enough: "oraalisuspensio" is not "oraaliliuos". A word shorter than five letters says too little.
 const formStem = word => { const letters = fold(word).replace(/[,.;]+$/, ''); return letters.slice(0, Math.max(6, letters.length - 4)); };
 const formHas = (form, word) => /^\p{L}[\p{L}/-]{4,}$/u.test(fold(word).replace(/[,.;]+$/, '')) && fold(form).includes(formStem(word));
+// The package number of a text that is only that, as it is on a box or on a page ("371305", "37 13 05", "VNR 371305"), or ''.
+const numberTyped = text => /^(?:vnr[\s.:-]*)?\d(?:[\s-]?\d){5}$/i.test(text) ? text.replace(/\D/g, '') : '';
 function searchMatches(e, query) {
-  const number = query.trim();
-  if (/^\d{6}$/.test(number) && packageMatches(e, number)) return true;
+  const number = numberTyped(query.trim());
+  if (number && packageMatches(e, number)) return true;
   const q=searchText(query.trim());
   const fields=[e.name,e.strength,e.substances,e.atc,e.Company,e.NordicArticleNumber].map(x=>searchText(x));
   // substance_fi: the Finnish names of the package's active substances (scripts/build.py). A name matches from its start (typing), or in a Finnish case form ("galantamiinia", "galantamiinin", "galantamiinilla"); no other tail, and never inside another word. It finds packages only; it says nothing about supply.
@@ -130,8 +132,9 @@ function searchMatches(e, query) {
   // A number matches whole numbers only, so "5" does not match "2.5" or "50"; a trailing point allows "2," while typing.
   const own=word=>NUMBER.test(word) ? new RegExp(String.raw`(?<![\d.])` + word.replace('.', String.raw`\.`) + (word.endsWith('.') ? '' : String.raw`(?!\d|\.\d)`)).test(text) : fiStem(word) || termsFor(word).some(term=>textHas(text,term));
   // A word for the form ("ketiapiini 25 mg tabletit", "quetiapine capsules") matches the form or the pack text the row shows by its first six letters, so the ending does not matter.
-  // It counts only beside a word or a number of the medicine itself, and the package must have that form.
-  const form=[e.form, e.form && formText(e.form), e.pack_label?.fi, e.pack_label?.en].join(' '), isForm=word=>formHas(form, word);
+  // It counts only beside a word or a number of the medicine itself, and the package must have that form. A short word ("kova", "in") counts beside a longer one of the form, or as its whole name ("Gel").
+  const names=noticeForm(e).form, form=[e.form, e.form && formText(e.form), ...names, e.pack_label?.fi, e.pack_label?.en].join(' '), long=words.some(word=>formHas(form, word));
+  const bare=word=>word.replace(/[,.;]+$/, ''), isForm=word=>formHas(form, word) || (long ? fold(names.join(' ')).split(/[^\p{L}]+/u) : names.map(fold)).includes(bare(word));
   return words.every(word=>own(word) || isForm(word)) && words.some(own);
 }
 // The phone's language setting: the first language of the list that the site has (Finnish or English); English when it has none. A saved choice wins over it.

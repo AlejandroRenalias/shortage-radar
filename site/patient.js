@@ -65,7 +65,7 @@ function typedSubstance(text, names) {
   return candidates(registerEntries(names).substances, {parts: [{words: q.split(' ')}]}).find(e => e.atc && same(fold(e.name))) || null;
 }
 // The six digits of a typed package number, also as a box or a page writes it ("37 13 05", "Vnr 371305"), else ''.
-const typedNumber = text => /^(?:vnr[\s.:-]*)?\d(?:[\s-]?\d){5}$/i.test(text) ? text.replace(/\D/g, '') : '';
+const typedNumber = numberTyped;
 const SUGGESTED = 5;
 // The label of a near entry: its name, with the typed strength when the entry has it.
 const labelOf = (e, parsed) => parsed.strength && matchedStrength(e, parsed.strength) ? `${e.name} ${strengthText({strength: matchedStrength(e, parsed.strength)})}`.trim() : e.name;

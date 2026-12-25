@@ -120,6 +120,22 @@ for (const lang of ['en', 'fi']) {
     assert.equal(formLine(html), SAID[lang]['010168']);
   });
 
+  test(`the words of the form that a row shows find that row (${lang})`, async () => {
+    const [film, depot, syringe, hard, gel] = lang === 'fi' ? ['tabletti, kalvopäällysteinen', 'depottabletti', 'Injektioneste, liuos, esitäytetty ruisku', 'Kapseli, kova', 'Geeli'] : ['Film-coated tablet', 'Prolonged-release tablet', 'Solution for injection in pre-filled syringe', 'Hard capsule', 'Gel'];
+    const events = [...ALIKE, notice('111111', {name: 'Reagila', strength: '6 mg', form: 'kapseli, kova', form_names: ['kapseli, kova', 'Hard capsule']}), notice('222222', {name: 'Voltaren', strength: '10 mg/g', form: 'geeli', form_names: ['geeli', 'Gel'], pack_label: {en: '100 g', fi: '100 g'}})];
+    const both = ['010168', '067587'], cases = [[`Atarax 25 mg ${film}`, both], [`ketipinor ${depot}`, ['386574']], ['Atarax Film-coated', both], ['atarax kalvopäällysteinen', both],
+      // The short words of a form count beside a longer one of it, or as its whole name.
+      [`Omlyclo ${syringe}`, ['507464']], [`Reagila ${hard}`, ['111111']], [`voltaren ${gel}`, ['222222']],
+      // The number as the row writes it.
+      ['VNR 010168', ['010168']], ['vnr010168', ['010168']], ['010168', ['010168']],
+      // Another form, a short word alone, and the word for a form without a name find nothing.
+      [`ketipinor ${film}`, []], [`atarax ${hard}`, []], ['atarax in', []], ['atarax kova', []], [hard, []], ['VNR 010169', []]];
+    for (const [q, found] of cases) {
+      const html = await listPage(events, {lang, search: `?q=${encodeURIComponent(q)}`});
+      assert.deepEqual([...html.matchAll(/class="row-name" href="medicine\.html\?vnr=(\d+)"/g)].map(m => m[1]).sort(), found, q);
+    }
+  });
+
   test(`HTML in the form of a notice is text (${lang})`, async () => {
     const bad = '<img src=x onerror=alert(1)>', html = await listPage([notice('111111', {form: bad, form_names: [bad, bad]}), notice('222222', {form: bad})], {lang});
     assert.doesNotMatch(html, /<img/);
@@ -128,7 +144,8 @@ for (const lang of ['en', 'fi']) {
 
 test('the form stays on the rows of a search on a phone, and is as large as the other text of a row', () => {
   const css = read('style.css').replace(/\/\*[\s\S]*?\*\//g, ''), rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => [m[1].trim(), m[2]]);
-  assert.deepEqual(rules.filter(([selector, body]) => /\.row-form\b/.test(selector) && /display:\s*none|font-size:\s*(?:\d|1[0-5])px/.test(body)), []);
+  // No rule hides the line or gives it a size of its own: it has that of the table, as the strength and the pack size above it.
+  assert.deepEqual(rules.filter(([selector, body]) => /\.row-form\b/.test(selector) && /display:\s*none|visibility|font(?:-size)?:/.test(body)), []);
   assert.ok(rules.some(([selector, body]) => /\.row-form\b/.test(selector) && /display:\s*block/.test(body)), 'the form has its own line');
 });
 
