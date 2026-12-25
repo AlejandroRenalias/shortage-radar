@@ -23,6 +23,8 @@ site/removed.json
 site/names.json
 site/words.json
 site/boxes.json
+site/compare.json
+site/compare.html
 data/source/*.xlsx
 data/source/*.csv
 data/source/*.xml
