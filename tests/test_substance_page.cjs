@@ -330,3 +330,28 @@ test('a card and a row have the date of leaving the market in place of an estima
 test('the search works with an index of an earlier build, without links to the page', () => {
   for (const q of ['panadol', 'ibuprofen']) { const html = search(q, {names: index.names, substances: index.substances}); assert.ok(html.length > 50, q); assert.doesNotMatch(html, /substance\.html/); }
 });
+
+test('the follow button of a row says the form, and its label the strength, the form and the pack size, in both languages', () => {
+  const say = {en: ['Follow', 'Following', ['Ketipinor 50 mg, Prolonged-release tablet, 100 tablets', 'Ketipinor, Form not known, 100 tablets'], 'Prolonged-release tablet', 'Uusi muoto'], fi: ['Seuraa', 'Seuraat', ['Ketipinor 50 mg, Depottabletti, 100 tablettia', 'Ketipinor, Lääkemuoto ei tiedossa, 100 tablettia'], 'Depottabletti', 'Uusi muoto']};
+  const file = sample(); file.pages.N05AH04.forms.push({fi: '', en: '', strengths: [{strength: '', packs: [pack('000007')]}]});
+  for (const [lang, [follow, , names, depot, own]] of Object.entries(say)) {
+    const clean = s => s.replace(/\u00a0/g, ' ').replace(/\u00ad/g, ''), html = clean(draw(file, {lang})), buttons = html.match(/<button[^>]*class="sp-follow"[\s\S]*?<\/button>/g);
+    assert.deepEqual([buttons[0], buttons.at(-1)].map(b => b.match(/data-name="([^"]*)"/)[1]), names);
+    assert.deepEqual([buttons[0], buttons[4]].map(words), [`${follow} ${depot}`, `${follow} ${own}`]);
+    // A Finnish form without an English name is marked as Finnish.
+    assert.equal(/<small lang="fi">Uusi muoto/.test(buttons[4]), lang === 'en');
+    assert.ok(clean(draw(file, {lang})).includes(`<h2><span>${lang === 'fi' ? 'Lääkemuoto ei tiedossa' : 'Form not known'}</span></h2>`));
+  }
+});
+
+test('a visitor who came from one form sees that form first and only it open, in both languages', () => {
+  const two = sample({forms: [{fi: 'tabletti, kalvopäällysteinen', en: 'Film-coated tablet', strengths: [{strength: '200 mg', packs: [pack('180996')]}]}, {fi: 'depottabletti', en: 'Prolonged-release tablet', strengths: [{strength: '200 mg', packs: [listed('386574')]}]}]});
+  for (const lang of ['en', 'fi']) {
+    const at = (form, more) => { const rows = draw(two, {lang, box: {name: 'Ketipinor', strength: '200 mg', form, ...more}}).split('<section class="sp-form"').slice(1); return rows.map(r => [r.match(/data-vnrs="(\d+)/)[1], / open>/.test(r)]); };
+    assert.deepEqual(at('prolonged-release tablet'), [['386574', true], ['180996', false]]);
+    assert.deepEqual(at('film-coated tablet'), [['180996', true], ['386574', false]]);
+    assert.deepEqual(at('prolonged-release tablet', {name: '', strength: ''}), [['386574', true], ['180996', false]]);
+    // Without a form, or with one that the page does not have, both are open as before.
+    for (const form of [undefined, '', 'capsule']) assert.deepEqual(at(form), [['180996', true], ['386574', true]]);
+  }
+});

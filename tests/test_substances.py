@@ -13,7 +13,7 @@ import substances
 from form_names import ENGLISH, english_form
 from pages import PAGES, render_pages
 from slices import package_shards
-from substances import brand, build_pages, differences, follow_rows, publish_pages, search_codes, shard_name
+from substances import brand, build_pages, differences, follow_forms, follow_rows, publish_pages, search_codes, shard_name
 from triage import market_state, medicine_name, none_left_since
 
 DAY = '2026-12-22'
@@ -454,3 +454,60 @@ def test_the_built_index_never_calls_a_listed_or_a_leaving_name_gone():
         assert len(rows) == len(set(rows)) and 500 < len(rows) < len(names[key]) and all(not date or date <= day for date in names[label])
     assert not {str(i) for found in names['names_left'].values() for i in found} & set(names['leaving'])
     assert all(e['left_market'] <= day for e in removed['events'] if 'left_market' in e) and any('left_market' in e for e in removed['events'])
+
+
+# ---- What tells two packages with the same name, strength and pack size apart
+DEPOT, FILM = ['depottabletti', 'Prolonged-release tablet'], ['tabletti, kalvopäällysteinen', 'Film-coated tablet']
+
+
+def test_a_package_has_its_form_and_whether_its_number_is_needed_too():
+    register = {'386574': pack(strength='200 mg', form='depottabletti'), '180996': pack(strength='200 mg', form='tabletti, kalvopäällysteinen', old=['999999']),
+                '010168': pack(name='Atarax', form='tabletti, kalvopäällysteinen'), '067587': pack(name='ATARAX', strength='0,025 g', form='Tabletti, kalvopäällysteinen'),
+                '000001': pack(name='Atarax', form='tabletti, kalvopäällysteinen', label={'en': '30 tablets', 'fi': '30 tablettia'}), '#1': pack(), '000002': pack(human=False)}
+    forms = follow_forms(register, [])
+    # The form tells the first two apart. The other two have the same form as well, however the register writes the name and the strength, so their numbers are needed.
+    assert forms['386574'] == DEPOT and forms['180996'] == FILM == forms['999999'], 'a package and its earlier number are one'
+    assert forms['010168'] == [*FILM, 1] and forms['067587'] == ['Tabletti, kalvopäällysteinen', 'Film-coated tablet', 1] and forms['000001'] == FILM and '#1' not in forms
+    assert package_shards([], {}, forms=forms)['74']['forms'] == {'386574': DEPOT} and package_shards([], {})['74']['forms'] == {}
+
+
+def test_a_form_that_the_register_gives_in_two_ways_is_not_known_and_the_number_is_needed():
+    torn = pack(form='depottabletti')
+    torn['products'].append(dict(torn['products'][0], form='kapseli, kova'))
+    assert follow_forms({'000001': torn, '000002': pack(form='')}, []) == {'000001': ['', '', 1], '000002': ['', '', 1]}
+    # Two Finnish texts with one English name look the same in English.
+    pair = {'000001': pack(form='depottabletti'), '000002': pack(form='Depottabletti ')}
+    assert [row[2:] for row in follow_forms(pair, []).values()] == [[1], [1]]
+    assert follow_forms({'000001': pack(form='uusi muoto')}, []) == {'000001': ['uusi muoto', '']}
+
+
+def test_a_package_that_only_a_notice_has_gets_its_form_from_the_notice():
+    row = {'name': 'Ketipinor', 'strength': '25 mg', 'pack_label': {'en': '100 tablets', 'fi': '100 tablettia'}}
+    gone, other = notice('000009', form='tabletti', **row), notice('000008', form='depottabletti', **row)
+    assert follow_forms({}, [gone, other]) == {'000009': ['tabletti', 'Tablet'], '000008': DEPOT}
+    # It looks the same as a package of the register. Several notices of one package do not make it two.
+    assert follow_forms({'000001': pack()}, [gone, gone]) == {'000001': ['tabletti', 'Tablet', 1], '000009': ['tabletti', 'Tablet', 1]}
+    assert follow_forms({'000001': pack(old=['000009'])}, [gone]) == {'000001': ['tabletti', 'Tablet'], '000009': ['tabletti', 'Tablet']}
+    assert follow_forms({}, [notice('000009', **row)]) == {'000009': ['', '', 1]}
+
+
+def test_in_the_built_files_no_two_packages_that_can_be_followed_look_the_same():
+    files = sorted((ROOT / 'site/p').glob('*.json'))
+    if not files:
+        pytest.skip('the site is not built')
+    seen, number_of = {}, {}
+    for path in files:
+        shard = json.loads(path.read_text(encoding='utf-8'))
+        for vnr, row in shard['packs'].items():
+            number_of[vnr] = row
+            assert vnr in shard['forms'], vnr
+            for lang in (0, 1):
+                fi, en, *twin = shard['forms'][vnr]
+                if not twin:
+                    seen.setdefault((lang, row[0].casefold(), row[1].casefold(), row[3 - lang], (en or fi) if lang else fi.casefold()), set()).add(vnr)
+    # An earlier number of a package has the same row and the same page as the package itself.
+    owner = {v: p['vnr'] for path in (ROOT / 'site/a').glob('*.json') for page in json.loads(path.read_text(encoding='utf-8'))['pages'].values() for p in substances.packs_of(page) + page.get('gone', []) for v in [p['vnr'], *p.get('old', [])]}
+    alike = {key: vnrs for key, vnrs in seen.items() if len({owner.get(v, v) for v in vnrs}) > 1}
+    assert len(number_of) > 1000 and not alike, dict(list(alike.items())[:5])
+    for vnr, form in {'386574': DEPOT, '180996': FILM, '010168': [*FILM, 1], '067587': [*FILM, 1]}.items():
+        assert vnr not in number_of or json.loads((ROOT / f'site/p/{vnr[-2:]}.json').read_text(encoding='utf-8'))['forms'][vnr] == form

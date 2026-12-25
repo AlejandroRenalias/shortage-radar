@@ -464,6 +464,94 @@ test('the texts are in Finnish too', async () => {
   assert.match(page.get('pt-boxes').innerHTML, /Tallennettu vain tälle laitteelle\./);
 });
 
+// ---- one name and strength in several forms: the box says so, and a typed form leads to the packages of that form only
+
+const KETIPINOR = {...FILES(), 'boxes.json': boxes({forms: [['depottabletti', 'Prolonged-release tablet'], ['tabletti, kalvopäällysteinen', 'Film-coated tablet'], ['', '']], pages: {
+  N05AH04: ['ketiapiini', 'Quetiapine', '', 0, {}, [['Ketipinor', 0, '200 mg', '1', ['386574']], ['Ketipinor', 1, '200 mg', '0'], ['Ketipinor', 1, '25 mg', '00'], ['Seroquel Prolong', 0, '200 mg', '0']], []],
+  B02BD06: ['tekijä', 'Factor', '', 0, {}, [['Haemate', 2, '500 IU', '0']], []]}}),
+  'current.json': {...meta, events: [notice('386574', 'Ketipinor', '200 mg', 'N05AH04', {substances: 'Quetiapine', substance_fi: 'ketiapiini', form: 'depottabletti'})], source_metadata: {}},
+  'names.json': {...meta, names: ['Ketipinor|25 mg|200 mg', 'Seroquel Prolong|200 mg', 'Haemate|500 IU'], substances: ['Quetiapine', 'ketiapiini'], codes: ['N05AH04', 'B02BD06'], name_pages: [0, 0, 1], substance_pages: [0, 0]},
+  'words.json': {v: 2, not_names: [], ...meta, medicines: [], groups: []}};
+const ket = more => home({files: KETIPINOR, ...more}), KET200 = {atc: 'N05AH04', name: 'Ketipinor', strength: '200 mg'}, softless = html => html.replace(/\u00ad/g, '').replace(/\u00a0/g, ' ');
+const hashOf = html => [...html.matchAll(/<li><a href="([^"]*)"/g)].map(m => Object.fromEntries(new URLSearchParams(m[1].replace(/&amp;/g, '&').split('#')[1])));
+const IN = {
+  en: {two: '2 forms', depot: 'Prolonged-release tablet', film: 'Film-coated tablet', unknown: 'Form not known', on: 'On the list', off: 'Not on the list', half: '1 of 2 on the list', add: 'Add', remove: 'Remove', typed: ['Ketipinor 200 mg prolonged-release tablet', 'ketipinor prolonged-release 200 mg', 'Ketipinor 200 mg depottabletti'], other: ['ketipinor 200 mg film-coated tablet', 'Ketipinor 200 mg, Film-coated tablet'], both: 'ketipinor 200 mg tablets', none: 'ketipinor 200 mg capsule', mean: 'Did you mean'},
+  fi: {two: '2 lääkemuotoa', depot: 'Depottabletti', film: 'Tabletti, kalvopäällysteinen', unknown: 'Lääkemuoto ei tiedossa', on: 'Listalla', off: 'Ei listalla', half: '1/2 listalla', add: 'Lisää', remove: 'Poista', typed: ['Ketipinor 200 mg depottabletti', 'ketipinor depottabletit 200 mg', 'Ketipinor 200 mg prolonged-release tablet'], other: ['ketipinor 200 mg kalvopäällysteinen', 'Ketipinor 200 mg, Tabletti, kalvopäällysteinen'], both: 'ketipinor 200 mg tabletti', none: 'ketipinor 200 mg kapseli', mean: 'Tarkoititko'}};
+
+for (const lang of ['en', 'fi']) {
+  const w = IN[lang];
+  test(`a box says its form, or how many forms it covers, also to a screen reader (${lang})`, async () => {
+    const page = await ket({lang, saved: [KET200, {atc: 'N05AH04', name: 'Ketipinor', strength: '25 mg'}, {atc: 'N05AH04', name: '', strength: ''}, {atc: 'B02BD06', name: 'Haemate', strength: ''}]});
+    assert.deepEqual(shown(softless(page.get('pt-boxes').innerHTML)).map(x => x[0]), [`Ketipinor 200 mg, ${w.two}`, `Ketipinor 25 mg, ${w.film}`, `${lang === 'fi' ? 'Ketiapiini' : 'Quetiapine'} ${w.two}`, `Haemate ${w.unknown}`]);
+    await page.tap('pt-boxes', {bxOpen: 'N05AH04|ketipinor|200mg'}, 'pt-mine-0');
+    const html = softless(page.get('pt-boxes').innerHTML), sheet = html.slice(html.indexOf('bx-sheet'), html.indexOf('my-acts'));
+    assert.ok(html.includes(`aria-label="${w.remove}: Ketipinor, 200 mg, ${w.two}"`), html);
+    // A line for each form, and each opens its own.
+    assert.ok(text('<x ' + sheet).includes(w.depot) && text('<x ' + sheet).includes(w.film));
+    assert.deepEqual(hashOf(sheet).map(x => [x.name, x.strength, x.form]), [['Ketipinor', '200 mg', 'prolonged-release tablet'], ['Ketipinor', '200 mg', 'film-coated tablet']]);
+    // The name of a link is the strength and the form: two links with the same name would go to different places.
+    assert.deepEqual([...sheet.matchAll(/<li><a [^>]*>([\s\S]*?)<\/a>/g)].map(m => text(m[1])), [`200 mg , ${w.depot}`, `200 mg , ${w.film}`]);
+  });
+
+  test(`a typed form finds the packages of that form, and the box is of that form when it is added (${lang})`, async () => {
+    for (const typed of w.typed) {
+      const page = await ket({lang}), html = softless(await page.type(typed));
+      assert.deepEqual(shown(html), [[`Ketipinor 200 mg, ${w.depot}`, '1', 'on', w.on]], typed);
+      assert.deepEqual(hashOf(html).map(x => [x.name, x.strength, x.form]), [['Ketipinor', '200 mg', 'prolonged-release tablet']], typed);
+      assert.ok(html.includes(`aria-label="${w.add}: Ketipinor, 200 mg, ${w.depot}"`), typed);
+      await page.add(typed);
+      assert.deepEqual(JSON.parse(page.map.get(KEY)).items, [{...KET200, form: ['depottabletti', 'Prolonged-release tablet']}], typed);
+      assert.ok(page.get('pt-said').textContent.includes(w.depot) && page.get('pt-said').textContent.includes('200'), page.get('pt-said').textContent);
+      assert.deepEqual(shown(softless(page.get('pt-boxes').innerHTML)), [[`Ketipinor 200 mg, ${w.depot}`, '1', 'on', w.on]]);
+    }
+    for (const typed of w.other) assert.deepEqual(shown(softless(await (await ket({lang})).type(typed))), [[`Ketipinor 200 mg, ${w.film}`, '0', 'off', w.off]], typed);
+    // The word for the form without a strength, and with the name of the substance.
+    assert.deepEqual(shown(softless(await (await ket({lang})).type(`ketipinor ${w.depot}`))).map(x => x[0]), [`Ketipinor ${w.depot}`]);
+    assert.deepEqual(shown(softless(await (await ket({lang})).type(`${lang === 'fi' ? 'ketiapiini' : 'quetiapine'} 200 mg ${w.depot}`))).map(x => x.slice(0, 2)), [[`${lang === 'fi' ? 'Ketiapiini' : 'Quetiapine'} 200 mg, ${w.depot}`, '10']]);
+  });
+
+  test(`a word that fits several forms gives a box for each, and nothing is added without a choice (${lang})`, async () => {
+    const page = await ket({lang}), html = softless(await page.type(w.both));
+    assert.deepEqual(shown(html).map(x => x[0]).sort(), [`Ketipinor 200 mg, ${w.depot}`, `Ketipinor 200 mg, ${w.film}`].sort());
+    await page.add(w.both); assert.equal(page.saved(), undefined);
+    // A form that the medicine does not have is not answered with another one.
+    const none = await (await ket({lang})).type(w.none); assert.deepEqual(shown(none), []); assert.ok(none.includes(w.mean) && none.includes('Ketipinor'), none);
+  });
+
+  test(`without the boxes a typed form still finds only the notices of that form (${lang})`, async () => {
+    const files = {...KETIPINOR, 'boxes.json': undefined}, html = await (await home({files, lang})).type(w.typed[0]);
+    assert.match(html, /href="medicine\.html\?vnr=386574"/);
+    assert.doesNotMatch(await (await home({files, lang})).type(w.other[0]), /vnr=386574/);
+  });
+
+  test(`a package number adds the box of its own form (${lang})`, async () => {
+    const page = await ket({lang}), html = softless(await page.add('386574'));
+    assert.deepEqual(shown(html), [[`Ketipinor 200 mg, ${w.depot}`, '1', 'on', w.on]]);
+  });
+}
+
+test('what is added keeps the form apart, and boxes that were saved before are as they were', async () => {
+  // The text as it is on a device from before the forms were shown.
+  const before = '{"v":1,"items":[{"atc":"N05AH04","name":"Ketipinor","strength":"200 mg"},{"atc":"N05AH04","name":"","strength":"","title":["ketiapiini","Quetiapine"]}]}', page = await ket({saved: before});
+  assert.equal(page.map.get(KEY), before);
+  assert.deepEqual(shown(page.get('pt-boxes').innerHTML), [['Ketipinor 200 mg, 2 forms', '10', 'on', '1 of 2 on the list'], ['Quetiapine 2 forms', '10000', 'on', '1 of 5 on the list']]);
+  await page.add('Ketipinor 200 mg prolonged-release tablet');
+  assert.deepEqual(JSON.parse(page.map.get(KEY)).items, [{...KET200, form: ['depottabletti', 'Prolonged-release tablet']}, ...JSON.parse(before).items]);
+  // Taking one of them away leaves the other.
+  await page.tap('pt-boxes', {bxRemove: 'N05AH04|ketipinor|200mg|prolonged-release tablet'});
+  assert.deepEqual(JSON.parse(page.map.get(KEY)).items, JSON.parse(before).items);
+});
+
+test('a saved form that is not one is left out, and the box stays', async () => {
+  for (const form of ['x', [], ['a'], [1, 2], ['', ''], {}, ['a'.repeat(400), '']]) {
+    const page = await ket({saved: [{...KET200, form}]});
+    assert.deepEqual(shown(page.get('pt-boxes').innerHTML), [['Ketipinor 200 mg, 2 forms', '10', 'on', '1 of 2 on the list']], JSON.stringify(form));
+  }
+  // The form of a box can leave the market: the box keeps its form and says that it has no package.
+  const gone = await ket({saved: [{...KET200, form: ['kapseli', 'Capsule']}]});
+  assert.deepEqual(shown(gone.get('pt-boxes').innerHTML), [['Ketipinor 200 mg, Capsule', '', 'unknown', 'No packages in the data now']]);
+});
+
 test('in the built file every listed package for people is found by its name, and its box says that it is on the list', {skip: NOT_BUILT && 'the site is not built'}, async () => {
   const built = f => JSON.parse(read(f)), page = await home({files: {'boxes.json': built('boxes.json'), 'current.json': built('current.json'), 'names.json': built('names.json'), 'removed.json': built('removed.json'), 'summary.json': built('summary.json')}});
   const {env} = page, listedNow = built('current.json').events.filter(e => e.impact !== 'vet' && !/^Q/.test(e.atc || ''));

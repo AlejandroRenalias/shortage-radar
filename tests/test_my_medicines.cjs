@@ -1221,3 +1221,76 @@ test('a change that another tab saved from newer data gets no sentence from the 
   assert.match(changes, /13 Dec 2026/);
   assert.doesNotMatch(changes, /estimated end date/);
 });
+
+// ---- two packages with the same name, strength and pack size: the form tells them apart, and the number on the box when the form is the same too
+
+const PACK100 = {en: '100 tablets', fi: '100 tablettia'}, DEPOT = ['depottabletti', 'Prolonged-release tablet'], FILM = ['tabletti, kalvopäällysteinen', 'Film-coated tablet'];
+const ALIKE = {
+  'p/74.json': {...shardOf([ev('386574', {name: 'Ketipinor', strength: '200 mg', form: DEPOT[0], pack_label: PACK100})]), forms: {'386574': DEPOT}},
+  'p/96.json': {...shardOf([]), packs: {'180996': ['Ketipinor', '200 mg', '100 tablets', '100 tablettia', 'N05AH04', '', 0, '']}, forms: {'180996': FILM}},
+  'p/68.json': {...shardOf([ev('010168', {name: 'Atarax', strength: '25 mg', form: FILM[0], pack_label: PACK100})]), forms: {'010168': [...FILM, 1]}},
+  'p/87.json': {...shardOf([]), packs: {'067587': ['Atarax', '25 mg', '100 tablets', '100 tablettia', 'N05BB01', '', 0, '']}, forms: {'067587': [...FILM, 1]}},
+  'source.json': {snapshot_date: DAY1, generated_at: 'B1', source_metadata: {}}};
+const ALIKE_SAVED = [item('386574'), item('180996', {listed: false, end: null}), item('010168'), item('067587', {listed: false, end: null})];
+const clean = s => s.replace(/\u00a0/g, ' ').replace(/\u00ad/g, '');   // the no-break space of a strength and the soft hyphens of a long Finnish word
+const TOLD = {
+  en: {'386574': ['Ketipinor', '200 mg', 'Prolonged-release tablet', '100 tablets'], '180996': ['Ketipinor', '200 mg', 'Film-coated tablet', '100 tablets'],
+    '010168': ['Atarax', '25 mg', 'Film-coated tablet', '100 tablets', 'VNR 010168'], '067587': ['Atarax', '25 mg', 'Film-coated tablet', '100 tablets', 'VNR 067587']},
+  fi: {'386574': ['Ketipinor', '200 mg', 'Depottabletti', '100 tablettia'], '180996': ['Ketipinor', '200 mg', 'Tabletti, kalvopäällysteinen', '100 tablettia'],
+    '010168': ['Atarax', '25 mg', 'Tabletti, kalvopäällysteinen', '100 tablettia', 'VNR 010168'], '067587': ['Atarax', '25 mg', 'Tabletti, kalvopäällysteinen', '100 tablettia', 'VNR 067587']}};
+const spoken = ([name, strength, ...rest]) => [`${name} ${strength}`, ...rest].join(', ');
+
+for (const lang of ['en', 'fi']) {
+  test(`My medicines: the cards of two packages that look alike say the form, or the number when the form is the same too (${lang})`, async () => {
+    const page = await myPage({storage: withStorage(ALIKE_SAVED, []), files: ALIKE, language: lang});
+    const what = vnr => boxOf(page, vnr).all(e => e.className === 'my-what')[0].children.map(c => clean(c.textContent));
+    for (const vnr of Object.keys(TOLD[lang])) {
+      assert.deepEqual(what(vnr), TOLD[lang][vnr], vnr);
+      boxOf(page, vnr).click();
+      // The button that stops following says the same to a screen reader, and the open sheet has the form too.
+      assert.equal(clean(stopLabel(page, vnr)), `${lang === 'fi' ? 'Lopeta seuranta: ' : 'Stop following '}${spoken(TOLD[lang][vnr])}`);
+      assert.ok(clean(sheetOf(page).all(e => e.className === 'my-spec')[0].textContent).startsWith(TOLD[lang][vnr][2] + ', '), vnr);
+    }
+    assert.equal(new Set(Object.keys(TOLD[lang]).map(vnr => what(vnr).join('|'))).size, 4, 'no two cards have the same text');
+  });
+
+  test(`home page: the cards of the followed packages say it too (${lang})`, async () => {
+    const page = homePage(withStorage(ALIKE_SAVED, []), ALIKE);
+    page.run(`language = '${lang}'; checkFollowed()`); await settle();
+    for (const vnr of Object.keys(TOLD[lang])) {
+      const html = page.run(`packageBox(readFollow().items.find(x => x.vnr === '${vnr}'), false)`), what = html.slice(html.indexOf('my-what'), html.indexOf('my-band'));
+      assert.deepEqual([...what.matchAll(/<(b|span)>([^<]*)<\/\1>/g)].map(m => clean(m[2])), TOLD[lang][vnr], vnr);
+    }
+  });
+
+  test(`Follow button of the medicine page: the form is on the button and in its label, with the number when another package has the same form (${lang})`, () => {
+    const [follow, following] = lang === 'fi' ? ['Seuraa tätä pakkausta', 'Seuraat'] : ['Follow this package', 'Following'];
+    for (const vnr of ['386574', '010168']) {
+      const page = medicinePage(storageOf(), ALIKE[`p/${vnr.slice(-2)}.json`], vnr); page.run(`language = '${lang}'`);
+      const html = page.run(`actionsMarkup('${vnr}')`), button = html.match(/<button[^>]*id="follow-btn"[\s\S]*?<\/button>/)[0], told = TOLD[lang][vnr];
+      const label = clean(button.match(/data-name="([^"]*)"/)[1]);
+      assert.equal(label, spoken(told));
+      assert.deepEqual([...button.matchAll(/<(span|small)[^>]*>([^<]*)<\/\1>/g)].map(m => clean(m[2])), [follow, [told[2], told[4]].filter(Boolean).join(', ')]);
+      const live = page.doc.roots['follow-btn']; live.dataset.name = label;
+      page.run('syncFollow()'); assert.equal(live.attrs['aria-label'], `${follow}: ${label}`); assert.equal(page.doc.roots['follow-word'].textContent, follow);
+      page.run('toggleFollow()'); assert.equal(live.attrs['aria-label'], `${following}: ${label}`); assert.equal(page.doc.roots['follow-word'].textContent, following);
+    }
+  });
+
+  test(`a form that is not known is said to be not known, and the number is shown (${lang})`, async () => {
+    const unknown = lang === 'fi' ? 'Lääkemuoto ei tiedossa' : 'Form not known', files = {...ALIKE, 'p/68.json': {...ALIKE['p/68.json'], forms: {'010168': ['', '', 1]}}, 'p/87.json': {...ALIKE['p/87.json'], forms: undefined}};
+    const page = await myPage({storage: withStorage(ALIKE_SAVED, []), files, language: lang});
+    for (const vnr of ['010168', '067587']) {
+      const text = clean(boxOf(page, vnr).textContent);
+      assert.ok(text.includes(unknown) && text.includes(`VNR ${vnr}`), text);
+    }
+  });
+}
+
+test('the packages that were saved before are all still there, with the same saved text', async () => {
+  // The text as it is on a device from before the forms were shown.
+  const before = '{"v":1,"items":[{"vnr":"386574","listed":true,"end":"2027-01-31","seen":"2026-12-01","since":"2026-11-20","alone":null},{"vnr":"180996","listed":false,"end":null,"seen":"2026-12-01","since":"2026-11-20","alone":null,"leaves":null,"gone":false}],"pending":[]}';
+  const storage = storageOf(new Map([[KEY, before]])), page = await myPage({storage, files: ALIKE});
+  assert.deepEqual(boxesOf(page).map(b => b.attrs.id), ['my-box-386574', 'my-box-180996']);
+  assert.deepEqual(saved(storage), JSON.parse(before));
+});
