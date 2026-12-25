@@ -21,7 +21,7 @@ from pilot_pages import INDEX_DESCRIPTION, INDEX_TITLE, SHARED, index_page, medi
 from site_url import SITE_URL, page_url
 from test_pilot_pages import META, fixture, meta_for, notice, records_of
 
-UNINDEXED = ('medicine.html', 'medicines.html', 'group.html', 'substance.html')
+UNINDEXED = ('medicine.html', 'medicines.html', 'group.html', 'substance.html', 'compare.html')
 # Words that say something about the list, a notice or supply. "saatavuus" and "toimitushäiriöt" alone name the subject of a page.
 STATUS = re.compile(r'saatavilla|ei ole ilmoitusta|on ilmoitus|ei ilmoitusta|tulevas|alkamispäivä|päättymispäivä|arviopäivä|häiriö(stä|llä)|'
                     r'ilmoitettu (häiriö|alkavaksi)|ei voi nyt näyttää|vanhentun|apteekilla sitä|listalta poistuminen|aiemmin listalla|'

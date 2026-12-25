@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 
 import check_elements
 import check_layout
@@ -130,10 +130,24 @@ def samples(site):
     never = next((n.split('|')[0] for n in (read_json(site / 'names.json') or {}).get('names', []) if n.split('|')[0] not in listed and n[:1].isalpha()), None)
     out += [f'index.html?q={quote(q)}' for q in (longest.get('name'), never, 'zzzzzz', 'verenpaine', 'sydän') if q]
     out += ['shortages.html?impact=no_alternative', 'shortages.html?q=zzzzzz']
+    out += compare_samples(site)
     snapshot = read_json(site / 'current.json')['snapshot_date']
     follow = [{'vnr': v, 'listed': True, 'end': None, 'seen': snapshot, 'since': snapshot} for v in dict.fromkeys(
         [current[0]['NordicArticleNumber'], longest['NordicArticleNumber'], *[r['NordicArticleNumber'] for r in removed[:1]]])]
     return out, {FOLLOW_KEY: json.dumps({'v': 1, 'items': follow, 'pending': []}), NAMES_KEY: json.dumps({'v': 1, 'items': name_samples(site)})}
+
+
+def compare_samples(site):
+    """The comparison of two boxes: two that differ in splitting, two in strength, the longest names, nothing different, one box chosen, a search and an address that is not in the data."""
+    if not (site / 'compare.html').exists():
+        return []
+    data = read_json(site / 'boxes.json') or {}
+    rows = [('|'.join((code, row[0], row[2], data['forms'][row[1]][0])), row) for code, page in sorted(data.get('pages', {}).items()) for row in page[5]]
+    find = lambda name, strength: next((key for key, row in rows if row[0] == name and row[2] == strength), None)
+    long = [key for key, _ in sorted(rows, key=lambda x: (-len(x[1][0]), x[0]))[:2]]
+    pairs = [(find('Atorvastatin ratiopharm', '20 mg'), find('Lipitor', '20 mg')), (find('Marevan', '3 mg'), find('Marevan Forte', '5 mg')), tuple(long), (long[0], long[0])]
+    address = lambda **sides: 'compare.html#' + urlencode(sides)
+    return [address(old=a, new=b) for a, b in pairs if a and b] + [address(old=long[0]), address(find='atorvastatin'), address(old='X|Not in the data|1 mg|', new=long[0])]
 
 
 def name_samples(site):
@@ -145,7 +159,7 @@ def name_samples(site):
     named = lambda pick: next(([code, row[0]] for code, row in rows if pick(row)), None)
     code, row = max(rows, key=lambda x: (len(x[1][0]), x))
     found = [[code, row[0]], [max(sorted(pages), key=lambda code: sum(len(row[3]) for row in pages[code][5])), ''], named(lambda row: '1' in row[3]), named(lambda row: set(row[3]) == {'2'}),
-             named(lambda row: set(row[3]) == {'0'} and len(row) == 6 and len(row[5]) == len(row[3])), named(lambda row: set(row[3]) == {'0'}), [code, 'No such name']]
+             named(lambda row: set(row[3]) == {'0'} and len(row) > 5 and len(row[5]) == len(row[3])), named(lambda row: set(row[3]) == {'0'}), [code, 'No such name']]
     return [{'atc': code, 'name': name, 'strength': ''} for code, name in dict.fromkeys(tuple(x) for x in found if x)]
 
 

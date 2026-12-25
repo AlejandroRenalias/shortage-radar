@@ -25,7 +25,7 @@ def test_page_addresses_are_the_ones_cloudflare_pages_serves_without_a_redirect(
 def test_canonical_and_sharing_addresses_of_every_page():
     for name, html in render_pages(749).items():
         assert OLD_HOST not in html, name
-        if name in ('404.html', 'medicine.html', 'group.html', 'substance.html', 'medicines.html'):  # no address of their own: test_search_visibility.py
+        if name in ('404.html', 'medicine.html', 'group.html', 'substance.html', 'medicines.html', 'compare.html'):  # no address of their own: test_search_visibility.py
             continue
         assert f'<link rel="canonical" href="{page_url(name)}">' in html, name
         assert f'<meta property="og:url" content="{page_url(name)}">' in html, name
