@@ -452,12 +452,8 @@ function draw() {
   // The boxes are waited for: the same names first as cards and then as boxes would move under a finger. A package number has its card at once, but adding it also needs them.
   if (bxState === 'loading' && (adding || !typedNumber(query))) { $('loading').hidden = false; fill(box, ''); $('pt-more-row').hidden = true; return; }
   // Cards never wait for the everyday words, nor does an answer without the name index. Another answer without a card does, because the text can be such a word; a number cannot.
-  // Above names that are not on the list the page says that it is loading: "Other migraine preparations: Not on the list" is not the answer to "migreeni".
   const waiting = wordsLoading && !wordsFailed && !typedNumber(query);
   if (waiting && registerNames && !items.some(item => item.e)) { $('loading').hidden = false; fill(box, ''); $('pt-more-row').hidden = true; return; }
-  if (waiting && items.some(item => item.e) && !items.some(item => item.state === 'shortage')) $('loading').hidden = false;
-  // An older i18n.js that a browser kept has only the longer text.
-  const down = !words && (wordsFailed || !wordsLoading) ? `<p class="pt-note">${esc(copy[language].wordsDown || copy[language].ptWordsDown)}</p>` : '';
   const note = namesFailed && !registerNames ? `<p class="pt-note">${esc(copy[language].ptNamesLimited)}</p>` : '';
   // A name that was never on the list has the page behind its own row.
   // The typed name of a substance has its page above the results, by its name, unless its own row already links there.
@@ -486,6 +482,10 @@ function draw() {
     if (item && addBox(item)) { draw(); return; }
     if (!item) addNote = !boxes.length && !items.some(x => x.e) ? '' : bxState !== 'ready' ? 'bxDown' : boxes.length ? 'bxChoose' : 'bxCannot';
   }
+  // Above names that are not on the list the page says that it is loading: "Other migraine preparations: Not on the list" is not the answer to "migreeni". It says so in the answer, so that a
+  // screen reader tells it too. An older i18n.js that a browser kept has only the longer text of the note.
+  const onList = items.some(item => item.state === 'shortage') || boxes.some(({item}) => bxFacts(item).on), line = text => `<p class="pt-note">${esc(text)}</p>`;
+  const top = waiting ? (onList ? '' : line(copy[language].ptLoading)) : !words && (wordsFailed || !wordsLoading) ? line(copy[language].wordsDown || copy[language].ptWordsDown) : '';
   const why = whyNot();
   if (boxes.length) {
     const t = copy[language], limit = Math.ceil(shown / SHOWN) * SHOWN_BOXES, saved = new Set(bxRead().items.map(bxKey)), typed = fold(query.trim());
@@ -496,11 +496,11 @@ function draw() {
     fill(box, why + note + resultsMarkup(own, false) + `<ul class="my-boxes" role="list">${bxBoxes(boxes.slice(0, limit).map(x => x.item), 'pt-box', item => saved.has(bxKey(item)))}</ul>`
       + (limit < boxes.length ? `<p class="pt-more"><button type="button" class="btn-quiet" data-bx-more="${limit}">${esc(t.more)}</button></p>` : '')
       + `<p class="pt-note">${esc([t.sbNote, listed ? t.ptShortageNext : ''].filter(Boolean).join(' '))}</p>`
-      + (others.length ? `<details class="rs-more pt-named"><summary>${esc(t.bxOthers(numberText(others.length)))}</summary>${resultsMarkup(others, false, own.length)}</details>` : '') + sourceLine(), down);
+      + (others.length ? `<details class="rs-more pt-named"><summary>${esc(t.bxOthers(numberText(others.length)))}</summary>${resultsMarkup(others, false, own.length)}</details>` : '') + sourceLine(), top);
     $('pt-more-row').hidden = true;
     return;
   }
-  fill(box, why + note + all + resultsMarkup(items.slice(0, shown)), down);
+  fill(box, why + note + all + resultsMarkup(items.slice(0, shown)), top);
   $('pt-more-row').hidden = shown >= items.length;
 }
 function setQuery(next) {

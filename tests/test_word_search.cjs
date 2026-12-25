@@ -221,6 +221,7 @@ async function homePage({words = HOME.words(), lang = 'en'} = {}) {
   return {env, files, shown, type: text => { env.text = text; vm.runInContext('readQuery(text, true)', env); return shown(); }};
 }
 const HOME_NOTE = {fi: '<p class="pt-note">Haku sairauden nimellä ei toimi nyt.</p>', en: '<p class="pt-note">Search by illness does not work now.</p>'};
+const HOME_LOADING = {fi: '<p class="pt-note">Ladataan listaa…</p>', en: '<p class="pt-note">Loading the list…</p>'};
 const HOME_SEARCHES = [['migreeni', {fi: /Muut migreenilääkkeet Ei listalla/, en: /Other migraine preparations Not on the list/}, {fi: /Migreenilääkkeet<\/h2>/, en: /Migraine medicines<\/h2>/}, true],
   ['herpes', {fi: /Purevax RCPCh/, en: /Purevax RCPCh/}, {fi: /Lääkkeet herpekseen<\/h2>/, en: /Herpes medicines<\/h2>/}, false],
   ['kipu', {fi: /Kipurgesic Vet/, en: /Kipurgesic Vet/}, {fi: /Kipulääkkeet<\/h2>/, en: /Pain medicines<\/h2>/}, true],
@@ -247,14 +248,48 @@ for (const lang of ['fi', 'en']) for (const [query, names, group, waits] of HOME
     let open;
     const gate = new Promise(resolve => { open = resolve; }), page = await homePage({lang, words: gate.then(() => HOME.words())}), {html, loading} = await page.type(query);
     assert.match(flat(html), names[lang]);
-    assert.equal(loading, waits);
+    // In the answer, which a screen reader is told of, and not beside it.
+    assert.equal(html.startsWith(HOME_LOADING[lang]), waits);
+    assert.equal(loading, false);
     assert.ok(!html.includes(HOME_NOTE[lang]));
     open();
     const read = await page.shown();
-    assert.equal(read.loading, false);
+    assert.ok(!read.html.includes(HOME_LOADING[lang]) && !read.loading);
     if (group) assert.match(read.html, group[lang]); else assert.equal(read.html, html);
   });
 }
+
+test('the home page says that the list is loading above boxes only when none of their packages is on the list', async () => {
+  for (const lang of ['fi', 'en']) for (const [square, waits] of [['0', true], ['1', false], ['2', false]]) {
+    // By name "statin" is only an old product that left the market; the box is of a substance that has the letters in its name.
+    const page = await homePage({lang, words: new Promise(() => {})});
+    page.files['names.json'] = {...HOME.names, names: ['Statin'], name_pages: [-1], animals: [], names_left: {'2005-12-31': [0]}, substances: ['Rosuvastatin'], codes: ['C10AA07'], substance_pages: [0]};
+    page.files['boxes.json'] = {...HOME.boxes, pages: {C10AA07: ['rosuvastatin', 'rosuvastatin', '', 0, {}, [['Crestor', 0, '5 mg', '0'], ['Rosuvastatin Sandoz', 0, '10 mg', square, square === '0' ? [] : ['600009']]], []]}};
+    const {html, loading} = await page.type('statin');
+    assert.match(flat(html), /Rosuvastatin/, lang);
+    assert.equal(html.startsWith(HOME_LOADING[lang]), waits, `${lang} ${square}: ${html.slice(0, 200)}`);
+    assert.equal(loading, false);
+  }
+});
+
+test('the line that the list is loading gives way to the note, or goes, without writing the answer again', async () => {
+  for (const lang of ['fi', 'en']) for (const failed of [true, false]) {
+    let settle;
+    const page = await homePage({lang, words: new Promise((resolve, reject) => { settle = () => failed ? reject(Error('words.json')) : resolve(HOME.words()); })}), before = await page.type('famvir');
+    assert.ok(before.html.startsWith(HOME_LOADING[lang]), before.html.slice(0, 200));
+    settle();
+    const after = await page.shown();
+    assert.deepEqual([after.html, after.writes], [(failed ? HOME_NOTE[lang] : '') + before.html.slice(HOME_LOADING[lang].length), before.writes]);
+  }
+});
+
+test('the home page tells both that search by illness does not work and that the name search is limited', async () => {
+  const page = await homePage({words: null});
+  page.files['names.json'] = null;
+  const {html} = await page.type('Purevax');
+  assert.ok(html.startsWith(HOME_NOTE.en));
+  assert.match(html, /Name search is limited now[\s\S]*Purevax RCPCh/);
+});
 
 test('every search of the home page has the note when the words failed: a name that is not found, a package number and an ATC code', async () => {
   for (const lang of ['fi', 'en']) for (const query of ['zzzzzz', '036935', 'N02CC99', 'famvir', 'buranna']) {
