@@ -1072,5 +1072,53 @@
     "kind": "button",
     "text": "Seuraat: *",
     "reason": "The button is there, and its text now also has the form of the package, and its number when the form is the same too: two packages with the same name, strength and pack size had the same button."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "button",
+    "text": "Follow this package: *",
+    "reason": "The button is there with the same words in another order: its label now begins with the whole text that the button shows (the word, the form and, where the button shows it, the package number), and then has the name, the strength and the pack size (WCAG 2.5.3, Label in Name)."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "button",
+    "text": "Following: *",
+    "reason": "The button is there with the same words in another order: its label now begins with the whole text that the button shows (the word, the form and, where the button shows it, the package number), and then has the name, the strength and the pack size (WCAG 2.5.3, Label in Name)."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "button",
+    "text": "Seuraa tätä pakkausta: *",
+    "reason": "The button is there with the same words in another order: its label now begins with the whole text that the button shows (the word, the form and, where the button shows it, the package number), and then has the name, the strength and the pack size (WCAG 2.5.3, Label in Name)."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "button",
+    "text": "Seuraat: *",
+    "reason": "The button is there with the same words in another order: its label now begins with the whole text that the button shows (the word, the form and, where the button shows it, the package number), and then has the name, the strength and the pack size (WCAG 2.5.3, Label in Name)."
+  },
+  {
+    "page": "substance.html*",
+    "kind": "button",
+    "text": "Follow: *",
+    "reason": "The button is there with the same words in another order: its label now begins with the whole text that the button shows (the word, the form and, where the button shows it, the package number), and then has the name, the strength and the pack size (WCAG 2.5.3, Label in Name)."
+  },
+  {
+    "page": "substance.html*",
+    "kind": "button",
+    "text": "Following: *",
+    "reason": "The button is there with the same words in another order: its label now begins with the whole text that the button shows (the word, the form and, where the button shows it, the package number), and then has the name, the strength and the pack size (WCAG 2.5.3, Label in Name)."
+  },
+  {
+    "page": "substance.html*",
+    "kind": "button",
+    "text": "Seuraa: *",
+    "reason": "The button is there with the same words in another order: its label now begins with the whole text that the button shows (the word, the form and, where the button shows it, the package number), and then has the name, the strength and the pack size (WCAG 2.5.3, Label in Name)."
+  },
+  {
+    "page": "substance.html*",
+    "kind": "button",
+    "text": "Seuraat: *",
+    "reason": "The button is there with the same words in another order: its label now begins with the whole text that the button shows (the word, the form and, where the button shows it, the package number), and then has the name, the strength and the pack size (WCAG 2.5.3, Label in Name)."
   }
 ]
