@@ -525,6 +525,49 @@ for (const lang of ['en', 'fi']) {
     assert.doesNotMatch(await (await home({files, lang})).type(w.other[0]), /vnr=386574/);
   });
 
+  test(`the cards of the search say the form, and the number when another package looks the same (${lang})`, async () => {
+    const label = ['100 tablets', '100 tablettia'], pack_label = {en: label[0], fi: label[1]}, depot = ['depottabletti', 'Prolonged-release tablet'], film = ['tabletti, kalvopäällysteinen', 'Film-coated tablet'], size = label[lang === 'fi' ? 1 : 0];
+    const ketipinor = notice('386574', 'Ketipinor', '200 mg', 'N05AH04', {form: depot[0], form_names: depot, pack_label}), atarax = notice('010168', 'Atarax', '25 mg', 'N05BB01', {form: film[0], form_names: [...film, 1], pack_label});
+    const past = {...notice('111111', 'Ketipinor', '300 mg', 'N05AH04', {form: depot[0], form_names: depot, pack_label}), removed_on: '2026-12-01', last_seen: '2026-11-30'};
+    const packs = {v: 1, ...meta, events: [], groups: {}}, row = (name, strength, atc) => [name, strength, ...label, atc, '', 0, ''];
+    const files = {...KETIPINOR, 'current.json': {...meta, events: [ketipinor, atarax], source_metadata: {}}, 'removed.json': {...meta, events: [past]},
+      'p/96.json': {...packs, packs: {'180996': row('Ketipinor', '200 mg', 'N05AH04')}, forms: {'180996': film}}, 'p/87.json': {...packs, packs: {'067587': row('Atarax', '25 mg', 'N05BB01')}, forms: {'067587': [...film, 1]}},
+      'p/55.json': {...packs, packs: {'555555': row('Ketipinor', '200 mg', 'N05AH04')}, forms: {'555555': ['', '', 1]}}, 'p/66.json': {...packs, packs: {'666666': row('Ketipinor', '200 mg', 'N05AH04')}}};
+    // The name, then what stands between it and the status.
+    const head = html => { const m = softless(html).match(/<h2 class="pt-name" id="[^"]*">([^<]*)<\/h2>([\s\S]*?)<p class="pt-(?:sign|tag)/); return m && [m[1], ...[...m[2].matchAll(/<p [^>]*>([\s\S]*?)<\/p>/g)].map(x => x[1].replace(/<[^>]*>/g, ''))]; };
+    const search = async (q, more = {}) => { const page = await home({files: {...files, ...more}, lang}); await page.type(q); await page.settle(); return page.get('pt-results').innerHTML; };
+    const said = {'386574': ['Ketipinor 200 mg', size, w.depot], '180996': ['Ketipinor 200 mg', size, w.film], '010168': ['Atarax 25 mg', size, `${w.film}, VNR 010168`], '067587': ['Atarax 25 mg', size, `${w.film}, VNR 067587`],
+      '111111': ['Ketipinor 300 mg', size, w.depot], '555555': ['Ketipinor 200 mg', size, `${w.unknown}, VNR 555555`], '666666': ['Ketipinor 200 mg', size, `${w.unknown}, VNR 666666`]};
+    for (const [vnr, words] of Object.entries(said)) assert.deepEqual(head(await search(vnr)), words, vnr);
+    // By name, when the boxes did not load.
+    assert.deepEqual(head(await search('ketipinor 200 mg', {'boxes.json': undefined})), said['386574']);
+    // A card is named by the medicine and the form, and so is its link.
+    const card = await search('386574'), id = card.match(/<article [^>]*aria-labelledby="([^"]*)"/)[1].split(' ');
+    assert.equal(id.map(x => text(softless(card).match(new RegExp(`id="${x}"[^>]*>([\\s\\S]*?)</(?:h2|p)>`))[1])).join(' '), `Ketipinor 200 mg ${w.depot}`);
+    assert.ok(card.includes(`aria-describedby="${id.join(' ')}"`));
+  });
+
+  test(`a form without an English name is marked as Finnish in the boxes and the cards of the English page only (${lang})`, async () => {
+    const forms = [['paikallisantiseptiliuos', ''], ['geeli', 'Gel'], ['depottabletti', 'Prolonged-release tablet'], ['', '']], finnish = 'Paikallisantiseptiliuos';
+    const files = {...KETIPINOR, 'boxes.json': boxes({forms, pages: {D08AG02: ['povidonijodi', 'Povidone-iodine', '', 0, {}, [['Betadine', 0, '100 mg/ml', '0'], ['Betadine', 1, '100 mg/ml', '0'], ['Jodi', 0, '10 mg/ml', '1', ['200001']], ['Outo', 3, '1 mg/ml', '0']], []],
+      G01AX11: ['povidonijodi', 'Povidone-iodine', '', 0, {}, [['Betadine', 0, '200 mg', '0'], ['Betadine', 2, '200 mg', '0']], []]}}),
+      'current.json': {...meta, events: [notice('200001', 'Jodi', '10 mg/ml', 'D08AG02', {form: forms[0][0], form_names: forms[0], pack_label: {en: '1 l', fi: '1 l'}})], source_metadata: {}}};
+    const saved = [{atc: 'D08AG02', name: 'Jodi', strength: ''}, {atc: 'D08AG02', name: 'Betadine', strength: '100 mg/ml', form: forms[0]}, {atc: 'G01AX11', name: 'Betadine', strength: ''}, {atc: 'D08AG02', name: 'Outo', strength: ''}, {atc: 'D08AG02', name: '', strength: ''}];
+    const page = await home({files, lang, saved}), marked = html => [...softless(html).matchAll(/<span lang="fi">([^<]*)<\/span>/g)].map(m => m[1]), boxesNow = () => page.get('pt-boxes').innerHTML;
+    const small = [...softless(boxesNow()).matchAll(/<\/b><span>([\s\S]*?)<\/span><span class="sp-squares/g)].map(m => m[1]), mark = lang === 'en' ? `<span lang="fi">${finnish}</span>` : finnish;
+    assert.deepEqual(small.map(html => html.replace(/, (?:vahvuus|strength).*$/, '')).slice(0, 4), [mark, `100 mg/ml, ${mark}`, lang === 'en' ? `${mark} and others` : `${finnish} ym.`, w.unknown]);
+    assert.ok(small.every(html => html.split(finnish).length === html.split(mark).length), small.join('\n'));
+    // An open box has the form twice in a line: in the link for a screen reader, and under it for the eye.
+    await page.tap('pt-boxes', {bxOpen: 'G01AX11|betadine|'}, 'pt-mine-2');
+    const sheet = boxesNow().slice(boxesNow().indexOf('bx-sheet')), first = sheet.slice(sheet.indexOf('<li>'), sheet.indexOf('</li>'));
+    assert.deepEqual(marked(first), lang === 'en' ? [finnish, finnish] : []);
+    assert.equal(text(softless(first)).split(finnish).length, 3);
+    assert.equal(marked(sheet.slice(sheet.indexOf('</li>') + 5, sheet.indexOf('</ul>'))).length, 0, 'a form with an English name has no mark');
+    assert.doesNotMatch(first.match(/<span class="sr-only">[\s\S]*?<\/span>/)[0], /\u00ad/);
+    // The card of a package number.
+    await page.type('200001'); assert.deepEqual(marked(page.get('pt-results').innerHTML), lang === 'en' ? [finnish] : []);
+  });
+
   test(`a package number adds the box of its own form (${lang})`, async () => {
     const page = await ket({lang}), html = softless(await page.add('386574'));
     assert.deepEqual(shown(html), [[`Ketipinor 200 mg, ${w.depot}`, '1', 'on', w.on]]);

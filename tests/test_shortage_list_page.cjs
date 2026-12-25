@@ -11,12 +11,12 @@ const notice = (vnr, extra = {}) => ({NordicArticleNumber: vnr, name: 'Testol ' 
   pack_label: {en: '30 tablets', fi: '30 tablettia'}, Valid: 'K', UnavailableFrom: day(-10), EndingDate: day(30), removed_on: null,
   substitution_group: '0042', impact: 'substitute', other_packages_count: 3, ...extra});
 
-async function listPage(events, {lang = 'en', search = ''} = {}) {
+async function listPage(events, {lang = 'en', search = '', removed = []} = {}) {
   const elements = {};
   const get = id => elements[id] ||= {textContent: '', innerHTML: '', value: '', hidden: true, open: false, dataset: {}, className: '', parentElement: {hidden: false}, addEventListener() {}, setAttribute() {}};
   const document = {getElementById: get, documentElement: {dataset: {}, classList: {add() {}, remove() {}}}, querySelector: () => ({}), querySelectorAll: () => []};
   const ctx = vm.createContext({Intl, Date, URL, URLSearchParams, setTimeout, clearTimeout, matchMedia: () => ({matches: false}), document, navigator: {language: lang},
-    localStorage: {getItem: () => lang, setItem() {}}, fetch: () => Promise.resolve({ok: true, json: () => Promise.resolve({events, snapshot_date: day(0)})}),
+    localStorage: {getItem: () => lang, setItem() {}}, fetch: url => Promise.resolve({ok: true, json: () => Promise.resolve({events: url === 'removed.json' ? removed : events, snapshot_date: day(0)})}),
     location: {search, href: 'http://x/shortages.html'}, history: {replaceState() {}}});
   vm.runInContext(['i18n.js', 'lib.js', 'words.js', 'shortages.js'].map(read).join('\n'), ctx);
   await new Promise(resolve => setTimeout(resolve, 20));
@@ -71,6 +71,65 @@ test('a grouped search at phone width keeps dates, their notes, the medicine gro
     .map(m => m[1].trim()).filter(s => s.includes('"shortages"') && /\.(row-kind|row-group|cell-date|cell-v|late)\b/.test(s));
   assert.deepEqual(hiding, ['html[data-searching][data-page="shortages"] #list>.short-table :is(.row-kind,.row-group,.cell-date)']);
   assert.match(css, /html\[data-searching\]\[data-page="shortages"\] #copy-link\{display:none\}/);
+});
+
+// ---- the form of the package on every row, and its number when another package has the same name, strength, pack size and form (`form_names` of the notices, substances.follow_forms)
+const DEPOT = ['depottabletti', 'Prolonged-release tablet'], FILM = ['tabletti, kalvopäällysteinen', 'Film-coated tablet'], SYRINGE = ['injektioneste, liuos, esitäytetty ruisku', 'Solution for injection in pre-filled syringe'];
+const P100 = {en: '100 tablets', fi: '100 tablettia'};
+const ALIKE = [notice('386574', {name: 'Ketipinor', strength: '200 mg', form: DEPOT[0], form_names: DEPOT, pack_label: P100}), notice('010168', {name: 'Atarax', strength: '25 mg', form: FILM[0], form_names: [...FILM, 1], pack_label: P100}),
+  notice('507464', {name: 'Omlyclo', strength: '150 mg', form: SYRINGE[0], form_names: [...SYRINGE, 1], pack_label: {en: '1 ml', fi: '1 ml'}, Valid: 'E', UnavailableFrom: day(5)}), notice('067587', {name: 'Atarax', strength: '25 mg', form: FILM[0], form_names: [...FILM, 1], pack_label: P100})];
+const SAID = {
+  en: {'386574': 'Prolonged-release tablet', '010168': 'Film-coated tablet, VNR 010168', '507464': 'Solution for injection in pre-filled syringe, VNR 507464', '067587': 'Film-coated tablet, VNR 067587'},
+  fi: {'386574': 'Depottabletti', '010168': 'Tabletti, kalvopäällysteinen, VNR 010168', '507464': 'Injektioneste, liuos, esitäytetty ruisku, VNR 507464', '067587': 'Tabletti, kalvopäällysteinen, VNR 067587'}};
+const UNKNOWN = {en: 'Form not known', fi: 'Lääkemuoto ei tiedossa'};
+const rowOf = (html, vnr) => rows(html).find(r => r.includes(`vnr=${vnr}"`));
+// The words of the form line of a row, as they are read: without tags, soft hyphens and no-break spaces.
+const formLine = row => { const m = row.match(/<(span|p) class="row-form">([\s\S]*?)<\/\1>(?=<(?:span class="row-kind"|a |\/th|ul ))/); return m && m[2].replace(/<[^>]*>/g, '').replace(/\u00ad/g, '').replace(/\u00a0/g, ' '); };
+
+for (const lang of ['en', 'fi']) {
+  test(`every row says the form of its package, and the number when another package looks the same (${lang})`, async () => {
+    for (const search of ['', '?impact=substitute', '?sort=name']) {
+      const html = await listPage(ALIKE, {lang, search});
+      for (const [vnr, said] of Object.entries(SAID[lang])) assert.equal(formLine(rowOf(html, vnr)), said, vnr);
+    }
+    for (const [q, vnr] of [['ketipinor', '386574'], ['omlyclo', '507464']]) assert.equal(formLine(rowOf(await listPage(ALIKE, {lang, search: `?q=${q}`}), vnr)), SAID[lang][vnr]);
+    // The packages inside a row of the view by medicine are rows too.
+    const grouped = await listPage(ALIKE.map(e => ({...e, impact: 'no_alternative', other_packages_count: 0})), {lang, search: '?impact=no_alternative'});
+    for (const [vnr, said] of Object.entries(SAID[lang])) assert.equal(formLine(rowOf(grouped, vnr)), said, vnr);
+  });
+
+  test(`a row says that a form is not known, never guesses one, and then has the number (${lang})`, async () => {
+    const html = await listPage([notice('111111', {form: '', form_names: ['', '', 1]}), notice('222222', {form: 'depottabletti'}), notice('333333', {form: ''}), notice('444444', {form: 'x', form_names: 'x'})], {lang});
+    assert.equal(formLine(rowOf(html, '111111')), `${UNKNOWN[lang]}, VNR 111111`);
+    // Data of an earlier build have no names of the form: the row has the words of the notice, and the number, because nobody has looked for another such package.
+    assert.equal(formLine(rowOf(html, '222222')), 'Depottabletti, VNR 222222');
+    assert.equal(formLine(rowOf(html, '333333')), `${UNKNOWN[lang]}, VNR 333333`);
+    assert.equal(formLine(rowOf(html, '444444')), 'X, VNR 444444');
+  });
+
+  test(`a form without an English name is marked as Finnish on a row of the English list only (${lang})`, async () => {
+    const html = await listPage([notice('111111', {form: 'paikallisantiseptiliuos', form_names: ['paikallisantiseptiliuos', '']}), ALIKE[0]], {lang});
+    assert.equal(formLine(rowOf(html, '111111')), 'Paikallisantiseptiliuos');
+    assert.equal(/<span lang="fi">Paikallis/.test(rowOf(html, '111111').replace(/\u00ad/g, '')), lang === 'en');
+    assert.doesNotMatch(rowOf(html, '386574'), /lang=/);
+  });
+
+  test(`an earlier package that a search shows says its form too (${lang})`, async () => {
+    const gone = {...ALIKE[1], removed_on: day(-3), last_seen: day(-4)}, html = await listPage([notice('111111')], {lang, search: '?q=atarax', removed: [gone]});
+    assert.match(html, /class="pkg pkg-past"/);
+    assert.equal(formLine(html), SAID[lang]['010168']);
+  });
+
+  test(`HTML in the form of a notice is text (${lang})`, async () => {
+    const bad = '<img src=x onerror=alert(1)>', html = await listPage([notice('111111', {form: bad, form_names: [bad, bad]}), notice('222222', {form: bad})], {lang});
+    assert.doesNotMatch(html, /<img/);
+  });
+}
+
+test('the form stays on the rows of a search on a phone, and is as large as the other text of a row', () => {
+  const css = read('style.css').replace(/\/\*[\s\S]*?\*\//g, ''), rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => [m[1].trim(), m[2]]);
+  assert.deepEqual(rules.filter(([selector, body]) => /\.row-form\b/.test(selector) && /display:\s*none|font-size:\s*(?:\d|1[0-5])px/.test(body)), []);
+  assert.ok(rules.some(([selector, body]) => /\.row-form\b/.test(selector) && /display:\s*block/.test(body)), 'the form has its own line');
 });
 
 test('the search field is labelled and rectangular, and the filters are native controls', () => {

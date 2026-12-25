@@ -381,6 +381,20 @@ def test_the_built_pages_and_the_search_agree():
     assert all(len(names[key]) == len(names[place]) and all(-1 <= i < len(names['codes']) for i in names[place]) for key, place in (('names', 'name_pages'), ('substances', 'substance_pages')))
 
 
+@pytest.mark.skipif(not BUILT, reason='the site is not built')
+def test_the_rows_of_the_list_have_the_form_of_the_package_files():
+    read = lambda name: json.loads((ROOT / 'site' / name).read_text(encoding='utf-8'))
+    forms = {vnr: row for i in range(100) for vnr, row in read(f'p/{i:02d}.json')['forms'].items()}
+    for name, events in (('current.json', read('current.json')['events']), ('removed.json', read('removed.json')['events']), ('summary.json', read('summary.json')['newest'])):
+        # One rule for the cards, the follow buttons and the rows: the same words, and the number on the same packages.
+        assert events and [e['NordicArticleNumber'] for e in events if e.get('form_names') != forms[e['NordicArticleNumber']]] == [], name
+    listed = {e['NordicArticleNumber']: e for e in read('current.json')['events']}
+    alike = {}
+    for vnr, e in listed.items():
+        alike.setdefault((e.get('name'), e.get('strength'), json.dumps(e.get('pack_label')), *e['form_names'][:2]), []).append(e['form_names'])
+    assert all(len(row) == 3 for rows in alike.values() if len(rows) > 1 for row in rows), 'two rows of the list with the same text both have the number'
+
+
 def test_a_trade_name_leaves_only_when_every_package_on_the_market_does():
     register = {'000001': pack('2027-01-01', name='A'), '000002': pack('2027-02-01', name='A'), '000003': pack('2026-12-01', name='A'), '000004': pack('2027-01-01', name='B'), '000005': pack(name='B'),
                 '000006': pack('2026-12-01', name='Gone'), '000007': pack('2027-01-01', name='C', market='0')}
