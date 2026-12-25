@@ -465,12 +465,12 @@ test('a word for antidepressants gives no antipsychotics, and the word for depre
   }
 });
 
-// Hives are not every allergy: a word for hives gives the medicines whose section 4.1 names urticaria, and a word for allergy gives none of those that are approved for hives and not for an allergy.
+// Hives are not every allergy: a word for hives gives the medicines whose section 4.1 names urticaria, and a word for allergy gives neither omalizumab nor dupilumab.
 const HIVES = {fi: ['nokkosihottuma', 'Nokkosihottumaan', 'nokkosihottuman', 'nokkosihottumalääke', 'lääke nokkosihottumaan', 'nokkosrokko', 'urtikaria', 'urtikarian', 'Lääkkeet nokkosihottumaan', 'hives', 'urticaria'],
   en: ['hives', 'Hives', 'hives medicine', 'medicine for hives', 'hives tablets', 'nettle rash', 'urticaria', 'Medicines for hives', 'nokkosihottuma']};
 const ALLERGY = {fi: ['allergia', 'allergiaan', 'allergialääke', 'heinänuha', 'heinänuhaan', 'siitepölyallergia', 'allerginen nuha', 'allergiatabletti', 'eläinallergia', 'allergy', 'hay fever'],
   en: ['allergy', 'allergies', 'allergic', 'allergy tablets', 'medicine for allergy', 'hay fever', 'hayfever', 'pollen allergy', 'allergia', 'heinänuha']};
-// [name, strength, code]: the second list has the strengths that are approved for asthma and nasal polyps only.
+// [name, strength, code]: the second list has the strengths whose section 4.1 names asthma and nasal polyps, and not urticaria.
 const HIVES_ONLY = [['Xolair', '150 mg', 'R03DX05'], ['Xolair', '300 mg', 'R03DX05'], ['Omlyclo', '150 mg', 'R03DX05'], ['Omlyclo', '300 mg', 'R03DX05'], ['Dupixent', '200 mg', 'D11AH05'], ['Dupixent', '300 mg', 'D11AH05']];
 const NOT_HIVES = [['Xolair', '75 mg', 'R03DX05'], ['Omlyclo', '75 mg', 'R03DX05']];
 test('a word for hives finds Xolair, Omlyclo and Dupixent in the strengths approved for it, and a word for allergy does not', {skip: NOT_BUILT}, () => {

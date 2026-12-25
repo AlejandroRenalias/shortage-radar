@@ -328,7 +328,7 @@ APPROVED = [
     ('Pred Forte 10 mg/ml', '', 'allergy'),
     ('Monopex 1 mg/ml', '', 'allergy'),
     ('Maxitrol 1 mg + 3500 IU + 6000 IU', '', 'allergy'),
-    # Hives (urticaria): the 75 mg strengths of omalizumab are approved for asthma and nasal polyps only.
+    # Hives (urticaria): omalizumab 75 mg is approved for asthma and nasal polyps, not for hives.
     ('Xolair 150 mg', 'hives', 'allergy'),
     ('Xolair 300 mg', 'hives', 'allergy'),
     ('Xolair 75 mg', '', 'hives allergy'),
@@ -337,7 +337,7 @@ APPROVED = [
     ('Omlyclo 75 mg', '', 'hives allergy'),
     ('Dupixent 200 mg', 'hives', 'allergy'),
     ('Dupixent 300 mg', 'hives', 'allergy'),
-    # Of the antihistamines, ebastine 20 mg and fexofenadine 120 mg name allergic rhinitis only.
+    # Of the antihistamines, ebastine 20 mg and fexofenadine 120 mg name allergic rhinitis, not hives.
     ('Cetimax 10 mg', 'allergy hives', ''),
     ('Cetirizin Sandoz 10 mg', 'allergy hives', ''),
     ('Cetirizin-ratiopharm 10 mg', 'allergy hives', ''),
@@ -377,7 +377,7 @@ APPROVED = [
     ('Kestox 20 mg', 'allergy', 'hives'),
     ('Fexofenadine ratiopharm 120 mg', 'allergy', 'hives'),
     ('Telfast 120 mg', 'allergy', 'hives'),
-    # These name severe allergic reactions or itching, not hives.
+    # These name other allergic conditions or itching, not hives.
     ('Clemastine Macure 1 mg/ml', 'allergy', 'hives'),
     ('EURneffy 2 mg', 'allergy', 'hives'),
     ('Epipen 300 mikrog', 'allergy', 'hives'),
