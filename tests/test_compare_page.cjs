@@ -37,6 +37,12 @@ const ROWS = [
   ['C09AA04', 'Perindopril Erb', 1, '4 mg', CAN, 4, [['Perindopril tert-butylamine']], ['#mg', [4]]],
   ['N02BA51', 'Combo', 1, '10 mg', CAN, 5, [['One', 'Two']], ['#mg', [10]]],
   ['N02BA51', 'Combo', 1, '20 mg', CAN, 5, [['One', 'Two']], ['#mg', [20]]],
+  ['N02BA51', 'Combo', 1, '10 mg / 5 mg', CAN, 5, [['One', 'Two']], ['#mg/#mg', [10, 5]]],
+  ['N02BA51', 'Combo', 1, '20 mg / 10 mg', CAN, 5, [['One', 'Two']], ['#mg/#mg', [20, 10]]],
+  ['N02BA51', 'Combo', 1, '5 mg / 10 mg', CAN, 5, [['One', 'Two']], ['#mg/#mg', [5, 10]]],
+  ['N02BA51', 'Combo Turned', 1, '5 mg / 10 mg', CAN, 5, [['Two', 'One']], ['#mg/#mg', [5, 10]]],
+  ['J01CA04', 'Amoxi Vial', 3, '500 mg', 0, 3, [['Amoxicillin trihydrate']], ['#mg', [500]]],
+  ['J01CA04', 'Amoxi Vial', 3, '1000 mg', 0, 3, [['Amoxicillin trihydrate']], ['#mg', [1000]]],
   ['X01XX01', 'Torn', 1, '10 mg', CAN, -1, [['One'], ['Two']], ['#mg', [10]]],
 ];
 const PAGES = {C10AA05: ['atorvastatiini', 'atorvastatin'], B01AA03: ['varfariini', 'warfarin'], A10BD07: ['metformiini ja sitagliptiini', 'metformin and sitagliptin'], J01CA04: ['amoksisilliini', 'amoxicillin'], C09AA04: ['perindopriili', 'perindopril'], N02BA51: ['yksi ja kaksi', 'one and two'], X01XX01: ['repeytynyt', 'torn']};
@@ -96,7 +102,7 @@ test('no pair of boxes, in either language, gets words that sound like permissio
 });
 
 test('Atorvastatin ratiopharm 20 mg and Lipitor 20 mg: do not split the new tablet', async () => {
-  for (const [lang, title, can, not] of [['en', 'Do not split the new tablet', 'Can be split', 'Must not be split'], ['fi', 'Älä jaa uutta tablettia', 'Voidaan jakaa', 'Ei saa jakaa']]) {
+  for (const [lang, title, can, not] of [['en', 'Do not split the new tablet', 'Can be split', 'Must not be split Do not crush it either'], ['fi', 'Älä jaa uutta tablettia', 'Voidaan jakaa', 'Ei saa jakaa Älä myöskään murskaa']]) {
     const x = await both(ATORVA, LIPITOR, lang);
     assert.equal(x.title, title);
     assert.deepEqual(x.rows.split, {band: true, old: can, new: not, pills: 'line,plain'});
@@ -155,6 +161,8 @@ test('splitting not known on one side: unknown stays unknown, in a dark band, an
 test('a score line that must not be used, and splitting only for swallowing, are told apart from "can be split"', async () => {
   const line = await both(MAREVAN, id('Warfarin Line', '3 mg'));
   assert.equal(line.title, 'Do not split the new tablet');
+  // The register says "nor crushed" of the tablets without a line only.
+  assert.ok(!line.words.includes('crush'));
   assert.equal(line.rows.split.new, 'Must not be split There is a line on it, but do not split it');
   const swallow = await both(MAREVAN, id('Warfarin Swallow', '3 mg'));
   assert.equal(swallow.title, 'The new tablet is not meant to be split into doses');
@@ -210,7 +218,7 @@ test('capsules and liquids: no splitting row, except that "must not be split" is
     const liquid = await both(id('Amorion', '50 mg/ml'), id('Amorion', '100 mg/ml'), lang);
     assert.equal(liquid.rows.split, undefined); assert.equal(liquid.title, liquid.page.t.cmStrengthDiffers);
     const ways = await both(id('Amorion', '50 mg/ml'), id('Amorion', '250 mg/5 ml'), lang);
-    assert.equal(ways.title, ways.page.t.cmStrengthWritten, 'two ways to write a strength may be one strength');
+    assert.equal(ways.title, ways.page.t.cmStrengthHalf, 'two ways to write a strength may be one strength');
     const capsules = await both(id('Amoxin', '500 mg'), id('Amorion', '500 mg'), lang);
     assert.deepEqual(capsules.rows.split, {band: true, old: capsules.page.t.cmNoTablet, new: capsules.page.t.cmNotCrush, pills: ','});
     assert.equal(capsules.title, capsules.page.t.cmDoNotCrush);
@@ -319,4 +327,60 @@ test('a strength without a name is not answered with "no box", and what is not f
     await page.type('old', 'marevan');
     assert.equal(page.get('cm-old-said').textContent, page.t.cmCount(2));
   }
+});
+
+test('the amounts of a combination are no ratio, and another order of them is not sure', async () => {
+  const title = async (a, b, lang) => (await both(a, b, lang)).title;
+  for (const [lang, differs, unsure] of [['en', 'The strength is different', 'It is not known if the strength is different'], ['fi', 'Vahvuus on eri', 'Ei tiedetä, onko vahvuus eri']]) {
+    assert.equal(await title(id('Combo', '10 mg / 5 mg'), id('Combo', '20 mg / 10 mg'), lang), differs);
+    assert.equal(await title(id('Combo', '10 mg / 5 mg'), id('Combo', '5 mg / 10 mg'), lang), differs, 'one maker writes the amounts in one order');
+    assert.equal(await title(id('Combo', '10 mg / 5 mg'), id('Combo Turned', '5 mg / 10 mg'), lang), unsure);
+    assert.equal(await title(id('Amoxi Vial', '500 mg'), id('Amoxi Vial', '1000 mg'), lang), differs, 'the amount of a vial is not how strong the medicine is');
+  }
+});
+
+test('what surely differs stands before what is not known', async () => {
+  const x = await both(id('Amoxin', '500 mg'), id('Amorion', '50 mg/ml'));
+  assert.equal(x.title, 'The form is different');
+  assert.ok(x.words.includes('It is not known if the strength is different.'));
+  assert.match(x.html, /role="rowheader"[^>]*>Strength, not known if different</);
+});
+
+test('a tablet that must not be crushed says so, and an unknown capsule is not known, not different', async () => {
+  for (const lang of ['en', 'fi']) {
+    const tablet = await both(MAREVAN, LIPITOR, lang);
+    assert.ok(tablet.rows.split.new.includes(tablet.page.t.cmNorCrush));
+    const back = await both(id('Amorion', '500 mg'), id('Amoxin', '500 mg'), lang);
+    assert.equal(back.title, back.page.t.cmSplitHalfOther);
+    assert.ok(!back.words.includes(back.page.t.cmNoDiff) && back.html.includes(`${back.page.t.cmSplit}, ${back.page.t.cmHalf}<`));
+  }
+});
+
+test('a wrong strength or a form word finds the boxes of the name, and the page says that the rest was not found', async () => {
+  for (const lang of ['en', 'fi']) {
+    const page = await open({lang});
+    for (const typed of ['lipitor 15 mg', 'Lipitor tabletti', 'lipitor zzz 20 mg']) {
+      const found = await page.type('old', typed);
+      assert.equal([...found.matchAll(/data-pick="([^"|]*)\|Lipitor/g)].length, 2, typed);
+      assert.ok(text(found).startsWith(page.t.cmPartly(typed.split(' ')[0])), typed);
+      assert.ok(page.get('cm-old-said').textContent.startsWith(page.t.cmPartly(typed.split(' ')[0])));
+    }
+    assert.ok(!text(await page.type('old', 'lipitor 20 mg')).includes(page.t.cmPartly('lipitor')));
+    assert.doesNotMatch(await page.type('old', '<b>marevan</b> x'), /<b>marevan/);
+  }
+});
+
+// Every pair of rows of one medicine: a dark band always has its words, and "no difference" never stands with a band.
+test('the built data: no pair of one medicine has a band without words', {skip: NOT_BUILT}, async () => {
+  const page = await open({data: Object.fromEntries(['boxes.json', 'compare.json', 'source.json'].map(f => [f, JSON.parse(read(f))]))});
+  const [pairs, bad] = vm.runInContext(`(() => {
+    const groups = {}, bad = []; let pairs = 0;
+    for (const x of cmRows) if (x.medicine >= 0) (groups[x.medicine] ||= []).push(x);
+    for (const g of Object.values(groups)) for (const a of g) for (const b of g) {
+      const c = cmCompare(a, b), band = Object.values(c).some(v => v && !['same', 'unknown', 'apart'].includes(v)); pairs++;
+      if (band !== cmSays(a, b, c).length > 0) bad.push(cmId(a) + ' > ' + cmId(b));
+    }
+    return [pairs, bad.slice(0, 5)];
+  })()`, page.env);
+  assert.ok(pairs > 10000); assert.deepEqual([...bad], []);
 });

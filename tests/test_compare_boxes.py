@@ -18,7 +18,7 @@ from substances import medicines
 SITE = ROOT / 'site'
 META = {'snapshot_date': '2026-12-23', 'generated_at': '2026-12-23T06:00:00Z'}
 CURRENT = dict(META, events=[])
-CAN, SWALLOW, NOT, NOT_DESPITE_LINE = 1, 2, 3, 4
+CAN, SWALLOW, NOT, NOT_DESPITE_LINE, NOT_BOTH = 1, 2, 3, 4, 5
 built = pytest.mark.skipif(not os.environ.get('REQUIRE_BUILD') and not (SITE / 'boxes.json').exists(), reason='The site is not built')
 
 
@@ -62,7 +62,7 @@ def test_splitting_is_read_only_from_a_number_and_text_that_are_known(number, te
     assert compare_boxes.splitting(number, text) == answer
 
 
-@pytest.mark.parametrize('answers, one', [([CAN, CAN], CAN), ([CAN, NOT], 0), ([NOT, 0], 0), ([SWALLOW, 0], 0), ([NOT, NOT_DESPITE_LINE], NOT), ([], 0)])
+@pytest.mark.parametrize('answers, one', [([CAN, CAN], CAN), ([CAN, NOT], 0), ([NOT, 0], 0), ([SWALLOW, 0], 0), ([NOT, NOT_DESPITE_LINE], NOT_BOTH), ([], 0)])
 def test_packages_of_one_row_that_disagree_give_no_answer(answers, one):
     assert compare_boxes.agreed(answers) == one
 

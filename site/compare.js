@@ -2,7 +2,7 @@
 // The page never says that one box can replace the other, that two boxes are the same, or that the visitor can take one of them. What the register does not say is "not known".
 // boxes.json and compare.json (scripts/compare_boxes.py) are one file each for every visitor, and the two boxes stand after # in the address, so no request tells which medicines somebody has.
 const CM_ROWS = 10;
-const [CM_CAN, CM_SWALLOW, CM_NOT, CM_NOT_LINE] = [1, 2, 3, 4];   // the splitting of a row (scripts/compare_boxes.py); 0 is not known
+const [CM_CAN, CM_SWALLOW, CM_NOT, CM_NOT_LINE, CM_NOT_BOTH] = [1, 2, 3, 4, 5];   // the splitting of a row (scripts/compare_boxes.py); 0 is not known. "Not crushed" is said of CM_NOT only.
 const CM_SIDES = ['old', 'new'];
 let cmState = 'loading', cmRows = [], cmById = new Map(), cmPages = {}, cmDate = '', cmNext = '';   // cmNext: the id of the element that gets the focus after the next change of the address
 const cmTyped = {old: '', new: ''}, cmAll = {old: false, new: false};
@@ -15,7 +15,7 @@ function cmLoad(boxes, more, source) {
     if (more.pages[atc].length !== page[5].length) throw Error(atc);
     return page[5].map((r, i) => {
       const [split, medicine] = r[6], [names, place] = more.pages[atc][i], substances = more.substances[names], signature = place < 0 ? null : more.strengths[place];
-      if (![0, 1, 2, 3, 4].includes(split) || !Number.isInteger(medicine) || !Array.isArray(substances) || !substances.length || signature === undefined) throw Error(atc);
+      if (![0, 1, 2, 3, 4, 5].includes(split) || !Number.isInteger(medicine) || !Array.isArray(substances) || !substances.length || signature === undefined) throw Error(atc);
       return {atc, name: r[0], strength: r[2], form: boxes.forms[r[1]], split, medicine, substances, place, signature};
     });
   });
@@ -24,10 +24,10 @@ function cmLoad(boxes, more, source) {
   return {rows, pages, date: sourceDays(source.source_metadata).register};
 }
 
-// ---- What differs. Each part is 'same', 'unknown' (on both sides), 'half' (not known on one side), or a kind of difference.
+// ---- What differs. Each part is 'same', 'unknown' (on both sides), 'half' (not known on one side), 'unsure' (both are known, and nothing tells if they differ), or a kind of difference.
 const cmKind = x => formKind(x.form[0]);
 const cmTablet = x => cmKind(x) === 'tablet';
-const cmNever = x => x.split === CM_NOT || x.split === CM_NOT_LINE;
+const cmNever = x => x.split >= CM_NOT;
 const cmHalf = (a, b) => !a && !b ? 'unknown' : !a || !b ? 'half' : '';
 const cmTexts = x => x.substances.map(names => [...names].sort().join(' + ')).join(' / ');
 // The medicine is the one that the build found (scripts/compare_boxes.py). 'written': one medicine that the register names in two ways, often two salts.
@@ -39,52 +39,60 @@ function cmIngredient(a, b) {
   return a.medicine === b.medicine ? 'written' : 'different';
 }
 const cmForm = (a, b) => cmHalf(formKey(a.form), formKey(b.form)) || (formKey(a.form) === formKey(b.form) ? 'same' : 'different');
-// strengths_differ of scripts/research.py: only two strengths that are written the same way are surely different, and not when both are one ratio (50 mg/5 ml, 100 mg/10 ml).
-function cmSurely([shape, x], [other, y]) {
+// As strengths_differ of scripts/research.py, only two strengths that are written the same way are surely different, and not when both are one ratio (50 mg/5 ml, 100 mg/10 ml).
+// The two amounts of a combination are no ratio: 20 mg / 10 mg is twice 10 mg / 5 mg. Two makers can write them in another order (20 / 75 and 75 / 20), which is not sure.
+function cmSurely(a, b) {
+  const [shape, x] = a.signature, [other, y] = b.signature, ratio = /^#([^#/+]*)\/#([^#/+]*)$/.exec(shape), several = a.substances.some(names => names.length > 1);
   if (shape !== other) return false;
-  return !(/^#[^#/+]*\/#[^#/+]*$/.test(shape) && x[1] && y[1]) || Math.abs(x[0] * y[1] - y[0] * x[1]) > 1e-9 * Math.abs(x[0] * y[1]);
+  if (several && a.name !== b.name && [...x].sort((p, q) => p - q).join() === [...y].sort((p, q) => p - q).join()) return false;
+  if (!ratio || !x[1] || !y[1] || several && (!ratio[1].trim() || ratio[1].trim() === ratio[2].trim())) return true;
+  return Math.abs(x[0] * y[1] - y[0] * x[1]) > 1e-9 * Math.abs(x[0] * y[1]);
 }
 // The unit of a strength that is one plain amount ("5 mg"), else ''.
 const cmUnit = x => (/^\d[\d\s]*(?:[.,]\d+)?\s*(mg|g|mikrog|iu)$/i.exec(x.strength.trim()) || ['', ''])[1].toLowerCase();
 // 'stronger' and 'weaker' only for one ingredient with one text in the register, in the same form, as one plain amount in the same unit: 5 mg of one salt can be 4 mg of another.
+// Tablets and capsules only: the amount of a vial or a bag does not tell how strong the medicine is that is made of it.
 function cmStrength(a, b, ingredient, form) {
   if (ingredient !== 'same' && ingredient !== 'written') return 'apart';
   const none = cmHalf(a.signature, b.signature);
   if (none) return none;
   if (a.place === b.place) return 'same';
-  if (!cmSurely(a.signature, b.signature)) return 'written';
-  const plain = ingredient === 'same' && form === 'same' && a.substances[0].length === 1 && cmUnit(a) && cmUnit(a) === cmUnit(b);
+  if (!cmSurely(a, b)) return 'unsure';
+  const plain = ingredient === 'same' && form === 'same' && ['tablet', 'capsule'].includes(cmKind(a)) && a.substances[0].length === 1 && cmUnit(a) && cmUnit(a) === cmUnit(b);
   return !plain ? 'different' : b.signature[1][0] > a.signature[1][0] ? 'stronger' : 'weaker';
 }
 // Capsules have a value in the register too. For what is not a tablet only "must not be split or crushed" is said, and a row without a tablet or such a value is left out.
 function cmSplit(a, b) {
   if (![a, b].some(x => cmTablet(x) || cmNever(x))) return '';
-  const answer = x => cmNever(x) ? (cmTablet(x) ? 'not' : 'crush') : !cmTablet(x) ? 'none' : ['', 'can', 'swallow'][x.split];
+  const answer = x => cmNever(x) || cmTablet(x) ? x.split : 0;
   return cmHalf(answer(a), answer(b)) || (answer(a) === answer(b) ? 'same' : 'different');
 }
 function cmCompare(a, b) {
   const ingredient = cmIngredient(a, b), form = cmForm(a, b), strength = cmStrength(a, b, ingredient, form), split = cmSplit(a, b);
   return {ingredient, strength, form, split};
 }
-// The differences in words, the most important first: ingredient, strength, form, splitting. The first is the heading.
+// The differences in words, the most important first: ingredient, strength, form, splitting, and after them what is not known. The first is the heading.
+// Every dark band has its words here (a test goes through all pairs of the built data).
 function cmSays(a, b, c) {
-  const t = copy[language], says = [], kind = cmKind(a) === cmKind(b) && ['tablet', 'capsule'].includes(cmKind(a)) ? cmKind(a) : 'other';
-  const add = (state, words) => { if (words[state]) says.push(words[state]); };
-  add(c.ingredient, {different: t.cmIngredientDiffers, half: t.cmIngredientHalf});
-  add(c.strength, {stronger: t['cmStronger_' + kind], weaker: t['cmWeaker_' + kind], different: t.cmStrengthDiffers, written: t.cmStrengthWritten, half: t.cmStrengthHalf});
+  const t = copy[language], says = [], later = [], kind = cmKind(a);
+  const add = (state, words) => { if (words[state]) (['half', 'unsure'].includes(state) ? later : says).push(words[state]); };
+  if (c.ingredient === 'half') says.push(t.cmIngredientHalf);
+  add(c.ingredient, {different: t.cmIngredientDiffers});
+  add(c.strength, {stronger: t['cmStronger_' + kind], weaker: t['cmWeaker_' + kind], different: t.cmStrengthDiffers, unsure: t.cmStrengthHalf, half: t.cmStrengthHalf});
   add(c.form, {different: t.cmFormDiffers, half: t.cmFormHalf});
   if (c.split === 'different' || c.split === 'half') {
-    if (cmNever(b)) says.push(cmTablet(b) ? t.cmDoNotSplit : t.cmDoNotCrush);
-    else if (cmTablet(b) && !b.split) says.push(t.cmSplitHalfNew);
-    else if (cmTablet(b) && b.split === CM_SWALLOW) says.push(t.cmSwallowNew);
-    else if (cmTablet(b) && cmTablet(a)) says.push(a.split ? t.cmSplitDiffers : t.cmSplitHalfOld);
+    if (cmNever(b)) says.push(!cmTablet(b) ? t.cmDoNotCrush : b.split === CM_NOT && cmNever(a) ? t.cmDoNotCrushTablet : t.cmDoNotSplit);
+    else if (!cmTablet(b)) later.push(cmNever(a) ? t.cmSplitHalfOther : '');
+    else if (!b.split) later.push(t.cmSplitHalfNew);
+    else if (b.split === CM_SWALLOW) says.push(t.cmSwallowNew);
+    else if (cmTablet(a)) (a.split ? says : later).push(a.split ? t.cmSplitDiffers : t.cmSplitHalfOld);
   }
-  if (c.ingredient === 'written' && !says.length) says.push(t.cmWrittenTitle);
-  return says;
+  const all = [...says, ...later].filter(Boolean);
+  return c.ingredient === 'written' && !all.length ? [t.cmWrittenTitle] : all;
 }
 
 // ---- The two boxes
-const cmPill = split => split === CM_CAN || split === CM_NOT || split === CM_NOT_LINE ? `<svg class="cm-pill" viewBox="0 0 40 40" width="40" height="40" aria-hidden="true" focusable="false"><circle cx="20" cy="20" r="18"/>${split === CM_CAN ? '<path d="M20 2v36" stroke-dasharray="4 4"/>' : ''}</svg>` : '';
+const cmPill = split => split === CM_CAN || split >= CM_NOT ? `<svg class="cm-pill" viewBox="0 0 40 40" width="40" height="40" aria-hidden="true" focusable="false"><circle cx="20" cy="20" r="18"/>${split === CM_CAN ? '<path d="M20 2v36" stroke-dasharray="4 4"/>' : ''}</svg>` : '';
 const cmText = s => esc(language === 'fi' ? hyphenated(s) : s);
 // The register names substances in English only, with their salts. The Finnish page has the Finnish name of the medicine where one name tells it, else the register's words.
 function cmIngredientHtml(x, full) {
@@ -95,12 +103,13 @@ function cmIngredientHtml(x, full) {
 }
 function cmSplitHtml(x, differs) {
   const t = copy[language];
-  if (!cmTablet(x)) return esc(cmNever(x) ? t.cmNotCrush : t.cmNoTablet);
-  return `${differs ? cmPill(x.split) : ''}${esc([t.cmUnknown, t.cmCan, t.cmSwallow, t.cmNot, t.cmNot][x.split])}${x.split === CM_NOT_LINE ? ` <small>${esc(t.cmDespiteLine)}</small>` : ''}`;
+  if (!cmTablet(x)) return esc(!cmNever(x) ? t.cmNoTablet : x.split === CM_NOT ? t.cmNotCrush : t.cmNot);
+  const more = {[CM_NOT]: t.cmNorCrush, [CM_NOT_LINE]: t.cmDespiteLine}[x.split];
+  return `${differs ? cmPill(x.split) : ''}${esc([t.cmUnknown, t.cmCan, t.cmSwallow, t.cmNot, t.cmNot, t.cmNot][x.split])}${more ? ` <small>${esc(more)}</small>` : ''}`;
 }
 function cmRow(key, label, state, cells) {
   const t = copy[language], band = !['same', 'unknown', 'apart'].includes(state);
-  return `<div role="row" class="cm-row${band ? ' cm-band' : ''}" data-row="${key}"><span class="sr-only" role="rowheader">${esc(label)}${band ? `, ${esc(state === 'half' ? t.cmHalf : t.cmDiffers)}` : ''}</span>${cells.map(cell => `<div role="cell"><small class="cm-what" aria-hidden="true">${esc(label)}</small>${cell}</div>`).join('')}</div>`;
+  return `<div role="row" class="cm-row${band ? ' cm-band' : ''}" data-row="${key}"><span class="sr-only" role="rowheader">${esc(label)}${band ? `, ${esc(state === 'half' || state === 'unsure' ? t.cmHalf : t.cmDiffers)}` : ''}</span>${cells.map(cell => `<div role="cell"><small class="cm-what" aria-hidden="true">${esc(label)}</small>${cell}</div>`).join('')}</div>`;
 }
 function cmTable(a, b, c) {
   const t = copy[language], both = [a, b], unknown = esc(t.cmUnknown);
@@ -123,21 +132,32 @@ function cmResult(a, b) {
 }
 
 // ---- Choosing a box: a name, then one row with its strength and form. Nothing is chosen by the page itself, also when there is only one.
-// null when the text has no name yet: a strength alone names no box.
+// {found, part}; null when the text has no name yet: a strength alone names no box. When nothing fits the whole text ("Lipitor 15 mg", "Lipitor tabletti"),
+// the boxes of its first words are found, and `part` has those words, because the page says that the rest was not found.
 function cmFind(text) {
   const parsed = parseLabel(text.slice(0, 200)), typed = parsed.words.join(' ');
   if (!typed || /^\d[\d\s.,]*\p{L}{0,6}$/u.test(typed)) return null;
   const rank = x => nameStarts(x.name, typed) ? 0 : fold(x.name).startsWith(typed) ? 1 : 2;
-  return cmRows.filter(x => labelMatches({name: x.name, strength: x.strength, substances: cmPages[x.atc].en, substance_fi: cmPages[x.atc].fi}, parsed)).map(x => [rank(x), x])
+  const match = label => cmRows.filter(x => labelMatches({name: x.name, strength: x.strength, substances: cmPages[x.atc].en, substance_fi: cmPages[x.atc].fi}, label));
+  let rows = match(parsed), part = '';
+  const tokens = text.trim().split(/\s+/).slice(0, 8);
+  for (let k = tokens.length - 1; !rows.length && k > 0; k--) {
+    part = tokens.slice(0, k).join(' ');
+    if (part.length < 3) break;
+    rows = match(parseLabel(part));
+  }
+  const found = rows.map(x => [rank(x), x])
     .sort(([i, x], [j, y]) => i - j || x.name.localeCompare(y.name, 'fi') || ((x.signature || [0, [0]])[1][0] || 0) - ((y.signature || [0, [0]])[1][0] || 0) || x.strength.localeCompare(y.strength) || x.form[0].localeCompare(y.form[0])).map(([, x]) => x);
+  return {found, part: found.length ? part : ''};
 }
 const cmWhat = x => `<b>${nameHtml(x.name)}</b> <span>${esc(x.strength ? strengthText(x) : copy[language].cmNoStrength)}</span> <small>${formHtml(x.form)}</small>`;
 function cmFound(side) {
-  const t = copy[language], found = cmFind(cmTyped[side]);
-  if (!found) return '';
+  const t = copy[language], answer = cmFind(cmTyped[side]);
+  if (!answer) return '';
+  const {found, part} = answer;
   const first = cmAll[side] || found.length <= CM_ROWS + 1 ? found.length : CM_ROWS;
   if (!found.length) return `<p class="cm-none">${esc(t.cmNone)}</p>`;
-  return `<ul class="cm-list">${found.slice(0, first).map(x => `<li><button type="button" data-side="${side}" data-pick="${esc(cmId(x))}">${cmWhat(x)}</button></li>`).join('')}</ul>${first < found.length ? `<button type="button" class="btn-quiet" data-side="${side}" data-all="1">${esc(t.rsShowAll(numberText(found.length)))}</button>` : ''}`;
+  return `${part ? `<p class="cm-none">${esc(t.cmPartly(part))}</p>` : ''}<ul class="cm-list">${found.slice(0, first).map(x => `<li><button type="button" data-side="${side}" data-pick="${esc(cmId(x))}">${cmWhat(x)}</button></li>`).join('')}</ul>${first < found.length ? `<button type="button" class="btn-quiet" data-side="${side}" data-all="1">${esc(t.rsShowAll(numberText(found.length)))}</button>` : ''}`;
 }
 function cmPicker(side, x, gone) {
   const t = copy[language], label = side === 'old' ? t.cmOld : t.cmNew;
@@ -170,8 +190,8 @@ function cmInput(event) {
   if (!CM_SIDES.includes(side)) return;
   cmTyped[side] = event.target.value; cmAll[side] = false;
   $(`cm-${side}-found`).innerHTML = cmFound(side);
-  const found = cmFind(cmTyped[side]);
-  $(`cm-${side}-said`).textContent = !found ? '' : found.length ? copy[language].cmCount(found.length) : copy[language].cmNone;
+  const answer = cmFind(cmTyped[side]), t = copy[language];
+  $(`cm-${side}-said`).textContent = !answer ? '' : !answer.found.length ? t.cmNone : [answer.part && t.cmPartly(answer.part), t.cmCount(answer.found.length)].filter(Boolean).join(' ');
 }
 function cmTap(event) {
   const button = event.target.closest('button');

@@ -15,7 +15,7 @@ from research import strength_signature
 from substances import clean, medicines
 
 V = 1
-UNKNOWN, CAN, SWALLOW, NOT, NOT_DESPITE_LINE = range(5)
+UNKNOWN, CAN, SWALLOW, NOT, NOT_DESPITE_LINE, NOT_BOTH = range(6)   # NOT: also not crushed. The register says that of NOT only.
 MEANINGS = {
     ('1', 'jakouurre, tabletin voi jakaa yhtä suuriin annoksiin'): CAN,
     ('0', 'ei jakouurretta, ei saa jakaa eikä murskata'): NOT,
@@ -34,10 +34,10 @@ def splitting(number, text):
 
 
 def agreed(answers):
-    """The one answer of some packages. "Must not" with and without a line is the same answer."""
+    """The one answer of some packages. All of them "must not be split", some with a line and some not to be crushed: only the splitting is common to them."""
     answers = set(answers)
     if answers == {NOT, NOT_DESPITE_LINE}:
-        return NOT
+        return NOT_BOTH
     return answers.pop() if len(answers) == 1 else UNKNOWN
 
 
