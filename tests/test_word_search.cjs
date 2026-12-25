@@ -19,7 +19,7 @@ const listed = {NordicArticleNumber: '100001', name: 'Coldrex', strength: '500 m
 const names = {names: ['Burana|400 mg', 'Coldrex|500 mg'], substances: ['Ibuprofen']};
 
 function page(files, lang = 'en') {
-  const elements = {}, get = id => elements[id] ||= {textContent: '', innerHTML: '', hidden: true, value: '', dataset: {}, addEventListener() {}, setAttribute() {}};
+  const elements = {}, get = id => elements[id] ||= {textContent: '', innerHTML: '', hidden: true, value: '', dataset: {}, addEventListener() {}, setAttribute() {}, insertAdjacentHTML(where, html) { this.innerHTML = html + this.innerHTML; }};
   const document = {getElementById: get, documentElement: {dataset: {}, classList: {remove() {}}}, querySelector: () => ({}), querySelectorAll: () => []};
   const env = vm.createContext({Intl, Date, URLSearchParams, URL, setTimeout, clearTimeout, document, matchMedia: () => ({matches: false}), navigator: {language: lang}, localStorage: {getItem: () => lang, setItem() {}}, location: {search: ''},
     fetch: url => url in files ? Promise.resolve({ok: true, json: () => Promise.resolve(structuredClone(files[url]))}) : Promise.reject(Error(url))});
@@ -148,10 +148,10 @@ test('a word that is not finished or mistyped is offered', async () => {
 
 test('without the words, or with words of another build, the search answers names only', async () => {
   for (const words of [null, doc({generated_at: 'another'}), doc({v: 1}), doc({not_names: undefined}), doc({medicines: rows.map((m, i) => i ? m : [...m.slice(0, 5), 5, 3])})]) {
-    assert.match(await search('blood pressure', {words}), /Search by illness does not work now\. Search by the name of the medicine\..*We did not find this name/);
-    assert.match(await search('coldrex', {words}), /Coldrex/);
-    assert.doesNotMatch(await search('coldrex', {words}), /Search by illness/);
+    assert.match(await search('blood pressure', {words}), /Search by illness does not work now\..*We did not find this name/);
+    assert.match(await search('coldrex', {words}), /Search by illness does not work now\..*Coldrex/);
   }
+  assert.doesNotMatch(await search('coldrex'), /Search by illness/);
   assert.doesNotMatch(await search('zzzzzz'), /Search by illness/);
 });
 
@@ -198,6 +198,172 @@ test('medicine cards do not wait for the words, and "not found" does', async () 
   for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve));
   assert.match(get('pt-results').innerHTML, /Blood pressure medicines/);
   assert.equal(get('loading').hidden, true);
+});
+
+// ---- the home page when the words are not read: names that have the letters of an illness ("Muut migreenilääkkeet", the substance "herpesvirus", Kipurgesic Vet) are not the answer to it
+const HOME = {names: {generated_at: BUILD, names: ['Burana|400 mg', 'Buranagel|50 mg/g', 'Kipurgesic Vet|5 mg', 'Famvir|125 mg'], substances: ['Ibuprofen', 'Muut migreenilääkkeet'], codes: ['N02CX'], name_pages: [-1, -1, -1, -1], substance_pages: [-1, 0], animals: [2]},
+  boxes: {v: 1, snapshot_date: '2026-12-23', generated_at: BUILD, forms: [['tabletti', 'tablet']], unresolved: [], pages: {N02CX: ['muut migreenilääkkeet', 'other migraine preparations', '', 0, {}, [['Feverfew', 0, '100 mg', '0']], []],
+    M01AE01: ['ibuprofeeni', 'ibuprofen', '', 0, {}, [['Burana', 0, '400 mg', '0']], []], M02AA13: ['ibuprofeeni', 'ibuprofen', '', 0, {}, [['Buranagel', 0, '50 mg/g', '1', ['600002']]], []]}},
+  events: [{...listed, NordicArticleNumber: '600001', name: 'Purevax RCPCh', strength: '', atc: 'QI06AJ03', impact: 'vet', substances: 'Feline rhinotracheitis virus, herpesvirus 1'}, {...listed, NordicArticleNumber: '600002', name: 'Buranagel', strength: '50 mg/g', atc: 'M02AA13', substances: 'Ibuprofen'}],
+  words: (more = {}) => doc({medicines: [['N02CC01', 'sumatriptaani', 'Sumatriptan', '', 0, 3, 28], ['J05AB09', 'famsikloviiri', 'Famciclovir', '', 0, 1, 2]], groups: [{id: 'migraine', fi: 'Migreenilääkkeet', en: 'Migraine medicines', fi_words: ['migreeni'], en_words: ['migraine'], rows: [0]},
+    {id: 'herpes', fi: 'Lääkkeet herpekseen', en: 'Herpes medicines', fi_words: ['herpes'], en_words: ['herpes'], rows: [1]}, {id: 'pain', fi: 'Kipulääkkeet', en: 'Pain medicines', fi_words: ['kipu'], en_words: ['pain'], rows: [0]}], ...more})};
+const HOME_BAD = {'no file': null, 'another build': HOME.words({generated_at: '2026-12-22T06:00:00Z'}), 'another format': HOME.words({v: 1})};
+// `type` searches for a text; `files` can be changed between two searches, also to a promise; `writes` counts how often the whole answer was written.
+async function homePage({words = HOME.words(), lang = 'en'} = {}) {
+  const current = {snapshot_date: '2026-12-23', generated_at: BUILD, source_metadata: {}, events: HOME.events}, files = {'names.json': HOME.names, 'boxes.json': HOME.boxes, 'current.json': current, 'words.json': words}, [env, get] = page({}, lang);
+  let asked = 0, writes = 0, html = '';
+  Object.defineProperty(get('pt-results'), 'innerHTML', {get: () => html, set: value => { html = value; writes++; }});
+  Object.assign(get('pt-results'), {insertAdjacentHTML: (where, value) => { assert.equal(where, 'afterbegin'); html = value + html; }, firstElementChild: {remove: () => { html = html.replace(/^<p class="pt-note">[^<]*<\/p>/, ''); }}});
+  env.fetch = url => { if (url === 'words.json') asked++; return Promise.resolve(files[url]).then(file => { if (!file) throw Error(url); return {ok: true, json: () => Promise.resolve(structuredClone(file))}; }); };
+  env.given = current;
+  vm.runInContext("currentBuild = given; currentRows = relevant(given.events); pastRows = []; snapshotDate = '2026-12-23';", env);
+  const shown = async () => { for (let i = 0; i < 40; i++) await new Promise(resolve => setImmediate(resolve)); return {html, loading: !get('loading').hidden, asked, writes}; };
+  return {env, files, shown, type: text => { env.text = text; vm.runInContext('readQuery(text, true)', env); return shown(); }};
+}
+const HOME_NOTE = {fi: '<p class="pt-note">Haku sairauden nimellä ei toimi nyt.</p>', en: '<p class="pt-note">Search by illness does not work now.</p>'};
+const HOME_LOADING = {fi: '<p class="pt-note">Ladataan listaa…</p>', en: '<p class="pt-note">Loading the list…</p>'};
+const HOME_SEARCHES = [['migreeni', {fi: /Muut migreenilääkkeet Ei listalla/, en: /Other migraine preparations Not on the list/}, {fi: /Migreenilääkkeet<\/h2>/, en: /Migraine medicines<\/h2>/}, true],
+  ['herpes', {fi: /Purevax RCPCh/, en: /Purevax RCPCh/}, {fi: /Lääkkeet herpekseen<\/h2>/, en: /Herpes medicines<\/h2>/}, false],
+  ['kipu', {fi: /Kipurgesic Vet/, en: /Kipurgesic Vet/}, {fi: /Kipulääkkeet<\/h2>/, en: /Pain medicines<\/h2>/}, true],
+  ['Burana', {fi: /Burana Ei listalla Buranagel Listalla/, en: /Burana Not on the list Buranagel On the list/}, null, false]];
+const flat = html => html.replace(/<(?!\/h2>)[^>]*>/g, ' ').replace(/\u00ad/g, '').replace(/\s+/g, ' ');
+
+for (const lang of ['fi', 'en']) for (const [query, names, group, waits] of HOME_SEARCHES) {
+  test(`${lang}: the home page says for "${query}" that search by illness does not work now when the words failed, above the names that match`, async () => {
+    const read = await (await homePage({lang})).type(query);
+    assert.ok(!read.html.includes(HOME_NOTE[lang]) && !read.loading);
+    if (group) assert.match(read.html, group[lang]);
+    for (const [why, words] of Object.entries(HOME_BAD)) {
+      const {html, loading} = await (await homePage({lang, words})).type(query);
+      assert.ok(html.startsWith(HOME_NOTE[lang]), `${why}: ${html.slice(0, 200)}`);
+      assert.match(flat(html), names[lang], why);
+      assert.equal(html.split(HOME_NOTE[lang]).length, 2, why);
+      assert.equal(loading, false, why);
+      // The answer for a medicine that is found is the same as with the words.
+      if (!group) assert.equal(html, HOME_NOTE[lang] + read.html, why);
+    }
+  });
+
+  test(`${lang}: the home page ${waits ? 'says that the list is loading above' : 'shows'} the names that match "${query}" while the words load`, async () => {
+    let open;
+    const gate = new Promise(resolve => { open = resolve; }), page = await homePage({lang, words: gate.then(() => HOME.words())}), {html, loading} = await page.type(query);
+    assert.match(flat(html), names[lang]);
+    // In the answer, which a screen reader is told of, and not beside it.
+    assert.equal(html.startsWith(HOME_LOADING[lang]), waits);
+    assert.equal(loading, false);
+    assert.ok(!html.includes(HOME_NOTE[lang]));
+    open();
+    const read = await page.shown();
+    assert.ok(!read.html.includes(HOME_LOADING[lang]) && !read.loading);
+    if (group) assert.match(read.html, group[lang]); else assert.equal(read.html, html);
+  });
+}
+
+test('the home page says that the list is loading above boxes only when none of their packages is on the list', async () => {
+  for (const lang of ['fi', 'en']) for (const [square, waits] of [['0', true], ['1', false], ['2', false]]) {
+    // By name "statin" is only an old product that left the market; the box is of a substance that has the letters in its name.
+    const page = await homePage({lang, words: new Promise(() => {})});
+    page.files['names.json'] = {...HOME.names, names: ['Statin'], name_pages: [-1], animals: [], names_left: {'2005-12-31': [0]}, substances: ['Rosuvastatin'], codes: ['C10AA07'], substance_pages: [0]};
+    page.files['boxes.json'] = {...HOME.boxes, pages: {C10AA07: ['rosuvastatin', 'rosuvastatin', '', 0, {}, [['Crestor', 0, '5 mg', '0'], ['Rosuvastatin Sandoz', 0, '10 mg', square, square === '0' ? [] : ['600009']]], []]}};
+    const {html, loading} = await page.type('statin');
+    assert.match(flat(html), /Rosuvastatin/, lang);
+    assert.equal(html.startsWith(HOME_LOADING[lang]), waits, `${lang} ${square}: ${html.slice(0, 200)}`);
+    assert.equal(loading, false);
+  }
+});
+
+test('the line that the list is loading gives way to the note, or goes, without writing the answer again', async () => {
+  for (const lang of ['fi', 'en']) for (const failed of [true, false]) {
+    let settle;
+    const page = await homePage({lang, words: new Promise((resolve, reject) => { settle = () => failed ? reject(Error('words.json')) : resolve(HOME.words()); })}), before = await page.type('famvir');
+    assert.ok(before.html.startsWith(HOME_LOADING[lang]), before.html.slice(0, 200));
+    settle();
+    const after = await page.shown();
+    assert.deepEqual([after.html, after.writes], [(failed ? HOME_NOTE[lang] : '') + before.html.slice(HOME_LOADING[lang].length), before.writes]);
+  }
+});
+
+test('the home page tells both that search by illness does not work and that the name search is limited', async () => {
+  const page = await homePage({words: null});
+  page.files['names.json'] = null;
+  const {html} = await page.type('Purevax');
+  assert.ok(html.startsWith(HOME_NOTE.en));
+  assert.match(html, /Name search is limited now[\s\S]*Purevax RCPCh/);
+});
+
+test('without the name index the home page says that the list is loading while the words load, and then shows the group', async () => {
+  for (const [query, before, after] of [['migraine', /Other migraine preparations/, /Migraine medicines/], ['pain', /We could not check this name now/, /Pain medicines/]]) {
+    let open;
+    const page = await homePage({words: new Promise(resolve => { open = () => resolve(HOME.words()); })});
+    page.files['names.json'] = null;
+    const {html, loading} = await page.type(query);
+    assert.ok(html.startsWith(HOME_LOADING.en) && !loading, query);
+    assert.match(html, /Name search is limited now/);
+    assert.match(html, before);
+    open();
+    const read = (await page.shown()).html;
+    assert.match(read, /^<section class="pt-group"/);
+    assert.match(read, after);
+  }
+});
+
+test('every search of the home page has the note when the words failed: a name that is not found, a package number and an ATC code', async () => {
+  for (const lang of ['fi', 'en']) for (const query of ['zzzzzz', '036935', 'N02CC99', 'famvir', 'buranna']) {
+    const {html} = await (await homePage({lang, words: null})).type(query), {html: read} = await (await homePage({lang})).type(query);
+    assert.equal(html, HOME_NOTE[lang] + read, query);
+  }
+});
+
+test('a package number has its answer while the words load, without a word about them', async () => {
+  for (const lang of ['fi', 'en']) for (const query of ['036935', '600002']) {
+    const {html, loading} = await (await homePage({lang, words: new Promise(() => {})})).type(query);
+    assert.equal(html, (await (await homePage({lang})).type(query)).html, query);
+    assert.ok(html && !loading, query);
+  }
+});
+
+test('after a failure the note of the home page stays while the next search asks for the words again', async () => {
+  let open;
+  const page = await homePage({words: null}), gate = new Promise(resolve => { open = resolve; });
+  assert.ok((await page.type('zzzzzz')).html.startsWith(HOME_NOTE.en));
+  page.files['words.json'] = gate.then(() => HOME.words());
+  for (const query of ['zzzzzy', 'migreeni']) {
+    const again = await page.type(query);
+    assert.ok(again.html.startsWith(HOME_NOTE.en), query);
+    assert.equal(again.loading, false, query);
+  }
+  open();
+  const read = await page.shown();
+  assert.match(read.html, /^<section class="pt-group"[\s\S]*Migraine medicines/);
+  assert.equal(read.asked, 2);
+});
+
+test('the note of the home page comes and goes without writing the answer again, so an opened fold stays open', async () => {
+  let fail, open;
+  const failed = new Promise((_, reject) => { fail = reject; }), page = await homePage({words: failed}), before = await page.type('Burana');
+  assert.ok(before.html && !before.html.includes(HOME_NOTE.en));
+  fail(Error('words.json'));
+  const after = await page.shown();
+  assert.deepEqual([after.html, after.writes], [HOME_NOTE.en + before.html, before.writes]);
+  page.files['words.json'] = new Promise(resolve => { open = () => resolve(HOME.words()); });
+  const again = await page.type('Burana');
+  assert.deepEqual([again.html, again.writes], [after.html, before.writes]);
+  open();
+  const read = await page.shown();
+  assert.deepEqual([read.html, read.writes, read.asked], [before.html, before.writes, 2]);
+  // Another answer is written as a whole, with and without the note.
+  assert.match((await page.type('migreeni')).html, /^<section class="pt-group"/);
+  assert.equal((await page.type('Burana')).html, before.html);
+});
+
+test('with the i18n.js of an earlier build the note of the home page still has a text', async () => {
+  for (const lang of ['fi', 'en']) {
+    const page = await homePage({lang, words: null});
+    vm.runInContext("for (const texts of Object.values(copy)) delete texts.wordsDown", page.env);
+    const {html} = await page.type('Burana');
+    assert.match(html, lang === 'fi' ? /^<p class="pt-note">Haku sairauden nimellä ei toimi nyt\. / : /^<p class="pt-note">Search by illness does not work now\. /);
+    assert.doesNotMatch(html, /undefined/);
+  }
 });
 
 test('the built file passes the checks of the page', {skip: NOT_BUILT}, () => {

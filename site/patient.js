@@ -270,12 +270,12 @@ function cardMarkup(item, i) {
 // Without it the cards of the shortage list still show, with a note that the name search is limited; the page never says "not in the register" without it.
 let namesStarted = false, namesFailed = false, pastFailed = false;
 // The everyday words load with the name index, and again at the next search when they failed. Without them, or from another build than the list, the search answers names
-// only and says so.
-let wordDoc = null, wordsLoading = false;
+// only and says so in every answer, until they are read: it does not say "loading" again while they are asked for once more.
+let wordDoc = null, wordsLoading = false, wordsFailed = false;
 function ensureWords() {
   if (wordDoc || wordsLoading) return;
   wordsLoading = true;
-  fetchJson('words.json').then(d => { wordDoc = wordValid(d) ? d : null; }).catch(() => {}).then(() => { wordsLoading = false; render(); });
+  fetchJson('words.json').then(d => { wordDoc = wordValid(d) ? d : null; }).catch(() => {}).then(() => { wordsLoading = false; wordsFailed = !wordDoc; render(); });
 }
 function ensureNames() {
   ensureWords();
@@ -337,8 +337,16 @@ function checkFollowed() {
   loadFollowViews(saved.items.map(x => x.vnr)).then(views => { followViews = views; const r = storeChanges(views); unsavedChanges = r.unsaved ? r.shown : null; render(); }).catch(() => {}).then(() => { checking = false; });
 }
 // Writes markup only when it differs from what is there: a file that arrives late, or a return to the window, then changes nothing under a finger and takes no focus away.
+// `top`, one element above the rest, comes and goes by itself: an opened fold stays open, and a screen reader does not read the whole answer again.
 const filled = new WeakMap();
-function fill(box, html) { if (filled.get(box) !== html) { filled.set(box, html); box.innerHTML = html; } }
+function fill(box, html, top = '') {
+  const [was, above] = filled.get(box) || [];
+  if (was === html && above === top) return;
+  filled.set(box, [html, top]);
+  if (was !== html) { box.innerHTML = top + html; return; }
+  if (above) box.firstElementChild.remove();
+  if (top) box.insertAdjacentHTML('afterbegin', top);
+}
 // ---- The boxes of this device: the names that were added here, and the packages followed on their own pages, which open My medicines; those with a change first.
 let followViews = new Map(), adding = false, addNote = '', answeredFor = '', focusOn = '', opening = false, answerItems = new Map();   // adding: the visitor pressed Add and the answer is not here yet; addNote: the key of the text that says why nothing was added; focusOn: the id of the element that gets the focus after drawing; opening: it is a box that was opened just now
 function packageBox(item, changed) {
@@ -444,7 +452,8 @@ function draw() {
   // The boxes are waited for: the same names first as cards and then as boxes would move under a finger. A package number has its card at once, but adding it also needs them.
   if (bxState === 'loading' && (adding || !typedNumber(query))) { $('loading').hidden = false; fill(box, ''); $('pt-more-row').hidden = true; return; }
   // Cards never wait for the everyday words, nor does an answer without the name index. Another answer without a card does, because the text can be such a word; a number cannot.
-  if (wordsLoading && registerNames && !typedNumber(query) && !items.some(item => item.e)) { $('loading').hidden = false; fill(box, ''); $('pt-more-row').hidden = true; return; }
+  const waiting = wordsLoading && !wordsFailed && !typedNumber(query);
+  if (waiting && registerNames && !items.some(item => item.e)) { $('loading').hidden = false; fill(box, ''); $('pt-more-row').hidden = true; return; }
   const note = namesFailed && !registerNames ? `<p class="pt-note">${esc(copy[language].ptNamesLimited)}</p>` : '';
   // A name that was never on the list has the page behind its own row.
   // The typed name of a substance has its page above the results, by its name, unless its own row already links there.
@@ -473,6 +482,10 @@ function draw() {
     if (item && addBox(item)) { draw(); return; }
     if (!item) addNote = !boxes.length && !items.some(x => x.e) ? '' : bxState !== 'ready' ? 'bxDown' : boxes.length ? 'bxChoose' : 'bxCannot';
   }
+  // Above names that are not on the list the page says that it is loading: "Other migraine preparations: Not on the list" is not the answer to "migreeni". It says so in the answer, so that a
+  // screen reader tells it too. An older i18n.js that a browser kept has only the longer text of the note.
+  const onList = items.some(item => item.state === 'shortage') || boxes.some(({item}) => bxFacts(item).on), line = text => `<p class="pt-note">${esc(text)}</p>`;
+  const top = waiting ? (onList ? '' : line(copy[language].ptLoading)) : !words && (wordsFailed || !wordsLoading) ? line(copy[language].wordsDown || copy[language].ptWordsDown) : '';
   const why = whyNot();
   if (boxes.length) {
     const t = copy[language], limit = Math.ceil(shown / SHOWN) * SHOWN_BOXES, saved = new Set(bxRead().items.map(bxKey)), typed = fold(query.trim());
@@ -483,12 +496,11 @@ function draw() {
     fill(box, why + note + resultsMarkup(own, false) + `<ul class="my-boxes" role="list">${bxBoxes(boxes.slice(0, limit).map(x => x.item), 'pt-box', item => saved.has(bxKey(item)))}</ul>`
       + (limit < boxes.length ? `<p class="pt-more"><button type="button" class="btn-quiet" data-bx-more="${limit}">${esc(t.more)}</button></p>` : '')
       + `<p class="pt-note">${esc([t.sbNote, listed ? t.ptShortageNext : ''].filter(Boolean).join(' '))}</p>`
-      + (others.length ? `<details class="rs-more pt-named"><summary>${esc(t.bxOthers(numberText(others.length)))}</summary>${resultsMarkup(others, false, own.length)}</details>` : '') + sourceLine());
+      + (others.length ? `<details class="rs-more pt-named"><summary>${esc(t.bxOthers(numberText(others.length)))}</summary>${resultsMarkup(others, false, own.length)}</details>` : '') + sourceLine(), top);
     $('pt-more-row').hidden = true;
     return;
   }
-  const down = !words && items.length === 1 && ['suggest', 'notfound'].includes(items[0].state) ? `<p class="pt-note">${esc(copy[language].ptWordsDown)}</p>` : '';
-  fill(box, why + note + down + all + resultsMarkup(items.slice(0, shown)));
+  fill(box, why + note + all + resultsMarkup(items.slice(0, shown)), top);
   $('pt-more-row').hidden = shown >= items.length;
 }
 function setQuery(next) {
