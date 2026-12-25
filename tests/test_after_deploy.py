@@ -273,6 +273,8 @@ def test_a_new_page_says_so_when_its_new_files_never_come(browser, late, languag
     other = NOTE['en' if language == 'fi' else 'fi']
     assert other not in page.locator('body').inner_text()
     assert note.bounding_box()['y'] < 740  # on the first screen
+    if names == [OWN[address]]:
+        assert page.locator('.nav a').first.inner_text() == {'fi': 'Etusivu', 'en': 'Home'}[language]
     assert not page.locator('#loading').is_visible() and not page.locator('#load-error').is_visible()
     page.wait_for_timeout(1500)
     asked = [p for p in Late.asked if '/assets/' in p]

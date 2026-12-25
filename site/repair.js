@@ -32,6 +32,8 @@
     if (form) form.after(wrap); else id('main').prepend(wrap);
     if ('repair' in root.dataset) for (const name of ['loading', 'load-error']) if (id(name)) id(name).hidden = true;
     root.classList.remove('i18n-pending');
+    // When only the script of the page is missing, lib.js is there and gives the page the language of the message.
+    if (typeof applyStatic === 'function') applyStatic();
   };
   const begin = () => { open += 1; limit = limit || setTimeout(tell, LIMIT); };
   const end = () => {
