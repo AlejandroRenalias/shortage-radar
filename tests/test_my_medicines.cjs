@@ -732,7 +732,7 @@ test('a write made while another tab changed the list does not lose that change 
 
 function medicinePage(storage, snapshot = shardOf([ev('111111', {name: 'Alpha'})]), build = 'B1') {
   const page = makePage({page: 'x', storage});
-  for (const id of ['follow-btn', 'follow-word', 'follow-note', 'follow-link']) page.add(id);
+  for (const id of ['follow-btn', 'follow-word', 'follow-form', 'follow-note', 'follow-link']) page.add(id);
   page.doc.roots['follow-btn'].appendChild(page.doc.roots['follow-word']);
   page.doc.roots['follow-link'].hidden = true;
   load(page, ['i18n.js', 'lib.js', 'medicine.js']);
@@ -811,7 +811,7 @@ test('Follow button follows the list when another tab changes it', () => {
 test('the markup of the button is in the actions panel, with the one short line and the link', () => {
   const page = medicinePage(storageOf());
   const html = page.run("actionsMarkup('111111')");
-  assert.match(html, /<button type="button" class="btn-quiet follow-btn" id="follow-btn" aria-pressed="false" data-name="Alpha 10.mg, Tablet, 30 tablets"><span id="follow-word">Follow this package<\/span><small>Tablet<\/small><\/button>/);
+  assert.match(html, /<button type="button" class="btn-quiet follow-btn" id="follow-btn" aria-pressed="false" data-name="Alpha 10.mg, 30 tablets"><span id="follow-word">Follow this package<\/span><small id="follow-form">Tablet<\/small><\/button>/);
   assert.match(html, /Saved in this browser, no account\. The browser requests/);
   assert.match(html, /<a class="follow-link" id="follow-link" href="my\.html" hidden>My medicines<\/a>/);
   assert.doesNotMatch(html, /pharm-btn/, 'the pharmacy button is the main action near the top of the page, not here');
@@ -1265,17 +1265,18 @@ for (const lang of ['en', 'fi']) {
     }
   });
 
-  test(`Follow button of the medicine page: the form is on the button and in its label, with the number when another package has the same form (${lang})`, () => {
+  test(`Follow button of the medicine page: the form is on the button, with the number when another package has the same form, and its label has that text in one piece (${lang})`, () => {
     const [follow, following] = lang === 'fi' ? ['Seuraa tätä pakkausta', 'Seuraat'] : ['Follow this package', 'Following'];
     for (const vnr of ['386574', '010168']) {
       const page = medicinePage(storageOf(), ALIKE[`p/${vnr.slice(-2)}.json`]); page.run(`language = '${lang}'; vnr = '${vnr}'`);
       const html = page.run(`actionsMarkup('${vnr}')`), button = html.match(/<button[^>]*id="follow-btn"[\s\S]*?<\/button>/)[0], told = TOLD[lang][vnr];
-      const label = clean(button.match(/data-name="([^"]*)"/)[1]);
-      assert.equal(label, spoken(told));
-      assert.deepEqual([...button.matchAll(/<(span|small)[^>]*>([^<]*)<\/\1>/g)].map(m => clean(m[2])), [follow, [told[2], told[4]].filter(Boolean).join(', ')]);
-      const live = page.doc.roots['follow-btn']; live.dataset.name = label;
-      page.run('syncFollow()'); assert.equal(live.attrs['aria-label'], `${follow}: ${label}`); assert.equal(page.doc.roots['follow-word'].textContent, follow);
-      page.run('toggleFollow()'); assert.equal(live.attrs['aria-label'], `${following}: ${label}`); assert.equal(page.doc.roots['follow-word'].textContent, following);
+      const rest = clean(button.match(/data-name="([^"]*)"/)[1]), shown = [...button.matchAll(/<(span|small)[^>]*>([^<]*)<\/\1>/g)].map(m => m[2]), line = [told[2], told[4]].filter(Boolean).join(', ');
+      assert.equal(rest, `${told[0]} ${told[1]}, ${told[3]}`);
+      assert.deepEqual(shown.map(clean), [follow, line]);
+      // What the button shows is the beginning of its label (WCAG 2.5.3, Label in Name), and nothing is said twice.
+      const live = page.doc.roots['follow-btn']; live.dataset.name = rest; page.doc.roots['follow-form'].textContent = shown[1];
+      page.run('syncFollow()'); assert.equal(clean(live.attrs['aria-label']), `${follow} ${line}: ${rest}`); assert.equal(page.doc.roots['follow-word'].textContent, follow); assert.doesNotMatch(live.attrs['aria-label'], /\u00ad/);
+      page.run('toggleFollow()'); assert.equal(clean(live.attrs['aria-label']), `${following} ${line}: ${rest}`); assert.equal(page.doc.roots['follow-word'].textContent, following);
     }
   });
 

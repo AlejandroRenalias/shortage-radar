@@ -108,8 +108,8 @@ test('the date before is crossed out, and the older ones open with a tap', () =>
 
 // A page with one strength of two packages, as sbSync and sbFollowTap see it.
 function followPage({items = [], shard, storage = {}}) {
-  const e = env(), store = new Map([['sr-follow-v1', JSON.stringify({v: 1, items, pending: []})]]), button = (vnrs, name) => ({dataset: {vnrs, name}, attrs: {}, firstElementChild: {textContent: ''}, get textContent() { return this.firstElementChild.textContent; }, setAttribute(k, v) { this.attrs[k] = v; }});
-  const buttons = [button('000001 999999', 'Ketipinor, 100 tablets'), button('000002', 'Seroquel, 60 tablets')], lines = [{innerHTML: ''}, {innerHTML: ''}, {innerHTML: ''}], strength = {querySelectorAll: q => q === '.sp-say' ? lines : buttons};
+  const e = env(), store = new Map([['sr-follow-v1', JSON.stringify({v: 1, items, pending: []})]]), button = (vnrs, name, form) => ({dataset: {vnrs, name}, attrs: {}, firstElementChild: {textContent: ''}, lastElementChild: {textContent: form}, get textContent() { return this.firstElementChild.textContent; }, setAttribute(k, v) { this.attrs[k] = v; }});
+  const buttons = [button('000001 999999', 'Ketipinor, 100 tablets', 'Prolonged-re\u00adlease tablet'), button('000002', 'Seroquel, 60 tablets', 'Film-coated tablet')], lines = [{innerHTML: ''}, {innerHTML: ''}, {innerHTML: ''}], strength = {querySelectorAll: q => q === '.sp-say' ? lines : buttons};
   const say = {get innerHTML() { return lines.map(x => x.innerHTML).join(''); }};
   e.localStorage = {getItem: k => { if (storage.blocked) throw new Error('blocked'); return store.get(k) ?? null; }, setItem: (k, v) => { if (storage.full) throw new Error('full'); store.set(k, v); }};
   e.document.getElementById = id => id === 'substance' ? {querySelectorAll: q => q === '.sp-follow' ? buttons : [strength]} : null;
@@ -120,12 +120,12 @@ const PACKS = {v: 1, snapshot_date: '2026-12-22', generated_at: 'B1', events: []
 
 test('a package is followed from its row, also one that was never on the list, and a second tap stops', async () => {
   const p = followPage({shard: PACKS});
-  p.sync(); assert.deepEqual(p.buttons.map(b => [b.textContent, b.attrs['aria-pressed'], b.attrs['aria-label']]), [['Follow', 'false', 'Follow: Ketipinor, 100 tablets'], ['Follow', 'false', 'Follow: Seroquel, 60 tablets']]); assert.equal(p.say.innerHTML, '');
+  p.sync(); assert.deepEqual(p.buttons.map(b => [b.textContent, b.attrs['aria-pressed'], b.attrs['aria-label']]), [['Follow', 'false', 'Follow Prolonged-release tablet: Ketipinor, 100 tablets'], ['Follow', 'false', 'Follow Film-coated tablet: Seroquel, 60 tablets']]); assert.equal(p.say.innerHTML, '');
   assert.deepEqual(p.e.requests, [], 'nothing is loaded before a tap');
   await p.tap(['000001', '999999']);
   const [{since, ...item}] = p.saved().items; assert.deepEqual(item, {vnr: '000001', listed: false, end: null, seen: '2026-12-22', alone: null, leaves: null, gone: false});
   assert.deepEqual(p.e.requests.sort(), ['p/01.json', 'source.json']);
-  assert.deepEqual(p.buttons.map(b => [b.textContent, b.attrs['aria-pressed']]), [['Following', 'true'], ['Follow', 'false']]); assert.match(p.say.innerHTML, /^<a href="my\.html">My medicines<\/a> Saved in this browser, no account\./);
+  assert.deepEqual(p.buttons.map(b => [b.textContent, b.attrs['aria-pressed'], b.attrs['aria-label']]), [['Following', 'true', 'Following Prolonged-release tablet: Ketipinor, 100 tablets'], ['Follow', 'false', 'Follow Film-coated tablet: Seroquel, 60 tablets']]); assert.match(p.say.innerHTML, /^<a href="my\.html">My medicines<\/a> Saved in this browser, no account\./);
   await p.tap(['000001', '999999']); assert.deepEqual(p.saved().items, []); assert.equal(p.say.innerHTML, '');
   // One that is followed by its earlier number is the same package.
   const old = followPage({items: [{...item, since, vnr: '999999'}]}); old.sync(); assert.equal(old.buttons[0].textContent, 'Following'); await old.tap(['000001', '999999']); assert.deepEqual(old.saved().items, []);
@@ -162,7 +162,7 @@ test('a tap after a failed one asks again', async () => {
 
 test('packages with the same name and pack size are told apart by the number on the box', () => {
   const html = draw(sample({forms: [{fi: 'x', en: 'X', strengths: [{strength: '1 mg', packs: [listed('000001'), listed('000002'), listed('000003', {name: 'Other'})]}, {strength: '2 mg', packs: [listed('000004')]}]}]}));
-  assert.deepEqual(html.match(/VNR \d{6}(?=<)/g), ['VNR 000001', 'VNR 000002']); assert.deepEqual(html.replace(/\u00a0/g, ' ').match(/data-name="[^"]*"/g), ['Ketipinor 1 mg, X, 100 tablets, VNR 000001', 'Ketipinor 1 mg, X, 100 tablets, VNR 000002', 'Other 1 mg, X, 100 tablets', 'Ketipinor 2 mg, X, 100 tablets'].map(x => `data-name="${x}"`));
+  assert.deepEqual(html.match(/VNR \d{6}(?=<)/g), ['VNR 000001', 'VNR 000002']); assert.deepEqual(html.replace(/\u00a0/g, ' ').match(/data-name="[^"]*"/g), ['Ketipinor 1 mg, 100 tablets, VNR 000001', 'Ketipinor 1 mg, 100 tablets, VNR 000002', 'Other 1 mg, 100 tablets', 'Ketipinor 2 mg, 100 tablets'].map(x => `data-name="${x}"`));
 });
 
 test('the days on the list are said as they were seen', () => {
@@ -331,13 +331,25 @@ test('the search works with an index of an earlier build, without links to the p
   for (const q of ['panadol', 'ibuprofen']) { const html = search(q, {names: index.names, substances: index.substances}); assert.ok(html.length > 50, q); assert.doesNotMatch(html, /substance\.html/); }
 });
 
-test('the follow button of a row says the form, and its label the strength, the form and the pack size, in both languages', () => {
-  const say = {en: ['Follow', 'Following', ['Ketipinor 50 mg, Prolonged-release tablet, 100 tablets', 'Ketipinor, Form not known, 100 tablets, VNR 000007'], 'Prolonged-release tablet', 'Uusi muoto'], fi: ['Seuraa', 'Seuraat', ['Ketipinor 50 mg, Depottabletti, 100 tablettia', 'Ketipinor, Lääkemuoto ei tiedossa, 100 tablettia, VNR 000007'], 'Depottabletti', 'Uusi muoto']};
+test('the follow button of a row says the form, and its label has the text of the button in one piece and then the name, the strength and the pack size, in both languages', () => {
+  const say = {en: ['Follow', 'Following', ['Ketipinor 50 mg, 100 tablets', 'Ketipinor, 100 tablets, VNR 000007'], 'Prolonged-release tablet', 'Uusi muoto', 'Form not known'], fi: ['Seuraa', 'Seuraat', ['Ketipinor 50 mg, 100 tablettia', 'Ketipinor, 100 tablettia, VNR 000007'], 'Depottabletti', 'Uusi muoto', 'Lääkemuoto ei tiedossa']};
   const file = sample(); file.pages.N05AH04.forms.push({fi: '', en: '', strengths: [{strength: '', packs: [pack('000007')]}]});
-  for (const [lang, [follow, , names, depot, own]] of Object.entries(say)) {
+  for (const [lang, [follow, following, names, depot, own, unknown]] of Object.entries(say)) {
     const clean = s => s.replace(/\u00a0/g, ' ').replace(/\u00ad/g, ''), html = clean(draw(file, {lang})), buttons = html.match(/<button[^>]*class="sp-follow"[\s\S]*?<\/button>/g);
     assert.deepEqual([buttons[0], buttons.at(-1)].map(b => b.match(/data-name="([^"]*)"/)[1]), names);
     assert.deepEqual([buttons[0], buttons[4]].map(words), [`${follow} ${depot}`, `${follow} ${own}`]);
+    // Every button of the page, before and after a tap: what it shows is the beginning of its label (WCAG 2.5.3, Label in Name).
+    const e = env(lang), store = new Map(), all = [...draw(file, {lang}).matchAll(/<button[^>]*class="sp-follow"[^>]*data-vnrs="([^"]*)" data-name="([^"]*)"><span>([^<]*)<\/span><small[^>]*>([^<]*)<\/small><\/button>/g)].map(([, vnrs, name, word, form]) => ({dataset: {vnrs, name}, firstElementChild: {textContent: word}, lastElementChild: {textContent: form}, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }}));
+    assert.equal(all.length, buttons.length);
+    e.localStorage = {getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v)};
+    e.document.getElementById = id => id === 'substance' ? {querySelectorAll: q => q === '.sp-follow' ? all : []} : null;
+    for (const [word, items] of [[follow, []], [following, all.map(b => ({vnr: b.dataset.vnrs.split(' ')[0], listed: false, end: null, seen: '2026-12-22', since: '2026-12-22'}))]]) {
+      store.set('sr-follow-v1', JSON.stringify({v: 1, items, pending: []})); vm.runInContext('sbSync()', e);
+      const labels = all.map(b => clean(b.attrs['aria-label']));
+      all.forEach((b, i) => assert.ok(labels[i].startsWith(clean(`${b.firstElementChild.textContent} ${b.lastElementChild.textContent}: `)), labels[i]));
+      assert.deepEqual([labels[0], labels.at(-1)], [`${word} ${depot}: ${names[0]}`, `${word} ${unknown}: ${names[1]}`]);
+      assert.equal(new Set(labels).size, labels.length, 'no two buttons have the same label');
+    }
     // A Finnish form without an English name is marked as Finnish.
     assert.equal(/<small lang="fi">Uusi muoto/.test(buttons[4]), lang === 'en');
     assert.ok(clean(draw(file, {lang})).includes(`<h2><span>${lang === 'fi' ? 'Lääkemuoto ei tiedossa' : 'Form not known'}</span></h2>`));

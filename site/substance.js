@@ -67,9 +67,9 @@ function sbDate(p) {
     + `<span>${was.length ? `<span class="sp-older" hidden>${was.join('')}</span>` : ''}${last}<span class="sr-only">${esc(t.sbEnd)} </span><b>${esc(p.end ? sbShort(p.end) : t.notKnown)}</b>${passed ? ` ${esc(t.sbPassed)}` : ''}</span>`;
 }
 // `twin`: another package of the strength has the same name and pack size, or the form is not known, so the row and its button also say the number that is on the box. `form` and `strength` are those of the section: the
-// button says the form, and its label both.
+// button says the form, and its label adds the rest.
 function sbPack(p, days, gone = false, twin = false, form = ['', ''], strength = '') {
-  const t = copy[language], what = packageSpec({name: p.name, strength, pack_label: {en: p.label[0], fi: p.label[1]}}, {form, twin}, p.vnr), label = p.label[language === 'fi' ? 1 : 0], name = esc(p.name), number = twin ? t.mdVnr(p.vnr) : '';
+  const t = copy[language], what = followRest({name: p.name, strength, pack_label: {en: p.label[0], fi: p.label[1]}}, twin ? p.vnr : ''), label = p.label[language === 'fi' ? 1 : 0], name = esc(p.name), number = twin ? t.mdVnr(p.vnr) : '';
   return `<li class="sp-pack"><div class="sp-what">${p.page ? `<a href="medicine.html?vnr=${p.vnr}">${name}</a>` : `<b>${name}</b>`}${label ? ` <small>${esc(label)}</small>` : ''}${number ? `<small class="sp-vnr">${esc(number)}</small>` : ''}${!gone && p.leaves ? `<small class="sp-leaves">${esc((p.left ? t.sbLeft : t.sbLeaves)(sbShort(p.leaves)))}</small>` : ''}</div>`
     + (gone ? `<div class="sp-when">${esc(sbShort(p.leaves))}</div></li>` : `<button type="button" class="sp-follow" aria-pressed="false" data-vnrs="${[p.vnr, ...(p.old || [])].join(' ')}" data-name="${esc(what)}"><span>${esc(t.sbFollow)}</span><small${formLang(form) ? ' lang="fi"' : ''}>${esc(formBroken(form))}</small></button><p class="sp-date">${sbDate(p)}</p>${sbLine(p, days)}<p class="sp-say" role="status"></p></li>`);
 }
@@ -168,7 +168,7 @@ function sbSync() {
   root.querySelectorAll('.sp-follow').forEach(b => {
     const on = followHas(saved.items, sbVnrs(b));
     const word = on ? t.followingButton : t.sbFollow; b.firstElementChild.textContent = word; b.disabled = blocked;
-    b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-busy', String(sbAsked.has(sbVnrs(b)[0]))); b.setAttribute('aria-label', `${word}: ${b.dataset.name}`);
+    b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-busy', String(sbAsked.has(sbVnrs(b)[0]))); b.setAttribute('aria-label', followLabel(word, b.lastElementChild.textContent, b.dataset.name));
   });
   root.querySelectorAll('.sp-strength').forEach(row => {
     const lines = [...row.querySelectorAll('.sp-say')], mine = [...row.querySelectorAll('.sp-follow')], tapped = mine.findIndex(b => sbVnrs(b)[0] === sbTold.vnr); if (!lines.length) return;
