@@ -512,7 +512,8 @@ for (const lang of ['en', 'fi']) {
 
   test(`a word that fits several forms gives a box for each, and nothing is added without a choice (${lang})`, async () => {
     const page = await ket({lang}), html = softless(await page.type(w.both));
-    assert.deepEqual(shown(html).map(x => x[0]).sort(), [`Ketipinor 200 mg, ${w.depot}`, `Ketipinor 200 mg, ${w.film}`].sort());
+    // The form that begins with the word is first ("tabletti" is also in "depottabletti").
+    assert.deepEqual(shown(html).map(x => x[0]), [`Ketipinor 200 mg, ${w.film}`, `Ketipinor 200 mg, ${w.depot}`]);
     await page.add(w.both); assert.equal(page.saved(), undefined);
     // A form that the medicine does not have is not answered with another one.
     const none = await (await ket({lang})).type(w.none); assert.deepEqual(shown(none), []); assert.ok(none.includes(w.mean) && none.includes('Ketipinor'), none);
@@ -546,6 +547,16 @@ test('what is added keeps the form apart, and boxes that were saved before are a
   // Taking one of them away leaves the other.
   await page.tap('pt-boxes', {bxRemove: 'N05AH04|ketipinor|200mg|prolonged-release tablet'});
   assert.deepEqual(JSON.parse(page.map.get(KEY)).items, JSON.parse(before).items);
+});
+
+test('a word of the name that is also in the name of a form stays with the name, and a form with a slash is read', async () => {
+  const forms = [['injektio-/infuusioneste, liuos', 'Solution for injection/infusion'], ['injektioneste, liuos, esitäytetty kynä', 'Solution for injection in pre-filled pen'], ['lääkelaastari', 'Medicated plaster'], ['kapseli, pehmeä', 'Soft capsule'], ['geeli', 'Gel'], ['tabletti, kalvopäällysteinen + tabletti', '']];
+  const files = {...KETIPINOR, 'boxes.json': boxes({forms, pages: {N04BC07: ['apomorfiini', 'Apomorphine', '', 0, {}, [['Apogo Pen', 0, '10 mg/ml', '0'], ['Apogo Pen', 1, '10 mg/ml', '0']], []], G04CB02: ['dutasteridi', 'Dutasteride', '', 0, {}, [['Dutasteride Medical', 3, '0.5 mg', '0']], []], M02AA13: ['ibuprofeeni', 'Ibuprofen', '', 0, {}, [['Buranagel', 4, '50 mg/g', '0']], []], N03AX25: ['kenobamaatti', 'Cenobamate', '', 0, {}, [['Ontozry', 5, '25 mg + 12.5 mg', '0']], []]}}),
+    'names.json': {...meta, names: ['Apogo Pen|10 mg/ml', 'Dutasteride Medical|0.5 mg', 'Buranagel|50 mg/g', 'Ontozry|25 mg + 12.5 mg'], substances: [], codes: ['N04BC07', 'G04CB02', 'M02AA13', 'N03AX25'], name_pages: [0, 1, 2, 3], substance_pages: []}};
+  for (const [lang, typed, box] of [['fi', 'Apogo Pen 10 mg/ml Injektio-/infuusioneste, liuos', 'Apogo Pen 10 mg/ml, Injektio-/infuusioneste, liuos'], ['en', 'Apogo Pen 10 mg/ml Solution for injection/infusion', 'Apogo Pen 10 mg/ml, Solution for injection/infusion'], ['en', 'Buranagel 50 mg/g Gel', 'Buranagel 50 mg/g, Gel'],
+    ['fi', 'Ontozry 25 mg + 12,5 mg Tabletti, kalvopäällysteinen + tabletti', 'Ontozry 25 mg + 12,5 mg, Tabletti, kalvopäällysteinen + tabletti'],
+    ['en', 'apogo pen 10 mg/ml solution for injection in pre-filled pen', 'Apogo Pen 10 mg/ml, Solution for injection in pre-filled pen'], ['en', 'Dutasteride Medical 0.5 mg Soft capsule', 'Dutasteride Medical 0.5 mg, Soft capsule'], ['fi', 'dutasteride medical 0,5 mg kapseli, pehmeä', 'Dutasteride Medical 0,5 mg, Kapseli, pehmeä']])
+    assert.deepEqual(shown(softless(await (await home({files, lang})).type(typed))).map(x => x[0]).slice(0, 1), [box], typed);
 });
 
 test('a saved form that is not one is left out, and the box stays', async () => {

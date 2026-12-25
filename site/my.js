@@ -61,7 +61,7 @@ function nameParts(vnr) {
   return [name, all.startsWith(name) ? all.slice(name.length).trim() : '', ...(e ? [formNode(v.form), packText(e), v.twin ? copy[language].mdVnr(vnr) : ''] : [])];
 }
 // Long Finnish form names can break between syllables. A form without an English name is marked as Finnish.
-function formNode(form) { const n = node('span', '', language === 'fi' || formLang(form) ? bxHyphens(formName(form)) : formName(form)); if (formLang(form)) n.setAttribute('lang', formLang(form)); return n; }
+function formNode(form) { const n = node('span', '', formBroken(form)); if (formLang(form)) n.setAttribute('lang', formLang(form)); return n; }
 // A name may break after a slash, as in nameHtml (lib.js). A word that would not fit the box at the normal size is a little smaller.
 const nameNode = name => node('b', /[^\s/-]{12}/.test(name) ? 'my-long' : '', ...name.split(/(?<=\/)/).flatMap((x, i) => i ? [node('wbr'), x] : [x]));
 const shownDate = d => parsedDate(d) ? nearDate(d) : d;

@@ -112,7 +112,7 @@ function textHas(text, term) {
 // five letters says too little.
 function formHas(form, word) {
   const letters = fold(word).replace(/[,.;]+$/, '');
-  return letters.length >= 5 && /^\p{L}[\p{L}-]*$/u.test(letters) && fold(form).includes(letters.slice(0, 6));
+  return letters.length >= 5 && /^\p{L}[\p{L}/-]*$/u.test(letters) && fold(form).includes(letters.slice(0, 6));
 }
 function searchMatches(e, query) {
   const number = query.trim();
@@ -317,6 +317,9 @@ function formText(form) {
 // the Finnish text (`formLang`: the language of the text when it is not that of the page), and one that the register does not give, or gives in several ways, is said to be not known.
 const formName = ([fi, en]) => { const text = (language !== 'fi' && en) || fi; return text ? text.charAt(0).toLocaleUpperCase(language) + text.slice(1) : copy[language].formUnknown; };
 const formLang = ([fi, en]) => language !== 'fi' && fi && !en ? 'fi' : '';
+// Finnish words break between syllables: before a consonant that a vowel follows. Browsers often have no Finnish hyphenation, and a long substance name then broke anywhere.
+const hyphenated = title => title.replace(/\p{L}{11,}/gu, word => word.replace(/([a-zåäö]{2})(?=[bcdfghjklmnpqrstvwxz][aeiouyåäö][a-zåäö])/gi, '$1\u00ad'));
+const formBroken = form => language === 'fi' || formLang(form) ? hyphenated(formName(form)) : formName(form);
 // The same form, however the register writes it.
 const formKey = ([fi, en]) => fold(en || fi).replace(/\s+/g, ' ').trim();
 function packText(e) { return (e.pack_label && e.pack_label[language]) || e.pack || ''; }

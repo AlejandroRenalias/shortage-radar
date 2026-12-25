@@ -313,7 +313,7 @@ function removePharmacy() {
 function followMarkup() {
   const t = copy[language], e = lookup(vnr, shard).events[0] || {}, own = followForm(shard, vnr, e), foreign = formLang(own.form);
   return `<div class="follow"><button type="button" class="btn-quiet follow-btn" id="follow-btn" aria-pressed="false" data-name="${esc(packageSpec(e, own, vnr))}"><span id="follow-word">${esc(t.followButton)}</span>`
-    + `<small${foreign ? ` lang="${foreign}"` : ''}>${esc([formName(own.form), own.twin ? t.mdVnr(vnr) : ''].filter(Boolean).join(', '))}</small></button>`
+    + `<small${foreign ? ` lang="${foreign}"` : ''}>${esc([formBroken(own.form), own.twin ? t.mdVnr(vnr).replace(' ', '\u00a0') : ''].filter(Boolean).join(', '))}</small></button>`
     + `<p class="follow-note" id="follow-note">${esc(t.followNote)}</p><a class="follow-link" id="follow-link" href="my.html" hidden>${esc(t.followMyLink)}</a></div>`;
 }
 // The package's days for a calendar that subscribes to them (scripts/calendars.py). webcal: opens the calendar app of a phone or computer that has one;

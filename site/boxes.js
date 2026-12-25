@@ -160,14 +160,12 @@ function bxSheet(item, facts, saved, id) {
     + `<div class="my-acts">${saved ? `<button type="button" class="my-act" id="${id}-act" data-bx-remove="${key}" aria-label="${esc(`${t.bxRemove}: ${bxLabel(item)}`)}">${esc(t.bxRemove)}</button>` : `<button type="button" class="my-act" id="${id}-act" data-bx-add="${key}" aria-label="${esc(`${t.bxAdd}: ${bxLabel(item)}`)}">${esc(t.bxAdd)}</button>`}`
     + `${facts.all ? `<a class="my-act" href="${esc(bxHref(item, ''))}">${esc(t.ptPacksOf(bxSubstance(item.atc)))}</a>` : ''}</div></div>`;
 }
-// Finnish words break between syllables: before a consonant that a vowel follows. Browsers often have no Finnish hyphenation, and a long substance name then broke anywhere.
-const bxHyphens = title => title.replace(/\p{L}{11,}/gu, word => word.replace(/([a-zåäö]{2})(?=[bcdfghjklmnpqrstvwxz][aeiouyåäö][a-zåäö])/gi, '$1\u00ad'));
 // Brings an opened box into view: first what it opened, then the box itself, which stays in view when both do not fit.
 function bxShow(box) { for (const el of [box && box.nextElementSibling, box]) if (el && el.scrollIntoView) el.scrollIntoView({block: 'nearest'}); }
 function bxBox(item, i, prefix, saved) {
   const facts = bxFacts(item), [color, words, date] = bxBand(item, facts), key = bxKey(item), open = bxOpen === key, id = `${prefix}-${i}`, title = bxTitle(item), small = bxSmall(item, facts.rows);
   const p = bxDoc && !item.name && bxDoc.pages[item.atc], mark = p && language !== 'fi' && p[3] === 1 ? ' lang="fi"' : p && language === 'fi' && p[3] === 2 ? ' lang="en"' : '';
-  return `<li><button type="button" class="my-box bx-box my-${color}" id="${id}" data-bx-open="${esc(key)}" aria-expanded="${open}"><span class="my-what"><b${/[^\s/-]{12}/.test(title) ? ' class="my-long"' : ''}${mark}>${nameHtml(item.name || language !== 'fi' || mark ? title : bxHyphens(title))}</b>${small ? `<span>${esc(language === 'fi' ? bxHyphens(small) : small)}</span>` : ''}${bxSquares(facts.digits)}</span>`
+  return `<li><button type="button" class="my-box bx-box my-${color}" id="${id}" data-bx-open="${esc(key)}" aria-expanded="${open}"><span class="my-what"><b${/[^\s/-]{12}/.test(title) ? ' class="my-long"' : ''}${mark}>${nameHtml(item.name || language !== 'fi' || mark ? title : hyphenated(title))}</b>${small ? `<span>${esc(language === 'fi' ? hyphenated(small) : small)}</span>` : ''}${bxSquares(facts.digits)}</span>`
     + `<span class="my-band"><span>${esc(words)}</span>${date ? `<strong>${esc(nearDate(date))}</strong>` : ''}</span></button>${open ? bxSheet(item, facts, saved, id) : ''}</li>`;
 }
 // `prefix` begins the ids of the boxes. `saved`: whether an item is on the list of this device.
