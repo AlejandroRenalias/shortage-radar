@@ -1,11 +1,13 @@
 import re
 import sys
+from base64 import b64encode
+from hashlib import sha256
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import critical
 from critical_pages import render_critical
-from pages import render_pages
+from pages import render_pages, repair_script
 
 ROOT = Path(__file__).resolve().parents[1]
 LINK = 'href="about.html#feedback" data-i18n="footerFeedback">About and feedback</a>'
@@ -112,7 +114,8 @@ def test_the_privacy_text_claims_only_what_the_site_code_does_and_names_the_fail
 
 
 def test_the_privacy_text_says_that_visits_are_not_counted_and_every_page_blocks_the_counter():
-    # Cloudflare Pages can add its Web Analytics script (static.cloudflareinsights.com) to the main address. The policy of every page lets scripts of the site only run, so nothing is counted.
+    # Cloudflare Pages can add its Web Analytics script (static.cloudflareinsights.com) to the main address. The policy of every page lets scripts of the site only run, so nothing is counted:
+    # its files, and the one text that is written into the page, by its hash (site/repair.js).
     pages = render_pages(749)
     en, fi = about_strings('privacyText')
     assert en in pages['about.html']
@@ -121,7 +124,10 @@ def test_the_privacy_text_says_that_visits_are_not_counted_and_every_page_blocks
     for name, html in pages.items():
         policy = re.search(r'<meta http-equiv="Content-Security-Policy" content="([^"]*)">', html)
         assert policy, name
-        assert [x.strip() for x in policy.group(1).split(';') if x.strip().startswith('script-src')] == ["script-src 'self'"], name
+        inline = re.findall(r'<script>(.*?)</script>', html, re.S)
+        assert inline == [repair_script()], name
+        allowed = b64encode(sha256(inline[0].encode('utf-8')).digest()).decode()
+        assert [x.strip() for x in policy.group(1).split(';') if x.strip().startswith('script-src')] == [f"script-src 'self' 'sha256-{allowed}'"], name
 
 
 def test_no_source_file_loads_an_analytics_script():

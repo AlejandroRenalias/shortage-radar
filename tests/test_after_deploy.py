@@ -10,6 +10,7 @@ import re
 import shutil
 import sys
 import threading
+import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
@@ -163,3 +164,184 @@ def test_the_check_sees_a_page_that_gets_the_scripts_of_another_build(sites, bro
     context = browser.new_context()
     assert any('is not defined' in fault for fault in faults(context, host + address))
     context.close()
+
+
+# A new page whose new files are not there yet: Cloudflare Pages answers them for some seconds with status 404 and the type text/html (site/repair.js).
+PHONE = {'viewport': {'width': 360, 'height': 740}, 'is_mobile': True, 'has_touch': True}
+LANGUAGES = {'fi': 'fi-FI', 'en': 'en-GB'}
+NOTE = {'fi': 'Sivu ei latautunut kokonaan.', 'en': 'This page did not load completely.'}
+MISSING_PAGES = ('index.html', 'shortages.html', 'medicine.html?vnr=012345')
+FIELDS = {'index.html': '#q', 'shortages.html': '#search'}
+ANSWERS = {'index.html': '#pt-results', 'shortages.html': '#list'}
+
+
+class Late(Host):
+    """The new site. An asset whose name begins with a word of `late` gives 404 as text/html for `seconds` after the first page request.
+    With `kept`, the browser keeps that answer for ten minutes at the same address."""
+    late, seconds, kept, first, asked = (), 0, False, None, []
+
+    def do_GET(self):
+        url, now = urlsplit(self.path), time.monotonic()
+        name = url.path.rsplit('/', 1)[-1]
+        self.asked.append(self.path)
+        if '/assets/' not in url.path and url.path.endswith(('.html', '/')) and Late.first is None:
+            Late.first = now
+        if '/assets/' in url.path and name.split('.')[0] in self.late and now - (Late.first or now) < self.seconds:
+            body = b'<!doctype html><title>404</title>'
+            self.send_response(404)
+            self.send_header('Content-Type', 'text/html; charset=utf-8')
+            self.send_header('Content-Length', str(len(body)))
+            super().end_headers() if self.kept else (self.send_header('Cache-Control', 'no-store'), SimpleHTTPRequestHandler.end_headers(self))
+            self.wfile.write(body)
+            return
+        super().do_GET()
+
+
+@pytest.fixture
+def late(sites):
+    """late(names, seconds) serves the new site with those assets missing at first, and gives its address."""
+    serve(sites['new'], sites['new'])
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Late)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def run(names, seconds, kept=False):
+        Late.late, Late.seconds, Late.kept, Late.first, Late.asked = tuple(names), seconds, kept, None, []
+        return f'http://127.0.0.1:{server.server_port}/'
+    yield run
+    server.shutdown()
+
+
+def visit(browser, language, url):
+    """A phone in `language` at `url`. The page can still be on its way."""
+    page = browser.new_context(locale=LANGUAGES[language], **PHONE).new_page()
+    page.goto(url, wait_until='commit')
+    return page
+
+
+def loads():
+    """How many times the browser asked for a page: 1 when it never loaded the page again."""
+    return sum(urlsplit(p).path.endswith(('.html', '/')) for p in Late.asked)
+
+
+def wait_until(page, true, seconds):
+    """page.wait_for_function needs eval, which the content policy of the pages blocks."""
+    end = time.monotonic() + seconds
+    while not true():
+        assert time.monotonic() < end, page.locator('body').inner_text()[:600]
+        page.wait_for_timeout(100)
+
+
+def assert_whole(page, language, address):
+    """The page runs, has its style sheet, is in its language and says nothing about a fault."""
+    page.wait_for_selector('html[data-app-ready="true"]', state='attached', timeout=12000)
+    wait_until(page, lambda: page.evaluate('getComputedStyle(document.documentElement).getPropertyValue("--paper")') == '#f1eadc', 12)
+    page.wait_for_load_state('networkidle')
+    assert page.evaluate('document.documentElement.lang') == language
+    assert page.locator('.nav a').first.inner_text() == {'fi': 'Etusivu', 'en': 'Home'}[language]
+    assert page.locator('#repair-note').count() == 0
+    assert not page.locator('#load-error').is_visible() and not page.locator('#loading').is_visible()
+    if address in FIELDS:
+        page.fill(FIELDS[address], 'Example')
+        wait_until(page, lambda: 'Example' in page.locator(ANSWERS[address]).inner_text(), 5)
+    else:
+        assert 'Example' in page.locator('h1').inner_text()
+
+
+OWN = {'index.html': 'patient', 'shortages.html': 'shortages', 'medicine.html?vnr=012345': 'medicine'}
+
+
+@pytest.mark.parametrize('language', LANGUAGES)
+@pytest.mark.parametrize('address', MISSING_PAGES)
+@pytest.mark.parametrize('names', [('style',), ('language',), ('i18n',), ('lib',), ('own',), ('style', 'language', 'i18n', 'lib', 'words', 'boxes', 'own')], ids='+'.join)
+def test_a_new_page_repairs_itself_when_its_new_files_come_late(browser, late, language, address, names):
+    url = late([OWN[address] if n == 'own' else n for n in names], 2)
+    page = visit(browser, language, url + address)
+    assert_whole(page, language, address)
+    assert loads() == 1  # never a reload
+    page.context.close()
+
+
+@pytest.mark.parametrize('language', LANGUAGES)
+@pytest.mark.parametrize('address', MISSING_PAGES)
+@pytest.mark.parametrize('names', [('style',), ('own',), ('style', 'language', 'i18n', 'lib', 'words', 'boxes', 'own')], ids='+'.join)
+def test_a_new_page_says_so_when_its_new_files_never_come(browser, late, language, address, names):
+    names = [OWN[address] if n == 'own' else n for n in names]
+    page = visit(browser, language, late(names, 3600) + address)
+    page.wait_for_selector('#repair-note', timeout=15000)
+    note = page.locator('#repair-note')
+    assert note.is_visible() and note.inner_text().startswith(NOTE[language]) and note.get_attribute('lang') == language
+    other = NOTE['en' if language == 'fi' else 'fi']
+    assert other not in page.locator('body').inner_text()
+    assert note.bounding_box()['y'] < 740  # on the first screen
+    assert not page.locator('#loading').is_visible() and not page.locator('#load-error').is_visible()
+    page.wait_for_timeout(1500)
+    asked = [p for p in Late.asked if '/assets/' in p]
+    assert all(sum(p.rsplit('/', 1)[-1].startswith(n + '.') for p in asked) <= 6 for n in names)  # the first request and five more
+    page.wait_for_timeout(1500)
+    assert [p for p in Late.asked if '/assets/' in p] == asked and loads() == 1  # nothing more is asked for, never a reload
+    page.context.close()
+
+
+@pytest.mark.parametrize('language', LANGUAGES)
+@pytest.mark.parametrize('address', FIELDS)
+@pytest.mark.parametrize('missing', ['i18n', 'language', 'own'])
+def test_typed_text_stays_and_is_answered_after_the_repair(browser, late, language, address, missing):
+    # The search of the list is hidden until language.js runs, so text can be typed there only when that file is not the missing one.
+    if address == 'shortages.html' and missing == 'language':
+        pytest.skip('the field is not shown before language.js')
+    # A page in Finnish is hidden for at most 2 seconds while its text is missing (style.css, i18n-pending), so the files stay away longer.
+    page = visit(browser, language, late([OWN[address] if missing == 'own' else missing], 4) + address)
+    field = page.locator(FIELDS[address])
+    field.wait_for(state='visible')
+    field.focus()
+    page.keyboard.type('Example')
+    assert page.evaluate('document.documentElement.dataset.appReady') is None  # typed before the repair
+    page.wait_for_selector('html[data-app-ready="true"]', state='attached', timeout=12000)
+    wait_until(page, lambda: 'Example' in page.locator(ANSWERS[address]).inner_text(), 5)
+    assert field.input_value() == 'Example' and loads() == 1
+    page.context.close()
+
+
+@pytest.mark.parametrize('names', [('style',), ('lib',)], ids='+'.join)
+def test_a_404_that_the_browser_keeps_does_not_stop_the_repair(browser, late, names):
+    page = visit(browser, 'en', late(names, 2, kept=True) + 'index.html')
+    assert_whole(page, 'en', 'index.html')
+    page.context.close()
+
+
+@pytest.mark.parametrize('address', (*MISSING_PAGES, 'laake/'))
+def test_a_page_that_loads_normally_asks_for_each_file_once_and_shows_no_message(sites, browser, late, address):
+    if address == 'laake/':
+        address += sorted(p.name for p in (sites['new'] / 'laake').glob('*.html'))[0]
+    page = visit(browser, 'en', late((), 0) + address)
+    page.wait_for_selector('html[data-app-ready="true"]', state='attached')
+    page.wait_for_load_state('networkidle')
+    asked = [p for p in Late.asked if '/assets/' in p]
+    assert asked and len(asked) == len(set(asked)) and not [p for p in asked if '?' in p]
+    assert page.locator('#repair-note').count() == 0 and loads() == 1
+    page.context.close()
+
+
+@pytest.mark.parametrize('seconds', [2, 3600])
+def test_a_static_medicine_page_repairs_itself_or_says_so_in_finnish(sites, browser, late, seconds):
+    name = sorted(p.name for p in (sites['new'] / 'laake').glob('*.html'))[0]
+    page = visit(browser, 'en', late(('style', 'i18n', 'lib', 'laake'), seconds) + 'laake/' + name)
+    if seconds == 2:
+        page.wait_for_selector('html[data-app-ready="true"]', state='attached', timeout=12000)
+        wait_until(page, lambda: page.evaluate('getComputedStyle(document.documentElement).getPropertyValue("--paper")') == '#f1eadc', 12)
+        assert page.locator('#repair-note').count() == 0
+    else:
+        page.wait_for_selector('#repair-note', timeout=15000)
+        assert page.locator('#repair-note').inner_text().startswith(NOTE['fi'])
+    assert loads() == 1
+    page.context.close()
+
+
+def test_a_blocked_script_of_the_host_starts_no_repair(browser, late):
+    """Cloudflare can add its visit counter to a page. The content policy blocks it, which is an error of a script too."""
+    page = visit(browser, 'en', late((), 0) + 'index.html')
+    page.wait_for_selector('html[data-app-ready="true"]', state='attached')
+    page.evaluate("""() => new Promise(done => { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js';
+        s.onerror = () => setTimeout(done, 1500); document.body.append(s); })""")
+    assert page.locator('#repair-note').count() == 0 and not [p for p in Late.asked if '?' in p]
+    page.context.close()
