@@ -466,7 +466,7 @@ test('a word for antidepressants gives no antipsychotics, and the word for depre
 });
 
 // Hives are not every allergy: a word for hives gives the medicines whose section 4.1 names urticaria, and a word for allergy gives neither omalizumab nor dupilumab.
-const HIVES = {fi: ['nokkosihottuma', 'Nokkosihottumaan', 'nokkosihottuman', 'nokkosihottumalääke', 'lääke nokkosihottumaan', 'nokkosrokko', 'urtikaria', 'urtikarian', 'Lääkkeet nokkosihottumaan', 'hives', 'urticaria'],
+const HIVES = {fi: ['nokkosihottuma', 'Nokkosihottumaan', 'nokkosihottuman', 'nokkosihottumalääke', 'lääke nokkosihottumaan', 'nokkosrokko', 'nokkosrokon', 'nokkosrokkoon', 'urtikaria', 'urtikarian', 'Lääkkeet nokkosihottumaan', 'hives', 'urticaria'],
   en: ['hives', 'Hives', 'hives medicine', 'medicine for hives', 'hives tablets', 'nettle rash', 'urticaria', 'Medicines for hives', 'nokkosihottuma']};
 const ALLERGY = {fi: ['allergia', 'allergiaan', 'allergialääke', 'heinänuha', 'heinänuhaan', 'siitepölyallergia', 'allerginen nuha', 'allergiatabletti', 'eläinallergia', 'allergy', 'hay fever'],
   en: ['allergy', 'allergies', 'allergic', 'allergy tablets', 'medicine for allergy', 'hay fever', 'hayfever', 'pollen allergy', 'allergia', 'heinänuha']};
