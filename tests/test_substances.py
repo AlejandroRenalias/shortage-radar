@@ -491,23 +491,25 @@ def test_a_package_that_only_a_notice_has_gets_its_form_from_the_notice():
     assert follow_forms({}, [notice('000009', **row)]) == {'000009': ['', '', 1]}
 
 
-def test_in_the_built_files_no_two_packages_that_can_be_followed_look_the_same():
-    files = sorted((ROOT / 'site/p').glob('*.json'))
-    if not files:
+def test_in_the_built_files_packages_that_look_the_same_have_their_number_and_every_package_has_its_form():
+    files, pages = sorted((ROOT / 'site/p').glob('*.json')), sorted((ROOT / 'site/a').glob('*.json'))
+    if not files or not pages:
         pytest.skip('the site is not built')
-    seen, number_of = {}, {}
-    for path in files:
-        shard = json.loads(path.read_text(encoding='utf-8'))
-        for vnr, row in shard['packs'].items():
-            number_of[vnr] = row
-            assert vnr in shard['forms'], vnr
-            for lang in (0, 1):
-                fi, en, *twin = shard['forms'][vnr]
-                if not twin:
-                    seen.setdefault((lang, row[0].casefold(), row[1].casefold(), row[3 - lang], (en or fi) if lang else fi.casefold()), set()).add(vnr)
-    # An earlier number of a package has the same row and the same page as the package itself.
-    owner = {v: p['vnr'] for path in (ROOT / 'site/a').glob('*.json') for page in json.loads(path.read_text(encoding='utf-8'))['pages'].values() for p in substances.packs_of(page) + page.get('gone', []) for v in [p['vnr'], *p.get('old', [])]}
-    alike = {key: vnrs for key, vnrs in seen.items() if len({owner.get(v, v) for v in vnrs}) > 1}
-    assert len(number_of) > 1000 and not alike, dict(list(alike.items())[:5])
+    shards = [json.loads(path.read_text(encoding='utf-8')) for path in files]
+    forms = {vnr: row for shard in shards for vnr, row in shard['forms'].items()}
+    assert len(forms) > 1000 and not {vnr for shard in shards for vnr in shard['packs']} - set(forms)
+    assert not {e['NordicArticleNumber'] for shard in shards for e in shard['events']} - set(forms)
+    # The pages of the substances put the same packages under their form and strength.
+    wrong = []
+    for path in pages:
+        for page in json.loads(path.read_text(encoding='utf-8'))['pages'].values():
+            for form in page['forms']:
+                for strength in form['strengths']:
+                    same = Counter((p['name'].casefold(), *p['label']) for p in strength['packs'])
+                    for p in strength['packs']:
+                        row = forms[p['vnr']]
+                        if row[0].casefold() != form['fi'].casefold() or row[1] != form['en'] or len(row) == 2 and (not form['fi'] or same[(p['name'].casefold(), *p['label'])] > 1):
+                            wrong.append((p['vnr'], row, form['fi'], p['name'], strength['strength']))
+    assert not wrong, wrong[:5]
     for vnr, form in {'386574': DEPOT, '180996': FILM, '010168': [*FILM, 1], '067587': [*FILM, 1]}.items():
-        assert vnr not in number_of or json.loads((ROOT / f'site/p/{vnr[-2:]}.json').read_text(encoding='utf-8'))['forms'][vnr] == form
+        assert vnr not in forms or forms[vnr] == form

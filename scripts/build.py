@@ -623,7 +623,7 @@ def build():
     # The medicine pages (substance.html?atc=<code>) (substances.py): checked against current.json just written; whatever happens there, the build goes on.
     from substances import left_dates, publish_pages
     pages = publish_pages(ROOT / 'site', snapshots, meta, register_packs, current, {e['NordicArticleNumber'] for e in es}, none_left_since(snapshots, members, register_day), day,
-                          {name for name, all_of_them in names.get('withdrawn', {}).items() if all_of_them})
+                          {name for name, all_of_them in names.get('withdrawn', {}).items() if all_of_them}, es)
     # The name index of the home page: every register name, so a name that was never short is not answered with "not found", and the page that it opens.
     (ROOT / 'site/names.json').write_text(json.dumps(name_index(names, metadata.get('register_date') or '', pages), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     # Everyday words for the search of the home page (words.json) (word_groups.py): made from the medicine pages just written; whatever happens there, the build goes on.
@@ -644,7 +644,7 @@ def build():
     prices = {v: cents for v, (_, cents) in named.items()}
     units = unit_prices(release, named, products, members, details, ROOT / 'data/kanta')
     period = {'from': release.valid_from, 'to': release.valid_to} if prices else None
-    for name, shard in package_shards(es, meta, group_lists(current, members, current_vnrs), market, classes, prices, period, units, leaves, pages and pages['packages'], pages and pages['rows'], dispensing_fee(release, ROOT / 'data/kanta') if prices else None).items():
+    for name, shard in package_shards(es, meta, group_lists(current, members, current_vnrs), market, classes, prices, period, units, leaves, pages and pages['packages'], pages and pages['rows'], dispensing_fee(release, ROOT / 'data/kanta') if prices else None, pages and pages['forms']).items():
         (shard_dir / f'{name}.json').write_text(json.dumps(shard, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     # The group pages (group.html?g=<code>) (group_pages.py): built from main's notices and the p/NN.json just written; whatever happens there, the build goes on.
     try:

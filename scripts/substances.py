@@ -425,6 +425,35 @@ def follow_rows(pages, register_packs, day):
     return rows
 
 
+def follow_forms(register_packs, events, followed=None):
+    """{number: [form in Finnish, in English]} of the packages that can be followed, with a third value 1 when another of them looks the same: the name, the strength, the pack size
+    and the form are the same, so the pages show the package number too. `events`: every notice, current or gone; a package that only a notice has gets its form from the notice.
+    `followed`: the other numbers that can be followed (`follow_rows`), None for every package for people. A form that is missing, or that the records give in several ways, is '' and
+    needs the number. A package and its earlier numbers are one package."""
+    noticed, owner = {}, owners(register_packs)
+    for e in events:
+        noticed.setdefault(owner.get(e['NordicArticleNumber'], e['NordicArticleNumber']), []).append(e)
+    forms, looks, alike = {}, {}, {}
+    for vnr in {**dict.fromkeys(register_packs), **dict.fromkeys(noticed)}:
+        products, notices = register_packs.get(vnr, {}).get('products', []), noticed.get(vnr, [])
+        if vnr.startswith('#') or not notices and not (products and all(p['human'] for p in products) and (followed is None or vnr in followed)):
+            continue
+        fi = one(clean(p['form']) for p in products) if products else one(clean(e.get('form') or '') for e in notices)
+        forms[vnr] = [fi, english_form(fi)]
+        # A card shows the words of the notice, or without one those of the register.
+        shown = [(e.get('name') or '', e.get('strength') or '', e.get('pack_label') or {}) for e in notices]
+        if products:
+            label = one((p['label']['en'], p['label']['fi']) for p in products) or ('', '')
+            shown.append((' / '.join(sorted({clean(p['name']) for p in products})), one(clean(p['strength']) for p in products), {'en': label[0], 'fi': label[1]}))
+        looks[vnr] = {(clean(name).casefold(), strength_signature(strength), size.get('fi', ''), (forms[vnr][1] or fi).casefold()) for name, strength, size in shown}
+        for look in looks[vnr]:
+            alike.setdefault(look, set()).add(vnr)
+    for vnr, row in forms.items():
+        if not row[0] or any(len(alike[look]) > 1 for look in looks[vnr]):
+            row.append(1)
+    return {number: forms[owner.get(number, number)] for number in {**dict.fromkeys(owner), **dict.fromkeys(forms)} if owner.get(number, number) in forms}
+
+
 def differences(days, pages, meta, current, register_packs):
     """Reason codes (empty when the pages agree) against current.json: the same packages for people on the list, with the same status and dates."""
     why = []
@@ -462,8 +491,8 @@ def read_pages(site, meta, codes):
     return pages
 
 
-def publish_pages(site, snapshots, meta, register_packs, notices, known, since, day, withdrawn=()):
-    """Write site/a/<first three characters>.json and return what the search needs (`search_codes`), or write nothing and return None when a page differs from the published
+def publish_pages(site, snapshots, meta, register_packs, notices, known, since, day, withdrawn=(), events=()):
+    """Write site/a/<first three characters>.json and return what the search needs (`search_codes`) and My medicines (`follow_rows`, `follow_forms`), or write nothing and return None when a page differs from the published
     list (a warning is printed). Never raises; old files are removed first."""
     folder = Path(site) / 'a'
     try:
@@ -485,7 +514,8 @@ def publish_pages(site, snapshots, meta, register_packs, notices, known, since, 
             unnamed = sorted({f['fi'] for page in pages.values() for f in page['forms'] if f['fi'] and not f['en']})
             if unnamed:
                 print(f'forms with no English name in form_names.py: {ascii(", ".join(unnamed))}')
-            return dict(codes, leaving=leaving_names(register_packs, day), gone=gone_names(register_packs, day, withdrawn), rows=follow_rows(pages, register_packs, day))
+            rows = follow_rows(pages, register_packs, day)
+            return dict(codes, leaving=leaving_names(register_packs, day), gone=gone_names(register_packs, day, withdrawn), rows=rows, forms=follow_forms(register_packs, events, rows))
     except Exception as error:
         why = ['error']
         print(f'::warning::Medicine pages by substance, error: {type(error).__name__}: {ascii(str(error))}')

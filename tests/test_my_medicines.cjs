@@ -89,7 +89,7 @@ const buttonsWith = (page, text) => page.doc.roots.my.all(e => e.tagName === 'BU
 
 const DAY1 = '2026-12-01';
 const ev = (vnr, over = {}) => ({NordicArticleNumber: vnr, Valid: 'K', name: 'Medicine ' + vnr, strength: '10 mg', Company: 'Company ' + vnr, pack_label: {en: '30 tablets', fi: '30 tablettia'}, UnavailableFrom: '2026-01-01', EndingDate: '2027-01-31', removed_on: null, last_seen: DAY1, ...over});
-const shardOf = (events, date = DAY1) => ({snapshot_date: date, generated_at: 'B1', source_metadata: {}, events, groups: {}});
+const TABLET = ['tabletti', 'Tablet'], shardOf = (events, date = DAY1) => ({snapshot_date: date, generated_at: 'B1', source_metadata: {}, events, groups: {}, forms: Object.fromEntries(events.map(e => [e.NordicArticleNumber, TABLET]))});
 const item = (vnr, over = {}) => ({vnr, listed: true, end: '2027-01-31', seen: '2026-11-20', since: '2026-11-20', ...over});
 const stored = (items, pending = []) => JSON.stringify({v: 1, items, pending});
 const withStorage = (items, pending, opts) => storageOf(new Map([[KEY, stored(items, pending)]]), opts);
@@ -182,11 +182,11 @@ test('the package state comes from lookup (the medicine page rule): on the list 
   load(page, ['i18n.js', 'lib.js']);
   const shard = shardOf([ev('111111'), ev('222222', {removed_on: '2026-11-10', last_seen: '2026-11-09'}), ev('333333', {EndingDate: null}), ev('444444', {UnavailableFrom: '2099-01-01'})]);
   const view = v => plain(page.run(`(() => { const x = followView('${v}', ${JSON.stringify(shard)}); return x && {...x, event: x.event && x.event.NordicArticleNumber}; })()`));
-  assert.deepEqual(view('111111'), {found: true, listed: true, end: '2027-01-31', date: DAY1, event: '111111', pack: null, alone: null});
-  assert.deepEqual(view('222222'), {found: true, listed: false, end: null, date: DAY1, event: '222222', pack: null, alone: null});
+  assert.deepEqual(view('111111'), {found: true, listed: true, end: '2027-01-31', date: DAY1, event: '111111', pack: null, form: TABLET, twin: false, alone: null});
+  assert.deepEqual(view('222222'), {found: true, listed: false, end: null, date: DAY1, event: '222222', pack: null, form: TABLET, twin: false, alone: null});
   assert.equal(view('333333').end, null);
   assert.equal(view('444444').listed, true);   // starting soon is on Fimea's list
-  assert.deepEqual(view('555555'), {found: false, listed: false, end: null, date: DAY1, event: null, pack: null, alone: null});
+  assert.deepEqual(view('555555'), {found: false, listed: false, end: null, date: DAY1, event: null, pack: null, form: ['', ''], twin: true, alone: null});
   assert.equal(page.run('lookup').toString().includes('removed_on'), true);
   // medicine.js no longer has its own copy: the page and My medicines call the same function.
   assert.equal(/function lookup\(/.test(read('medicine.js')), false);
@@ -197,13 +197,13 @@ test('a package that was never on the list is known from the register row, with 
   const page = makePage({page: 'x', storage: storageOf()});
   load(page, ['i18n.js', 'lib.js']);
   const row = (over = {}) => Object.values({name: 'Panadol', strength: '500 mg', en: '30 tablets', fi: '30 tablettia', atc: 'N02BE01', leaves: '', left: 0, ends: '', ...over});
-  const shard = {...shardOf([ev('111111', {impact: 'no_alternative'}), ev('222222', {impact: 'substitute'}), ev('333333', {impact: 'nogroup'}), ev('444444', {impact: 'no_alternative', removed_on: '2026-11-10', last_seen: '2026-11-09'})]),
-    packs: {'111111': row({leaves: '2027-01-01'}), '555555': row(), '666666': row({leaves: '2026-11-01', left: 1}), '777777': row({atc: ''}), '888888': row({left: 1}), '999999': 'x', '101010': row({ends: '2027-02-30'}), '202020': row({leaves: '2026-11-01', left: 3})}};
+  const events = [ev('111111', {impact: 'no_alternative'}), ev('222222', {impact: 'substitute'}), ev('333333', {impact: 'nogroup'}), ev('444444', {impact: 'no_alternative', removed_on: '2026-11-10', last_seen: '2026-11-09'})];
+  const shard = {...shardOf(events), forms: {'555555': [...TABLET, 1]}, packs: {'111111': row({leaves: '2027-01-01'}), '555555': row(), '666666': row({leaves: '2026-11-01', left: 1}), '777777': row({atc: ''}), '888888': row({left: 1}), '999999': 'x', '101010': row({ends: '2027-02-30'}), '202020': row({leaves: '2026-11-01', left: 3})}};
   const view = v => plain(page.run(`followView('${v}', ${JSON.stringify(shard)})`)), keep = ({found, listed, alone, leaves, gone}) => [found, listed, alone, leaves, gone];
   assert.deepEqual(keep(view('111111')), [true, true, true, '2027-01-01', false]);
   // Without a register row nothing is said about the market; the group of a package that left the list says nothing about it either.
   assert.deepEqual(['222222', '333333', '444444'].map(v => keep(view(v))), [[true, true, false, undefined, undefined], [true, true, null, undefined, undefined], [true, false, null, undefined, undefined]]);
-  assert.deepEqual(view('555555'), {found: true, listed: false, end: null, date: DAY1, event: null, pack: {name: 'Panadol', strength: '500 mg', label: {en: '30 tablets', fi: '30 tablettia'}, atc: 'N02BE01', leaves: null, gone: false, ends: null, ended: false}, alone: null, leaves: null, gone: false});
+  assert.deepEqual(view('555555'), {found: true, listed: false, end: null, date: DAY1, event: null, pack: {name: 'Panadol', strength: '500 mg', label: {en: '30 tablets', fi: '30 tablettia'}, atc: 'N02BE01', leaves: null, gone: false, ends: null, ended: false}, form: TABLET, twin: true, alone: null, leaves: null, gone: false});
   assert.deepEqual(keep(view('666666')), [true, false, null, '2026-11-01', true]);
   for (const v of ['777777', '888888', '999999', '123456', '101010', '202020']) assert.equal(view(v).found, false, v);
 });
@@ -419,7 +419,7 @@ test('a box shows the name, the pack size and one date on a band, and the change
   const page = await myPage({storage: withStorage(seed, []), files: filesOf({'p/11.json': {...shardOf(events), packs}})});
   const part = (b, cls) => b.all(e => e.className === cls)[0].children.map(c => c.textContent.replace(/\u00a0/g, ' ')), look = vnr => { const b = boxOf(page, vnr); return [b.className.replace('my-box my-', ''), ...part(b, 'my-band')]; };
   assert.deepEqual(boxesOf(page).map(b => b.attrs.id.slice(-6)), ['222211', '888811', '111111', '333311', '444411', '555511', '666611', '777711', '999911', '101011', '121211']);
-  assert.deepEqual(part(boxOf(page, '222211'), 'my-what'), ['New', 'Moved', '10 mg', '30 tablets']); assert.deepEqual(part(boxOf(page, '111111'), 'my-what'), ['On', '10 mg', '30 tablets']);
+  assert.deepEqual(part(boxOf(page, '222211'), 'my-what'), ['New', 'Moved', '10 mg', 'Tablet', '30 tablets']); assert.deepEqual(part(boxOf(page, '111111'), 'my-what'), ['On', '10 mg', 'Tablet', '30 tablets']);
   assert.deepEqual(['111111', '222211', '333311', '444411', '555511', '666611', '777711', '888811', '999911', '101011', '121211'].map(look), [
     ['on', 'estimated end', '31 Jan'], ['on', 'estimated end', 'earlier date 31 Jan', '1 Jul 2027'], ['on', 'estimate has passed', '30 Nov'], ['on', 'estimated end', 'Not known'], ['soon', 'reported start', '10 Dec'], ['on', 'estimated end', '31 Jan'],
     ['off', 'not on the list'], ['go', 'leaves the market', 'earlier date 31 Dec', '1 Jan'], ['go', 'left the market', '1 May 2026'], ['off', 'not on the list'], ['unknown', 'Not found in the archive']]);
@@ -487,7 +487,7 @@ test('Unfollow removes the package and its change; the last one gives the empty 
   const storage = withStorage(SEED.slice(0, 3), []);
   const page = await myPage({storage, files: filesOf()});
   boxOf(page, '111111').click();
-  const un = page.doc.roots.my.all(e => e.tagName === 'BUTTON' && /^Stop following Alpha 10.mg$/.test(e.attrs['aria-label']))[0];
+  const un = page.doc.roots.my.all(e => e.tagName === 'BUTTON' && /^Stop following Alpha 10.mg, Tablet, 30 tablets$/.test(e.attrs['aria-label']))[0];
   assert.ok(un, 'the label names the package');
   un.click(); assert.equal(page.doc.activeElement.attrs.id, 'my-title');
   assert.deepEqual(saved(storage).items.map(x => x.vnr), ['222222', '333333']);
@@ -732,7 +732,8 @@ test('a write made while another tab changed the list does not lose that change 
 
 function medicinePage(storage, snapshot = shardOf([ev('111111', {name: 'Alpha'})]), build = 'B1') {
   const page = makePage({page: 'x', storage});
-  for (const id of ['follow-btn', 'follow-note', 'follow-link']) page.add(id);
+  for (const id of ['follow-btn', 'follow-word', 'follow-note', 'follow-link']) page.add(id);
+  page.doc.roots['follow-btn'].appendChild(page.doc.roots['follow-word']);
   page.doc.roots['follow-link'].hidden = true;
   load(page, ['i18n.js', 'lib.js', 'medicine.js']);
   page.run(`vnr = '111111'; shard = ${JSON.stringify(snapshot)}; followBuildId = ${JSON.stringify(build)}`);
@@ -810,7 +811,7 @@ test('Follow button follows the list when another tab changes it', () => {
 test('the markup of the button is in the actions panel, with the one short line and the link', () => {
   const page = medicinePage(storageOf());
   const html = page.run("actionsMarkup('111111')");
-  assert.match(html, /<button type="button" class="btn-quiet follow-btn" id="follow-btn" aria-pressed="false">Follow this package<\/button>/);
+  assert.match(html, /<button type="button" class="btn-quiet follow-btn" id="follow-btn" aria-pressed="false" data-name="Alpha 10.mg, Tablet, 30 tablets"><span id="follow-word">Follow this package<\/span><small>Tablet<\/small><\/button>/);
   assert.match(html, /Saved in this browser, no account\. The browser requests/);
   assert.match(html, /<a class="follow-link" id="follow-link" href="my\.html" hidden>My medicines<\/a>/);
   assert.doesNotMatch(html, /pharm-btn/, 'the pharmacy button is the main action near the top of the page, not here');
@@ -1247,8 +1248,9 @@ for (const lang of ['en', 'fi']) {
     for (const vnr of Object.keys(TOLD[lang])) {
       assert.deepEqual(what(vnr), TOLD[lang][vnr], vnr);
       boxOf(page, vnr).click();
+      const stopLabel = sheetOf(page).all(e => e.attrs.id === `my-stop-${vnr}`)[0].attrs['aria-label'];
       // The button that stops following says the same to a screen reader, and the open sheet has the form too.
-      assert.equal(clean(stopLabel(page, vnr)), `${lang === 'fi' ? 'Lopeta seuranta: ' : 'Stop following '}${spoken(TOLD[lang][vnr])}`);
+      assert.equal(clean(stopLabel), `${lang === 'fi' ? 'Lopeta seuranta: ' : 'Stop following '}${spoken(TOLD[lang][vnr])}`);
       assert.ok(clean(sheetOf(page).all(e => e.className === 'my-spec')[0].textContent).startsWith(TOLD[lang][vnr][2] + ', '), vnr);
     }
     assert.equal(new Set(Object.keys(TOLD[lang]).map(vnr => what(vnr).join('|'))).size, 4, 'no two cards have the same text');
@@ -1266,7 +1268,7 @@ for (const lang of ['en', 'fi']) {
   test(`Follow button of the medicine page: the form is on the button and in its label, with the number when another package has the same form (${lang})`, () => {
     const [follow, following] = lang === 'fi' ? ['Seuraa tätä pakkausta', 'Seuraat'] : ['Follow this package', 'Following'];
     for (const vnr of ['386574', '010168']) {
-      const page = medicinePage(storageOf(), ALIKE[`p/${vnr.slice(-2)}.json`], vnr); page.run(`language = '${lang}'`);
+      const page = medicinePage(storageOf(), ALIKE[`p/${vnr.slice(-2)}.json`]); page.run(`language = '${lang}'; vnr = '${vnr}'`);
       const html = page.run(`actionsMarkup('${vnr}')`), button = html.match(/<button[^>]*id="follow-btn"[\s\S]*?<\/button>/)[0], told = TOLD[lang][vnr];
       const label = clean(button.match(/data-name="([^"]*)"/)[1]);
       assert.equal(label, spoken(told));

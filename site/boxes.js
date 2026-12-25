@@ -5,14 +5,15 @@ const BX_KEY = 'sr-names-v1', BX_MAX = 30, BX_ROWS = 8, BX_MANY = 24, BX_WAIT = 
 let bxDoc = null, bxState = 'idle', bxEvents = new Map(), bxOpen = '';   // bxState: 'idle', 'loading', 'slow' (still loading after BX_WAIT ms: nothing waits for it any more), 'ready' or 'failed'; bxEvents: {package number: notice}; bxOpen: the key of the open box
 
 // ---- What is saved: {atc, name, strength}. An empty name is the whole substance, an empty strength every strength. A substance also has `title`, its Finnish and English name, for a visit
-// in which the file does not load.
+// in which the file does not load. `form`, [Finnish, English], is there only when the visitor chose one of several forms; a box without it has every form.
 const bxText = (x, size) => typeof x === 'string' && x.length <= size;
 function bxItem(x) {
   if (!(fwObject(x) && /^[A-Z]\d\d(?:[A-Z](?:[A-Z](?:\d\d)?)?)?$/.test(x.atc) && bxText(x.name, 200) && bxText(x.strength, 200))) return null;
   const titled = !x.name && Array.isArray(x.title) && x.title.length === 2 && x.title.every(name => bxText(name, 300) && name);
-  return Object.assign({atc: x.atc, name: x.name, strength: x.strength}, titled && {title: [...x.title]});
+  const formed = Array.isArray(x.form) && x.form.length === 2 && x.form.every(form => bxText(form, 300)) && formKey(x.form);
+  return Object.assign({atc: x.atc, name: x.name, strength: x.strength}, titled && {title: [...x.title]}, formed && {form: [...x.form]});
 }
-const bxKey = item => [item.atc, fold(item.name), normalizeStrength(item.strength)].join('|');
+const bxKey = item => [item.atc, fold(item.name), normalizeStrength(item.strength), ...(item.form ? [formKey(item.form)] : [])].join('|');
 function bxParse(text) {
   if (text === null || text === undefined) return {status: 'ok', items: []};
   let d;
@@ -55,7 +56,7 @@ function bxLoad(build, done) {
 }
 
 // ---- What a box holds
-const bxRowsOf = item => bxDoc && bxDoc.pages[item.atc] ? bxDoc.pages[item.atc][5].filter(r => (!item.name || nameStarts(r[0], item.name)) && (!item.strength || normalizeStrength(r[2]) === normalizeStrength(item.strength))) : [];
+const bxRowsOf = item => bxDoc && bxDoc.pages[item.atc] ? bxDoc.pages[item.atc][5].filter(r => (!item.name || nameStarts(r[0], item.name)) && (!item.strength || normalizeStrength(r[2]) === normalizeStrength(item.strength)) && (!item.form || formKey(bxDoc.forms[r[1]]) === formKey(item.form))) : [];
 // The packages of a box: how many there are, how many are on the list (`now`: have started), and the last date of leaving when every one of them leaves the market.
 function bxFacts(item) {
   const rows = bxRowsOf(item), digits = rows.map(r => r[3]).join(''), days = rows.flatMap(r => Object.values(r[5] || {}));
@@ -64,7 +65,6 @@ function bxFacts(item) {
 const bxCap = s => s.charAt(0).toLocaleUpperCase(language) + s.slice(1);
 const bxSubstance = atc => { const p = bxDoc && bxDoc.pages[atc]; return p ? bxCap(language === 'fi' ? p[0] : p[1]) : ''; };
 const bxTitle = item => item.name || bxSubstance(item.atc) || (item.title ? bxCap(item.title[language === 'fi' ? 0 : 1]) : item.atc);
-const bxForm = place => { const [fi, en] = bxDoc.forms[place]; return language === 'fi' || !en ? fi : en; };
 // What the file says once for each name: the codes of the pages with a trade name, and of the pages with a substance name (Finnish or English).
 const bxTables = new WeakMap();
 function bxTable() {
@@ -82,20 +82,26 @@ function bxSisters(item) {
   const codes = item.name ? [...(trade.get(fold(item.name)) || [])] : [...page[6], ...substance.get(fold(page[0])), ...substance.get(fold(page[1]))];
   return [...new Set(codes)].filter(atc => atc !== item.atc && bxDoc.pages[atc]);
 }
-const bxForms = rows => [...new Set(rows.map(r => bxForm(r[1])))];
-// Under the name: the strength of the box, and with sisters what tells it from them: its form, the one trade name of the page, or its strengths when the form is the same too.
+// The forms of some rows, [Finnish, English], each once.
+const bxForms = rows => [...new Map(rows.map(r => [formKey(bxDoc.forms[r[1]]), bxDoc.forms[r[1]]])).values()];
+// Under the name: the strength of the box, and its form, or how many forms it has. With sisters it also has what tells it from them: the first of its forms, the one trade name of the page, or its
+// strengths when the form is the same too.
 function bxSmall(item, rows) {
-  const t = copy[language], sisters = rows.length ? bxSisters(item) : [], forms = bxForms(rows), parts = [item.strength ? strengthText({strength: item.strength}) : ''];
-  if (sisters.length) {
-    const same = sisters.some(atc => bxForms(bxRowsOf({atc, name: item.name, strength: ''}))[0] === forms[0]), strengths = [...new Set(rows.map(r => r[2]).filter(Boolean))];
-    if (!item.name && bxDoc.pages[item.atc][2]) parts.push(bxDoc.pages[item.atc][2]);
-    else parts.push(forms.length > 1 ? t.ptWordOthers(bxCap(forms[0])) : bxCap(forms[0]));
-    if (item.name && same && !item.strength && strengths.length === 1) parts.push(strengthText({strength: strengths[0]}));
+  const t = copy[language], sisters = rows.length ? bxSisters(item) : [], forms = item.form ? [item.form] : bxForms(rows), brand = sisters.length && !item.name && bxDoc.pages[item.atc][2], parts = [item.strength ? strengthText({strength: item.strength}) : '', brand || ''];
+  if (forms.length > 1) parts.push(sisters.length && !brand ? t.ptWordOthers(formName(forms[0])) : t.bxForms(numberText(forms.length)));
+  else if (forms.length) parts.push(formName(forms[0]));
+  if (sisters.length && item.name && !item.strength) {
+    const strengths = [...new Set(rows.map(r => r[2]).filter(Boolean))], first = atc => bxForms(bxRowsOf({atc, name: item.name, strength: ''}))[0];
+    if (strengths.length === 1 && sisters.some(atc => formKey(first(atc)) === formKey(forms[0]))) parts.push(strengthText({strength: strengths[0]}));
   }
   return parts.filter(Boolean).join(', ');
 }
+// The whole name of a box for a screen reader: two boxes can differ in the strength or the form only.
+const bxLabel = item => [bxTitle(item), bxSmall(item, bxRowsOf(item))].filter(Boolean).join(', ');
 // A name that the register data give to a listed package in two ways: whether it is on the list is not known.
 const bxUnresolved = item => Boolean(item.name && bxDoc.unresolved.some(label => labelMatches(label, parseLabel(item.name))));
+// What is said when a box is added or removed: its name, with the strength and the form that the visitor chose.
+const bxSaid = item => [bxTitle(item), item.strength ? strengthText({strength: item.strength}) : '', item.form ? formName(item.form) : ''].filter(Boolean).join(', ');
 // The band of a box: [colour, words, date]. Red: on the list. Amber: on the list, starts later. Black: every package leaves the market. A box that is not on the list has no colour.
 function bxBand(item, facts) {
   const t = copy[language];
@@ -132,12 +138,17 @@ function bxLines(item, facts) {
   }
   return [...lines.values()];
 }
-const bxHref = (item, strength) => `substance.html?atc=${encodeURIComponent(item.atc)}${item.name || strength ? '#' + new URLSearchParams(Object.assign({}, item.name && {name: item.name}, strength && {strength})) : ''}`;
+// `form`: the one form that the page opens, when the box or its lines have several.
+function bxHref(item, strength, form = item.form) {
+  const from = new URLSearchParams(Object.assign({}, item.name && {name: item.name}, strength && {strength}, form && formKey(form) && {form: formKey(form)})).toString();
+  return `substance.html?atc=${encodeURIComponent(item.atc)}${from ? `#${from}` : ''}`;
+}
 function bxLine(item, line, forms) {
-  const t = copy[language], on = line.digits.replace(/0/g, '').length, [name] = line.names, dates = bxDates(line.numbers);
-  const small = [line.names.size === 1 && item.name && fold(name) !== fold(item.name) ? name : '', forms ? bxCap(bxForm(line.form)) : ''].filter(Boolean).join(', ');
-  return `<li><a href="${esc(bxHref(item, line.strength))}">${esc(line.strength ? strengthText({strength: line.strength}) : t.sbNoStrength)}</a>${bxSquares(line.digits)}<span class="sp-n">${esc(t.mmOf(numberText(on), numberText(line.digits.length)))}<span class="sr-only"> ${esc(t.sbOnList)}</span></span>`
-    + `${small ? `<small>${esc(small)}</small>` : ''}${dates.map(x => `<small class="bx-date${x.soon ? ' bx-soon' : ''}">${esc(x.text)}</small>`).join('')}</li>`;
+  const t = copy[language], form = bxDoc.forms[line.form], on = line.digits.replace(/0/g, '').length, [name] = line.names, dates = bxDates(line.numbers);
+  // The link has said the form to a screen reader.
+  const other = line.names.size === 1 && item.name && fold(name) !== fold(item.name) ? esc(name) : '', small = [other, forms ? `<span aria-hidden="true">${other ? ', ' : ''}${esc(formName(form))}</span>` : ''].join('');
+  return `<li><a href="${esc(bxHref(item, line.strength, forms ? form : item.form))}">${esc(line.strength ? strengthText({strength: line.strength}) : t.sbNoStrength)}${forms ? `<span class="sr-only">, ${esc(formName(form))}</span>` : ''}</a>${bxSquares(line.digits)}<span class="sp-n">${esc(t.mmOf(numberText(on), numberText(line.digits.length)))}<span class="sr-only"> ${esc(t.sbOnList)}</span></span>`
+    + `${small ? `<small>${small}</small>` : ''}${dates.map(x => `<small class="bx-date${x.soon ? ' bx-soon' : ''}">${esc(x.text)}</small>`).join('')}</li>`;
 }
 // Strengths with a package on the list come first; those after the eighth are behind "Show all". `id`: the id of the box. Its sheet and the button in it have their own ids after it, so the focus can come back after a redraw.
 function bxSheet(item, facts, saved, id) {
@@ -146,7 +157,7 @@ function bxSheet(item, facts, saved, id) {
   const list = part => `<ul class="bx-lines">${part.map(line => bxLine(item, line, forms)).join('')}</ul>`, unclear = page ? Object.entries(page[4]).reduce((n, [name, x]) => !item.name || nameStarts(name, item.name) ? n + x : n, 0) : 0;
   return `<div class="my-sheet bx-sheet" id="${id}-sheet">${list(sorted.slice(0, first))}${first < lines.length ? `<details class="rs-more"><summary>${esc(t.rsShowAll(numberText(lines.length)))}</summary>${list(sorted.slice(first))}</details>` : ''}`
     + (unclear ? `<p>${esc(t.sbUnclear(unclear))}</p>` : '')
-    + `<div class="my-acts">${saved ? `<button type="button" class="my-act" id="${id}-act" data-bx-remove="${key}" aria-label="${esc(`${t.bxRemove}: ${bxTitle(item)}`)}">${esc(t.bxRemove)}</button>` : `<button type="button" class="my-act" id="${id}-act" data-bx-add="${key}" aria-label="${esc(`${t.bxAdd}: ${bxTitle(item)}`)}">${esc(t.bxAdd)}</button>`}`
+    + `<div class="my-acts">${saved ? `<button type="button" class="my-act" id="${id}-act" data-bx-remove="${key}" aria-label="${esc(`${t.bxRemove}: ${bxLabel(item)}`)}">${esc(t.bxRemove)}</button>` : `<button type="button" class="my-act" id="${id}-act" data-bx-add="${key}" aria-label="${esc(`${t.bxAdd}: ${bxLabel(item)}`)}">${esc(t.bxAdd)}</button>`}`
     + `${facts.all ? `<a class="my-act" href="${esc(bxHref(item, ''))}">${esc(t.ptPacksOf(bxSubstance(item.atc)))}</a>` : ''}</div></div>`;
 }
 // Finnish words break between syllables: before a consonant that a vowel follows. Browsers often have no Finnish hyphenation, and a long substance name then broke anywhere.
@@ -156,7 +167,7 @@ function bxShow(box) { for (const el of [box && box.nextElementSibling, box]) if
 function bxBox(item, i, prefix, saved) {
   const facts = bxFacts(item), [color, words, date] = bxBand(item, facts), key = bxKey(item), open = bxOpen === key, id = `${prefix}-${i}`, title = bxTitle(item), small = bxSmall(item, facts.rows);
   const p = bxDoc && !item.name && bxDoc.pages[item.atc], mark = p && language !== 'fi' && p[3] === 1 ? ' lang="fi"' : p && language === 'fi' && p[3] === 2 ? ' lang="en"' : '';
-  return `<li><button type="button" class="my-box bx-box my-${color}" id="${id}" data-bx-open="${esc(key)}" aria-expanded="${open}"><span class="my-what"><b${/[^\s/-]{12}/.test(title) ? ' class="my-long"' : ''}${mark}>${nameHtml(item.name || language !== 'fi' || mark ? title : bxHyphens(title))}</b>${small ? `<span>${esc(small)}</span>` : ''}${bxSquares(facts.digits)}</span>`
+  return `<li><button type="button" class="my-box bx-box my-${color}" id="${id}" data-bx-open="${esc(key)}" aria-expanded="${open}"><span class="my-what"><b${/[^\s/-]{12}/.test(title) ? ' class="my-long"' : ''}${mark}>${nameHtml(item.name || language !== 'fi' || mark ? title : bxHyphens(title))}</b>${small ? `<span>${esc(language === 'fi' ? bxHyphens(small) : small)}</span>` : ''}${bxSquares(facts.digits)}</span>`
     + `<span class="my-band"><span>${esc(words)}</span>${date ? `<strong>${esc(nearDate(date))}</strong>` : ''}</span></button>${open ? bxSheet(item, facts, saved, id) : ''}</li>`;
 }
 // `prefix` begins the ids of the boxes. `saved`: whether an item is on the list of this device.
@@ -179,7 +190,7 @@ function bxNames(doc) {
   bxIndexes.set(doc, names = groupByStart([...rows.values()]));
   return names;
 }
-const bxCovers = (box, item) => box.atc === item.atc && (!box.name || (item.name && nameStarts(item.name, box.name))) && (!box.strength || normalizeStrength(box.strength) === normalizeStrength(item.strength));
+const bxCovers = (box, item) => box.atc === item.atc && (!box.name || (item.name && nameStarts(item.name, box.name))) && (!box.strength || normalizeStrength(box.strength) === normalizeStrength(item.strength)) && (!box.form || Boolean(item.form) && formKey(box.form) === formKey(item.form));
 const bxSize = code => bxFacts({atc: code, name: '', strength: ''}).all;
 // The pages of a typed substance, with the most packages first: the page that the name index opens (`substance`), those named just so, and their sisters.
 function bxPagesOf(typed, substance) {
@@ -216,10 +227,17 @@ function bxFind(text, substance, listed) {
   const rank = x => x.exact ? 0 : !x.item.name ? 1 : bxFacts(x.item).on ? 2 : 3;
   return found.map(x => [rank(x), x]).sort((x, y) => x[0] - y[0] || (x[0] > 1 ? x[1].item.name.localeCompare(y[1].item.name, language) : 0)).map(x => x[1]);
 }
-// The box for one package, by its number or by the row of the register that its data file has (followPack in lib.js).
+// The boxes of bxFind for the forms that a text also asks for (`fits`: whether a form is one of them): one box for each form, so that each opens its own packages. A box with one form needs no `form`.
+function bxOfForms(found, fits) {
+  return found.flatMap(x => { const forms = bxForms(bxRowsOf(x.item)); return forms.filter(fits).map(form => ({...x, item: forms.length > 1 ? {...x.item, form: [...form]} : x.item})); });
+}
+// The box for one package, by its number or by the row of the register that its data file has (followPack in lib.js). When the name and strength have several forms, it is of the form of the package
+// (`form`: [Finnish, English] of its data file, or the Finnish text of its notice), or of every form when that is not known.
 function bxForPackage(e) {
   if (bxState !== 'ready' || !e || !bxDoc.pages[e.atc]) return null;
-  const rows = bxDoc.pages[e.atc][5], row = rows.find(r => (r[4] || []).includes(e.NordicArticleNumber)) || rows.find(r => r[0] === e.name && normalizeStrength(r[2]) === normalizeStrength(e.strength));
+  const rows = bxDoc.pages[e.atc][5], same = rows.filter(r => r[0] === e.name && normalizeStrength(r[2]) === normalizeStrength(e.strength)), isForm = form => Array.isArray(e.form) ? formKey(form) === formKey(e.form) : fold(form[0]) === fold(e.form), own = rows.find(r => (r[4] || []).includes(e.NordicArticleNumber));
+  const row = own || same.find(r => isForm(bxDoc.forms[r[1]])), any = row || same[0];
   // Its own file can write the strength in another way (1500 mg, 1.5 g): the box is then of the name with every strength.
-  return row ? {atc: e.atc, name: row[0], strength: row[2]} : rows.some(r => r[0] === e.name) ? {atc: e.atc, name: e.name, strength: ''} : null;
+  const item = any ? {atc: e.atc, name: any[0], strength: any[2]} : rows.some(r => r[0] === e.name) ? {atc: e.atc, name: e.name, strength: ''} : null;
+  return row && formKey(bxDoc.forms[row[1]]) && bxForms(bxRowsOf(item)).length > 1 ? {...item, form: [...bxDoc.forms[row[1]]]} : item;
 }

@@ -108,6 +108,12 @@ function textHas(text, term) {
   }
   return pattern.test(text);
 }
+// Whether a typed word is a word of a form ("tabletit", "prolonged-release", "kalvopäällysteinen,"): its first six letters are in the text of the form, so the ending does not matter. A shorter word than
+// five letters says too little.
+function formHas(form, word) {
+  const letters = fold(word).replace(/[,.;]+$/, '');
+  return letters.length >= 5 && /^\p{L}[\p{L}-]*$/u.test(letters) && fold(form).includes(letters.slice(0, 6));
+}
 function searchMatches(e, query) {
   const number = query.trim();
   if (/^\d{6}$/.test(number) && packageMatches(e, number)) return true;
@@ -127,7 +133,7 @@ function searchMatches(e, query) {
   const own=word=>NUMBER.test(word) ? new RegExp(String.raw`(?<![\d.])` + word.replace('.', String.raw`\.`) + (word.endsWith('.') ? '' : String.raw`(?!\d|\.\d)`)).test(text) : fiStem(word) || termsFor(word).some(term=>textHas(text,term));
   // A word for the form ("ketiapiini 25 mg tabletit", "quetiapine capsules") matches the form or the pack text the row shows by its first six letters, so the ending does not matter.
   // It counts only beside a word or a number of the medicine itself, and the package must have that form.
-  const form=fold([e.form, e.pack_label?.fi, e.pack_label?.en].join(' ')), isForm=word=>word.length>=5 && /^\p{L}+$/u.test(word) && form.includes(word.slice(0,6));
+  const form=[e.form, e.form && formText(e.form), e.pack_label?.fi, e.pack_label?.en].join(' '), isForm=word=>formHas(form, word);
   return words.every(word=>own(word) || isForm(word)) && words.some(own);
 }
 // The phone's language setting: the first language of the list that the site has (Finnish or English); English when it has none. A saved choice wins over it.
@@ -307,6 +313,12 @@ function formText(form) {
   if (value.includes('jauhe') && value.includes('oraalisuspensio')) return copy[language].form_oralSuspensionPowder;
   const found=forms.findIndex(part => value.includes(part)); return found >= 0 ? copy[language]['form_'+found] : copy[language].otherForm;
 }
+// ---- The form as the register writes it, [Finnish, English] (scripts/form_names.py): formText above names only the kind, so a film-coated tablet is a tablet there. A form without an English name keeps
+// the Finnish text (`formLang`: the language of the text when it is not that of the page), and one that the register does not give, or gives in several ways, is said to be not known.
+const formName = ([fi, en]) => { const text = (language !== 'fi' && en) || fi; return text ? text.charAt(0).toLocaleUpperCase(language) + text.slice(1) : copy[language].formUnknown; };
+const formLang = ([fi, en]) => language !== 'fi' && fi && !en ? 'fi' : '';
+// The same form, however the register writes it.
+const formKey = ([fi, en]) => fold(en || fi).replace(/\s+/g, ' ').trim();
 function packText(e) { return (e.pack_label && e.pack_label[language]) || e.pack || ''; }
 function formAndPack(e) {
   const form=formText(e.form), pack=packText(e);
@@ -949,11 +961,20 @@ function followView(vnr, shard, build) {
   const found = lookup(vnr, shard);
   // A package that was never on the list has no notice: it is known from `packs`, the register's packages of the substance pages.
   const pack = followPack(shard, vnr), market = {...(pack && pack.gone !== null ? {leaves: pack.leaves, gone: pack.gone} : {}), ...(fwTime(shard.generated_at) ? {at: shard.generated_at} : {})};
-  if (found.state === 'missing') return {found: !!pack, listed: false, end: null, date: shard.snapshot_date, event: null, pack, alone: null, ...market};
+  if (found.state === 'missing') return {found: !!pack, listed: false, end: null, date: shard.snapshot_date, event: null, pack, ...followForm(shard, vnr), alone: null, ...market};
   const listed = found.state !== 'left', event = found.events[0];
   const alone = listed && ['no_alternative', 'substitute'].includes(event.impact) ? event.impact === 'no_alternative' : null;
-  return {found: true, listed, end: listed && event.EndingDate ? event.EndingDate : null, date: shard.snapshot_date, event, pack, alone, ...market};
+  return {found: true, listed, end: listed && event.EndingDate ? event.EndingDate : null, date: shard.snapshot_date, event, pack, ...followForm(shard, vnr, event), alone, ...market};
 }
+// The form of a package, [Finnish, English], and whether its number has to be shown too (`twin`): another package has the same name, strength, pack size and form, or the form is not known
+// (`forms` of the data file, substances.py). Without a row the notice has the form in Finnish, and whether there is another such package is not known.
+function followForm(shard, vnr, event) {
+  const row = fwObject(shard) && fwObject(shard.forms) ? shard.forms[vnr] : undefined, known = Array.isArray(row) && [row[0], row[1]].every(x => typeof x === 'string');
+  const form = known ? [row[0], row[1]] : [event && typeof event.form === 'string' ? event.form : '', ''];
+  return {form, twin: !known || !form[0] || row[2] === 1};
+}
+// What tells a followed package from the others with the same name: the strength, the form, the pack size, and the number when they are not enough. `spec`: the words of a screen reader for a button.
+const packageSpec = (e, {form, twin}, vnr) => [nameWithStrength(e) || e.name, formName(form), packText(e), twin ? copy[language].mdVnr(vnr) : ''].filter(Boolean).join(', ');
 // The register's row of a package: {name, strength, label: {en, fi}, atc, leaves, gone, ends, ended}, or null when the file has none or it cannot be read. `leaves` is the date of leaving the market
 // or null, `gone` whether the register says that it has left, or null when the register does not settle it (then nothing is known about `leaves` either). `ends` is the coming day from which no package of the medicine is on the market, or null; `ended`: none is now.
 function followPack(shard, vnr) {
