@@ -2,6 +2,7 @@
 
 The English texts follow the Standard Terms of the EDQM (European Directorate for the Quality of Medicines). A form that is not in the table has no
 English name here: the page then shows the Finnish text, marked as Finnish, and never a form that is only near it.
+Forms with one English name are one form on the pages (`form_key` in substances.py), so two forms that Fimea's own list (data/critical/forms.csv) names apart have two names here.
 """
 
 # The parts of the Finnish text that differ only in case or spaces are the same form.
@@ -42,7 +43,7 @@ ENGLISH = {
     'rakeet, avattavat kapselit': 'Granules in capsules for opening',
     'depotrakeet': 'Prolonged-release granules',
     'rakeet oraalisuspensiota varten': 'Granules for oral suspension',
-    'rakeet entero-oraalisuspensiota varten, annospussi': 'Gastro-resistant granules for oral suspension in sachet',
+    'rakeet entero-oraalisuspensiota varten, annospussi': 'Granules for gastro-resistant oral suspension in sachet',
     'enterorakeet oraalisuspensiota varten, annospussi': 'Gastro-resistant granules for oral suspension in sachet',
     'rakeet oraaliliuosta varten': 'Granules for oral solution',
     'jauhe': 'Powder',

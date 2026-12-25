@@ -66,7 +66,7 @@ function sbDate(p) {
   return (was.length ? `<button type="button" class="sp-moved" aria-expanded="false" data-n="${was.length + 1}">${esc(t.sbMoved(was.length + 1))}</button>` : '')
     + `<span>${was.length ? `<span class="sp-older" hidden>${was.join('')}</span>` : ''}${last}<span class="sr-only">${esc(t.sbEnd)} </span><b>${esc(p.end ? sbShort(p.end) : t.notKnown)}</b>${passed ? ` ${esc(t.sbPassed)}` : ''}</span>`;
 }
-// `twin`: another package of the strength has the same name and pack size, or the form is not known, so the row and its button also say the number that is on the box. `form` and `strength` are those of the section: the
+// `twin`: another package of the strength has the same name and pack size, or the form or the pack size is not known, so the row and its button also say the number that is on the box. `form` and `strength` are those of the section: the
 // button says the form, and its label adds the rest.
 function sbPack(p, days, gone = false, twin = false, form = ['', ''], strength = '') {
   const t = copy[language], what = followRest({name: p.name, strength, pack_label: {en: p.label[0], fi: p.label[1]}}, twin ? p.vnr : ''), label = p.label[language === 'fi' ? 1 : 0], name = esc(p.name), number = twin ? t.mdVnr(p.vnr) : '';
@@ -84,7 +84,7 @@ function sbStrength(s0, days, open, form) {
   const t = copy[language], on = s.packs.filter(p => p.on).length, all = s.packs.length, same = p => JSON.stringify([p.name, p.label]), twin = p => s.packs.filter(x => same(x) === same(p)).length > 1;
   const squares = s.packs.map(p => `<i class="${p.on === 1 ? 'mm-on' : p.on === 2 ? 'mm-soon' : 'mm-off'}"></i>`).join('');
   return `<details class="sp-strength"${open ? ' open' : ''}><summary><strong>${esc(s.strength ? strengthText(s) : t.sbNoStrength)}</strong><span class="sp-squares" aria-hidden="true">${squares}</span><span class="sp-n">${esc(t.mmOf(numberText(on), numberText(all)))}<span class="sr-only"> ${esc(t.sbOnList)}</span></span></summary>`
-    + `${sbAlone(s.packs)}${s.packs.some(p => p.on === 1) ? `<p class="sp-head">${esc(t.sbRowHead)}</p>` : ''}<ul>${s.packs.map(p => sbPack(p, days, false, twin(p) || !form[0], form, s.strength)).join('')}</ul><p class="sp-say" role="status"></p></details>`;
+    + `${sbAlone(s.packs)}${s.packs.some(p => p.on === 1) ? `<p class="sp-head">${esc(t.sbRowHead)}</p>` : ''}<ul>${s.packs.map(p => sbPack(p, days, false, twin(p) || !form[0] || !p.label.some(Boolean), form, s.strength)).join('')}</ul><p class="sp-say" role="status"></p></details>`;
 }
 // The end of the medicine: it is still to come while the page has packages on the market. A package that has left stays on the page while it is on the list; without any, the line
 // under the name has already said that none is left.

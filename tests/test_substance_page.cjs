@@ -367,3 +367,10 @@ test('a visitor who came from one form sees that form first and only it open, in
     for (const form of [undefined, '', 'capsule']) assert.deepEqual(at(form), [['180996', true], ['386574', true]]);
   }
 });
+
+for (const lang of ['en', 'fi']) test(`a package whose size is not known has its number, also when its form is known (${lang})`, () => {
+  const file = sample(), rows = file.pages.N05AH04.forms[0].strengths[0].packs;
+  rows[0].label = ['', ''];
+  const html = draw(file, {lang}), row = html.split('<li class="sp-pack">').find(x => x.includes(`data-vnrs="${rows[0].vnr}`));
+  assert.ok(row.includes(`<small class="sp-vnr">VNR ${rows[0].vnr}</small>`), row);
+});

@@ -359,3 +359,21 @@ test('built data: for every listed package the table rows under each pack size a
   }
   assert.ok(compared > 400, `${compared} packages`);
 });
+
+// ---- the form at the top of the page: the words of the follow button
+for (const lang of ['en', 'fi']) test(`the top of the page says the same form as the follow button (${lang})`, () => {
+  const film = ['tabletti, kalvopäällysteinen', 'Film-coated tablet'], other = lang === 'fi' ? 'Lääkemuoto ei tiedossa' : 'Form not known', soft = html => html.replace(/\u00ad/g, '');
+  const says = (form, forms) => {
+    const html = soft(page(lang, {...EVENT, form}, GROUPS, {forms})), top = html.match(/<p class="pkg-kind"><span>([\s\S]*?)<\/span> <span>[^<]*<\/span><\/p>/)[1], button = html.match(/<small id="follow-form">([\s\S]*?)<\/small>/)[1];
+    assert.equal(button.split(', VNR')[0], top);
+    return top;
+  };
+  // Another package has the same name, strength, form and pack size, so the button has the number too.
+  assert.equal(says(film[0], {'011111': [...film, 1]}), lang === 'fi' ? 'Tabletti, kalvopäällysteinen' : 'Film-coated tablet');
+  assert.equal(says('tabletti', {'011111': ['tabletti', 'Tablet']}), lang === 'fi' ? 'Tabletti' : 'Tablet');
+  // A form without an English name is marked as Finnish, one that is not known is said to be so, and a file of an earlier build has the form of the notice only.
+  assert.equal(says('uusi muoto', {'011111': ['uusi muoto', '']}), lang === 'fi' ? 'Uusi muoto' : '<span lang="fi">Uusi muoto</span>');
+  assert.equal(says('', {'011111': ['', '', 1]}), other);
+  assert.equal(says(film[0], undefined), lang === 'fi' ? 'Tabletti, kalvopäällysteinen' : '<span lang="fi">Tabletti, kalvopäällysteinen</span>');
+  assert.doesNotMatch(page(lang, {...EVENT, form: '<img src=x>'}, GROUPS, {forms: {'011111': ['<img src=x>', '<img src=x>']}}), /<img src=x/);
+});
