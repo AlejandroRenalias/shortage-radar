@@ -331,19 +331,24 @@ test('the shortage list finds as many packages of each medicine as the built fil
 
 // ---- the shortage list (site/shortages.js)
 const LIST = [['300001', 'Elvanse', 'N06BA12', 'Lisdexamfetamine'], ['300002', 'Burana', 'M01AE01', 'Ibuprofen'], ['300003', 'Zyban', 'N06AX12', 'Bupropion'], ['300004', 'Voxra', 'N06AX12', 'Bupropion'], ['300005', 'Adhdol', 'A01AA01', 'Else'], ['300006', 'Badhdix', 'A01AA01', 'Else']]
-  .map(([NordicArticleNumber, name, atc, substances]) => ({NordicArticleNumber, name, atc, substances, strength: '30 mg', Valid: 'K', UnavailableFrom: '2026-11-01', EndingDate: '2027-02-01', removed_on: null}));
+  .map(([NordicArticleNumber, name, atc, substances]) => ({NordicArticleNumber, name, atc, substances, strength: '30 mg', Valid: 'K', UnavailableFrom: '2026-11-01', EndingDate: '2027-02-01', removed_on: null, ...(name === 'Voxra' && {impact: 'no_alternative'})}));
 const LIST_WORDS = (more = {}) => ({v: 2, not_names: [], snapshot_date: '2026-12-23', generated_at: BUILD, medicines: [['N06BA12', 'lisdeksamfetamiini', 'Lisdexamfetamine', '', 0, 1, 6], ['N06AX12', 'bupropioni', 'Bupropion', 'Zyban', 0, 1, 1], ['N06AX12', 'bupropioni', 'Bupropion', '', 0, 1, 4]],
   names: {1: [['Zyban'], []], 2: [[], ['Zyban']]}, groups: [{id: 'adhd', fi: 'ADHD-lääkkeet', en: 'ADHD medicines', fi_words: ['adhd'], en_words: ['adhd'], rows: [0]}, {id: 'smoke', fi: 'Tupakoinnin lopettaminen', en: 'Stop smoking medicines', fi_words: ['tupakka'], en_words: ['smoking'], rows: [1]},
     {id: 'mood', fi: 'Masennuslääkkeet', en: 'Depression medicines', fi_words: ['masennus'], en_words: ['depression'], rows: [2]}], ...more});
-async function listFor(search, {words = LIST_WORDS(), lang = 'en'} = {}) {
+// `gate` is a promise that words.json waits for, and `removed` are the events of removed.json (null: it fails; a promise: it is still loading). A file in `files` can be changed between two searches with `type`, also to a promise.
+async function listFor(search, {words = LIST_WORDS(), lang = 'en', gate = null, removed = [], list = LIST} = {}) {
   const elements = {}, requests = [], get = id => elements[id] ||= {textContent: '', innerHTML: '', value: '', hidden: true, open: false, dataset: {}, className: '', parentElement: {hidden: false}, addEventListener() {}, setAttribute() {}};
-  const files = {'current.json': {snapshot_date: '2026-12-23', generated_at: BUILD, source_metadata: {}, events: LIST}, 'removed.json': {snapshot_date: '2026-12-23', generated_at: BUILD, events: []}, ...(words && {'words.json': words})};
+  const files = {'current.json': {snapshot_date: '2026-12-23', generated_at: BUILD, source_metadata: {}, events: list}, ...(removed && {'removed.json': {snapshot_date: '2026-12-23', generated_at: BUILD, events: removed}}), ...(words && {'words.json': words})};
   const document = {getElementById: get, documentElement: {dataset: {}, classList: {add() {}, remove() {}}}, querySelector: () => ({}), querySelectorAll: () => [], createElement: () => get('new')};
   const env = vm.createContext({Intl, Date, URL, URLSearchParams, setTimeout, clearTimeout, matchMedia: () => ({matches: false}), document, navigator: {language: lang}, localStorage: {getItem: () => lang, setItem() {}}, history: {replaceState() {}},
-    location: {search, href: 'http://x/shortages.html'}, fetch: url => { requests.push(url); return url in files ? Promise.resolve({ok: true, json: () => Promise.resolve(structuredClone(files[url]))}) : Promise.reject(Error(url)); }});
+    location: {search, href: 'http://x/shortages.html'}, fetch: url => { requests.push(url); return (url === 'words.json' && gate || url === 'removed.json' && removed instanceof Promise && removed || Promise.resolve()).then(() => { if (!(url in files)) throw Error(url); return {ok: true, json: () => Promise.resolve(files[url]).then(file => structuredClone(file))}; }); }});
   vm.runInContext(['i18n.js', 'lib.js', 'words.js', 'shortages.js'].map(read).join('\n'), env);
-  await new Promise(resolve => setTimeout(resolve, 20));
-  return {count: get('result-count').textContent, vnrs: [...get('list').innerHTML.matchAll(/class="row-name" href="medicine\.html\?vnr=(\d+)"/g)].map(m => m[1]).sort(), requests};
+  const shown = async () => {
+    await new Promise(resolve => setTimeout(resolve, 20));
+    return {count: get('result-count').textContent, list: get('list').innerHTML, vnrs: [...get('list').innerHTML.matchAll(/class="row-name" href="medicine\.html\?vnr=(\d+)"/g)].map(m => m[1]).sort(), requests, files, get, shown, type};
+  };
+  const type = text => { get('search').value = text; vm.runInContext('changed()', env); return shown(); };
+  return shown();
 }
 
 test('an everyday word finds the packages of its medicines on the shortage list, beside the packages with the word in their name', async () => {
@@ -367,6 +372,133 @@ test('the shortage list reads the everyday words only for a search, and a name s
   for (const words of [null, LIST_WORDS({generated_at: '2026-12-22T06:00:00Z'}), LIST_WORDS({v: 1})]) {
     assert.deepEqual((await listFor('?q=burana', {words})).vnrs, ['300002']);
     const {vnrs, count} = await listFor('?q=adhd', {words});
-    assert.deepEqual(vnrs, ['300005', '300006']); assert.equal(count, '2 packages');
+    assert.deepEqual(vnrs, ['300005', '300006']); assert.equal(count, '2 packages. Search by illness does not work now.');
+  }
+});
+
+// Until the everyday words are read, a text that no name matches can still be a word with packages on the list. The count line, which a screen reader announces, then says why there is no count.
+const WORD_STATES = {
+  en: {word: 'depression', title: 'Depression medicines: 1 package', loading: 'Loading the list…', none: 'No medicine name or package number on the list matches. Search by illness does not work now.', beside: 'Search by illness does not work now.', filtered: 'Search by illness does not work now. Search by the name of the medicine.',
+    safety: '<p class="state">This does not mean there is no shortage, or that your pharmacy has it. You can also ask your pharmacy.</p>', clear: 'Clear filters', one: '1 package', medicines: '1 package in 1 medicine',
+    hidden: 'Without the filters, 1 package matches this search.', status: 'Not on the list now', past: ['Searching earlier captures…', 'Earlier captures could not be loaded. Try again later.']},
+  fi: {word: 'masennus', title: 'Masennuslääkkeet: 1 pakkaus', loading: 'Ladataan listaa…', none: 'Listalla ei ole hakuun sopivaa lääkkeen nimeä eikä pakkausnumeroa. Haku sairauden nimellä ei toimi nyt.', beside: 'Haku sairauden nimellä ei toimi nyt.', filtered: 'Haku sairauden nimellä ei toimi nyt. Hae lääkkeen nimellä.',
+    safety: '<p class="state">Tämä ei tarkoita, ettei saatavuushäiriötä ole, eikä sitä, että apteekissasi on lääkettä. Voit myös kysyä apteekista.</p>', clear: 'Tyhjennä suodattimet', one: '1 pakkaus', medicines: '1 pakkaus, 1 lääke',
+    hidden: 'Ilman suodattimia hakuun sopii 1 pakkaus.', status: 'Ei listalla nyt', past: ['Haetaan aiemmista tilannekuvista…', 'Aiempia tilannekuvia ei voitu ladata. Yritä myöhemmin uudelleen.']}};
+const NO_ANSWER = /No match on the current list|No package on the current list|Nothing matches|Haulla ei löytynyt|Nykyisellä listalla ei ole|Mikään ei vastaa|\b0 (?:packages|pakkausta)/;
+const FILTERS = ['', '&status=now', '&impact=no_alternative'];
+const BAD_WORDS = {'no file': null, 'another build': LIST_WORDS({generated_at: '2026-12-22T06:00:00Z'}), 'another format': LIST_WORDS({v: 1})};
+const EARLIER = [{NordicArticleNumber: '400001', name: 'Goneby', atc: 'A01AA01', substances: 'Else', strength: '5 mg', first_seen: '2026-09-15', last_seen: '2026-09-15', removed_on: '2026-09-23'}];
+// The searches of the shortage list with real names: a cat vaccine has "herpesvirus" among its substances, and Famvir and Sumatriptan are found by the words only.
+const SEARCHES = [['500001', 'Purevax RCPCh', 'QI06AJ03', 'Feline herpesvirus'], ['500002', 'Famvir', 'J05AB09', 'Famciclovir'], ['500003', 'Sumatriptan Orion', 'N02CC01', 'Sumatriptan'], ['500004', 'Imigran', 'N02CC01', 'Sumatriptan']]
+  .map(([NordicArticleNumber, name, atc, substances]) => ({...LIST[0], NordicArticleNumber, name, atc, substances}));
+const SEARCH_WORDS = more => LIST_WORDS({medicines: [['J05AB09', 'famsikloviiri', 'Famciclovir', '', 0, 1, 2], ['N02CC01', 'sumatriptaani', 'Sumatriptan', '', 0, 2, 9]], names: {},
+  groups: [{id: 'herpes', fi: 'Lääkkeet herpekseen', en: 'Herpes medicines', fi_words: ['herpes'], en_words: ['herpes'], rows: [0]}, {id: 'migraine', fi: 'Migreenilääkkeet', en: 'Migraine medicines', fi_words: ['migreeni'], en_words: ['migraine'], rows: [1]}], ...more});
+const gated = () => { let open; const gate = new Promise(resolve => { open = resolve; }); return {gate, open}; };
+
+for (const [lang, text] of Object.entries(WORD_STATES)) {
+  test(`${lang}: while the everyday words load, the shortage list says so and never that nothing was found`, async () => {
+    for (const filter of FILTERS) {
+      const {gate, open} = gated(), page = await listFor(`?q=${text.word}${filter}`, {lang, gate});
+      assert.equal(page.count, text.loading, filter);
+      assert.equal(page.list, '', filter);
+      open();
+      const read = await page.shown();
+      assert.equal(read.count, filter === '&impact=no_alternative' ? text.title.replace(text.one, text.medicines) : text.title, filter);
+      assert.deepEqual(read.vnrs, ['300004'], filter);
+    }
+  });
+
+  // The packages found without the words, and with them.
+  for (const [query, down, read] of [['Panadol', [], []], ['036935', [], []], ['N02CC99', [], []], ['migreeni', [], ['500003', '500004']], ['herpes', ['500001'], ['500002']]]) {
+    test(`${lang}: "${query}" without the everyday words says what was found by name, and that search by illness does not work now`, async () => {
+      for (const words of [null, SEARCH_WORDS({generated_at: '2026-12-22T06:00:00Z'}), SEARCH_WORDS({v: 1})]) {
+        const page = await listFor(`?q=${query}`, {lang, words, list: SEARCHES});
+        assert.equal(page.count, down.length ? `${text.one}. ${text.beside}` : text.none);
+        assert.deepEqual(page.vnrs, down);
+        if (!down.length) assert.equal(page.list, text.safety);
+        else assert.ok(!page.list.includes(text.safety));
+      }
+      const page = await listFor(`?q=${query}`, {lang, words: SEARCH_WORDS(), list: SEARCHES});
+      assert.deepEqual(page.vnrs, read);
+      assert.ok(!page.count.includes(text.beside), page.count);
+      if (!read.length) assert.match(page.count, /^0 /);
+    });
+  }
+
+  test(`${lang}: when the everyday words fail or are of another build, a filter does not change what the shortage list says of a word`, async () => {
+    for (const [why, words] of Object.entries(BAD_WORDS)) for (const filter of FILTERS) {
+      const page = await listFor(`?q=${text.word}${filter}`, {lang, words});
+      assert.equal(page.count, text.none, why + filter);
+      // Nothing is hidden by the filter, so no button offers to clear it.
+      assert.equal(page.list, text.safety, why + filter);
+    }
+  });
+
+  test(`${lang}: a name finds its packages while the everyday words load and when they fail, now and earlier on the list`, async () => {
+    const {gate} = gated(), states = [['loading', {gate}, text.loading, text.one], ...Object.entries(BAD_WORDS).map(([why, words]) => [why, {words}, text.none, `${text.one}. ${text.beside}`])];
+    for (const [why, state, note, count] of states) {
+      const now = await listFor('?q=burana', {lang, ...state});
+      assert.deepEqual(now.vnrs, ['300002'], why);
+      assert.equal(now.count, count, why);
+      const grouped = await listFor('?q=voxra&impact=no_alternative', {lang, ...state});
+      assert.deepEqual(grouped.vnrs, ['300004'], why);
+      assert.equal(grouped.count, count.replace(text.one, text.medicines), why);
+      // The letters of a word can be in the name of an earlier package too ("pain", Piperacillin), so its own row says that it is not on the list, and no headline says it of the search.
+      const earlier = await listFor('?q=goneby', {lang, removed: EARLIER, ...state});
+      assert.match(earlier.list, /<a href="medicine\.html\?vnr=400001">Goneby<\/a>/, why);
+      assert.ok(earlier.list.includes(`<span>${text.status}</span>`), why);
+      assert.equal(earlier.count, note, why);
+    }
+  });
+
+  test(`${lang}: without the everyday words, a name that the filters hide is told to be on the list without them`, async () => {
+    for (const [why, words] of Object.entries(BAD_WORDS)) {
+      const page = await listFor('?q=burana&status=soon', {lang, words});
+      assert.equal(page.count, text.filtered, why);
+      assert.ok(page.list.includes(`${text.hidden} <button type="button" class="btn-quiet" id="clear-inline">${text.clear}</button>`), why + page.list);
+      assert.ok(!page.list.includes(text.safety), why);
+      assert.doesNotMatch(page.list, NO_ANSWER, why);
+    }
+  });
+
+  test(`${lang}: without the everyday words, the state of the earlier captures is told beside the note`, async () => {
+    for (const [removed, note] of [[new Promise(() => {}), text.past[0]], [null, text.past[1]]]) {
+      const page = await listFor(`?q=${text.word}`, {lang, words: null, removed});
+      assert.equal(page.count, text.none);
+      assert.ok(page.list.startsWith(text.safety) && page.list.includes(note), page.list);
+      assert.doesNotMatch(page.list, NO_ANSWER);
+    }
+  });
+
+  test(`${lang}: after a failure the next search asks for the everyday words again`, async () => {
+    const page = await listFor(`?q=${text.word}`, {lang, words: null});
+    assert.equal(page.count, text.none);
+    const {gate, open} = gated();
+    page.files['words.json'] = gate.then(() => LIST_WORDS());
+    // The note stays until the words are read: with a file that keeps failing, the message would change at every letter.
+    assert.equal((await page.type(text.word)).count, text.none);
+    open();
+    const again = await page.shown();
+    assert.equal(again.count, text.title);
+    assert.deepEqual(again.vnrs, ['300004']);
+    assert.equal(again.requests.filter(x => x === 'words.json').length, 2);
+  });
+
+  test(`${lang}: with the everyday words read, a search that finds nothing says so as before`, async () => {
+    const page = await listFor('?q=zzzzzz', {lang});
+    assert.match(page.list, NO_ANSWER);
+    assert.match(page.count, /^0 /);
+  });
+}
+
+test('the note of a failure comes above the packages that a name found without drawing them again, so an opened row stays open', async () => {
+  for (const [words, count] of [[null, '1 package. Search by illness does not work now.'], [LIST_WORDS(), '1 package']]) {
+    const {gate, open} = gated(), page = await listFor('?q=burana', {gate, words});
+    assert.equal(page.count, '1 package');
+    page.get('list').innerHTML += '<!-- opened by the visitor -->';
+    open();
+    const after = await page.shown();
+    assert.match(after.list, /opened by the visitor/);
+    assert.equal(after.count, count);
   }
 });

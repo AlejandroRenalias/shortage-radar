@@ -45,12 +45,13 @@ function loadPast() {
   loadRemoved().then(d => { past = sameBuild(listBuild, d) ? {state: 'ready', rows: d.events || []} : {state: 'mixed', rows: []}; draw(); }).catch(() => { past = {state: 'error', rows: []}; draw(); });
 }
 // The everyday words load with the first search. A word like "ADHD" then finds the packages of its medicines, beside those that have the word in their own data. Without the file, or
-// with one of another build, the search reads the packages only.
+// with one of another build, the search reads the packages only, and says so.
 let words = null, wordsState = 'idle';   // 'idle', 'loading', 'ready' or 'failed'
+let wordsFailed = false;   // whether they failed once: the page then says so until they are read, and not "loading" again at every letter of the next search
 function loadWords() {
   if (wordsState === 'loading' || wordsState === 'ready') return;
   wordsState = 'loading';
-  fetchJson('words.json').then(d => { if (!wordValid(d) || !sameBuild(listBuild, d)) throw Error('words.json'); words = d; wordsState = 'ready'; draw(); }).catch(() => { wordsState = 'failed'; });
+  fetchJson('words.json').then(d => { if (!wordValid(d) || !sameBuild(listBuild, d)) throw Error('words.json'); words = d; wordsState = 'ready'; }).catch(() => { wordsState = 'failed'; wordsFailed = true; }).then(draw);
 }
 const inWords = (e, groups) => groups.some(g => wordHas(g, words, e));
 // The packages of the medicines behind the word, and those with a word in their name that begins with it ("flu", Fluoxetine). The letters inside other words ("ms", Remsima) say nothing here.
@@ -98,6 +99,7 @@ function drawSizeFilter() {
     if (value === (filters.size || '')) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
   });
 }
+let listHtml = null;   // what the list shows: the same list is not drawn again, so a row that is open stays open when only the line above it changes
 function draw() {
   // Nothing is answered before current.json is here: a miss now could be a package that is still loading.
   if (!loaded) return;
@@ -110,21 +112,29 @@ function draw() {
   if (filters.q && wordsState === 'idle') loadWords();
   const groups = filters.q ? wordGroups(filters.q, words) : [];
   const found = sortPackages(filterPackages(wordRowsOf(rows, groups), groups.length ? {...filters, q: ''} : filters, now), filters.sort, now);
-  const fallback = !found.length && Boolean(filters.q) && !activeFilters();
+  // Before the everyday words are read, a search that finds no package by name has no answer yet: the text can be a word like "migraine", with packages on the list.
+  // The count line then says that they are loading. When they failed it says that beside the count, or what was not found, also above earlier packages with the letters of the word in their names.
+  const missed = Boolean(filters.q) && !found.length, waiting = missed && !words && !wordsFailed, down = Boolean(filters.q) && !words && wordsFailed;
+  const fallback = missed && !activeFilters();
   if (fallback) loadPast();
   const earlier = fallback && past.state === 'ready' ? pastMatches(past.rows, filters.q) : [];
   const items = earlier.length ? earlier : grouped ? groupByMedicine(found, language, filters.sort, now) : found;
   const root = document.documentElement.dataset;
   if (filters.q) root.searching = 'true'; else delete root.searching;
-  $('result-count').textContent = earlier.length ? t.pastCount(earlier.length) : grouped ? (groups.length ? `${groups.map(groupTitle).join(', ')}: ` : '') + t.critCount(found.length, items.length) : countText(found, groups);
-  $('list').className = grouped && !earlier.length ? 'crit-list' : 'pkg-list';
-  const status = fallback && past.state === 'loading' ? `<p class="state" role="status">${esc(t.pastLoading)}</p>` : fallback && (past.state === 'error' || past.state === 'mixed') ? `<p class="state">${esc(past.state === 'mixed' ? t.mixedBuild : t.pastError)}</p>` : '';
   // With a filter on, the search may match packages the filter hides: say so and offer to clear the filters, keeping the query.
   const limited = Boolean(filters.q) && activeFilters() > 0;
-  const none = limited ? `<p class="state">${esc(t.emptyFilteredSearch)} <button type="button" class="btn-quiet" id="clear-inline">${esc(t.clearFilters)}</button></p>`
+  // Without the words, a filter that hides packages found by name is told with their number (an older i18n.js has none of these texts).
+  const hidden = down && missed && limited ? filterPackages(rows, {q: filters.q}, now).length : 0;
+  const counted = earlier.length ? t.pastCount(earlier.length) : grouped ? (groups.length ? `${groups.map(groupTitle).join(', ')}: ` : '') + t.critCount(found.length, items.length) : countText(found, groups);
+  $('result-count').textContent = waiting ? t.ptLoading : !down ? counted : !missed ? [counted, t.wordsDown].filter(Boolean).join('. ') : hidden || !t.noNameOnList ? t.ptWordsDown : `${t.noNameOnList} ${t.wordsDown}`;
+  $('list').className = grouped && !earlier.length ? 'crit-list' : 'pkg-list';
+  const status = fallback && past.state === 'loading' ? `<p class="state" role="status">${esc(t.pastLoading)}</p>` : fallback && (past.state === 'error' || past.state === 'mixed') ? `<p class="state">${esc(past.state === 'mixed' ? t.mixedBuild : t.pastError)}</p>` : '';
+  const clearButton = limited ? ` <button type="button" class="btn-quiet" id="clear-inline">${esc(t.clearFilters)}</button>` : '';
+  const none = waiting ? '' : hidden ? `<p class="state">${t.withoutFilters ? esc(t.withoutFilters(hidden)) : ''}${clearButton}</p>` : down ? (t.noNameNote ? `<p class="state">${esc(t.noNameNote)}</p>` : '') + status : limited ? `<p class="state">${esc(t.emptyFilteredSearch)}${clearButton}</p>`
     : `<p class="state">${esc(filters.q ? t.empty : t.emptyFiltered)}</p>` + status;
-  $('list').innerHTML = careNote(groups) + (earlier.length ? `<p class="state past-note">${esc(t.pastNote)}</p><p class="state past-note">${esc(t.mdLeftNote)}</p>` + earlier.slice(0, visible).map(e => pastRow(e, 2)).join('')
+  const html = careNote(groups) + (earlier.length ? `<p class="state past-note">${esc(t.pastNote)}</p><p class="state past-note">${esc(t.mdLeftNote)}</p>` + earlier.slice(0, visible).map(e => pastRow(e, 2)).join('')
     : !items.length ? none : grouped ? items.slice(0, visible).map(x => critRow(x, now)).join('') : listTable(items.slice(0, visible), now, filters.sort ? null : statusTotals(items, now), true, sizes));
+  if (html !== listHtml) $('list').innerHTML = listHtml = html;
   $('more').hidden = visible >= items.length;
   $('more').parentElement.hidden = items.length <= PAGE_SIZE;
   $('more-count').textContent = items.length > PAGE_SIZE ? t.moreCount(Math.min(visible, items.length), items.length) : '';
