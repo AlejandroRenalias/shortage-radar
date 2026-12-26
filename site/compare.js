@@ -104,8 +104,8 @@ function cmSays(a, b, c) {
     else if (b.split === CM_SWALLOW) say('split', t.cmSwallowNew);
     else say('split', c.split === 'different' ? t.cmSplitDiffers : t.cmSplitHalfOld, c.split === 'half');
   }
-  // Two names of the ingredient come last: only when nothing else differs are they the heading.
-  if (c.ingredient === 'written' && !says.length && !later.length) say('ingredient', t.cmWrittenTitle);
+  // Two names of the ingredient are surely two names: behind another sure difference they need no words here (cmWritten has them), and before what is not known they are the heading.
+  if (c.ingredient === 'written' && !says.length) say('ingredient', t.cmWrittenTitle);
   return [...says, ...later];
 }
 
@@ -121,7 +121,7 @@ function cmIngredientHtml(x, full) {
 }
 function cmSplitHtml(x, differs) {
   const t = copy[language], small = more => more ? ` <small>${esc(more)}</small>` : '';
-  if (!cmTablet(x)) return esc(!cmNever(x) ? t.cmNoTablet : x.split === CM_NOT ? t.cmNotCrush : t.cmNot) + small(cmSome(x) && t.cmSomeNot);
+  if (!cmTablet(x)) return esc(!cmNever(x) ? formKey(x.form) ? t.cmNoTablet : t.cmUnknown : x.split === CM_NOT ? t.cmNotCrush : t.cmNot) + small(cmSome(x) && t.cmSomeNot);
   return (differs ? cmPill(x.split) : '') + esc([t.cmUnknown, t.cmCan, t.cmSwallow, t.cmNot, t.cmNot, t.cmNot, t.cmUnknown][x.split]) + small({[CM_NOT]: t.cmNorCrush, [CM_NOT_LINE]: t.cmDespiteLine, [CM_SOME_NOT]: t.cmSomeNot}[x.split]);
 }
 function cmRow(key, label, state, cells, band = !cmPlain(state)) {
@@ -138,7 +138,7 @@ function cmTable(a, b, c, first) {
     split: c.split ? cmRow('split', t.cmSplit, c.split, both.map(x => cmSplitHtml(x, !cmPlain(c.split)))) : ''};
   const ingredient = band => cmRow('ingredient', t.cmIngredient, c.ingredient, both.map(x => cmIngredientHtml(x, full)), band);
   // One medicine with two names of its substance: the names are not what the visitor has to act on, and a dark band at the top looks like another medicine. So they stand last and plain,
-  // and the first dark band is the row of the heading (what is not known goes under it). When the names are all that differs, they are the heading and the band.
+  // and the first dark band is the row of the heading (what is not known goes under it). When nothing else surely differs, the names are the heading and the first band.
   const last = c.ingredient === 'written' && first !== 'ingredient', keys = ['strength', 'form', 'split'], at = keys.indexOf(first);
   const under = last ? keys.filter((key, i) => i < at && ['half', 'unsure'].includes(c[key])) : [], order = keys.flatMap(key => under.includes(key) ? [] : key === first ? [key, ...under] : [key]);
   const body = order.map(key => rows[key]).join('');

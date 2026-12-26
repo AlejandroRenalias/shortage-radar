@@ -48,6 +48,9 @@ const ROWS = [
   ['N02BA51', 'Combo Three', 1, '10 mg', CAN, 5, [['One', 'Two', 'Menthol']], ['#mg', [10]]],
   ['J01CA04', 'Amoxi Tablet', 1, '500 mg', CAN, 3, [['Amoxicillin trihydrate']], ['#mg', [500]]],
   ['J01CA04', 'Amoxi Some', 1, '500 mg', SOME, 3, [['Amoxicillin trihydrate']], ['#mg', [500]]],
+  ['C10AA05', 'Atorva Bare', 0, '', 0, 0, [['Atorvastatin calcium trihydrate']], null],
+  ['C10AA05', 'Atorva Formless', 5, '20 mg', 0, 0, [['Atorvastatin calcium trihydrate']], ['#mg', [20]]],
+  ['C10AA05', 'Atorva Some', 0, '20 mg', SOME, 0, [['Atorvastatin calcium trihydrate']], ['#mg', [20]]],
   ['X01XX01', 'Torn', 1, '10 mg', CAN, -1, [['One'], ['Two']], ['#mg', [10]]],
 ];
 const PAGES = {C10AA05: ['atorvastatiini', 'atorvastatin'], B01AA03: ['varfariini', 'warfarin'], A10BD07: ['metformiini ja sitagliptiini', 'metformin and sitagliptin'], J01CA04: ['amoksisilliini', 'amoxicillin'], C09AA04: ['perindopriili', 'perindopril'], N02BA51: ['yksi ja kaksi', 'one and two'], X01XX01: ['repeytynyt', 'torn']};
@@ -444,6 +447,9 @@ test('the built data: every pair that is written in two ways names a difference,
       const c = cmCompare(a, b); if (c.ingredient !== 'written') continue;
       const says = cmSays(a, b, c), {title, html} = cmResult(a, b), rows = [...html.matchAll(/class="cm-row( cm-band)?" data-row="(\\w+)"/g)], first = rows.find(r => r[1]); pairs++;
       const only = says[0].row === 'ingredient'; alone += only;
+      // The names stand behind only a difference that is sure.
+      const sure = Object.entries(c).some(([k, v]) => k !== 'ingredient' && v && !['same', 'unknown', 'apart', 'half', 'unsure'].includes(v)) || says.some(s => s.row === 'split' && ![copy.en.cmSplitHalfNew, copy.en.cmSplitHalfOld, copy.en.cmSplitHalfOther].includes(s.text));
+      if (only === sure) bad.push('order ' + cmId(a) + ' > ' + cmId(b));
       const fits = first && first[2] === says[0].row && title === says[0].text && rows[only ? 0 : rows.length - 1][2] === 'ingredient' && Boolean(rows.find(r => r[2] === 'ingredient')[1]) === only;
       if (!fits || ['stronger', 'weaker'].includes(c.strength) || html.split(copy[language].cmWritten).length !== 2 || html.includes(copy[language].cmNoDiff)) bad.push(cmId(a) + ' > ' + cmId(b));
     }
@@ -500,4 +506,19 @@ test('the title of the browser tab says what the page shows', async () => {
   assert.equal(tab(), page.t.title_compare);
   await page.tap({side: 'new', pick: FORTE}); await page.say('fi');
   assert.equal(tab(), 'Uusi tabletti on vahvempi: Marevan, Marevan Forte | Saatavuustutka');
+});
+
+test('two names of the ingredient are a sure difference: they are the heading and the first dark band before what is not known', async () => {
+  for (const [lang, title] of [['en', 'The name of the active ingredient is different'], ['fi', 'Vaikuttavan aineen nimi on eri']]) {
+    // [the new box, what is not known: its rows keep their dark bands and their sentences, after the names]
+    for (const [box, unknown, says] of [[id('Atorva Bare', ''), ['strength', 'split'], ['cmStrengthHalf', 'cmSplitHalfNew']], [id('Atorva Formless', '20 mg'), ['form'], ['cmFormHalf']], [id('Atorva Some', '20 mg'), ['split'], ['cmSplitHalfNew', 'cmSomeNot']]]) {
+      const x = await both(ATORVA, box, lang), t = x.page.t;
+      assert.equal(x.title, title, box);
+      assert.deepEqual(bands(x.html), ['ingredient', ...unknown], box); assert.equal(order(x.html)[0], 'ingredient');
+      for (const key of says) assert.ok(x.words.includes(t[key]), box + key);
+      assert.ok(x.words.includes(t.cmWritten) && !x.words.includes(t.cmNoDiff));
+      // A box whose form is not known is not called "not a tablet".
+      if (unknown[0] === 'form') assert.equal(x.rows.split.new, t.cmUnknown);
+    }
+  }
 });
