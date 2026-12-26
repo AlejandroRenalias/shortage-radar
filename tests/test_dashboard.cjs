@@ -1416,6 +1416,20 @@ test('the shortage list has the warning about belly pain above the packages for 
   for (const search of ['?q=other', '?q=buranagel', '']) assert.doesNotMatch((await listPage(search, {words})).list, /belly pain/);
 });
 
+test('the shortage list answers an emergency with 112 and no package, and stomach pain with a line above the usual answer', async () => {
+  const words = {v:2, not_names:[], medicines:[['M02AA13', 'ibuprofeeni', 'Ibuprofen', '', 0, 1, 1]], groups:[{id:'other', fi:'Muut', en:'Other medicines', fi_words:['muu'], en_words:['other'], rows:[0]}]};
+  for (const [q, lang, start] of [['chest pain', 'en', 'Call 112 now'], ['strok', 'en', 'Call 112 now'], ['rintakipu', 'fi', 'Soita heti 112'], ['aivohalvaus&impact=no_alternative', 'fi', 'Soita heti 112']]) {
+    const page = await listPage(`?q=${q}`, {words, lang});
+    assert.ok(page.list.startsWith(`<p class="care-note"><b>${start}`), q);
+    assert.doesNotMatch(page.list, /Buranagel|class="state"/, q);
+    assert.ok(page.count.startsWith(start), q);
+    assert.equal(page.root.dataset.urgent, 'true', q);
+  }
+  const pain = await listPage('?q=vatsakipu', {words, lang:'fi'});
+  assert.match(pain.list, /^<p class="care-note">Voimakas tai äkillinen kipu\?.*class="state"/);
+  assert.doesNotMatch((await listPage('?q=buranagel', {words})).list, /112/);
+});
+
 test('a past package shows when it was last seen in a capture, never as supply returned, and links to its archived page', () => {
   setLanguage(context, 'en');
   const elvanse = context.pastRow(REMOVED[0]);

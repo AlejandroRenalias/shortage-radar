@@ -51,6 +51,18 @@ const wordAlone = (text, doc) => Boolean(doc) && (index => [wordKey(text), wordK
 const groupTitle = g => language === 'fi' ? g.fi : g.en;
 // What must be read before the list. The package leaflet of Toilax says not to use it with sudden, strong or undefined belly pain (not every laxative has this in its leaflet), and "kova vatsa" (a hard belly) can be more than constipation.
 const careNote = groups => groups.some(g => g.id === 'constipation') ? `<p class="care-note">${esc(copy[language].bellyPain)}</p>` : '';
+// Words of an emergency, as wordKey writes them, anywhere in the typed text ("medicine for chest pain"). They stand here and not in words.json, so that the message needs no file that is still on its way
+// or failed. 'call': 112 is the whole answer. 'pain': a line above the usual answer. "Rasitusrintakipu" (angina pectoris) is a group of its own.
+const URGENT = [
+  ['call', /\b(?:chest ?pains?|pains? in (?:my |the )?chest|chest (?:hurts|is hurting)|heart ?attacks?|strokes?)\b|(?<!rasitus )\brinta ?ki[pv]u|\bki[pv]u[a-z]* rinnassa\b|\brintaan (?:sattuu|koskee)\b|\bsydan ?(?:kohtau|infarkt)|\binfarkt|\baivo ?(?:infarkt|halvau|verenvuo|verenkiertohairio)/,
+    ['chest pain', 'heart attack', 'stroke', 'rintakipu', 'sydankohtaus', 'sydaninfarkti', 'aivoinfarkti', 'aivohalvaus']],
+  ['pain', /\b(?:stomach|belly|tummy|abdominal) ?(?:aches?|pains?|cramps?|hurts)\b|\bpains? in (?:my |the )?(?:stomach|belly|tummy|abdomen)\b|\b(?:ala|yla)?(?:vatsa|maha) ?(?:ki[pv]u|sar[ky]|kramp|kouristu|(?:on )?kipea)|\b(?:vatsaan|mahaan) (?:sattuu|koskee)\b/,
+    ['stomach ache', 'stomach pain', 'belly pain', 'vatsakipu', 'mahakipu']]];
+const urgentOf = text => (URGENT.find(([, words]) => words.test(wordKey(text))) || [''])[0];
+// The same with one typing mistake after the first letter ("strok"), for a text that has no answer of its own.
+const nearUrgent = text => { const q = wordKey(text); return urgentOf(text) || (q.length < 5 ? '' : (URGENT.find(([, , words]) => words.some(k => k[0] === q[0] && editDistance(q, k, 1) === 1)) || [''])[0]); };
+const urgentMarkup = () => (t => `<p class="care-note"><b>${esc(t.urgentCall)}</b> ${esc(t.urgentLimit)}</p><p class="urgent-name">${esc(t.urgentName)}</p>`)(copy[language]);
+const painMarkup = () => `<p class="care-note">${esc(copy[language].urgentPain)}</p>`;
 // Whether a listed package is one of the medicines of a group. `names` limits a code with several uses to some of its products, written as a name, a name and strength (and form), or a
 // strength alone; a product ends at a space, so "Xeljanz 1 mg" is not "Xeljanz 1 mg/ml". The same rule as of_product in scripts/word_groups.py.
 // `waiting` has the numbers of the packages that are left out because nobody has checked what they are approved for.

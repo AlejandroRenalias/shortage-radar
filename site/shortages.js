@@ -118,7 +118,7 @@ function draw() {
   const fallback = missed && !activeFilters();
   if (fallback) loadPast();
   const earlier = fallback && past.state === 'ready' ? pastMatches(past.rows, filters.q) : [];
-  const items = earlier.length ? earlier : grouped ? groupByMedicine(found, language, filters.sort, now) : found;
+  let items = earlier.length ? earlier : grouped ? groupByMedicine(found, language, filters.sort, now) : found;
   const root = document.documentElement.dataset;
   if (filters.q) root.searching = 'true'; else delete root.searching;
   // With a filter on, the search may match packages the filter hides: say so and offer to clear the filters, keeping the query.
@@ -132,7 +132,13 @@ function draw() {
   const clearButton = limited ? ` <button type="button" class="btn-quiet" id="clear-inline">${esc(t.clearFilters)}</button>` : '';
   const none = waiting ? '' : hidden ? `<p class="state">${t.withoutFilters ? esc(t.withoutFilters(hidden)) : ''}${clearButton}</p>` : down ? (t.noNameNote ? `<p class="state">${esc(t.noNameNote)}</p>` : '') + status : limited ? `<p class="state">${esc(t.emptyFilteredSearch)}${clearButton}</p>`
     : `<p class="state">${esc(filters.q ? t.empty : t.emptyFiltered)}</p>` + status;
-  const html = careNote(groups) + (earlier.length ? `<p class="state past-note">${esc(t.pastNote)}</p><p class="state past-note">${esc(t.mdLeftNote)}</p>` + earlier.slice(0, visible).map(e => pastRow(e, 2)).join('')
+  // An emergency is the whole answer. With one typing mistake it is one only when no package, listed or earlier, has the word.
+  const alarm = !filters.q ? '' : urgentOf(filters.q) || (missed && !waiting && !groups.length && !earlier.length && !(limited && filterPackages(rows, {q: filters.q}, now).length) ? nearUrgent(filters.q) : ''), call = alarm === 'call';
+  if (call) { items = []; root.urgent = 'true'; } else delete root.urgent;
+  // The line with the count is the one that a screen reader reads out: it says the message there, and the list shows it.
+  if (call) $('result-count').textContent = t.urgentCall;
+  $('result-count').className = call ? 'sr-only' : '';
+  const html = call ? urgentMarkup() : (alarm ? painMarkup() : '') + careNote(groups) + (earlier.length ? `<p class="state past-note">${esc(t.pastNote)}</p><p class="state past-note">${esc(t.mdLeftNote)}</p>` + earlier.slice(0, visible).map(e => pastRow(e, 2)).join('')
     : !items.length ? none : grouped ? items.slice(0, visible).map(x => critRow(x, now)).join('') : listTable(items.slice(0, visible), now, filters.sort ? null : statusTotals(items, now), true, sizes));
   if (html !== listHtml) $('list').innerHTML = listHtml = html;
   $('more').hidden = visible >= items.length;
