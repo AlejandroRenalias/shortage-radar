@@ -51,6 +51,8 @@ const ROWS = [
   ['C10AA05', 'Atorva Bare', 0, '', 0, 0, [['Atorvastatin calcium trihydrate']], null],
   ['C10AA05', 'Atorva Formless', 5, '20 mg', 0, 0, [['Atorvastatin calcium trihydrate']], ['#mg', [20]]],
   ['C10AA05', 'Atorva Some', 0, '20 mg', SOME, 0, [['Atorvastatin calcium trihydrate']], ['#mg', [20]]],
+  ['C10AA05', 'Atorva Mixed', 0, '20 mg', SOME, 0, [['Atorvastatin calcium trihydrate'], ['Atorvastatin calcium']], ['#mg', [20]]],
+  ['C10AA05', 'Atorva Mixed', 0, '40 mg', CAN, 0, [['Atorvastatin calcium trihydrate'], ['Atorvastatin calcium']], ['#mg', [40]]],
   ['X01XX01', 'Torn', 1, '10 mg', CAN, -1, [['One'], ['Two']], ['#mg', [10]]],
 ];
 const PAGES = {C10AA05: ['atorvastatiini', 'atorvastatin'], B01AA03: ['varfariini', 'warfarin'], A10BD07: ['metformiini ja sitagliptiini', 'metformin and sitagliptin'], J01CA04: ['amoksisilliini', 'amoxicillin'], C09AA04: ['perindopriili', 'perindopril'], N02BA51: ['yksi ja kaksi', 'one and two'], X01XX01: ['repeytynyt', 'torn']};
@@ -445,6 +447,7 @@ test('the built data: every pair that is written in two ways names a difference,
     for (const x of cmRows) if (x.medicine >= 0) (groups[x.medicine] ||= []).push(x);
     for (const g of Object.values(groups)) for (const a of g) for (const b of g) {
       const c = cmCompare(a, b); if (c.ingredient !== 'written') continue;
+      if (a.substances.some(x => b.substances.some(y => [...x].sort().join() === [...y].sort().join()))) bad.push('shared name ' + cmId(a) + ' > ' + cmId(b));
       const says = cmSays(a, b, c), {title, html} = cmResult(a, b), rows = [...html.matchAll(/class="cm-row( cm-band)?" data-row="(\\w+)"/g)], first = rows.find(r => r[1]); pairs++;
       const only = says[0].row === 'ingredient'; alone += only;
       // The names stand behind only a difference that is sure.
@@ -511,7 +514,7 @@ test('the title of the browser tab says what the page shows', async () => {
 test('two names of the ingredient are a sure difference: they are the heading and the first dark band before what is not known', async () => {
   for (const [lang, title] of [['en', 'The name of the active ingredient is different'], ['fi', 'Vaikuttavan aineen nimi on eri']]) {
     // [the new box, what is not known: its rows keep their dark bands and their sentences, after the names]
-    for (const [box, unknown, says] of [[id('Atorva Bare', ''), ['strength', 'split'], ['cmStrengthHalf', 'cmSplitHalfNew']], [id('Atorva Formless', '20 mg'), ['form'], ['cmFormHalf']], [id('Atorva Some', '20 mg'), ['split'], ['cmSplitHalfNew', 'cmSomeNot']]]) {
+    for (const [box, unknown, says] of [[id('Atorva Bare', ''), ['strength', 'split'], ['cmStrengthHalf', 'cmSplitHalfNew']], [id('Atorva Formless', '20 mg'), ['form', 'split'], ['cmFormHalf', 'cmSplitHalfOther']], [id('Atorva Some', '20 mg'), ['split'], ['cmSplitHalfNew', 'cmSomeNot']]]) {
       const x = await both(ATORVA, box, lang), t = x.page.t;
       assert.equal(x.title, title, box);
       assert.deepEqual(bands(x.html), ['ingredient', ...unknown], box); assert.equal(order(x.html)[0], 'ingredient');
@@ -521,4 +524,24 @@ test('two names of the ingredient are a sure difference: they are the heading an
       if (unknown[0] === 'form') assert.equal(x.rows.split.new, t.cmUnknown);
     }
   }
+});
+
+test('a box with several names of its ingredient, one of them also of the other box: it is not known if the names differ', async () => {
+  const mixed = id('Atorva Mixed', '20 mg'), more = id('Atorva Mixed', '40 mg');
+  for (const lang of ['en', 'fi']) {
+    // [the pair, the heading, the dark bands from the top]
+    for (const [a, b, title, rows] of [[ATORVA, mixed, 'cmSplitHalfNew', ['split', 'ingredient']], [ATORVA, more, 'cmStrengthWritten', ['strength', 'ingredient']], [mixed, mixed, 'cmIngredientHalf', ['ingredient']]]) {
+      const x = await both(a, b, lang), t = x.page.t;
+      assert.equal(x.title, t[title], a + b);
+      assert.deepEqual(bands(x.html), rows, a + b);
+      assert.ok(!x.words.includes(t.cmWritten) && !x.words.includes(t.cmWrittenTitle) && (x.title + x.words).includes(t.cmIngredientHalf), a + b);
+    }
+  }
+});
+
+test('a tablet of a form without a kind is never called "not a tablet"', async () => {
+  const data = files();
+  data['boxes.json'].forms[1] = ['dispergoituvat tabletit annostelulaitteeseen', 'Dispersible tablets for dose dispenser'];
+  const page = await open({data, at: hash('B01AA03|Marevan|3 mg|dispergoituvat tabletit annostelulaitteeseen', FORTE)});
+  assert.ok(!text(page.html()).includes(page.t.cmNoTablet));
 });
