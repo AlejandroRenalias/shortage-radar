@@ -61,7 +61,7 @@ runpy.run_path('scripts/build.py', run_name='__main__')
 
 
 # The files in data/ that are written by hand and belong to the code that reads them; every other file there is the data of the day.
-OWN = ('data/published_pages.txt', 'data/word-groups.json')
+OWN = ('data/published_pages.txt', 'data/word-groups.json', 'data/word-groups-known.json')
 
 
 def files_of(checkout, *paths):

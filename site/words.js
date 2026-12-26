@@ -53,8 +53,9 @@ const groupTitle = g => language === 'fi' ? g.fi : g.en;
 const careNote = groups => groups.some(g => g.id === 'constipation') ? `<p class="care-note">${esc(copy[language].bellyPain)}</p>` : '';
 // Whether a listed package is one of the medicines of a group. `names` limits a code with several uses to some of its products, written as a name, a name and strength (and form), or a
 // strength alone; a product ends at a space, so "Xeljanz 1 mg" is not "Xeljanz 1 mg/ml". The same rule as of_product in scripts/word_groups.py.
+// `waiting` has the numbers of the packages that are left out because nobody has checked what they are approved for.
 const productOf = e => `${e.name || ''} ${e.strength || ''}`.replace(/\s+/g, ' ').trim();
 function wordHas(g, doc, e) {
   const label = `${productOf(e)} `, among = products => products.some(x => `${label}${e.form || ''} `.startsWith(`${x} `) || (/^\d/.test(x) && label.endsWith(` ${x} `) && !/[+/] $/.test(label.slice(0, -x.length - 1))));
-  return g.rows.some(i => { const [only, without] = (doc.names || {})[i] || [[], []]; return doc.medicines[i][0] === e.atc && (!only.length || among(only)) && !among(without); });
+  return g.rows.some(i => { const [only, without, waiting = []] = (doc.names || {})[i] || [[], []]; return doc.medicines[i][0] === e.atc && !waiting.includes(e.NordicArticleNumber) && !waiting.includes(e.current_vnr) && (!only.length || among(only)) && !among(without); });
 }

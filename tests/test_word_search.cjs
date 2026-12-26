@@ -556,6 +556,9 @@ test('the shortage list finds as many packages of each medicine as the built fil
   const has = (e, names) => { env.e = e; env.names = names; return vm.runInContext("wordHas({rows: [0]}, {medicines: [['A']], names: {0: names}}, e)", env); };
   const xeljanz = {atc: 'A', name: 'Xeljanz', strength: '1  mg/ml'};
   assert.deepEqual([[['Xeljanz 1 mg/ml'], []], [['Xeljanz 1 mg'], []], [['Xeljanz'], []], [['Xel'], []], [[], ['Xeljanz 1 mg/ml']], [[], ['Xeljanz 1 mg']]].map(names => has(xeljanz, names)), [true, false, true, false, false, true]);
+  // A package that waits for a check is left out by its number, however its strength is written, and also when it is on the list under an earlier number.
+  const clexane = {atc: 'A', name: 'Newparin', strength: '2 000 IU (20 mg) / 0.2 ml', NordicArticleNumber: '000001'};
+  assert.deepEqual([[[], [], ['000001']], [[], [], ['000002']], [[], [], ['000003']]].map(names => has({...clexane, current_vnr: '000002'}, names)), [false, false, true]);
   // A strength alone stands for every product with it.
   const xarelto = {atc: 'A', name: 'Xarelto', strength: '10 mg'};
   assert.deepEqual([[['10 mg'], []], [['0 mg'], []], [['15 mg', '20 mg'], []], [['10 mg/ml'], []], [[], ['10 mg']]].map(names => has(xarelto, names)), [true, false, false, false, false]);
