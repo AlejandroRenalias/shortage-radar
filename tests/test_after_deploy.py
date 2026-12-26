@@ -179,12 +179,13 @@ class Late(Host):
     """The new site. An asset whose name begins with a word of `late` gives 404 as text/html for `seconds` after the first page request.
     With `kept`, the browser keeps that answer for ten minutes at the same address."""
     late, seconds, kept, first = (), 0, False, None
-    held, hold = (), 0   # assets that come after `hold` seconds, without an error
+    held, hold = (), 0   # assets that come after `hold` seconds, without an error of their own; a new try comes at once
+    rest = 0   # the last part of the HTML of a page comes after this many seconds
 
     def do_GET(self):
         url, now = urlsplit(self.path), time.monotonic()
         name = url.path.rsplit('/', 1)[-1]
-        if '/assets/' in url.path and name.split('.')[0] in self.held:
+        if '/assets/' in url.path and name.split('.')[0] in self.held and not url.query:
             time.sleep(self.hold)
         if '/assets/' not in url.path and url.path.endswith(('.html', '/')) and Late.first is None:
             Late.first = now
@@ -196,6 +197,17 @@ class Late(Host):
             super().end_headers() if self.kept else (self.send_header('Cache-Control', 'no-store'), SimpleHTTPRequestHandler.end_headers(self))
             self.wfile.write(body)
             return
+        if self.rest and url.path.endswith('.html'):
+            body = (self.html / name).read_bytes()
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/html; charset=utf-8')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body[:-20])
+            self.wfile.flush()
+            time.sleep(self.rest)
+            self.wfile.write(body[-20:])
+            return
         super().do_GET()
 
 
@@ -206,8 +218,8 @@ def late(sites):
     server = ThreadingHTTPServer(('127.0.0.1', 0), Late)
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
-    def run(names, seconds, kept=False, held=(), hold=0):
-        Late.late, Late.seconds, Late.kept, Late.first, Late.held, Late.hold = tuple(names), seconds, kept, None, tuple(held), hold
+    def run(names, seconds, kept=False, held=(), hold=0, rest=0):
+        Late.late, Late.seconds, Late.kept, Late.first, Late.held, Late.hold, Late.rest = tuple(names), seconds, kept, None, tuple(held), hold, rest
         return f'http://127.0.0.1:{server.server_port}/'
     yield run
     server.shutdown()
@@ -350,6 +362,58 @@ def test_text_that_is_typed_while_a_script_is_on_its_way_is_answered(browser, la
         assert field.input_value() == 'Example' and page.locator('#repair-note').count() == 0
         assert not [url for url in files(page) if '?try=' in url] and loads(page) == 1
         page.context.close()
+
+
+def test_an_early_choice_on_the_list_keeps_the_other_filters_of_the_address(browser, late):
+    typing = lambda page: (page.locator('#search').focus(), page.keyboard.type('Example'))
+    soon = lambda page: page.locator('input[name="status"][value="soon"]').check(force=True)
+    steps = [('?group=N&impact=no_alternative&status=now&sort=name', typing, {'q=Example', 'group=N', 'impact=no_alternative', 'status=now', 'sort=name'}),
+             ('?q=burana&group=N', soon, {'q=burana', 'group=N', 'status=soon'}),
+             ('?q=burana&group=N', lambda page: page.locator('#sort').select_option('name'), {'q=burana', 'group=N', 'sort=name'})]
+    for names, seconds, held, hold in (((), 0, ('shortages',), 3), (('shortages',), 3, (), 0)):   # a slow script, and one that is missing at first
+        for query, act, expected in steps:
+            page = visit(browser, 'en', late(names, seconds, held=held, hold=hold) + 'shortages.html' + query)
+            page.locator('#search').wait_for(state='visible')
+            page.evaluate('document.getElementById("filters").open = true')
+            act(page)
+            assert page.evaluate('document.documentElement.dataset.appReady') is None
+            page.wait_for_selector('html[data-app-ready="true"]', state='attached', timeout=12000)
+            wait_until(page, lambda: set(urlsplit(page.url).query.split('&')) == expected, 5)
+            page.context.close()
+
+
+def test_a_script_that_comes_late_and_then_fails_is_not_called_a_failure_before_the_repair_ends(browser, late):
+    page = visit(browser, 'en', late(('patient',), 16, held=('patient',), hold=13) + 'index.html')
+    page.locator('#q').fill('Example')
+    page.wait_for_selector('#repair-note', timeout=14000)
+    seen = set()
+    while page.evaluate('document.documentElement.dataset.appReady') is None:
+        seen.add(tuple(page.evaluate('''(() => { const n = document.getElementById("repair-note"), l = document.getElementById("loading");
+            return [n ? n.getAttribute("role") + ": " + n.textContent.slice(0, 27) : "", !!l && l.offsetHeight > 0]; })()''')))
+        page.wait_for_timeout(100)
+    assert seen <= {(f'status: {SLOW["en"]}'[:35], False), ('', False)} and len(seen) >= 1
+    wait_until(page, lambda: 'Example' in page.locator('#pt-results').inner_text(), 5)
+    assert page.locator('#repair-note').count() == 0
+    page.context.close()
+
+
+def test_a_page_whose_html_and_script_are_both_slow_says_that_it_is_loading(browser, late):
+    page = visit(browser, 'en', late((), 0, held=('patient',), hold=15, rest=12.5) + 'index.html')
+    page.wait_for_selector('#repair-note', timeout=14900)
+    assert page.locator('#repair-note').inner_text().startswith(SLOW['en'])
+    page.wait_for_selector('html[data-app-ready="true"]', state='attached', timeout=8000)
+    assert page.locator('#repair-note').count() == 0
+    page.context.close()
+
+
+def test_a_page_that_is_ready_never_says_later_that_it_is_loading(browser, late):
+    page = browser.new_context(locale='en-GB').new_page()
+    page.clock.install()
+    page.goto(late((), 0) + 'index.html')
+    page.wait_for_selector('html[data-app-ready="true"]', state='attached')
+    page.clock.fast_forward(20000)
+    assert page.locator('#repair-note').count() == 0
+    page.context.close()
 
 
 def test_a_page_whose_script_takes_long_says_that_it_is_loading_and_then_works(browser, late):

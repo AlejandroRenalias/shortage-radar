@@ -1222,11 +1222,14 @@ test('beside a change of a later day the older answer of this visit is not shown
   const saved = () => withStorage([item('011326', {listed: false, end: null, seen: '2026-12-24', since: '2026-12-24'})], [change]);
   const old = await myPage({storage: saved(), files: files('2026-12-24')});
   assert.match(textOf(old), /Could not check now/); assert.match(textOf(old), /26 Dec 2026/); assert.doesNotMatch(textOf(old), /not on the list(?! does)|not on Fimea/i);
-  // The same on the home page, where the file is the one for the box.
-  const home = makePage({page: 'x', storage: saved()}); load(home, ['i18n.js', 'lib.js', 'boxes.js', 'patient.js']);
-  home.run(`followViews = new Map([['011326', {found: true, listed: false, date: '2026-12-24', event: null, form: ['tabletti', 'Tablet'], pack: {name: 'Panadol', strength: '500 mg', label: PACK}}]])`.replace('PACK', "{en: 'x', fi: 'x'}"));
-  const box = pending => home.run(`packageBox(readFollow().items[0], true, ${pending})`);
-  assert.match(box('readFollow().pending'), /Could not check now/); assert.match(box('[]'), /not on the list/);
+  // The same on the home page, from its own data, also when the change could not be saved.
+  const view = "followViews = new Map([['011326', {found: true, listed: false, date: '2026-12-24', event: null, form: ['tabletti', 'Tablet'], pack: {name: 'Panadol', strength: '500 mg', label: {en: 'x', fi: 'x'}}}]])";
+  const draw = (storage, unsaved = null) => { const home = homePage(storage); home.add('pt-boxes'); home.run(`${view}; unsavedChanges = ${JSON.stringify(unsaved)}; renderBoxes()`); return home.doc.htmlWrites.at(-1); };
+  const none = () => withStorage([item('011326', {listed: false, end: null, seen: '2026-12-24', since: '2026-12-24'})], []);
+  assert.match(draw(saved()), /Could not check now/); assert.match(draw(none(), [change]), /Could not check now/); assert.match(draw(none()), /<span>not on the list/i);
+  const full = await myPage({storage: none(), files: files('2026-12-24')}), band = () => textOf(full);
+  assert.doesNotMatch(band(), /Could not check now/);
+  full.run(`memory = ${JSON.stringify([change])}; render()`); assert.match(band(), /Could not check now/);
   assert.equal(old.run('fwFresh').call(null, {vnr: '1', seen: '2026-12-24'}, {date: '2026-12-24'}, [{vnr: '2', date: '2026-12-26'}]).date, '2026-12-24', 'the change of another package says nothing');
 });
 
