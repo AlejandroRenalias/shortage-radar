@@ -1,4 +1,5 @@
 """The data of the medicine page (scripts/substances.py), the English form names, and the links to the page."""
+import csv
 import json
 import sys
 from collections import Counter
@@ -478,7 +479,7 @@ def test_a_package_has_its_form_and_whether_its_number_is_needed_too():
     register = {'386574': pack(strength='200 mg', form='depottabletti'), '180996': pack(strength='200 mg', form='tabletti, kalvopäällysteinen', old=['999999']),
                 '010168': pack(name='Atarax', form='tabletti, kalvopäällysteinen'), '067587': pack(name='ATARAX', strength='0,025 g', form='Tabletti, kalvopäällysteinen'),
                 '000001': pack(name='Atarax', form='tabletti, kalvopäällysteinen', label={'en': '30 tablets', 'fi': '30 tablettia'}), '#1': pack(), '000002': pack(human=False)}
-    forms = follow_forms(register, [])
+    forms = follow_forms(register, [], DAY)
     # The form tells the first two apart. The other two have the same form as well, however the register writes the name and the strength, so their numbers are needed.
     assert forms['386574'] == DEPOT and forms['180996'] == FILM == forms['999999'], 'a package and its earlier number are one'
     assert forms['010168'] == [*FILM, 1] and forms['067587'] == ['Tabletti, kalvopäällysteinen', 'Film-coated tablet', 1] and forms['000001'] == FILM and '#1' not in forms
@@ -488,25 +489,88 @@ def test_a_package_has_its_form_and_whether_its_number_is_needed_too():
 def test_a_form_that_the_register_gives_in_two_ways_is_not_known_and_the_number_is_needed():
     torn = pack(form='depottabletti')
     torn['products'].append(dict(torn['products'][0], form='kapseli, kova'))
-    assert follow_forms({'000001': torn, '000002': pack(form='')}, []) == {'000001': ['', '', 1], '000002': ['', '', 1]}
-    # A listed package has the form of its notice, which is of the record that is on the market now: its own page shows that form.
+    torn['records'].append(dict(torn['records'][0]))
+    assert follow_forms({'000001': torn, '000002': pack(form='')}, [], DAY) == {'000001': ['', '', 1], '000002': ['', '', 1]}
+    # Two records on the market that disagree stay unknown, whatever the notice says. With none on the market the form is that of the notice, as on the package page.
     row = {'name': 'Ketipinor', 'strength': '25 mg', 'pack_label': {'en': '100 tablets', 'fi': '100 tablettia'}}
-    assert follow_forms({'000001': torn}, [notice('000001', form='depottabletti', **row)]) == {'000001': DEPOT}
-    assert follow_forms({'000001': torn}, [notice('000001', **row)]) == {'000001': ['', '', 1]}
+    assert follow_forms({'000001': torn}, [notice('000001', form='depottabletti', **row)], DAY) == {'000001': ['', '', 1]}
+    torn['market'] = 'no'
+    torn['records'] = [dict(r, market='0') for r in torn['records']]
+    assert follow_forms({'000001': torn}, [notice('000001', form='depottabletti', **row)], DAY) == {'000001': DEPOT}
+    assert follow_forms({'000001': torn}, [notice('000001', **row)], DAY) == {'000001': ['', '', 1]}
     # Two Finnish texts with one English name look the same in English.
     pair = {'000001': pack(form='depottabletti'), '000002': pack(form='Depottabletti ')}
-    assert [row[2:] for row in follow_forms(pair, []).values()] == [[1], [1]]
-    assert follow_forms({'000001': pack(form='uusi muoto')}, []) == {'000001': ['uusi muoto', '']}
+    assert [row[2:] for row in follow_forms(pair, [], DAY).values()] == [[1], [1]]
+    assert follow_forms({'000001': pack(form='uusi muoto')}, [], DAY) == {'000001': ['uusi muoto', '']}
+
+
+def two_records(old, now, **change):
+    """A package with a record that left the market in 2022 and one that is on it, each with its form."""
+    both = pack(form=old, **change)
+    both['records'] = [{'market': '0', 'entry': '2019-12-01', 'exit': '2022-02-15'}, {'market': '1', 'entry': '2026-02-01', 'exit': ''}]
+    both['products'].append(dict(both['products'][0], form=now))
+    both['market'] = market_state(both['records'], DAY)
+    return both
+
+
+def test_a_record_that_left_the_market_does_not_hide_the_form_of_the_one_on_it():
+    listed = [notice('000001')]
+    said = lambda register: (follow_forms(register, listed, DAY)['000001'][:2], [[f['fi'], f['en']] for f in made(register, listed)[0]['N05AH04']['forms']])
+    assert said({'000001': two_records('tabletti', 'depottabletti')}) == (DEPOT, [DEPOT])
+    # In any order of the records.
+    turned = two_records('tabletti', 'depottabletti')
+    turned['records'].reverse()
+    turned['products'].reverse()
+    assert said({'000001': turned}) == (DEPOT, [DEPOT])
+    # A record that does not tell whether it is on the market can be the one that is sold: the form stays unknown. So it does with two on the market, and with a form missing on one of them.
+    for change in ({'market': None}, {'market': '1', 'exit': ''}):
+        unsure = two_records('tabletti', 'depottabletti')
+        unsure['records'][0].update(change)
+        assert said({'000001': unsure}) == (['', ''], [['', '']]), change
+    missing = two_records('', 'depottabletti')
+    missing['records'][0].update(market='1', exit='')
+    assert said({'000001': missing}) == (['', ''], [['', '']])
+
+
+INJECTION = ('injektio-/infuusioneste, liuos', 'injektio/infuusioneste, liuos')
+
+
+def test_two_spellings_of_one_form_are_one_heading_with_all_packages():
+    hyphen, plain = INJECTION
+    register = {'000001': pack(form=hyphen), '000002': pack(form=hyphen, strength='50 mg'), '000003': pack(form=plain), '000004': pack(form='injektioneste, liuos'), '000005': pack(form='infuusioneste, liuos')}
+    page = made(register)[0]['N05AH04']
+    # The spelling that most packages have, in both languages once. A solution for injection only, or for infusion only, is another form.
+    assert sorted((f['fi'], f['en']) for f in page['forms']) == [('infuusioneste, liuos', 'Solution for infusion'), (hyphen, 'Solution for injection/infusion'), ('injektioneste, liuos', 'Solution for injection')]
+    assert numbers(page)[:2] == [['000001', '000003'], ['000002']]
+    # Two records on the market that differ only in the spelling do not disagree.
+    both = two_records(plain, hyphen)
+    both['records'][0].update(market='1', exit='')
+    assert follow_forms({'000001': both}, [], DAY) == {'000001': [hyphen, 'Solution for injection/infusion']}
+    # Without an English name only the same text is the same form.
+    other = made({'000001': pack(form='uusi muoto'), '000002': pack(form='Uusi  muoto'), '000003': pack(form='uusi-muoto')})[0]['N05AH04']
+    assert sorted(f['fi'].casefold() for f in other['forms']) == ['uusi muoto', 'uusi-muoto']
+
+
+def test_only_forms_that_fimea_gives_one_english_name_share_one_here():
+    # Fimea's own list of forms (scripts/fetch_critical.py). Forms with one English name are one heading, so two forms that Fimea names apart must not share a name in form_names.py.
+    with (ROOT / 'data/critical/forms.csv').open(encoding='utf-8') as file:
+        fimea = {' '.join(row['name_fi'].split()).casefold(): ' '.join(row['name_en'].split()).casefold() for row in csv.DictReader(file)}
+    shared = {}
+    for form in ENGLISH:
+        shared.setdefault(english_form(form).casefold(), []).append(form)
+    pairs = {name: forms for name, forms in shared.items() if len(forms) > 1}
+    assert pairs and {name: forms for name, forms in pairs.items() if len({fimea[f] for f in forms}) > 1} == {}
+    assert english_form('Rakeet entero-oraalisuspensiota varten, annospussi') != english_form('enterorakeet oraalisuspensiota varten, annospussi')
 
 
 def test_a_package_that_only_a_notice_has_gets_its_form_from_the_notice():
     row = {'name': 'Ketipinor', 'strength': '25 mg', 'pack_label': {'en': '100 tablets', 'fi': '100 tablettia'}}
     gone, other = notice('000009', form='tabletti', **row), notice('000008', form='depottabletti', **row)
-    assert follow_forms({}, [gone, other]) == {'000009': ['tabletti', 'Tablet'], '000008': DEPOT}
+    assert follow_forms({}, [gone, other], DAY) == {'000009': ['tabletti', 'Tablet'], '000008': DEPOT}
     # It looks the same as a package of the register. Several notices of one package do not make it two.
-    assert follow_forms({'000001': pack()}, [gone, gone]) == {'000001': ['tabletti', 'Tablet', 1], '000009': ['tabletti', 'Tablet', 1]}
-    assert follow_forms({'000001': pack(old=['000009'])}, [gone]) == {'000001': ['tabletti', 'Tablet'], '000009': ['tabletti', 'Tablet']}
-    assert follow_forms({}, [notice('000009', **row)]) == {'000009': ['', '', 1]}
+    assert follow_forms({'000001': pack()}, [gone, gone], DAY) == {'000001': ['tabletti', 'Tablet', 1], '000009': ['tabletti', 'Tablet', 1]}
+    assert follow_forms({'000001': pack(old=['000009'])}, [gone], DAY) == {'000001': ['tabletti', 'Tablet'], '000009': ['tabletti', 'Tablet']}
+    assert follow_forms({}, [notice('000009', **row)], DAY) == {'000009': ['', '', 1]}
 
 
 def test_in_the_built_files_packages_that_look_the_same_have_their_number_and_every_package_has_its_form():
@@ -526,12 +590,16 @@ def test_in_the_built_files_packages_that_look_the_same_have_their_number_and_ev
                     same = Counter((p['name'].casefold(), *p['label']) for p in strength['packs'])
                     for p in strength['packs']:
                         row = forms[p['vnr']]
-                        # The records differ on the form, and the notice has that of the record on the market.
-                        if not form['fi'] and row[0]:
-                            assert [e['form'] for shard in shards for e in shard['events'] if e['NordicArticleNumber'] == p['vnr']][:1] == [row[0]]
-                            continue
-                        if row[0].casefold() != form['fi'].casefold() or row[1] != form['en'] or len(row) == 2 and (not form['fi'] or same[(p['name'].casefold(), *p['label'])] > 1):
+                        # A heading has the packages of every spelling of its form.
+                        if (row[1] or row[0]).casefold() != (form['en'] or form['fi']).casefold() or len(row) == 2 and (not form['fi'] or same[(p['name'].casefold(), *p['label'])] > 1):
                             wrong.append((p['vnr'], row, form['fi'], p['name'], strength['strength']))
+        for page in json.loads(path.read_text(encoding='utf-8'))['pages'].values():
+            medicine, seen = 0, set()
+            for form in page['forms']:
+                medicine += 'of' in form
+                key = (medicine, (form['en'] or form['fi']).casefold())
+                assert key not in seen, f'{page["en"]}: the heading {key[1]} twice for one medicine'
+                seen.add(key)
     assert not wrong, wrong[:5]
     for vnr, form in {'386574': DEPOT, '180996': FILM, '010168': [*FILM, 1], '067587': [*FILM, 1]}.items():
         assert vnr not in forms or forms[vnr] == form

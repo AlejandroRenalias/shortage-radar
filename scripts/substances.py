@@ -8,7 +8,7 @@ A package that cannot be placed is counted and never guessed: `unclear` has thos
 on the market without a package number, because the list has only numbers. `unnumbered` has those without a number that left.
 
 Each package is on one row: the form and the strength of the register, and the days it was on the list (the runs of the map). Packages are together only
-because the register gives them the same words for form and the same strength (research.strength_signature). That says nothing about which package can
+because the register gives them the same form (`form_key`) and the same strength (research.strength_signature). That says nothing about which package can
 replace another. Only the substitution group of the register does, and the page uses it for one thing: the day since which no other interchangeable package
 is outside the list (triage.none_left_since), for a group that has none (`impact` of current.json).
 
@@ -31,7 +31,7 @@ from form_names import english_form
 from leaving import NAME_WORDS, by_substance, codes_of, exit_state, names_of, one_name, others_stay, remains, same_names
 from medicine_map import META_KEYS, STATUS, before_comma, english_name, one, owners, register_names, runs, states_by_pack, substance_names
 from research import recent_run, strength_signature
-from triage import exit_date, one_per_vnr
+from triage import exit_date, market_state, one_per_vnr
 
 V = 1
 GONE_DAYS = 365
@@ -227,7 +227,7 @@ def build_pages(snapshots, register_packs, notices, known, since, day):
         # "Hydrokortisoni" can be the Finnish name of a code whose packages have a second substance.
         shown = len(groups) > 1 or ' + ' in page['en'] and not any(x in page['fi'].casefold() for x in (' ja ', ' + ', ',', 'yhdistelm', 'sekä'))
         for group, text in zip(groups, group_names(groups, packs, names)):
-            forms = forms_of(group, register_packs, now, names, row)
+            forms = forms_of(group, register_packs, now, names, row, day)
             if shown:
                 forms[0]['of'] = text
             page['forms'] += forms
@@ -276,13 +276,32 @@ def heading(finnish, packs, names):
     return {'fi': fi, 'en': en or fi, 'finnish': int(not en), 'english': int(fi == named and fi[:1].isupper()), 'brand': brand({names[v] for v in packs}, (fi, *(part for name in english | {en} for part in name.split(' + '))))}
 
 
-def forms_of(vnrs, register_packs, now, names, row):
+def form_key(form):
+    """The same for two spellings of one form ("injektio/infuusioneste, liuos", "injektio-/infuusioneste, liuos"): those with one English name, else the same text."""
+    return (english_form(form) or form).casefold()
+
+
+def form_of(pack, day, notices=()):
+    """The form of a package as the register writes it, '' when it is missing or not settled. When its records differ, those that are not on the market on `day` do not count beside one that
+    is, and the others have to agree. With none on the market the form is that of its `notices`, which have the record whose market dates apply (`register` of build.py)."""
+    settled = lambda forms: min(forms) if len({form_key(f) for f in forms}) == 1 else ''
+    products, told = pack.get('products', []), {clean(e.get('form') or '') for e in notices}
+    written = {clean(p['form']) for p in products} or told
+    if len(written) == 1:
+        return min(written)
+    states = [market_state([record], day) for record in pack.get('records', [])]
+    if 'yes' in states:
+        return settled({clean(p['form']) for p, state in zip(products, states) if state != 'no'})
+    return settled(told & written) or settled(written)
+
+
+def forms_of(vnrs, register_packs, now, names, row, day):
     """The sections of some packages: one for each form, the largest first, with a row for each strength."""
     forms = {}
     for vnr in vnrs:
         products = register_packs[vnr]['products']
-        form, strength = one(clean(p['form']) for p in products), one(clean(p['strength']) for p in products)
-        forms.setdefault(form.casefold(), {}).setdefault(strength_signature(strength), []).append((form, strength, vnr))
+        form, strength = form_of(register_packs[vnr], day, [now[vnr]] if vnr in now else []), one(clean(p['strength']) for p in products)
+        forms.setdefault(form_key(form), {}).setdefault(strength_signature(strength), []).append((form, strength, vnr))
     spelling = lambda values: min(Counter(values).items(), key=lambda x: (-x[1], x[0]))[0]
     out = []
     for of_strength in sorted(forms.values(), key=lambda x: (-sum(map(len, x.values())), min(f for rows in x.values() for f, _, _ in rows).casefold())):
@@ -425,12 +444,11 @@ def follow_rows(pages, register_packs, day):
     return rows
 
 
-def follow_forms(register_packs, events, followed=None):
+def follow_forms(register_packs, events, day, followed=None):
     """{number: [form in Finnish, in English]} of the packages that can be followed, with a third value 1 when another of them looks the same: the name, the strength, the pack size
     and the form are the same, so the pages show the package number too. `events`: every notice, current or gone; a package that only a notice has gets its form from the notice.
-    `followed`: the other numbers that can be followed (`follow_rows`), None for every package for people. When the records give the form in several ways, it is that of the notice, which
-    has the record that is on the market (`register` of build.py): the package page shows the same one. A form that is missing, or that nothing settles, is '' and needs the number. A package
-    and its earlier numbers are one package."""
+    `followed`: the other numbers that can be followed (`follow_rows`), None for every package for people. The form is that of `form_of`, as on the pages by substance. One that is missing, or
+    that nothing settles, is '' and needs the number. A package and its earlier numbers are one package."""
     noticed, owner = {}, owners(register_packs)
     for e in events:
         noticed.setdefault(owner.get(e['NordicArticleNumber'], e['NordicArticleNumber']), []).append(e)
@@ -439,8 +457,7 @@ def follow_forms(register_packs, events, followed=None):
         products, notices = register_packs.get(vnr, {}).get('products', []), noticed.get(vnr, [])
         if vnr.startswith('#') or not notices and not (products and all(p['human'] for p in products) and (followed is None or vnr in followed)):
             continue
-        written = {clean(p['form']) for p in products} or {clean(e.get('form') or '') for e in notices}
-        fi = one(written if len(written) == 1 else {clean(e.get('form') or '') for e in notices} & written)
+        fi = form_of(register_packs.get(vnr, {}), day, notices)
         forms[vnr] = [fi, english_form(fi)]
         # A card shows the words of the notice, or without one those of the register.
         shown = [(e.get('name') or '', e.get('strength') or '', e.get('pack_label') or {}) for e in notices]
@@ -517,7 +534,7 @@ def publish_pages(site, snapshots, meta, register_packs, notices, known, since, 
             if unnamed:
                 print(f'forms with no English name in form_names.py: {ascii(", ".join(unnamed))}')
             rows = follow_rows(pages, register_packs, day)
-            return dict(codes, leaving=leaving_names(register_packs, day), gone=gone_names(register_packs, day, withdrawn), rows=rows, forms=follow_forms(register_packs, events, rows))
+            return dict(codes, leaving=leaving_names(register_packs, day), gone=gone_names(register_packs, day, withdrawn), rows=rows, forms=follow_forms(register_packs, events, day, rows))
     except Exception as error:
         why = ['error']
         print(f'::warning::Medicine pages by substance, error: {type(error).__name__}: {ascii(str(error))}')

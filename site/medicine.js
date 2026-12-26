@@ -164,11 +164,12 @@ function marketText(state, registerDate, snapshotDate) {
 // The coming date on which a package on the market leaves it, by the register (scripts/triage.py leaves_on), or ''.
 const leavesText = (state, leaves) => state === 'yes' && parsedDate(leaves) ? copy[language].mktLeaves(dateText(leaves)) : '';
 // The name, strength and pack size, form and medicine group, and the date of the data used.
+// The form is that of the follow button (followForm).
 function headMarkup(e, snapshotDate) {
   const t = copy[language], spec = [strengthShown(e), packText(e)].filter(Boolean);
   return `<div class="med-head"><h1 class="pkg-name">${nameHtml(e.name || t.unavailable)}</h1>`
     + (spec.length ? `<p class="form pkg-spec">${spec.map(x => `<span>${esc(x)}</span>`).join(' ')}</p>` : '')
-    + `<p class="pkg-kind">${[formText(e.form), groupName(e.atc)].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join(' ')}</p>`
+    + `<p class="pkg-kind"><span>${formHtml(followForm(shard, vnr, e).form)}</span> <span>${esc(groupName(e.atc))}</span></p>`
     + (snapshotDate ? `<p class="data-dated"><span>${esc(t.dataDate(dateText(snapshotDate)))}</span></p>` : '') + '</div>';
 }
 // The one box of the page: the status word, the company's estimate, what Fimea's list says, and the register's mark.

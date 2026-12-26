@@ -823,7 +823,7 @@ function start(render) {
   applyStatic(); if (render) render();
   document.documentElement.classList.remove('i18n-pending');
 }
-// The last statement of every page script. Without it (a script that threw, or did not load) language.js shows the load error.
+// The last statement of every page script. Without it language.js shows the load error (a script that threw), or repair.js its message (one that did not load).
 function markReady() { document.documentElement.dataset.appReady = 'true'; }
 // Two data files are shown together only when they carry the same build time. A file with a build time never matches one without.
 const sameBuild = (a, b) => (a && a.generated_at) === (b && b.generated_at);
