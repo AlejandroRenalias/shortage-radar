@@ -161,7 +161,8 @@ def test_the_built_file_says_what_the_register_says_of_every_package():
     assert found.keys() == vnrs.keys()
     for key, (split, medicine, substances, strength) in found.items():
         answers = {min(p['score'], NOT) for v in vnrs[key] for p in packs[v]['products']}
-        assert min(split, NOT) == (answers.pop() if len(answers) == 1 else 0), key
+        expected = answers.pop() if len(answers) == 1 else SOME_NOT if NOT in answers else 0
+        assert (split if split == SOME_NOT else min(split, NOT)) == expected, key
         assert {frozenset(x) for x in more['substances'][substances]} == {frozenset(' '.join(s.split()) for s in p['substances']) for v in vnrs[key] for p in packs[v]['products']}, key
     # Two rows of one salt-free medicine are never called different.
     names = {}
