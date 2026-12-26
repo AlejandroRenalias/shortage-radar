@@ -470,6 +470,12 @@ const HIVES = {fi: ['nokkosihottuma', 'Nokkosihottumaan', 'nokkosihottuman', 'no
   en: ['hives', 'Hives', 'hives medicine', 'medicine for hives', 'hives tablets', 'nettle rash', 'urticaria', 'Medicines for hives', 'nokkosihottuma']};
 const ALLERGY = {fi: ['allergia', 'allergiaan', 'allergialääke', 'heinänuha', 'heinänuhaan', 'siitepölyallergia', 'allerginen nuha', 'allergiatabletti', 'eläinallergia', 'allergy', 'hay fever'],
   en: ['allergy', 'allergies', 'allergic', 'allergy tablets', 'medicine for allergy', 'hay fever', 'hayfever', 'pollen allergy', 'allergia', 'heinänuha']};
+// The longer names of the illness, as the package leaflets and people write them. They are for the medicines for hives in both languages of the page.
+const HIVES_LONG = ['krooninen urtikaria', 'Krooninen Urtikaria', 'kroonisen urtikarian', 'krooniseen urtikariaan', 'kroonista urtikariaa', 'kroonisesta urtikariasta', 'krooninen nokkosihottuma', 'kroonisen nokkosihottuman', 'krooniseen nokkosihottumaan',
+  'kroonista nokkosihottumaa', 'kroonisesta nokkosihottumasta', 'krooninen nokkosrokko', 'kroonisen nokkosrokon', 'krooniseen nokkosrokkoon', 'kroonista nokkosrokkoa', 'krooninen spontaani urtikaria', 'kroonisen spontaanin urtikarian', 'krooniseen spontaaniin urtikariaan', 'kroonista spontaania urtikariaa',
+  'krooninen spontaani nokkosihottuma', 'krooniseen spontaaniin nokkosihottumaan', 'krooninen idiopaattinen urtikaria', 'lääke krooniseen urtikariaan', 'lääkkeet krooniseen nokkosihottumaan', 'kroonisen nokkosihottuman lääke', 'krooninen nokkosihottuma lääkkeet', 'krooninen nokkosihottumalääke',
+  'krooninen spontaani nokkosrokko', 'krooniseen spontaaniin nokkosrokkoon', 'krooninen idiopaattinen nokkosihottuma', 'kroonisen idiopaattisen nokkosihottuman', 'spontaani nokkosihottuma', 'spontaaniin nokkosihottumaan', 'kroonisesta nokkosrokosta', 'kroonisesta spontaanista urtikariasta', 'kroonisesta spontaanista nokkosihottumasta', 'idiopathic urticaria',
+  'chronic urticaria', 'Chronic Urticaria', 'chronic spontaneous urticaria', 'chronic idiopathic urticaria', 'spontaneous urticaria', 'chronic hives', 'chronic spontaneous hives', 'hives rash', 'urticaria rash', 'chronic hives medicine', 'medicine for chronic hives', 'medicine for chronic urticaria', 'chronic urticaria tablets'];
 // [name, strength, code]: the second list has the strengths whose section 4.1 names asthma and nasal polyps, and not urticaria.
 const HIVES_ONLY = [['Xolair', '150 mg', 'R03DX05'], ['Xolair', '300 mg', 'R03DX05'], ['Omlyclo', '150 mg', 'R03DX05'], ['Omlyclo', '300 mg', 'R03DX05'], ['Dupixent', '200 mg', 'D11AH05'], ['Dupixent', '300 mg', 'D11AH05']];
 const NOT_HIVES = [['Xolair', '75 mg', 'R03DX05'], ['Omlyclo', '75 mg', 'R03DX05']];
@@ -478,7 +484,7 @@ test('a word for hives finds Xolair, Omlyclo and Dupixent in the strengths appro
   env.words = built;
   const has = (ids, [name, strength, atc]) => { env.ids = ids; env.e = {name, strength, atc}; return vm.runInContext('words.groups.some(g => ids.includes(g.id) && wordHas(g, words, e))', env); };
   for (const lang of ['fi', 'en']) {
-    for (const text of HIVES[lang]) {
+    for (const text of [...HIVES[lang], ...HIVES_LONG]) {
       const ids = foundIn(lang, text, built);
       assert.deepEqual(ids, ['hives'], `${lang} "${text}"`);
       for (const product of HIVES_ONLY) assert.ok(has(ids, product), `${lang} "${text}" does not find ${product}`);
@@ -498,11 +504,35 @@ test('the home page and the shortage list show the medicines for hives, in Finni
   const built = {...JSON.parse(read('words.json')), generated_at: BUILD, snapshot_date: '2026-12-23'};
   const list = [['400001', 'Omlyclo', '150 mg', 'R03DX05'], ['400002', 'Omlyclo', '75 mg', 'R03DX05'], ['400003', 'Dupixent', '300 mg', 'D11AH05'], ['400004', 'Zyrtec', '10 mg', 'R06AE07']]
     .map(([NordicArticleNumber, name, strength, atc]) => ({NordicArticleNumber, name, strength, atc, Valid: 'T', UnavailableFrom: '2027-01-04', EndingDate: '2027-02-01', removed_on: null}));
-  for (const [lang, hives, allergy, medicines] of [['fi', 'nokkosihottuma', 'allergia', ['Omalitsumabi', 'Dupilumabi']], ['en', 'hives', 'allergy', ['Omalizumab', 'Dupilumab']], ['en', 'urticaria', 'hay fever', ['Omalizumab', 'Dupilumab']]]) {
+  for (const [lang, hives, allergy, medicines] of [['fi', 'nokkosihottuma', 'allergia', ['Omalitsumabi', 'Dupilumabi']], ['en', 'hives', 'allergy', ['Omalizumab', 'Dupilumab']], ['en', 'urticaria', 'hay fever', ['Omalizumab', 'Dupilumab']],
+    ['fi', 'krooninen urtikaria', 'allergia', ['Omalitsumabi', 'Dupilumabi']], ['fi', 'krooniseen nokkosihottumaan', 'allergia', ['Omalitsumabi', 'Dupilumabi']], ['en', 'chronic spontaneous urticaria', 'allergy', ['Omalizumab', 'Dupilumab']], ['en', 'hives rash', 'allergy', ['Omalizumab', 'Dupilumab']]]) {
     const [yes, no] = [await search(hives, {words: built, lang}), await search(allergy, {words: built, lang})];
     for (const name of medicines) assert.deepEqual([yes.includes(name), no.includes(name)], [true, false], `${lang} ${name}`);
     const rows = async text => (await listFor(`?q=${encodeURIComponent(text)}`, {words: built, lang, list})).vnrs;
     assert.deepEqual([await rows(hives), await rows(allergy)], [['400001', '400003', '400004'], ['400004']], lang);
+  }
+});
+
+// A word for gout or osteoarthritis gives the products whose section 4.1 names the illness, in both languages: [name, strength, code, form].
+const GOUT = {words: {fi: ['kihti', 'kihdin', 'kihtiin', 'kihtilääke', 'lääke kihtiin', 'kihtikohtaus', 'gout'], en: ['gout', 'Gout', 'gout medicine', 'medicine for gout', 'kihti']},
+  has: [['Burana', '600 mg', 'M01AE01'], ['Keto', '100 mg', 'M01AE03'], ['Naprometin', '500 mg', 'M01AE02'], ['Solu-Medrol', '125 mg', 'H02AB04'], ['Ilaris', '150 mg/ml', 'L04AC08'], ['Zyloric', '100 mg', 'M04AA01']],
+  not: [['Burana', '400 mg', 'M01AE01'], ['Ibuprofen Sandoz', '600 mg', 'M01AE01'], ['Pronaxen', '250 mg', 'M01AE02'], ['Medrol', '4 mg', 'H02AB04'], ['Voltaren', '50 mg', 'M01AB05']]};
+const OSTEOARTHRITIS = {words: {fi: ['nivelrikko', 'nivelrikkoon', 'nivelrikkolääke', 'lääke nivelrikkoon', 'osteoarthritis'], en: ['osteoarthritis', 'osteoarthritis medicine', 'medicine for osteoarthritis', 'worn joints', 'nivelrikko']},
+  has: [['Burana', '600 mg', 'M01AE01'], ['Ibuprofen Sandoz', '600 mg', 'M01AE01'], ['Keto', '100 mg', 'M01AE03'], ['Para-Tabs', '500 mg', 'N02BE01'], ['Dexavit', '4 mg/ml', 'H02AB02'], ['Voltaren Forte', '23.2 mg/g', 'M02AA15']],
+  not: [['Burana', '400 mg', 'M01AE01'], ['Panadol', '500 mg', 'N02BE01'], ['Panadol Forte', '1000 mg', 'N02BE01'], ['Pamol', '1000 mg', 'N02BE01'], ['Voltaren', '50 mg', 'M01AB05'], ['Buranagel', '50 mg/g', 'M02AA13'], ['Diclofenac ratiopharm', '23.2 mg/g', 'M02AA15'], ['Dexalcex', '4 mg/ml', 'H02AB02']]};
+test('a word for gout or osteoarthritis finds the products whose text names it, on both pages and in both languages', {skip: NOT_BUILT}, async () => {
+  const built = {...JSON.parse(read('words.json')), generated_at: BUILD, snapshot_date: '2026-12-23'};
+  for (const [id, {words, has, not}] of [['gout', GOUT], ['joints', OSTEOARTHRITIS]]) {
+    const list = [...has, ...not].map(([name, strength, atc], i) => ({NordicArticleNumber: String(410001 + i), name, strength, atc, Valid: 'T', UnavailableFrom: '2027-01-04', EndingDate: '2027-02-01', removed_on: null}));
+    for (const lang of ['fi', 'en']) for (const text of words[lang]) {
+      assert.deepEqual(foundIn(lang, text, built), [id], `${lang} "${text}"`);
+      assert.deepEqual((await listFor(`?q=${encodeURIComponent(text)}`, {words: built, lang, list})).vnrs, list.slice(0, has.length).map(e => e.NordicArticleNumber), `${lang} "${text}"`);
+    }
+  }
+  for (const [lang, text, names] of [['fi', 'kihti', ['Ibuprofeeni', 'Naprokseeni', 'Ketoprofeeni', 'Metyyliprednisoloni', 'Kanakinumabi']], ['en', 'gout', ['Ibuprofen', 'Naproxen', 'Ketoprofen', 'Methylprednisolone', 'Canakinumab']],
+    ['fi', 'nivelrikko', ['Ibuprofeeni', 'Ketoprofeeni', 'Parasetamoli', 'Deksametasoni']], ['en', 'osteoarthritis', ['Ibuprofen', 'Ketoprofen', 'Paracetamol', 'Dexamethasone']]]) {
+    const html = await search(text, {words: built, lang});
+    for (const name of names) assert.ok(html.includes(name), `${lang} "${text}" does not show ${name}`);
   }
 });
 
