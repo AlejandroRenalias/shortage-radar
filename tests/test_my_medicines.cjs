@@ -259,7 +259,7 @@ test('a page that is open since an earlier build of the day does not turn a newe
   const text = storage.map.get(KEY);
   store(listed); assert.equal(storage.map.get(KEY), text, 'the older answer writes nothing');
   page.run('markSeen()'); store(listed); assert.deepEqual(kinds(), [], 'nor does it say that the package came back');
-  assert.equal(page.run('fwFresh').call(null, saved(storage).items[0], view(listed)), null, 'it is shown as "could not check"');
+  assert.equal(page.run('fwFresh').call(null, saved(storage).items[0], view(listed), []), null, 'it is shown as "could not check"');
   // A newer build of the day is compared, and one of the same time too.
   store({...listed, generated_at: at('15:30')}); assert.deepEqual(kinds(), ['entered']);
   // A build time that cannot be read is dropped, and the item stays.
@@ -1216,6 +1216,20 @@ test('the Follow button on the medicine page uses the same build binding', () =>
   assert.equal(loading.doc.roots['follow-btn'].disabled, false);
 });
 
+test('beside a change of a later day the older answer of this visit is not shown as the status', async () => {
+  // Saved by a version of the site that did not keep the build time of an item (`at`): only the day of the change tells that the answer is old.
+  const change = {vnr: '011326', kind: 'entered', date: '2026-12-26', from: null, to: '2027-02-01'}, files = day => ({'p/26.json': {...shardOf([], day), packs: {'011326': ['Panadol', '500 mg', 'x', 'x', 'N02BE01', '', 0, '']}}, 'source.json': {generated_at: 'B1'}});
+  const saved = () => withStorage([item('011326', {listed: false, end: null, seen: '2026-12-24', since: '2026-12-24'})], [change]);
+  const old = await myPage({storage: saved(), files: files('2026-12-24')});
+  assert.match(textOf(old), /Could not check now/); assert.match(textOf(old), /26 Dec 2026/); assert.doesNotMatch(textOf(old), /not on the list(?! does)|not on Fimea/i);
+  // The same on the home page, where the file is the one for the box.
+  const home = makePage({page: 'x', storage: saved()}); load(home, ['i18n.js', 'lib.js', 'boxes.js', 'patient.js']);
+  home.run(`followViews = new Map([['011326', {found: true, listed: false, date: '2026-12-24', event: null, form: ['tabletti', 'Tablet'], pack: {name: 'Panadol', strength: '500 mg', label: PACK}}]])`.replace('PACK', "{en: 'x', fi: 'x'}"));
+  const box = pending => home.run(`packageBox(readFollow().items[0], true, ${pending})`);
+  assert.match(box('readFollow().pending'), /Could not check now/); assert.match(box('[]'), /not on the list/);
+  assert.equal(old.run('fwFresh').call(null, {vnr: '1', seen: '2026-12-24'}, {date: '2026-12-24'}, [{vnr: '2', date: '2026-12-26'}]).date, '2026-12-24', 'the change of another package says nothing');
+});
+
 test('a change that another tab saved from newer data gets no sentence from the older departure of this visit', async () => {
   const gone = (date, value) => ev('011326', {removed_on: date, last_seen: '2026-11-10', removed_vs_end: value});
   const storage = withStorage([item('011326', {seen: '2026-11-01', since: '2026-11-01'})], []);
@@ -1268,7 +1282,7 @@ for (const lang of ['en', 'fi']) {
     const page = homePage(withStorage(ALIKE_SAVED, []), ALIKE);
     page.run(`language = '${lang}'; checkFollowed()`); await settle();
     for (const vnr of Object.keys(TOLD[lang])) {
-      const html = page.run(`packageBox(readFollow().items.find(x => x.vnr === '${vnr}'), false)`), what = html.slice(html.indexOf('my-what'), html.indexOf('my-band'));
+      const html = page.run(`packageBox(readFollow().items.find(x => x.vnr === '${vnr}'), false, [])`), what = html.slice(html.indexOf('my-what'), html.indexOf('my-band'));
       assert.deepEqual([...what.matchAll(/<(b|span)>([^<]*)<\/\1>/g)].map(m => clean(m[2])), TOLD[lang][vnr], vnr);
     }
   });

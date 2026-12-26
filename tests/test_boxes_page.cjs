@@ -199,7 +199,7 @@ test('a word inside the name of a substance offers that substance, and Add asks'
 });
 
 test('an everyday word is not a medicine: Add says to type a name', async () => {
-  const page = await home({files: {'words.json': {v: 2, not_names: [], ...meta, medicines: [['B01AA03', 'varfariini', 'warfarin', '', 0, 0, 3]], names: {}, groups: [{id: 'blood', fi: 'Verenohennuslääkkeet', en: 'Blood thinners', fi_words: ['verenohennus'], en_words: ['blood thinner'], rows: [0]}]}}});
+  const page = await home({files: {'words.json': {v: 2, not_names: [], names: {}, ...meta, medicines: [['B01AA03', 'varfariini', 'warfarin', '', 0, 0, 3]], names: {}, groups: [{id: 'blood', fi: 'Verenohennuslääkkeet', en: 'Blood thinners', fi_words: ['verenohennus'], en_words: ['blood thinner'], rows: [0]}]}}});
   await page.add('blood thinner');
   assert.match(text(page.get('pt-results').innerHTML), /^To add a medicine, type its name\. Blood thinners/);
   assert.equal(page.saved(), undefined);
@@ -471,7 +471,7 @@ const KETIPINOR = {...FILES(), 'boxes.json': boxes({forms: [['depottabletti', 'P
   B02BD06: ['tekijä', 'Factor', '', 0, {}, [['Haemate', 2, '500 IU', '0']], []]}}),
   'current.json': {...meta, events: [notice('386574', 'Ketipinor', '200 mg', 'N05AH04', {substances: 'Quetiapine', substance_fi: 'ketiapiini', form: 'depottabletti'})], source_metadata: {}},
   'names.json': {...meta, names: ['Ketipinor|25 mg|200 mg', 'Seroquel Prolong|200 mg', 'Haemate|500 IU'], substances: ['Quetiapine', 'ketiapiini'], codes: ['N05AH04', 'B02BD06'], name_pages: [0, 0, 1], substance_pages: [0, 0]},
-  'words.json': {v: 2, not_names: [], ...meta, medicines: [], groups: []}};
+  'words.json': {v: 2, not_names: [], names: {}, ...meta, medicines: [], groups: []}};
 const ket = more => home({files: KETIPINOR, ...more}), KET200 = {atc: 'N05AH04', name: 'Ketipinor', strength: '200 mg'}, softless = html => html.replace(/\u00ad/g, '').replace(/\u00a0/g, ' ');
 const hashOf = html => [...html.matchAll(/<li><a href="([^"]*)"/g)].map(m => Object.fromEntries(new URLSearchParams(m[1].replace(/&amp;/g, '&').split('#')[1])));
 const IN = {

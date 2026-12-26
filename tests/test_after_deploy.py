@@ -179,10 +179,13 @@ class Late(Host):
     """The new site. An asset whose name begins with a word of `late` gives 404 as text/html for `seconds` after the first page request.
     With `kept`, the browser keeps that answer for ten minutes at the same address."""
     late, seconds, kept, first = (), 0, False, None
+    held, hold = (), 0   # assets that come after `hold` seconds, without an error
 
     def do_GET(self):
         url, now = urlsplit(self.path), time.monotonic()
         name = url.path.rsplit('/', 1)[-1]
+        if '/assets/' in url.path and name.split('.')[0] in self.held:
+            time.sleep(self.hold)
         if '/assets/' not in url.path and url.path.endswith(('.html', '/')) and Late.first is None:
             Late.first = now
         if '/assets/' in url.path and name.split('.')[0] in self.late and now - (Late.first or now) < self.seconds:
@@ -203,8 +206,8 @@ def late(sites):
     server = ThreadingHTTPServer(('127.0.0.1', 0), Late)
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
-    def run(names, seconds, kept=False):
-        Late.late, Late.seconds, Late.kept, Late.first = tuple(names), seconds, kept, None
+    def run(names, seconds, kept=False, held=(), hold=0):
+        Late.late, Late.seconds, Late.kept, Late.first, Late.held, Late.hold = tuple(names), seconds, kept, None, tuple(held), hold
         return f'http://127.0.0.1:{server.server_port}/'
     yield run
     server.shutdown()
@@ -326,6 +329,43 @@ def test_typed_text_stays_and_is_answered_after_the_repair(browser, late, langua
     wait_until(page, lambda: 'Example' in page.locator(ANSWERS[address]).inner_text(), 5)
     assert field.input_value() == 'Example' and loads(page) == 1
     page.context.close()
+
+
+SLOW = {'fi': 'Sivu latautuu vielä.', 'en': 'This page is still loading.'}
+
+
+@pytest.mark.parametrize('language', LANGUAGES)
+@pytest.mark.parametrize('address', FIELDS)
+def test_text_that_is_typed_while_a_script_is_on_its_way_is_answered(browser, late, language, address):
+    # No file fails here: the script of the page only comes late, as on a slow connection. An address with a search does not take the typed text back.
+    for more in ('', '?q=Other'):
+        page = visit(browser, language, late((), 0, held=(OWN[address],), hold=3) + address + more)
+        field = page.locator(FIELDS[address])
+        field.wait_for(state='visible')
+        field.focus()
+        page.keyboard.type('Example')
+        assert page.evaluate('document.documentElement.dataset.appReady') is None  # typed before the script
+        page.wait_for_selector('html[data-app-ready="true"]', state='attached', timeout=8000)
+        wait_until(page, lambda: 'Example' in page.locator(ANSWERS[address]).inner_text(), 5)
+        assert field.input_value() == 'Example' and page.locator('#repair-note').count() == 0
+        assert not [url for url in files(page) if '?try=' in url] and loads(page) == 1
+        page.context.close()
+
+
+def test_a_page_whose_script_takes_long_says_that_it_is_loading_and_then_works(browser, late):
+    open_pages = [(visit(browser, language, late((), 0, held=tuple(OWN.values()), hold=15) + address), language, address) for address in FIELDS for language in LANGUAGES]
+    for page, language, address in open_pages:
+        page.locator(FIELDS[address]).fill('Example')
+    for page, language, _ in open_pages:
+        page.wait_for_selector('#repair-note', timeout=14000)
+        note = page.locator('#repair-note')
+        assert note.is_visible() and note.inner_text().startswith(SLOW[language]) and note.get_attribute('lang') == language
+        assert not page.locator('#load-error').is_visible()
+    for page, language, address in open_pages:
+        page.wait_for_selector('html[data-app-ready="true"]', state='attached', timeout=8000)
+        wait_until(page, lambda: 'Example' in page.locator(ANSWERS[address]).inner_text(), 5)
+        assert page.locator('#repair-note').count() == 0 and loads(page) == 1
+        page.context.close()
 
 
 @pytest.mark.parametrize('names', [('style',), ('lib',)], ids='+'.join)

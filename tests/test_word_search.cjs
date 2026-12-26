@@ -10,7 +10,7 @@ const NOT_BUILT = !process.env.REQUIRE_BUILD && !fs.existsSync('site/words.json'
 const plain = value => JSON.parse(JSON.stringify(value));
 const rows = [['C07AB07', 'bisoprololi', 'Bisoprolol', '', 0, 7, 45], ['C09AA02', 'enalapriili', 'Enalapril', '', 0, 6, 29], ['C08CA01', 'amlodipiini', 'Amlodipine', '', 0, 0, 60],
   ['N05CJ01', 'daridoreksantti', 'Daridorexant', 'QUVIVIQ', 0, 1, 3], ['R01AX06', 'mupirosiini', 'mupirosiini', '', 1, 0, 1], ['C01BD01', 'amiodaroni', 'Amiodarone', '', 0, 0, 3]];
-const doc = (more = {}) => Object.assign({v: 2, not_names: ['syöpä', 'syöpälääke'], snapshot_date: '2026-12-23', generated_at: BUILD, medicines: rows, groups: [
+const doc = (more = {}) => Object.assign({v: 2, not_names: ['syöpä', 'syöpälääke'], names: {}, snapshot_date: '2026-12-23', generated_at: BUILD, medicines: rows, groups: [
   {id: 'blood-pressure', fi: 'Verenpainelääkkeet', en: 'Blood pressure medicines', fi_words: ['verenpaine', 'verenpainelääke', 'sydän'], en_words: ['blood pressure', 'heart'], rows: [2, 1, 0]},
   {id: 'sleep', fi: 'Unilääkkeet', en: 'Sleep medicines', fi_words: ['uni', 'unilääke', 'unettomuus', 'unettomuuteen'], en_words: ['sleeping pill', "can't sleep"], rows: [3]},
   {id: 'nose', fi: 'Lääkkeet tukkoiseen nenään', en: 'Blocked nose medicines', fi_words: ['nuha'], en_words: ['cold'], rows: [4]},
@@ -153,6 +153,18 @@ test('without the words, or with words of another build, the search answers name
   }
   assert.doesNotMatch(await search('coldrex'), /Search by illness/);
   assert.doesNotMatch(await search('zzzzzz'), /Search by illness/);
+});
+
+test('words without the products that count, or with products that cannot be read, are not used', async () => {
+  const faults = [undefined, null, [], 'x', {99: [['Zyban'], []]}, {x: [['Zyban'], []]}, {0: []}, {0: [[]]}, {0: [[], []]}, {0: ['Zyban', []]}, {0: [[1], []]}, {0: [[''], []]}, {0: [[], [], [], []]}, {0: null}];
+  for (const names of faults) assert.match(await search('blood pressure', {words: doc({names})}), /Search by illness does not work now\./, JSON.stringify(names));
+  for (const names of [{}, {0: [['Zyban'], []]}, {0: [[], ['Zyban']]}, {0: [[], [], ['100001']]}]) assert.match(await search('blood pressure', {words: doc({names})}), /Blood pressure medicines/, JSON.stringify(names));
+});
+
+test('the built words are valid, and are not without the products that count', {skip: NOT_BUILT}, () => {
+  env.words = JSON.parse(read('words.json'));
+  assert.ok(Object.keys(env.words.names).length > 50);
+  assert.deepEqual(plain(vm.runInContext('[wordValid(words), wordValid({...words, names: undefined})]', env)), [true, false]);
 });
 
 test('words that did not load are asked for again at the next search', async () => {
@@ -572,7 +584,7 @@ test('the shortage list finds as many packages of each medicine as the built fil
 // ---- the shortage list (site/shortages.js)
 const LIST = [['300001', 'Elvanse', 'N06BA12', 'Lisdexamfetamine'], ['300002', 'Burana', 'M01AE01', 'Ibuprofen'], ['300003', 'Zyban', 'N06AX12', 'Bupropion'], ['300004', 'Voxra', 'N06AX12', 'Bupropion'], ['300005', 'Adhdol', 'A01AA01', 'Else'], ['300006', 'Badhdix', 'A01AA01', 'Else']]
   .map(([NordicArticleNumber, name, atc, substances]) => ({NordicArticleNumber, name, atc, substances, strength: '30 mg', Valid: 'K', UnavailableFrom: '2026-11-01', EndingDate: '2027-02-01', removed_on: null, ...(name === 'Voxra' && {impact: 'no_alternative'})}));
-const LIST_WORDS = (more = {}) => ({v: 2, not_names: [], snapshot_date: '2026-12-23', generated_at: BUILD, medicines: [['N06BA12', 'lisdeksamfetamiini', 'Lisdexamfetamine', '', 0, 1, 6], ['N06AX12', 'bupropioni', 'Bupropion', 'Zyban', 0, 1, 1], ['N06AX12', 'bupropioni', 'Bupropion', '', 0, 1, 4]],
+const LIST_WORDS = (more = {}) => ({v: 2, not_names: [], names: {}, snapshot_date: '2026-12-23', generated_at: BUILD, medicines: [['N06BA12', 'lisdeksamfetamiini', 'Lisdexamfetamine', '', 0, 1, 6], ['N06AX12', 'bupropioni', 'Bupropion', 'Zyban', 0, 1, 1], ['N06AX12', 'bupropioni', 'Bupropion', '', 0, 1, 4]],
   names: {1: [['Zyban'], []], 2: [[], ['Zyban']]}, groups: [{id: 'adhd', fi: 'ADHD-lääkkeet', en: 'ADHD medicines', fi_words: ['adhd'], en_words: ['adhd'], rows: [0]}, {id: 'smoke', fi: 'Tupakoinnin lopettaminen', en: 'Stop smoking medicines', fi_words: ['tupakka'], en_words: ['smoking'], rows: [1]},
     {id: 'mood', fi: 'Masennuslääkkeet', en: 'Depression medicines', fi_words: ['masennus'], en_words: ['depression'], rows: [2]}], ...more});
 // `gate` is a promise that words.json waits for, and `removed` are the events of removed.json (null: it fails; a promise: it is still loading). A file in `files` can be changed between two searches with `type`, also to a promise.

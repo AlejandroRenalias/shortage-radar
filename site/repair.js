@@ -5,7 +5,7 @@
 (() => {
   const root = document.documentElement, id = name => document.getElementById(name), WAITS = [300, 700, 1000, 2000, 4000], LIMIT = 12000;
   const ours = new WeakSet(), typed = new Map(), aside = document.implementation.createHTMLDocument('');
-  let open = 0, limit, note;
+  let open = 0, limit, note, slow = false;
   // Without language.js the page has its English text and no choice yet: the rule of language.js, for the message alone.
   const finnish = () => {
     if (root.lang === 'fi' || root.classList.contains('js')) return root.lang === 'fi';
@@ -15,14 +15,16 @@
   };
   const write = () => {
     note.lang = finnish() ? 'fi' : 'en';
-    note.textContent = finnish() ? 'Sivu ei latautunut kokonaan. Osa siitä, esimerkiksi haku, ei ehkä toimi. Lataa sivu uudelleen hetken kuluttua.'
+    note.textContent = slow ? finnish() ? 'Sivu latautuu vielä. Haku ja muut toiminnot toimivat, kun sivu on valmis.' : 'This page is still loading. The search and the other functions work when the page is ready.'
+      : finnish() ? 'Sivu ei latautunut kokonaan. Osa siitä, esimerkiksi haku, ei ehkä toimi. Lataa sivu uudelleen hetken kuluttua.'
       : 'This page did not load completely. Some parts, such as the search, may not work. Load the page again in a moment.';
     // The link to the source, as in the load error that this message stands for.
     const source = document.querySelector('#load-error a');
     if (source) note.append(' ', source.cloneNode(true));
   };
   const tell = () => {
-    if (note || !open) return;
+    if (!open) return;
+    if (note) { write(); return; }
     if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', tell); return; }
     note = document.createElement('p');
     note.id = 'repair-note';
@@ -38,10 +40,18 @@
     // When only the script of the page is missing, lib.js is there and gives the page the language of the message.
     if (typeof applyStatic === 'function') applyStatic();
   };
+  // A script can also be on its way for a long time without an error. The fields can be used before it runs, so the page says why nothing is answered.
+  const wait = setTimeout(() => { slow = true; open += 1; tell(); }, LIMIT);
+  // The scripts of the page have run when this comes, or an error has started the repair. Then the text that was typed before they ran is answered.
+  document.addEventListener('DOMContentLoaded', () => {
+    clearTimeout(wait);
+    if (slow) { slow = false; end(); }
+    if (root.dataset.appReady && !('repair' in root.dataset)) restore();
+  });
   const begin = () => { open += 1; limit = limit || setTimeout(tell, LIMIT); };
   const end = () => {
     open -= 1;
-    if (open) return;
+    if (open) { if (note) write(); return; }
     clearTimeout(limit);
     limit = 0;
     if (note) note.parentNode.remove();
