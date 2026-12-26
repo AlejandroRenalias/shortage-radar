@@ -55,7 +55,7 @@ KEEP = {
         'Kaupanolo': dict.fromkeys(('Kaupan', 'Kauppaantulopaiva', 'Kaupastapoistumispaiva'), ()),
         'Pakkaus_Laakeaine': ('Laakeaine-ref',)},
     'Laakevalmiste': {
-        'Kauppanimi': (), 'ATC-koodi': CODE, 'Vahvuus': (), 'Laakemuoto': CODE, 'HUM': (), 'VET': (), 'Velvoitevarastointi': (),
+        'Kauppanimi': (), 'ATC-koodi': CODE, 'Vahvuus': (), 'Laakemuoto': CODE, 'Jakouurre': CODE, 'HUM': (), 'VET': (), 'Velvoitevarastointi': (),
         'VelvoitevarastointiTerveydenhuollonToimintayksikossa': (), 'VelvoitevarastointiLaakeryhma': CODE, 'EUKriittinenValmiste': (),
         'Biologinen': (), 'Biosimilaari': (), 'Plasmaperainenvalmiste': (), 'Lastenlaake': (), 'Huume': CODE, 'PKV': CODE, 'Jakelukanava': CODE,
         'Antoreitti': CODE, 'Substituutioryhma': CODE, 'Maaraamisehto': CODE, 'Kohdeelainlaji': {'Elainlaji': CODE},

@@ -36,6 +36,8 @@ SAFETY_KEYS = (
     'sxSafety', 'sxUnavailable', 'sxNotTreatment', 'sxMakerNote', 'sxWho', 'sxProof', 'sxLimits',
     'bfSafety', 'bfUnavailable', 'bfLostNote', 'bfHowDays', 'bfHowMoved', 'bfHowLost', 'bfHowMonth', 'bfHowLeaving', 'bfLeavingNote',
     'sbNote', 'sbNotSame', 'sbEndsText', 'sbEndedText', 'sbEndsAsk', 'sbEndedAsk', 'sbNf', 'sbUnavailable',
+    # Old box, new box
+    'cmLead', 'cmSafety', 'cmAskFirst', 'cmNoDiff', 'cmSomeUnknown', 'cmUnknown', 'cmNoTablet', 'cmWritten', 'cmApart', 'cmNorCrush', 'cmSomeNot', 'cmSomeNewTablet', 'cmSomeNewOther', 'cmDown', 'cmGone', 'cmNone',
     # Medicine, group and history pages, My medicines
     'medUnknown', 'tlNoEnd', 'tlEarlierNote', 'tlKeyUnconfirmed', 'tlKeyUnknown', 'whatText', 'whatTextRest', 'whatTextVet', 'whatUrgent', 'noStock',
     'estCanChange', 'altNoReport', 'sizeSameNote', 'sizeOtherNote', 'sizeOtherAsk', 'altSumNone', 'altSumNogroup', 'altSumNoRegister', 'altNote',

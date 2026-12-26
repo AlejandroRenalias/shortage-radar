@@ -80,7 +80,9 @@ test('no request tells which names were added', async () => {
   // What follows # in a link is not sent to the host either.
   await page.tap('pt-boxes', {bxOpen: 'N06BA04|concerta|'});
   const hrefs = [...page.get('pt-boxes').innerHTML.matchAll(/href="([^"]*)"/g)].map(m => m[1].replace(/&amp;/g, '&'));
-  assert.ok(hrefs.length && hrefs.every(h => !h.split('#')[0].includes('Concerta') && new URLSearchParams(h.split('#')[1]).get('name') === 'Concerta'), hrefs.join(' '));
+  assert.ok(hrefs.length && hrefs.every(h => !h.split('#')[0].includes('Concerta') && new URLSearchParams(h.split('#')[1]).get(h.startsWith('compare.html') ? 'find' : 'name') === 'Concerta'), hrefs.join(' '));
+  // One way in to the comparison of two boxes, in the opened box.
+  assert.deepEqual(hrefs.filter(h => h.startsWith('compare.html')), ['compare.html#find=Concerta']);
 });
 
 test('a typed name is answered with its box before it is added, with a line for each strength', async () => {

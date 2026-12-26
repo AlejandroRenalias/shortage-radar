@@ -40,6 +40,15 @@ def test_when_unsure_the_strengths_are_not_called_different(a, b):
     assert not strengths_differ(a, b) and not strengths_differ(b, a)
 
 
+def test_the_two_amounts_of_a_combination_are_no_ratio_and_another_maker_can_turn_them():
+    qsiva, clindamycin = ('3.75 mg / 23 mg', '7.5 mg / 46 mg'), ('10 mg/g + 50 mg/g', '50 mg/g + 10 mg/g')
+    assert strengths_differ(*qsiva, several=True) and not strengths_differ(*qsiva)
+    assert strengths_differ(*clindamycin, several=True) and not strengths_differ(*clindamycin, several=True, other_name=True)
+    # An amount for a volume stays a ratio with several substances too, and other amounts of another maker are different.
+    assert not strengths_differ('50 mg/5 ml', '100 mg/10 ml', several=True, other_name=True)
+    assert strengths_differ('20 mg / 10 mg', '20 mg / 5 mg', several=True, other_name=True)
+
+
 # ---- a
 def med(substances=('1',), strength='50 mg', form='10', human=True, atc='N05AH04', fi=('ketiapiini',)):
     return {'substances': tuple(substances), 'substance_fi': list(fi), 'strength': strength, 'form': form, 'human': human, 'atc': atc}
@@ -248,7 +257,7 @@ def test_the_register_gives_the_identity_of_every_package(tmp_path):
     found = {}
     build.register(path, set(), packs=found, day='2026-12-05')
     identity = {'substances': ['Isotretinoin'], 'atc': 'D10BA01', 'form': 'kapseli, pehmeä', 'form_id': '1', 'strength': '20 mg', 'human': True, 'group': '',
-                'name': 'N', 'atc_name': '', 'eu_flag': '', 'label': {'en': '', 'fi': ''}, 'free': False}
+                'name': 'N', 'atc_name': '', 'eu_flag': '', 'score': 0, 'label': {'en': '', 'fi': ''}, 'free': False}
     assert found['838112'] == {'old': set(), 'market': 'yes', 'records': [{'market': '1', 'entry': None, 'exit': None}], 'products': [identity]}
     assert [r['market'] for k, r in found.items() if k.startswith('#')] == ['no']
 

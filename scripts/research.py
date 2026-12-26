@@ -130,13 +130,19 @@ def strength_signature(text):
     return ''.join(shape), tuple(numbers)
 
 
-def strengths_differ(a, b):
+def strengths_differ(a, b, several=False, other_name=False):
     """Are two strength texts surely different? Only when both are written the same way and the numbers differ. "20 mg/ml" and "20 mg/g",
-    or "50 mg/5 ml" and "10 mg/ml", are not sure; nor are two amounts for a quantity with the same ratio ("50 mg/5 ml", "100 mg/10 ml")."""
+    or "50 mg/5 ml" and "10 mg/ml", are not sure; nor are two amounts for a quantity with the same ratio ("50 mg/5 ml", "100 mg/10 ml").
+    `several`: the medicine is known to have several substances. Two amounts of one unit are then those of two substances and no ratio: 7.5 mg/46 mg is not 3.75 mg/23 mg.
+    `other_name`: the two have different trade names. Two makers can write the substances in another order, so the same amounts in another order are not sure either.
+    `cmSurely` in site/compare.js is this rule in the browser; tests/test_compare_boxes.py compares the two for every pair of the built data."""
     a, b = strength_signature(a), strength_signature(b)
     if a is None or b is None or a[0] != b[0] or a[1] == b[1]:
         return False
-    if re.fullmatch(r'#[^#/+]*/#[^#/+]*', a[0]) and a[1][1] and b[1][1]:
+    if several and other_name and sorted(a[1]) == sorted(b[1]):
+        return False
+    ratio = re.fullmatch(r'#([^#/+]*)/#([^#/+]*)', a[0])
+    if ratio and a[1][1] and b[1][1] and not (several and ratio[1].strip() in ('', ratio[2].strip())):
         return a[1][0] / a[1][1] != b[1][0] / b[1][1]
     return True
 

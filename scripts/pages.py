@@ -48,6 +48,9 @@ PAGES = {
     # map.js: the stress test draws its picture with the functions of the medicine map.
     'stress': {'file': 'stress.html', 'nav': None, 'script': ('map.js', 'stress.js'), 'title': 'Stress test: what if a medicine company stopped delivering? | Shortage Radar',
                'description': 'Take a company away and see which medicines in Finland would have no pack left. Calculated from Fimea’s register and Kela’s data.', 'form_action': "'none'"},
+    # boxes.js: the comparison reads boxes.json with its checks. Not in the menu and not indexed: the texts wait for a pharmacist.
+    'compare': {'file': 'compare.html', 'nav': None, 'noindex': True, 'script': ('boxes.js', 'compare.js'), 'title': 'Old box, new box: what is different? | Shortage Radar',
+                'description': 'Two medicine boxes side by side: the active ingredient, the strength and whether the tablet can be split, from Fimea’s register.', 'form_action': "'none'"},
     'medicines': {'file': 'medicines.html', 'nav': None, 'noindex': True, 'title': 'Medicine and its packages | Shortage Radar',
                   'description': 'One medicine on Fimea’s shortage list, with the notices and history of each package.', 'form_action': "'self'"},
 }
@@ -392,6 +395,12 @@ def my():
 <div class="wrap">''' + load_error() + '</div>'
 
 
+def compare():
+    return '''<div class="wrap page-head cm-head"><h1 id="cm-title" tabindex="-1" data-i18n="cmTitle">Old box, new box</h1><p class="lead" id="cm-lead" data-i18n="cmLead">For two boxes of your own medicine: the old one and the one you got now. See what differs in Fimea’s register. This page does not tell you which box to use.</p></div>
+<div class="wrap needs-js cm" id="cm"><p class="state" id="loading" data-i18n="cmLoading">Loading the boxes…</p></div>
+<div class="wrap">''' + load_error() + '</div>'
+
+
 def research():
     return '''<div class="wrap page-head rs-head"><h1 data-i18n="rsTitle">Shortages, examined</h1><p class="lead" data-i18n="rsLead">Questions about Fimea’s shortage list, one answer at a time.</p><p class="note" data-i18n="rsStock">This page does not show pharmacy stock. Ask your pharmacy what it has.</p></div>
 <div class="wrap needs-js rs" id="research"><p class="state" id="loading" data-i18n="rsLoading">Loading…</p></div>
@@ -537,7 +546,7 @@ def render_pages(count, impact=None, critical=None, soon=0, as_of=''):
     for key, meta in PAGES.items():
         if meta.get('own'):
             continue
-        body = {'index': patient_home, 'professionals': lambda: home(count, impact, soon, as_of), 'shortages': shortages, 'trends': trends, 'about': about, 'medicine': medicine, 'group': group, 'substance': substance, 'my': my, 'research': research, 'map': medicine_map, 'stress': stress, 'briefing': briefing, 'medicines': medicines}[key]()
+        body = {'index': patient_home, 'professionals': lambda: home(count, impact, soon, as_of), 'shortages': shortages, 'trends': trends, 'about': about, 'medicine': medicine, 'group': group, 'substance': substance, 'my': my, 'compare': compare, 'research': research, 'map': medicine_map, 'stress': stress, 'briefing': briefing, 'medicines': medicines}[key]()
         meta = dict(meta, script=meta.get('script') or {'professionals': 'home.js'}.get(key, f'{key}.js'))
         out[meta['file']] = document(key, body, meta=meta)
     # The 404 page is served at any depth, so its addresses are absolute. SITE_PATH is the folder the site is served from:

@@ -448,7 +448,19 @@ def test_every_kept_field_has_a_value_in_the_committed_copy():
 
     def leaves(fields, path):
         return {leaf for name, below in fields.items() for leaf in (leaves(below, f'{path}/{name}') if isinstance(below, dict) else [f'{path}/{name}'])}
-    assert sorted(leaves(history.KEEP, '')) == sorted(f'/{x}' for x in used)
+    # A field that was added to KEEP after that day is not in its copy: it is looked for in the whole register of the repository.
+    added = {'/Laakevalmiste/Jakouurre'}
+    assert not added & {f'/{x}' for x in used}
+    assert sorted(leaves(history.KEEP, '')) == sorted({f'/{x}' for x in used} | added)
+    with lzma.open(ROOT / 'data/register/baseline.xml.xz') as f:
+        for _, element in ET.iterparse(f, events=('end',)):
+            if element.tag == 'Laakevalmiste':
+                field = history.cut(element, history.KEEP[element.tag], history.RECORD_ATTRIBUTES).find('Jakouurre')
+                if field is not None and field.get('id') and field.get('value'):
+                    break
+                element.clear()
+        else:
+            pytest.fail('no product has a value')
 
 
 def test_the_obligations_to_keep_a_reserve_and_the_biosimilars_of_a_past_day_can_be_counted():

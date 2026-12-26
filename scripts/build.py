@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 import assets
 from audit_groups import shortage_join
 import critical as eu_list
+from compare_boxes import splitting
 from changes import _shift, feeds, week_summary
 from end_date import vs_end
 from gaps import MAX_GAP_DAYS, add_capture, days_between, gaps_of, is_gap
@@ -183,7 +184,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     'strengths': {trade name: set of the strengths the register writes for it}} for the name index (`name_index`).
     When `packs` is a dict, it is filled for every package record with {vnr: {'market': triage.market_state, 'records': [{'market', 'entry', 'exit'}], 'old': set of old VNRs,
     'agreed': False, only when the records that apply on `day` disagree on group,
-    market flag, shortage flag or holder, 'one_label': False, only when they disagree on name, strength or pack label (pack_size.unsettled_numbers reads both), 'products': [{'substances', 'atc', 'form', 'form_id', 'strength', 'human', 'group', 'name', 'atc_name', 'eu_flag', 'label',
+    market flag, shortage flag or holder, 'one_label': False, only when they disagree on name, strength or pack label (pack_size.unsettled_numbers reads both), 'products': [{'substances', 'atc', 'form', 'form_id', 'strength', 'human', 'group', 'name', 'atc_name', 'eu_flag', 'score': the splitting (compare_boxes.splitting), 'label',
     'free': is this record an available alternative on `day` (triage.is_available_alternative; the substitution group is not asked)}]}} for the research page
     (research.py), the medicine map (medicine_map.py) and the stress test (stress.py). A record without a VNR gets a key of its own that starts with `#`.
     `day` (default: today in Helsinki) is the day the register is read for; see triage.is_available_alternative.
@@ -191,7 +192,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     day = day or helsinki_today()
     packages, exact, products, substances = {}, {}, {}, {}
     candidates = []
-    candidate_substances, human = [], {}     # for `packs`: the substance records of each candidate, and the HUM flag of each product
+    candidate_substances, human, scores = [], {}, {}     # for `packs`: the substance records of each candidate, and the HUM flag and the splitting (compare_boxes.py) of each product
     pack_refs = set()
     current_shortages = set(current_shortages)
     for _, el in ET.iterparse(path, events=('end',)):
@@ -224,6 +225,8 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
                 # Every strength the register writes for the name, so a label such as "Panadol 500 mg" is found as a label, not only its name.
                 names['strengths'].setdefault(trade, set()).add(' '.join(el.findtext('Vahvuus', '').split()))
             human[el.get('id')] = {'1': True, '0': False}.get((el.findtext('HUM') or '').strip())
+            score = el.find('Jakouurre')
+            scores[el.get('id')] = splitting(score.get('id', ''), score.get('value', '')) if score is not None else 0
             if names is not None and el.findtext('Kauppanimi', '').strip():
                 # A name is of animal medicines only when every product of that name is.
                 key = ' '.join(el.findtext('Kauppanimi', '').split()).casefold()
@@ -285,7 +288,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
             product = products.get(ref, {})
             record['products'].append({'substances': [s for r in refs for s in substances.get(r, []) if s], 'atc': product.get('atc', ''),
                                        'form': product.get('form', ''), 'form_id': product.get('form_id', ''), 'strength': product.get('strength', ''), 'human': human.get(ref),
-                                       'group': group_key(product) or '', 'name': product.get('name', ''), 'atc_name': product.get('atc_name', ''), 'eu_flag': product.get('eu_flag', ''),
+                                       'group': group_key(product) or '', 'name': product.get('name', ''), 'atc_name': product.get('atc_name', ''), 'eu_flag': product.get('eu_flag', ''), 'score': scores.get(ref, 0),
                                        'label': pack_label(c[7], c[8], product.get('form', '')),
                                        # The one rule of an available alternative, also for a package without a group.
                                        'free': bool(vnr) and is_available_alternative({'vnr': vnr, 'old': c[2], 'market': c[3], 'shortage_flag': c[4], 'entry': c[5], 'exit': c[6]},
@@ -638,7 +641,7 @@ def build():
     publish_words(ROOT / 'site', meta, codes)
     # The medicine boxes of the home page (boxes.json) (boxes.py): made from the same pages; whatever happens there, the build goes on.
     from boxes import publish_boxes
-    publish_boxes(ROOT / 'site', meta, codes)
+    publish_boxes(ROOT / 'site', meta, codes, register_packs)
     # The pages that load no other data (the EU critical medicines pages, 404) read this for the freshness banner and footer, from the same build.
     (ROOT / 'site/source.json').write_text(json.dumps(meta, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     shard_dir = ROOT / 'site/p'

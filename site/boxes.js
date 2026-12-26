@@ -171,6 +171,8 @@ function bxLine(item, line, forms) {
   return `<li><a href="${esc(bxHref(item, line.strength, forms ? form : undefined))}">${esc(line.strength ? strengthText({strength: line.strength}) : t.sbNoStrength)}${forms ? `<span class="sr-only">, ${formHtml(form, formName(form))}</span>` : ''}</a>${bxSquares(line.digits)}<span class="sp-n">${esc(t.mmOf(numberText(on), numberText(line.digits.length)))}<span class="sr-only"> ${esc(t.sbOnList)}</span></span>`
     + `${small ? `<small>${small}</small>` : ''}${dates.map(x => `<small class="bx-date${x.soon ? ' bx-soon' : ''}">${esc(x.text)}</small>`).join('')}</li>`;
 }
+// The way in to compare.html, from the home page only. The name goes after #, so it is not sent to the host, and fills the field of the old box: the visitor chooses the strength there.
+const bxCompareLink = item => document.documentElement.dataset.page === 'index' ? `<a class="my-act" href="compare.html#${esc(new URLSearchParams({find: [bxTitle(item), item.strength].filter(Boolean).join(' ')}).toString())}">${esc(copy[language].bxCompare)}</a>` : '';
 // Strengths with a package on the list come first; those after the eighth are behind "Show all". `id`: the id of the box. Its sheet and the button in it have their own ids after it, so the focus can come back after a redraw.
 function bxSheet(item, facts, saved, id) {
   const t = copy[language], lines = bxLines(item, facts), forms = new Set(lines.map(x => formKey(bxDoc.forms[x.form]))).size > 1, key = esc(bxKey(item)), page = bxDoc && bxDoc.pages[item.atc];
@@ -179,7 +181,7 @@ function bxSheet(item, facts, saved, id) {
   return `<div class="my-sheet bx-sheet" id="${id}-sheet">${list(sorted.slice(0, first))}${first < lines.length ? `<details class="rs-more"><summary>${esc(t.rsShowAll(numberText(lines.length)))}</summary>${list(sorted.slice(first))}</details>` : ''}`
     + (unclear ? `<p>${esc(t.sbUnclear(unclear))}</p>` : '')
     + `<div class="my-acts">${saved ? `<button type="button" class="my-act" id="${id}-act" data-bx-remove="${key}" aria-label="${esc(`${t.bxRemove}: ${bxLabel(item)}`)}">${esc(t.bxRemove)}</button>` : `<button type="button" class="my-act" id="${id}-act" data-bx-add="${key}" aria-label="${esc(`${t.bxAdd}: ${bxLabel(item)}`)}">${esc(t.bxAdd)}</button>`}`
-    + `${facts.all ? `<a class="my-act" href="${esc(bxHref(item, ''))}">${esc(t.ptPacksOf(bxSubstance(item.atc)))}</a>` : ''}</div></div>`;
+    + `${facts.all ? `<a class="my-act" href="${esc(bxHref(item, ''))}">${esc(t.ptPacksOf(bxSubstance(item.atc)))}</a>${bxCompareLink(item)}` : ''}</div></div>`;
 }
 // Brings an opened box into view: first what it opened, then the box itself, which stays in view when both do not fit.
 function bxShow(box) { for (const el of [box && box.nextElementSibling, box]) if (el && el.scrollIntoView) el.scrollIntoView({block: 'nearest'}); }
