@@ -7,7 +7,7 @@ const read = name => fs.readFileSync('site/' + name, 'utf8');
 const NOT_BUILT = !process.env.REQUIRE_BUILD && !['boxes.json', 'compare.json', 'source.json'].every(f => fs.existsSync('site/' + f));
 const meta = {snapshot_date: '2026-12-24', generated_at: '2026-12-24T06:00:00Z'};
 const FORMS = [['tabletti, kalvopäällysteinen', 'Film-coated tablet'], ['tabletti', 'Tablet'], ['kapseli, kova', 'Hard capsule'], ['oraalisuspensio', 'Oral suspension'], ['depottabletti', 'Prolonged-release tablet'], ['', '']];
-const [CAN, SWALLOW, NOT, LINE] = [1, 2, 3, 4];
+const [CAN, SWALLOW, NOT, LINE, SOME] = [1, 2, 3, 4, 6];
 // [code, name, place of the form, strength, splitting, medicine, substances, strength signature]
 const ROWS = [
   ['C10AA05', 'Atorvastatin ratiopharm', 0, '20 mg', CAN, 0, [['Atorvastatin calcium']], ['#mg', [20]]],
@@ -45,6 +45,9 @@ const ROWS = [
   ['N02BA51', 'Combo Turned', 1, '5 mg / 10 mg', CAN, 5, [['Two', 'One']], ['#mg/#mg', [5, 10]]],
   ['J01CA04', 'Amoxi Vial', 3, '500 mg', 0, 3, [['Amoxicillin trihydrate']], ['#mg', [500]]],
   ['J01CA04', 'Amoxi Vial', 3, '1000 mg', 0, 3, [['Amoxicillin trihydrate']], ['#mg', [1000]]],
+  ['N02BA51', 'Combo Three', 1, '10 mg', CAN, 5, [['One', 'Two', 'Menthol']], ['#mg', [10]]],
+  ['J01CA04', 'Amoxi Tablet', 1, '500 mg', CAN, 3, [['Amoxicillin trihydrate']], ['#mg', [500]]],
+  ['J01CA04', 'Amoxi Some', 1, '500 mg', SOME, 3, [['Amoxicillin trihydrate']], ['#mg', [500]]],
   ['X01XX01', 'Torn', 1, '10 mg', CAN, -1, [['One'], ['Two']], ['#mg', [10]]],
 ];
 const PAGES = {C10AA05: ['atorvastatiini', 'atorvastatin'], B01AA03: ['varfariini', 'warfarin'], A10BD07: ['metformiini ja sitagliptiini', 'metformin and sitagliptin'], J01CA04: ['amoksisilliini', 'amoxicillin'], C09AA04: ['perindopriili', 'perindopril'], N02BA51: ['yksi ja kaksi', 'one and two'], X01XX01: ['repeytynyt', 'torn']};
@@ -194,7 +197,7 @@ test('a combination strength is shown on both sides and never called stronger or
 test('stronger and weaker need the same ingredient with its salt, one substance, the same form and one amount in the same unit', async () => {
   const title = async (a, b) => (await both(a, b)).title;
   // 5 mg of one salt of perindopril is about 4 mg of the other.
-  assert.equal(await title(id('Coversyl', '5 mg'), id('Perindopril Erb', '4 mg')), 'The strength is different');
+  assert.equal(await title(id('Coversyl', '5 mg'), id('Perindopril Erb', '4 mg')), 'The strength on the box is different');
   assert.equal(await title(id('Combo', '10 mg'), id('Combo', '20 mg')), 'The strength is different');
   assert.equal(await title(MAREVAN, id('Warfarin Depot', '5 mg')), 'The strength is different');
   assert.equal(await title(MAREVAN, id('Warfarin Small', '500 mikrog')), 'The strength is different');
@@ -316,7 +319,7 @@ test('the built data: the two pairs of the issue, and no pair of a medicine is j
   assert.equal(vm.runInContext('new Set(cmRows.map(cmId)).size === cmRows.length', page.env), true);
   const judged = vm.runInContext(`cmRows.filter(x => x.form[0].includes('tabletti')).flatMap((x, i, all) => all.filter(y => y.atc === x.atc && y !== x).map(y => [x, y, cmCompare(x, y)])).filter(([, , c]) => ['stronger', 'weaker'].includes(c.strength))`, page.env);
   assert.ok(judged.length > 1000);
-  for (const [x, y] of judged) assert.ok(JSON.stringify(x.substances) === JSON.stringify(y.substances) && x.substances.length === 1 && x.substances[0].length === 1 && x.form[0] === y.form[0] || x.form[1] === y.form[1], x.name + y.name);
+  for (const [x, y] of judged) assert.ok(JSON.stringify(x.substances) === JSON.stringify(y.substances) && x.substances.length === 1 && x.substances[0].length === 1 && (x.form[0] === y.form[0] || x.form[1] === y.form[1]), x.name + y.name);
 });
 
 test('a strength without a name is not answered with "no box", and what is not found is also said to a screen reader', async () => {
@@ -379,8 +382,9 @@ test('the built data: no pair of one medicine has a band without words', {skip: 
     const groups = {}, bad = []; let pairs = 0;
     for (const x of cmRows) if (x.medicine >= 0) (groups[x.medicine] ||= []).push(x);
     for (const g of Object.values(groups)) for (const a of g) for (const b of g) {
-      const c = cmCompare(a, b), band = Object.values(c).some(v => v && !['same', 'unknown', 'apart'].includes(v)); pairs++;
-      if (band !== cmSays(a, b, c).length > 0) bad.push(cmId(a) + ' > ' + cmId(b));
+      const c = cmCompare(a, b), says = cmSays(a, b, c).map(x => x.row), bands = Object.keys(c).filter(k => c[k] && !['same', 'unknown', 'apart'].includes(c[k])); pairs++;
+      // The names of one ingredient have a sentence of their own (cmWritten).
+      if (bands.some(k => !says.includes(k) && !(k === 'ingredient' && c[k] === 'written')) || says.some(k => !bands.includes(k))) bad.push(cmId(a) + ' > ' + cmId(b));
     }
     return [pairs, bad.slice(0, 5)];
   })()`, page.env);
@@ -405,7 +409,7 @@ test('one medicine that is written in two ways: the first dark band is what the 
   }
   // Another strength: that is the heading and the first band, and no box is called stronger.
   const other = await both(ATORVA, id('Lipitor', '40 mg'));
-  assert.equal(other.title, 'The strength is different');
+  assert.equal(other.title, 'The strength on the box is different');
   assert.deepEqual(bands(other.html), ['strength', 'split']);
   // The strength is not sure and the form surely differs: the form is the heading, so its band is the first one.
   const drops = await both(ATORVA, id('Atorva Drops', '4 mg/ml'));
@@ -414,7 +418,7 @@ test('one medicine that is written in two ways: the first dark band is what the 
 });
 
 test('when the names are the only difference, they are the heading and the dark band', async () => {
-  for (const [lang, title] of [['en', 'The active ingredient is written in two ways'], ['fi', 'Vaikuttava aine on kirjoitettu kahdella tavalla']]) {
+  for (const [lang, title] of [['en', 'The name of the active ingredient is different'], ['fi', 'Vaikuttavan aineen nimi on eri']]) {
     const x = await both(ATORVA, id('Torvast', '20 mg'), lang), t = x.page.t;
     assert.equal(x.title, title);
     assert.deepEqual(bands(x.html), ['ingredient']); assert.equal(order(x.html)[0], 'ingredient');
@@ -456,4 +460,44 @@ test('an address with the other spelling of a form finds its box, and never a bo
   assert.equal(page.title(), 'The new tablet is stronger');
   const other = await open({at: hash('B01AA03|Marevan|3 mg|depottabletti', FORTE)});
   assert.equal(other.title(), other.t.cmTitle); assert.ok(text(other.html()).includes(other.t.cmGone));
+});
+
+test('the text on two names of an ingredient never says that they are one or only spelling', async () => {
+  for (const [lang, never] of [['en', /two ways|spelling|same/i], ['fi', /kahdella tavalla|kirjoitusasu|sama/i]]) {
+    const x = await both(ATORVA, id('Torvast', '20 mg'), lang), t = x.page.t;
+    for (const s of [t.cmWritten, t.cmWrittenTitle, t.cmWrittenRow]) assert.doesNotMatch(s, never);
+  }
+});
+
+test('another number of active ingredients is the heading and the first dark band', async () => {
+  for (const [lang, title] of [['en', 'The register lists a different number of active ingredients'], ['fi', 'Rekisterissä on eri määrä vaikuttavia aineita']]) {
+    const x = await both(id('Combo', '10 mg'), id('Combo Three', '10 mg'), lang);
+    assert.equal(x.title, title);
+    assert.equal(order(x.html)[0], 'ingredient'); assert.equal(bands(x.html)[0], 'ingredient');
+    assert.ok(!x.words.includes(x.page.t.cmNoDiff));
+  }
+});
+
+test('a tablet beside a capsule or a liquid: each dark splitting band has its words, and "not a tablet" alone is no band', async () => {
+  const title = async (a, b) => { const x = await both(a, b); return [x.rows.split.band, x.words.includes('Splitting is different.'), x.title]; };
+  assert.deepEqual(await title(id('Amorion', '500 mg'), id('Amoxi Tablet', '500 mg')), [true, true, 'The form is different']);
+  assert.deepEqual(await title(id('Amoxin', '500 mg'), id('Amoxi Tablet', '500 mg')), [false, false, 'The form is different']);
+  assert.deepEqual(await title(id('Amoxi Tablet', '500 mg'), id('Amorion', '50 mg/ml')), [false, false, 'The form is different']);
+});
+
+test('one package of several that must not be split is said, and the splitting stays not known', async () => {
+  for (const lang of ['en', 'fi']) {
+    const x = await both(id('Amoxi Tablet', '500 mg'), id('Amoxi Some', '500 mg'), lang), t = x.page.t;
+    assert.equal(x.title, t.cmSplitHalfNew);
+    assert.equal(x.rows.split.new, `${t.cmUnknown} ${t.cmSomeNot}`); assert.equal(x.rows.split.pills, 'line,');
+  }
+});
+
+test('the title of the browser tab says what the page shows', async () => {
+  const page = await open({at: hash(MAREVAN, FORTE)}), tab = () => vm.runInContext('document.title', page.env);
+  assert.equal(tab(), 'The new tablet is stronger: Marevan, Marevan Forte | Shortage Radar');
+  await page.tap({side: 'new', change: '1'});
+  assert.equal(tab(), page.t.title_compare);
+  await page.tap({side: 'new', pick: FORTE}); await page.say('fi');
+  assert.equal(tab(), 'Uusi tabletti on vahvempi: Marevan, Marevan Forte | Saatavuustutka');
 });

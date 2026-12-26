@@ -2,7 +2,7 @@
 // The page never says that one box can replace the other, that two boxes are the same, or that the visitor can take one of them. What the register does not say is "not known".
 // boxes.json and compare.json (scripts/compare_boxes.py) are one file each for every visitor, and the two boxes stand after # in the address, so no request tells which medicines somebody has.
 const CM_ROWS = 10;
-const [CM_CAN, CM_SWALLOW, CM_NOT, CM_NOT_LINE, CM_NOT_BOTH] = [1, 2, 3, 4, 5];   // the splitting of a row (scripts/compare_boxes.py); 0 is not known. "Not crushed" is said of CM_NOT only.
+const [CM_CAN, CM_SWALLOW, CM_NOT, CM_NOT_LINE, CM_NOT_BOTH, CM_SOME_NOT] = [1, 2, 3, 4, 5, 6];   // the splitting of a row (scripts/compare_boxes.py); 0 is not known. "Not crushed" is said of CM_NOT only.
 const CM_SIDES = ['old', 'new'];
 let cmState = 'loading', cmRows = [], cmById = new Map(), cmPages = {}, cmForms = [], cmDate = '', cmNext = '';   // cmNext: the id of the element that gets the focus after the next change of the address
 const cmTyped = {old: '', new: ''}, cmAll = {old: false, new: false};
@@ -22,7 +22,7 @@ function cmLoad(boxes, more, source) {
     if (more.pages[atc].length !== page[5].length) throw Error(atc);
     return page[5].map((r, i) => {
       const [split, medicine] = r[6], [names, place] = more.pages[atc][i], substances = more.substances[names], signature = place < 0 ? null : more.strengths[place];
-      if (![0, 1, 2, 3, 4, 5].includes(split) || !Number.isInteger(medicine) || !Array.isArray(substances) || !substances.length || signature === undefined) throw Error(atc);
+      if (![0, 1, 2, 3, 4, 5, 6].includes(split) || !Number.isInteger(medicine) || !Array.isArray(substances) || !substances.length || signature === undefined) throw Error(atc);
       return {atc, name: r[0], strength: r[2], form: boxes.forms[r[1]], split, medicine, substances, place, signature};
     });
   });
@@ -34,16 +34,21 @@ function cmLoad(boxes, more, source) {
 // ---- What differs. Each part is 'same', 'unknown' (on both sides), 'half' (not known on one side), 'unsure' (both are known, and nothing tells if they differ), or a kind of difference.
 const cmKind = x => formKind(x.form[0]);
 const cmTablet = x => cmKind(x) === 'tablet';
-const cmNever = x => x.split >= CM_NOT;
+const cmNever = x => [CM_NOT, CM_NOT_LINE, CM_NOT_BOTH].includes(x.split);
+const cmSome = x => x.split === CM_SOME_NOT;   // some packages of the row must not be split, and the register does not say that of the others: not known, but it is said
+const cmPlain = state => ['same', 'unknown', 'apart'].includes(state);   // no dark band
 const cmHalf = (a, b) => !a && !b ? 'unknown' : !a || !b ? 'half' : '';
 const cmTexts = x => x.substances.map(names => [...names].sort().join(' + ')).join(' / ');
-// The medicine is the one that the build found (scripts/compare_boxes.py). 'written': one medicine that the register names in two ways, often two salts.
+// The medicine is the one that the build found (scripts/compare_boxes.py). 'written': one medicine, but the register has another name for its substance: another
+// salt or ester, or only another spelling. Nothing here tells which, so the words never say that it is one substance. 'number': one of the two has more substances in the register.
 function cmIngredient(a, b) {
   if (a.medicine < 0 || b.medicine < 0) return a.medicine < 0 && b.medicine < 0 ? 'unknown' : 'half';
   const none = cmHalf(a.substances.every(x => x.length), b.substances.every(x => x.length));
   if (none) return none;
   if (a.substances.length === 1 && cmTexts(a) === cmTexts(b)) return 'same';
-  return a.medicine === b.medicine ? 'written' : 'different';
+  if (a.medicine !== b.medicine) return 'different';
+  const counts = x => [...new Set(x.substances.map(names => names.length))], [p, q] = [counts(a), counts(b)];
+  return p.length === 1 && q.length === 1 && p[0] !== q[0] ? 'number' : 'written';
 }
 const cmForm = (a, b) => cmHalf(formKey(a.form), formKey(b.form)) || (formKey(a.form) === formKey(b.form) ? 'same' : 'different');
 // As strengths_differ of scripts/research.py, only two strengths that are written the same way are surely different, and not when both are one ratio (50 mg/5 ml, 100 mg/10 ml).
@@ -70,9 +75,13 @@ function cmStrength(a, b, ingredient, form) {
 }
 // Capsules have a value in the register too. For what is not a tablet only "must not be split or crushed" is said, and a row without a tablet or such a value is left out.
 function cmSplit(a, b) {
-  if (![a, b].some(x => cmTablet(x) || cmNever(x))) return '';
-  const answer = x => cmNever(x) || cmTablet(x) ? x.split : 0;
-  return cmHalf(answer(a), answer(b)) || (answer(a) === answer(b) ? 'same' : 'different');
+  const speaks = x => cmTablet(x) || cmNever(x) || cmSome(x), known = x => speaks(x) && x.split && !cmSome(x);
+  if (!speaks(a) && !speaks(b)) return '';
+  // A tablet with no "must not" beside what is not a tablet: the form is the difference, and there is no splitting to compare.
+  const free = x => cmTablet(x) && (x.split === CM_CAN || x.split === CM_SWALLOW), other = x => !cmTablet(x) && !cmNever(x);
+  if (free(a) && other(b) && !cmSome(b) || other(a) && b.split === CM_CAN && cmTablet(b)) return 'apart';
+  if (known(a) && known(b)) return a.split === b.split ? 'same' : 'different';
+  return (speaks(a) ? a.split : 0) === (speaks(b) ? b.split : 0) ? 'unknown' : 'half';
 }
 function cmCompare(a, b) {
   const ingredient = cmIngredient(a, b), form = cmForm(a, b), strength = cmStrength(a, b, ingredient, form), split = cmSplit(a, b);
@@ -85,23 +94,23 @@ function cmSays(a, b, c) {
   const say = (row, text, unknown) => { if (text) (unknown ? later : says).push({row, text}); };
   const add = (row, words) => say(row, words[c[row]], ['half', 'unsure'].includes(c[row]));
   if (c.ingredient === 'half') say('ingredient', t.cmIngredientHalf);
-  else add('ingredient', {different: t.cmIngredientDiffers});
-  add('strength', {stronger: t['cmStronger_' + kind], weaker: t['cmWeaker_' + kind], different: t.cmStrengthDiffers, unsure: t.cmStrengthHalf, half: t.cmStrengthHalf});
+  else add('ingredient', {different: t.cmIngredientDiffers, number: t.cmIngredientNumber});
+  add('strength', {stronger: t['cmStronger_' + kind], weaker: t['cmWeaker_' + kind], different: c.ingredient === 'written' ? t.cmStrengthWritten : t.cmStrengthDiffers, unsure: t.cmStrengthHalf, half: t.cmStrengthHalf});
   add('form', {different: t.cmFormDiffers, half: t.cmFormHalf});
   if (c.split === 'different' || c.split === 'half') {
     if (cmNever(b)) say('split', !cmTablet(b) ? t.cmDoNotCrush : b.split === CM_NOT && cmNever(a) ? t.cmDoNotCrushTablet : t.cmDoNotSplit);
-    else if (!cmTablet(b)) say('split', cmNever(a) ? t.cmSplitHalfOther : '', true);
-    else if (!b.split) say('split', t.cmSplitHalfNew, true);
+    else if (!cmTablet(b)) say('split', t.cmSplitHalfOther, true);
+    else if (!b.split || cmSome(b)) say('split', t.cmSplitHalfNew, true);
     else if (b.split === CM_SWALLOW) say('split', t.cmSwallowNew);
-    else if (cmTablet(a)) say('split', a.split ? t.cmSplitDiffers : t.cmSplitHalfOld, !a.split);
+    else say('split', c.split === 'different' ? t.cmSplitDiffers : t.cmSplitHalfOld, c.split === 'half');
   }
-  // Two ways to write the ingredient are named last: only when nothing else differs are they the heading.
+  // Two names of the ingredient come last: only when nothing else differs are they the heading.
   if (c.ingredient === 'written' && !says.length && !later.length) say('ingredient', t.cmWrittenTitle);
   return [...says, ...later];
 }
 
 // ---- The two boxes
-const cmPill = split => split === CM_CAN || split >= CM_NOT ? `<svg class="cm-pill" viewBox="0 0 40 40" width="40" height="40" aria-hidden="true" focusable="false"><circle cx="20" cy="20" r="18"/>${split === CM_CAN ? '<path d="M20 2v36" stroke-dasharray="4 4"/>' : ''}</svg>` : '';
+const cmPill = split => split === CM_CAN || split >= CM_NOT && split !== CM_SOME_NOT ? `<svg class="cm-pill" viewBox="0 0 40 40" width="40" height="40" aria-hidden="true" focusable="false"><circle cx="20" cy="20" r="18"/>${split === CM_CAN ? '<path d="M20 2v36" stroke-dasharray="4 4"/>' : ''}</svg>` : '';
 const cmText = s => esc(language === 'fi' ? hyphenated(s) : s);
 // The register names substances in English only, with their salts. The Finnish page has the Finnish name of the medicine where one name tells it, else the register's words.
 function cmIngredientHtml(x, full) {
@@ -111,25 +120,24 @@ function cmIngredientHtml(x, full) {
   return !full && page.one && page.foreign !== 2 ? cmText(bxCap(page.fi)) : `<span lang="en">${esc(names)}</span>`;
 }
 function cmSplitHtml(x, differs) {
-  const t = copy[language];
-  if (!cmTablet(x)) return esc(!cmNever(x) ? t.cmNoTablet : x.split === CM_NOT ? t.cmNotCrush : t.cmNot);
-  const more = {[CM_NOT]: t.cmNorCrush, [CM_NOT_LINE]: t.cmDespiteLine}[x.split];
-  return `${differs ? cmPill(x.split) : ''}${esc([t.cmUnknown, t.cmCan, t.cmSwallow, t.cmNot, t.cmNot, t.cmNot][x.split])}${more ? ` <small>${esc(more)}</small>` : ''}`;
+  const t = copy[language], small = more => more ? ` <small>${esc(more)}</small>` : '';
+  if (!cmTablet(x)) return esc(!cmNever(x) ? t.cmNoTablet : x.split === CM_NOT ? t.cmNotCrush : t.cmNot) + small(cmSome(x) && t.cmSomeNot);
+  return (differs ? cmPill(x.split) : '') + esc([t.cmUnknown, t.cmCan, t.cmSwallow, t.cmNot, t.cmNot, t.cmNot, t.cmUnknown][x.split]) + small({[CM_NOT]: t.cmNorCrush, [CM_NOT_LINE]: t.cmDespiteLine, [CM_SOME_NOT]: t.cmSomeNot}[x.split]);
 }
-function cmRow(key, label, state, cells, band = !['same', 'unknown', 'apart'].includes(state)) {
+function cmRow(key, label, state, cells, band = !cmPlain(state)) {
   const t = copy[language], said = state === 'written' ? t.cmWrittenRow : !band ? '' : state === 'half' || state === 'unsure' ? t.cmHalf : t.cmDiffers;
   return `<div role="row" class="cm-row${band ? ' cm-band' : ''}" data-row="${key}"><span class="sr-only" role="rowheader">${esc(label)}${said ? `, ${esc(said)}` : ''}</span>${cells.map(cell => `<div role="cell"><small class="cm-what" aria-hidden="true">${esc(label)}</small>${cell}</div>`).join('')}</div>`;
 }
 function cmTable(a, b, c, first) {
   const t = copy[language], both = [a, b], unknown = esc(t.cmUnknown);
   // Two medicines with one Finnish name are told apart by the register's words.
-  const full = c.ingredient === 'written' || c.ingredient !== 'same' && cmPages[a.atc].fi === cmPages[b.atc].fi;
+  const full = ['written', 'number'].includes(c.ingredient) || c.ingredient !== 'same' && cmPages[a.atc].fi === cmPages[b.atc].fi;
   const head = `<div role="row" class="cm-row cm-names"><span class="sr-only" role="columnheader">${esc(t.cmWhat)}</span>${both.map((x, i) => `<div role="columnheader"><small>${esc(i ? t.cmNew : t.cmOld)}</small> <b>${nameHtml(x.name)}</b></div>`).join('')}</div>`;
   const rows = {strength: cmRow('strength', t.cmStrength, c.strength, both.map(x => x.strength ? esc(strengthText(x)) : unknown)),
     form: c.form === 'same' ? '' : cmRow('form', t.cmForm, c.form, both.map(x => formKey(x.form) ? formHtml(x.form) : unknown)),
-    split: c.split ? cmRow('split', t.cmSplit, c.split, both.map(x => cmSplitHtml(x, c.split !== 'same' && c.split !== 'unknown'))) : ''};
+    split: c.split ? cmRow('split', t.cmSplit, c.split, both.map(x => cmSplitHtml(x, !cmPlain(c.split)))) : ''};
   const ingredient = band => cmRow('ingredient', t.cmIngredient, c.ingredient, both.map(x => cmIngredientHtml(x, full)), band);
-  // One medicine that is written in two ways: the names are not what the visitor has to act on, and a dark band at the top looks like another medicine. So they stand last and plain,
+  // One medicine with two names of its substance: the names are not what the visitor has to act on, and a dark band at the top looks like another medicine. So they stand last and plain,
   // and the first dark band is the row of the heading (what is not known goes under it). When the names are all that differs, they are the heading and the band.
   const last = c.ingredient === 'written' && first !== 'ingredient', keys = ['strength', 'form', 'split'], at = keys.indexOf(first);
   const under = last ? keys.filter((key, i) => i < at && ['half', 'unsure'].includes(c[key])) : [], order = keys.flatMap(key => under.includes(key) ? [] : key === first ? [key, ...under] : [key]);
@@ -138,7 +146,7 @@ function cmTable(a, b, c, first) {
 }
 function cmResult(a, b) {
   const t = copy[language], c = cmCompare(a, b), says = cmSays(a, b, c), first = says.length ? says[0].row : '', note = text => `<p>${esc(text)}</p>`;
-  const notes = [...says.slice(1).map(x => x.text + '.'),  ...(c.strength === 'apart' ? [t.cmApart] : []), ...(says.length ? [] : [t.cmNoDiff]),
+  const notes = [...says.slice(1).map(x => x.text + '.'), ...(c.strength === 'apart' ? [t.cmApart] : []), ...(says.length ? [] : [t.cmNoDiff]),
     ...(!says.length && Object.values(c).includes('unknown') ? [t.cmSomeUnknown] : []), ...(cmId(a) === cmId(b) ? [t.cmTwice] : [])];
   return {title: first ? says[0].text : t.cmAskTitle, html: `<div class="cm-notes">${notes.map(note).join('')}</div>${cmTable(a, b, c, first)}${c.ingredient === 'written' ? note(t.cmWritten) : ''}`
     + `<p class="cm-ask"><b>${esc(t.cmAskFirst)}</b> <span>${esc(t.cmSafety)}</span></p><p class="cm-source">${esc(t.cmSource(cmDate ? dateText(cmDate) : t.dateUnknown))}</p>`
@@ -188,9 +196,10 @@ function cmAddress(sides) {
 }
 function cmRender() {
   const t = copy[language], params = cmParams(), sides = Object.fromEntries(CM_SIDES.map(side => [side, cmFromId(params.get(side) || '')])), show = (title, html, lead) => { $('cm-title').textContent = title; $('cm-lead').hidden = !lead; $('cm').innerHTML = html; };
+  document.title = t.title_compare;
   if (cmState === 'loading') return;
   if (cmState === 'failed') { show(t.cmTitle, `<p class="cm-gone">${esc(t.cmDown)}</p>`, false); return; }
-  if (sides.old && sides.new) { const {title, html} = cmResult(sides.old, sides.new); show(title, html, false); return; }
+  if (sides.old && sides.new) { const {title, html} = cmResult(sides.old, sides.new); show(title, html, false); document.title = `${title}: ${sides.old.name}, ${sides.new.name} | ${t.brand}`; return; }
   show(t.cmTitle, CM_SIDES.map(side => cmPicker(side, sides[side], !sides[side] && Boolean(params.get(side)))).join(''), true);
 }
 // A new address: a choice, a change, or Back.

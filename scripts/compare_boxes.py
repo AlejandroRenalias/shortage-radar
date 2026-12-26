@@ -6,7 +6,7 @@ loaded at every visit of the home page.
 The page puts two rows side by side and says what differs. It never says that one box can replace the other, so nothing here says it either.
 
 - Splitting comes only from the field `Jakouurre` of the register. A number counts only with the text that it has in MEANINGS: when Fimea gives it another text, the answer is
-  not known. Packages of one row that disagree have no answer.
+  not known. Packages of one row that disagree have no answer, but when some of them must not be split, that is kept (SOME_NOT).
 - The medicine is the group that the medicine page has (substances.medicine_groups; a form with `of` begins the next one). Groups of two pages are one medicine when a package of each
   is of the same salt-free substances (substances.medicines), the rule by which the pages link to each other.
 - The substances are the register's own words with their salts, because the milligrams of two salts are not always the same amount.
@@ -15,7 +15,7 @@ from research import strength_signature
 from substances import clean, medicines
 
 V = 1
-UNKNOWN, CAN, SWALLOW, NOT, NOT_DESPITE_LINE, NOT_BOTH = range(6)   # NOT: also not crushed. The register says that of NOT only.
+UNKNOWN, CAN, SWALLOW, NOT, NOT_DESPITE_LINE, NOT_BOTH, SOME_NOT = range(7)   # NOT: also not crushed. The register says that of NOT only.
 MEANINGS = {
     ('1', 'jakouurre, tabletin voi jakaa yhtä suuriin annoksiin'): CAN,
     ('0', 'ei jakouurretta, ei saa jakaa eikä murskata'): NOT,
@@ -34,11 +34,14 @@ def splitting(number, text):
 
 
 def agreed(answers):
-    """The one answer of some packages. All of them "must not be split", some with a line and some not to be crushed: only the splitting is common to them."""
+    """The one answer of some packages. All of them "must not be split", some with a line and some not to be crushed: only the splitting is common to them. When only
+    some must not be split, it is not known of the row, and the page says that there are such packages."""
     answers = set(answers)
     if answers == {NOT, NOT_DESPITE_LINE}:
         return NOT_BOTH
-    return answers.pop() if len(answers) == 1 else UNKNOWN
+    if len(answers) == 1:
+        return answers.pop()
+    return SOME_NOT if answers & {NOT, NOT_DESPITE_LINE} else UNKNOWN
 
 
 def rows_of(pages):
