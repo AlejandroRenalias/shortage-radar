@@ -52,7 +52,11 @@ test('D2: a strength as the page shows it, in English or Finnish, is the same st
   const normalize = vm.runInContext('normalizeStrength', lib);
   for (const lang of ['en', 'fi']) {
     vm.runInContext(`language='${lang}'`, lib);
-    for (const raw of UNIT_STRENGTHS) assert.equal(normalize(lib.strengthText({strength: raw})), normalize(raw), `${lang} ${raw}`);
+    for (const raw of UNIT_STRENGTHS) {
+      const shown = lib.strengthText({strength: raw});
+      // Also without a space ("2.2mg/pumpactuation"), when two words of a strength stand together.
+      for (const typed of [shown, shown.replace(/\s+/g, ''), raw.replace(/\s+/g, '')]) assert.equal(normalize(typed), normalize(raw), `${lang} ${typed}`);
+    }
   }
   vm.runInContext("language='en'", lib);
 });

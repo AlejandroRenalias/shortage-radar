@@ -175,17 +175,19 @@ function editDistance(a, b, max) {
 // One spelling for the units a strength can be written with: Fimea's words, the English words strengthText shows and the micro sign. Takes folded text.
 const UNIT_SPELLINGS = [[/[µμ]g/g, 'mikrog'], [/(?<![a-z])(?:mcg|microg|mikrogrammaa)(?![a-z])/g, 'mikrog'], [/(?<![a-z])(?:tuntia|tunti|hours|hour)(?![a-z])/g, 'h'], [/(?<![a-z])(?:annosta|annos|dose)(?![a-z])/g, 'annos'], [/(?<![a-z])(?:yksikkoa|yksikko|units|unit)(?![a-z])/g, 'yksikko'], [/(?<![a-z])(?:vuorokautta|vuorokausi|day)(?![a-z])/g, 'vrk']];
 // The other words of strengthWords, folded: the English one, or a second Finnish one, reads as the first. One pattern for all, because the name index has thousands of strengths.
-const WORD_SPELLINGS = new Map([['mikrol', 'microl'], ['mikrolitra', 'microlitre'], ['mikromol', 'micromol'], ['milj', 'milj.', 'miljoonaa', 'miljoona', 'million'], ['iu', 'ky'], ['ja', 'and'], ['suihke', 'spray'], ['inhalaatio', 'inhalation'],
+// It runs when the spaces are gone, so words that stood side by side are read as one run ("pumpunkayttokerta", "miljoonaaky"); a run that has any other letters stays as it is.
+const WORD_SPELLINGS = new Map([['mikrol', 'microl'], ['mikrolitra', 'microlitre'], ['mikromol', 'micromol'], ['milj', 'milj.', 'miljoonaa', 'miljoona', 'million'], ['iu', 'ky'], ['ja', 'and'], ['annos', 'annosta', 'dose'], ['yksikko', 'yksikkoa', 'units', 'unit'], ['mikrog', 'microg'], ['mg'], ['ml'], ['l'], ['mmol'], ['ha'], ['cd'], ['per'], ['suihke', 'spray'], ['inhalaatio', 'inhalation'],
   ['painallus', 'kayttokerta', 'actuation'], ['pumpun', 'pump'], ['tippa', 'drop'], ['vapautunut', 'delivered'], ['solua', 'soluja', 'cells'], ['elinkykyisia', 'viable'], ['solupalloa', 'spheroids'], ['mikropalloa', 'microspheres'],
   ['viruspartikkelia', 'viral particles'], ['vektorigenomia', 'vector genomes'], ['genomikopiota', 'genome copies'], ['hepariini', 'heparin'], ['glukoosi', 'glucose'], ['kalsium', 'calcium'], ['kalium', 'potassium'], ['fosfaatti', 'phosphate']]
-  .flatMap(([first, ...more]) => more.map(word => [word, first])));
-const WORD_SPELLING = new RegExp(`(?<![a-z])(?:milj\\.|(?:${[...WORD_SPELLINGS.keys()].filter(w => w !== 'milj.').join('|')})(?![a-z]))`, 'g');
-const canonUnits = s => UNIT_SPELLINGS.reduce((text, [from, to]) => text.replace(from, to), s).replace(WORD_SPELLING, w => WORD_SPELLINGS.get(w));
+  .flatMap(words => words.map(word => [word.replace(' ', ''), words[0]])));
+const WORD = [...WORD_SPELLINGS.keys()].sort((a, b) => b.length - a.length).map(w => w.replace('.', '\\.')).join('|'), ONE_WORD = new RegExp(WORD, 'g'), WORD_RUN = new RegExp(`(?<![a-z])(?:${WORD})+(?![a-z])`, 'g');
+const canonWords = s => s.replace(WORD_RUN, run => run.replace(ONE_WORD, w => WORD_SPELLINGS.get(w)));
+const canonUnits = s => UNIT_SPELLINGS.reduce((text, [from, to]) => text.replace(from, to), s);
 // Kept like fold: the name index has the same strengths thousands of times.
 const strengthCache = new Map();
 const normalizeStrength = s => {
   let key = strengthCache.get(s);
-  if (key === undefined) { key = foldNumbers(canonUnits(fold(s)).replace(/\s+/g, '')); if (strengthCache.size < 100000) strengthCache.set(s, key); }
+  if (key === undefined) { key = foldNumbers(canonWords(canonUnits(fold(s)).replace(/\s+/g, ''))); if (strengthCache.size < 100000) strengthCache.set(s, key); }
   return key;
 };
 // A typed text is split into the words of a name and a strength at every word: the first k words are the name and the rest is the strength (the strength of a homeopathic product
