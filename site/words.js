@@ -53,14 +53,23 @@ const groupTitle = g => language === 'fi' ? g.fi : g.en;
 const careNote = groups => groups.some(g => g.id === 'constipation') ? `<p class="care-note">${esc(copy[language].bellyPain)}</p>` : '';
 // Words of an emergency, as wordKey writes them, anywhere in the typed text ("medicine for chest pain"). They stand here and not in words.json, so that the message needs no file that is still on its way
 // or failed. 'call': 112 is the whole answer. 'pain': a line above the usual answer. "Rasitusrintakipu" (angina pectoris) is a group of its own.
+// Finnish says a pain in many ways and in any order ("rintaan sattuu", "sattuu rintaan", "rinnassa on kova kipu"): a place and a word for pain are enough.
+const ACHES = String.raw`(?:ki[pv]u|kipe|satt|koske|sark|purista|pist|kourist|kramp)[a-z]*`;
+const PAIN_IN = place => String.raw`\b(?:${place})\b.*\b${ACHES}|\b${ACHES}.*\b(?:${place})\b`;
 const URGENT = [
-  ['call', /\b(?:chest ?pains?|pains? in (?:my |the )?chest|chest (?:hurts|is hurting)|heart ?attacks?|strokes?)\b|(?<!rasitus )\brinta ?ki[pv]u|\bki[pv]u[a-z]* rinnassa\b|\brintaan (?:sattuu|koskee)\b|\bsydan ?(?:kohtau|infarkt)|\binfarkt|\baivo ?(?:infarkt|halvau|verenvuo|verenkiertohairio)/,
+  ['call', new RegExp([String.raw`\bchest ?(?:is |feels )?(?:pain|ache|aching|hurt|tight|pressure)|\b(?:sore|tight|painful) chest\b|\b(?:pains?|pressure|tightness) in (?:my |the |left |right )*chest\b`,
+    String.raw`\bheart ?(?:attack|pain)s?\b|\b(?:mini ?)?strokes?\b|\bcardiac arrest\b|\bmyocardial infarction\b|\bbrain (?:ha?emorrhage|bleed)`,
+    String.raw`(?<!\brasitu(?:s|ksen) )\brinta ?(?:kehan? ?|lastan? ?)?ki[pv]u|\bsydan ?(?:kohtau|infarkt|ki[pv]u|pysahdy|veritulp)|\bsydamen ?(?:kohtau|pysahdy)|\binfarkt`,
+    String.raw`\baivo ?(?:infarkt|halvau|verenvuo|tuko|veritulp|verenkiertohairio)|\baivoverenkierron hairio|\bhalvauskohtau|\btia ?kohtau`,
+    PAIN_IN('rintaa?n?i?|rinnassa(?:ni)?|rintakeha[a-z]*|rintalasta[a-z]*|sydameen(?:i)?|sydameni|sydamessa(?:ni)?|sydanta(?:ni)?')].join('|')),
     ['chest pain', 'heart attack', 'stroke', 'rintakipu', 'sydankohtaus', 'sydaninfarkti', 'aivoinfarkti', 'aivohalvaus']],
-  ['pain', /\b(?:stomach|belly|tummy|abdominal) ?(?:aches?|pains?|cramps?|hurts)\b|\bpains? in (?:my |the )?(?:stomach|belly|tummy|abdomen)\b|\b(?:ala|yla)?(?:vatsa|maha) ?(?:ki[pv]u|sar[ky]|kramp|kouristu|(?:on )?kipea)|\b(?:vatsaan|mahaan) (?:sattuu|koskee)\b/,
+  ['pain', new RegExp([String.raw`\b(?:stomach|belly|tummy|abdomen|abdominal) ?(?:is |feels )?(?:ache|aching|pain|cramp|hurt|sore)|\b(?:sore|painful) (?:stomach|belly|tummy)\b|\bpains? in (?:my |the |lower |upper )*(?:stomach|belly|tummy|abdomen)\b`,
+    String.raw`\b(?:ala|yla|keski)?(?:vatsa|maha|masu)n? ?(?:puru|vaant|${ACHES})`, PAIN_IN('(?:ala|yla|keski)?(?:vatsa|maha|masu)(?:a|an|ani|ni|ssa|ssani)?')].join('|')),
     ['stomach ache', 'stomach pain', 'belly pain', 'vatsakipu', 'mahakipu']]];
 const urgentOf = text => (URGENT.find(([, words]) => words.test(wordKey(text))) || [''])[0];
-// The same with one typing mistake after the first letter ("strok"), for a text that has no answer of its own.
-const nearUrgent = text => { const q = wordKey(text); return urgentOf(text) || (q.length < 5 ? '' : (URGENT.find(([, , words]) => words.some(k => k[0] === q[0] && editDistance(q, k, 1) === 1)) || [''])[0]); };
+// The same with one typing mistake after the first letter ("strok"), for a text that has no answer of its own. `shortest`: the letters that a word must have, because a page
+// that does not know the names of the register would take the beginning of a name ("strome", Stromease) for a mistyped "stroke".
+const nearUrgent = (text, shortest = 0) => { const q = wordKey(text); return urgentOf(text) || (q.length < 5 ? '' : (URGENT.find(([, , words]) => words.some(k => k.length >= shortest && k[0] === q[0] && editDistance(q, k, 1) === 1)) || [''])[0]); };
 const urgentMarkup = () => (t => `<p class="care-note"><b>${esc(t.urgentCall)}</b> ${esc(t.urgentLimit)}</p><p class="urgent-name">${esc(t.urgentName)}</p>`)(copy[language]);
 const painMarkup = () => `<p class="care-note">${esc(copy[language].urgentPain)}</p>`;
 // Whether a listed package is one of the medicines of a group. `names` limits a code with several uses to some of its products, written as a name, a name and strength (and form), or a

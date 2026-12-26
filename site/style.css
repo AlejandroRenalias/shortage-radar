@@ -1040,8 +1040,8 @@ html[data-page="index"] .stale p{font-weight:700}
 /* A warning to read before the medicines of a group, on the home page and the shortage list. */
 p.care-note{grid-column:1/-1;margin:var(--s4) 0;padding:var(--s3) var(--s4);border:1px solid var(--line-strong);border-radius:var(--r-ctl);color:var(--ink);max-width:44rem}
 p.care-note b{font-weight:700}
-/* An emergency is the whole answer of the shortage list: nothing stands between the search and the message. */
-html[data-urgent] :is(#size-filter,#size-note,#copy-link,.list-panel){display:none}
+/* An emergency is the whole answer of the shortage list. */
+html[data-urgent] .results>:not(#urgent){display:none}
 .pt-named{border-top:1px solid var(--line);padding-top:var(--gap-2)}
 .pt-suggest{gap:0}
 .pt-suggest-list{list-style:none;margin:0;padding:0}

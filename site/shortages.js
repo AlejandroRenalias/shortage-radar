@@ -100,9 +100,17 @@ function drawSizeFilter() {
   });
 }
 let listHtml = null;   // what the list shows: the same list is not drawn again, so a row that is open stays open when only the line above it changes
+// The message for an emergency stands above everything under the search. Its own element is read out by a screen reader, and shows also before the packages are here and when they cannot be loaded.
+// For 'call' the rest is hidden (style.css).
+let urgentHtml = '';
+function drawUrgent(kind) {
+  const html = kind === 'call' ? urgentMarkup() : kind ? painMarkup() : '';
+  if (html !== urgentHtml) $('urgent').innerHTML = urgentHtml = html;
+  if (kind === 'call') document.documentElement.dataset.urgent = 'true'; else delete document.documentElement.dataset.urgent;
+}
 function draw() {
-  // Nothing is answered before current.json is here: a miss now could be a package that is still loading.
-  if (!loaded) return;
+  // Nothing else is answered before current.json is here: a miss now could be a package that is still loading.
+  if (!loaded) { drawUrgent(urgentOf(filters.q || '')); return; }
   // Without the data a shared size filter is dropped: an empty or unfiltered-looking answer would be wrong.
   if (!sizes) delete filters.size;
   const t = copy[language], now = listNow(filters), grouped = filters.impact === 'no_alternative';
@@ -118,7 +126,7 @@ function draw() {
   const fallback = missed && !activeFilters();
   if (fallback) loadPast();
   const earlier = fallback && past.state === 'ready' ? pastMatches(past.rows, filters.q) : [];
-  let items = earlier.length ? earlier : grouped ? groupByMedicine(found, language, filters.sort, now) : found;
+  const items = earlier.length ? earlier : grouped ? groupByMedicine(found, language, filters.sort, now) : found;
   const root = document.documentElement.dataset;
   if (filters.q) root.searching = 'true'; else delete root.searching;
   // With a filter on, the search may match packages the filter hides: say so and offer to clear the filters, keeping the query.
@@ -132,13 +140,8 @@ function draw() {
   const clearButton = limited ? ` <button type="button" class="btn-quiet" id="clear-inline">${esc(t.clearFilters)}</button>` : '';
   const none = waiting ? '' : hidden ? `<p class="state">${t.withoutFilters ? esc(t.withoutFilters(hidden)) : ''}${clearButton}</p>` : down ? (t.noNameNote ? `<p class="state">${esc(t.noNameNote)}</p>` : '') + status : limited ? `<p class="state">${esc(t.emptyFilteredSearch)}${clearButton}</p>`
     : `<p class="state">${esc(filters.q ? t.empty : t.emptyFiltered)}</p>` + status;
-  // An emergency is the whole answer. With one typing mistake it is one only when no package, listed or earlier, has the word.
-  const alarm = !filters.q ? '' : urgentOf(filters.q) || (missed && !waiting && !groups.length && !earlier.length && !(limited && filterPackages(rows, {q: filters.q}, now).length) ? nearUrgent(filters.q) : ''), call = alarm === 'call';
-  if (call) { items = []; root.urgent = 'true'; } else delete root.urgent;
-  // The line with the count is the one that a screen reader reads out: it says the message there, and the list shows it.
-  if (call) $('result-count').textContent = t.urgentCall;
-  $('result-count').className = call ? 'sr-only' : '';
-  const html = call ? urgentMarkup() : (alarm ? painMarkup() : '') + careNote(groups) + (earlier.length ? `<p class="state past-note">${esc(t.pastNote)}</p><p class="state past-note">${esc(t.mdLeftNote)}</p>` + earlier.slice(0, visible).map(e => pastRow(e, 2)).join('')
+  drawUrgent(missed && !waiting && !groups.length ? nearUrgent(filters.q, 9) : urgentOf(filters.q || ''));
+  const html = careNote(groups) + (earlier.length ? `<p class="state past-note">${esc(t.pastNote)}</p><p class="state past-note">${esc(t.mdLeftNote)}</p>` + earlier.slice(0, visible).map(e => pastRow(e, 2)).join('')
     : !items.length ? none : grouped ? items.slice(0, visible).map(x => critRow(x, now)).join('') : listTable(items.slice(0, visible), now, filters.sort ? null : statusTotals(items, now), true, sizes));
   if (html !== listHtml) $('list').innerHTML = listHtml = html;
   $('more').hidden = visible >= items.length;
@@ -157,7 +160,7 @@ function draw() {
   $('clear').hidden = !n && !filters.sort;
 }
 function render() {
-  if (!loaded) return;
+  if (!loaded) { draw(); return; }
   fillFilters(); $('search').value = filters.q; $('sort').value = filters.sort;
   document.querySelector(`input[name="status"][value="${filters.status}"]`).checked = true;
   document.querySelector(`input[name="impact"][value="${filters.impact}"]`).checked = true;
