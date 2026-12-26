@@ -5,7 +5,7 @@
 (() => {
   const root = document.documentElement, id = name => document.getElementById(name), WAITS = [300, 700, 1000, 2000, 4000], LIMIT = 12000;
   const ours = new WeakSet(), typed = new Map(), aside = document.implementation.createHTMLDocument('');
-  let open = 0, limit, note;
+  let open = 0, limit, note, failed = false;
   // Without language.js the page has its English text and no choice yet: the rule of language.js, for the message alone.
   const finnish = () => {
     if (root.lang === 'fi' || root.classList.contains('js')) return root.lang === 'fi';
@@ -15,30 +15,50 @@
   };
   const write = () => {
     note.lang = finnish() ? 'fi' : 'en';
+    // Only a failure interrupts a screen reader.
+    note.setAttribute('role', failed ? 'alert' : 'status');
+    if (!failed) {
+      note.textContent = finnish() ? 'Sivu latautuu vielä. Osa siitä toimii vasta, kun sivu on valmis.' : 'This page is still loading. Some parts work only when it is ready.';
+      return;
+    }
     note.textContent = finnish() ? 'Sivu ei latautunut kokonaan. Osa siitä, esimerkiksi haku, ei ehkä toimi. Lataa sivu uudelleen hetken kuluttua.'
       : 'This page did not load completely. Some parts, such as the search, may not work. Load the page again in a moment.';
     // The link to the source, as in the load error that this message stands for.
     const source = document.querySelector('#load-error a');
     if (source) note.append(' ', source.cloneNode(true));
   };
+  // This message says what "Loading" and the load error of the page say, so only one of them shows while the page is not ready.
+  const cover = () => { for (const name of ['loading', 'load-error']) if (id(name)) id(name).style.display = note && !root.dataset.appReady ? 'none' : ''; };
   const tell = () => {
-    if (note || !open) return;
-    if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', tell); return; }
+    if (!open) return;
+    if (note) { write(); return; }
+    // The page is read to its end first. Its scripts can still be on their way then.
+    if (document.readyState === 'loading') { document.addEventListener('readystatechange', tell, {once: true}); return; }
     note = document.createElement('p');
     note.id = 'repair-note';
     note.className = 'state';
-    note.setAttribute('role', 'alert');
     write();
     const form = id('pt-form'), wrap = document.createElement('div');
     wrap.className = form ? '' : 'wrap';
     wrap.append(note);
     if (form) form.after(wrap); else id('main').prepend(wrap);
-    if ('repair' in root.dataset) for (const name of ['loading', 'load-error']) if (id(name)) id(name).hidden = true;
+    cover();
     root.classList.remove('i18n-pending');
     // When only the script of the page is missing, lib.js is there and gives the page the language of the message.
     if (typeof applyStatic === 'function') applyStatic();
   };
-  const begin = () => { open += 1; limit = limit || setTimeout(tell, LIMIT); };
+  const fail = () => { failed = true; tell(); };
+  // A script can also be on its way for a long time without an error. The fields can be used before it runs, so the page says why nothing is answered.
+  let slow = false;
+  const wait = setTimeout(() => { slow = true; open += 1; tell(); }, LIMIT);
+  // The scripts of the page have run when this comes, or an error has started the repair. Then the text that was typed before they ran is answered.
+  document.addEventListener('DOMContentLoaded', () => {
+    clearTimeout(wait);
+    if (slow) end();
+    cover();
+    if (root.dataset.appReady && !('repair' in root.dataset)) restore();
+  });
+  const begin = () => { open += 1; limit = limit || setTimeout(fail, LIMIT); };
   const end = () => {
     open -= 1;
     if (open) return;
@@ -46,6 +66,8 @@
     limit = 0;
     if (note) note.parentNode.remove();
     note = null;
+    failed = false;
+    cover();
   };
   // Asks for one file: at its own address, or for the try with that number.
   const load = (tag, address, number, done) => setTimeout(() => {
@@ -54,7 +76,7 @@
     if (tag === 'link') el.rel = 'stylesheet';
     el[tag === 'link' ? 'href' : 'src'] = number ? `${address}?try=${number}` : address;
     el.onload = done;
-    el.onerror = () => { el.remove(); if (number < WAITS.length) load(tag, address, number + 1, done); else tell(); };
+    el.onerror = () => { el.remove(); if (number < WAITS.length) load(tag, address, number + 1, done); else fail(); };
     root.append(el);
   }, number ? WAITS[number - 1] : 0);
   // The scripts after a missing one need it, and a script cannot run twice. A script that is moved to another document before its turn does not run there, so they wait and then run in order.
@@ -65,7 +87,7 @@
     if (loading) { loading.hidden = false; loading.textContent = finnish() ? 'Ladataan…' : 'Loading…'; }
     const step = i => {
       if (i < addresses.length) { load('script', addresses[i], i ? 0 : 1, () => step(i + 1)); return; }
-      if (!root.dataset.appReady) { tell(); return; }
+      if (!root.dataset.appReady) { fail(); return; }
       delete root.dataset.repair;
       restore();
       end();

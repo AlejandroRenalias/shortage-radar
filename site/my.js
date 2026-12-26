@@ -28,8 +28,8 @@ function heading(tag, id, text) { const h = node(tag, '', text); h.setAttribute(
 function link(href, text, cls) { const a = node('a', cls, text); a.setAttribute('href', href); return a; }
 
 // What the visitor sees for one package: its name and facts from the data file when it could be read, else its number.
-// An answer older than the saved `seen` date of the package is not used (see fwFresh in lib.js): "could not check".
-const viewOf = vnr => { if (!views.has(vnr)) return undefined; const item = saved.items.find(x => x.vnr === vnr), v = views.get(vnr); return item ? fwFresh(item, v) : v; };
+// An answer older than the saved `seen` date of the package, or than a change that waits to be read, is not used (see fwFresh in lib.js): "could not check".
+const viewOf = vnr => { if (!views.has(vnr)) return undefined; const item = saved.items.find(x => x.vnr === vnr), v = views.get(vnr); return item ? fwFresh(item, v, shownPending()) : v; };
 const shownPending = () => memory || saved.pending;
 const eventOf = vnr => { const v = viewOf(vnr); return v && v.found ? v.event : null; };
 // The register's row of a package that was never on the list (followPack in lib.js), in the fields of a notice.

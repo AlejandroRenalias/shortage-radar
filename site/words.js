@@ -9,9 +9,13 @@ const WORD_LAAKE = /laak(?:ity(?:s|sta|kse(?:n|en|t|ssa|sta|lla|lta|lle|na|ksi)?
 const WORD_TAIL = / ?(?:laake|tabletti|tabletit|pilleri|pillerit|medicines?|medications?|meds|drugs?|tablets?|pills?)$/;
 const WORD_HEAD = /^(?:laak(?:e|keet|keita|etta)|(?:medicines?|medications?|meds|drugs?|tablets?|pills?|something) for) /;
 const wordCache = new WeakMap();
+// `names` says which products of a medicine count ([only these, not these, package numbers that wait for a check]). A file without it, or with a part that cannot be read, would show medicines
+// that are not approved for the illness, so it is not used.
+const wordNames = (names, medicines) => Boolean(names) && typeof names === 'object' && !Array.isArray(names) && Object.entries(names).every(([i, parts]) => /^\d+$/.test(i) && medicines[i]
+  && Array.isArray(parts) && [2, 3].includes(parts.length) && parts.every(part => Array.isArray(part) && part.every(x => typeof x === 'string' && x)) && parts.some(part => part.length));
 const wordValid = d => Boolean(d && d.v === 2 && Array.isArray(d.medicines) && Array.isArray(d.groups)
   && d.medicines.every(m => Array.isArray(m) && /^[A-Z]\d\d/.test(m[0]) && m[1] && m[2] && Number.isInteger(m[5]) && Number.isInteger(m[6]) && m[5] >= 0 && m[5] <= m[6] && m[6] > 0 && (m[7] === undefined || Array.isArray(m[7])))
-  && Array.isArray(d.not_names) && d.groups.every(g => g && g.fi && g.en && Array.isArray(g.fi_words) && Array.isArray(g.en_words) && Array.isArray(g.rows) && g.rows.length && g.rows.every(i => d.medicines[i])));
+  && wordNames(d.names, d.medicines) && Array.isArray(d.not_names) && d.groups.every(g => g && g.fi && g.en && Array.isArray(g.fi_words) && Array.isArray(g.en_words) && Array.isArray(g.rows) && g.rows.length && g.rows.every(i => d.medicines[i])));
 // {word: its groups} of the two languages. A title belongs to its own group only, because it is what a choice between groups searches for.
 function wordIndex(doc) {
   let index = wordCache.get(doc);
@@ -57,5 +61,5 @@ const careNote = groups => groups.some(g => g.id === 'constipation') ? `<p class
 const productOf = e => `${e.name || ''} ${e.strength || ''}`.replace(/\s+/g, ' ').trim();
 function wordHas(g, doc, e) {
   const label = `${productOf(e)} `, among = products => products.some(x => `${label}${e.form || ''} `.startsWith(`${x} `) || (/^\d/.test(x) && label.endsWith(` ${x} `) && !/[+/] $/.test(label.slice(0, -x.length - 1))));
-  return g.rows.some(i => { const [only, without, waiting = []] = (doc.names || {})[i] || [[], []]; return doc.medicines[i][0] === e.atc && !waiting.includes(e.NordicArticleNumber) && !waiting.includes(e.current_vnr) && (!only.length || among(only)) && !among(without); });
+  return g.rows.some(i => { const [only, without, waiting = []] = doc.names[i] || [[], []]; return doc.medicines[i][0] === e.atc && !waiting.includes(e.NordicArticleNumber) && !waiting.includes(e.current_vnr) && (!only.length || among(only)) && !among(without); });
 }
