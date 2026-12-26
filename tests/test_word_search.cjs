@@ -742,3 +742,63 @@ test('the note of a failure comes above the packages that a name found without d
     assert.equal(after.count, count);
   }
 });
+
+const CALL = {en: 'Call 112 now if this is happening to you or someone near you.', fi: 'Soita heti 112, jos tämä tapahtuu nyt sinulle tai jollekulle lähelläsi.'};
+const PAIN = {en: 'Strong or sudden pain? Contact health care. In an emergency, call 112.', fi: 'Voimakas tai äkillinen kipu? Ota yhteys terveydenhuoltoon. Hätätilanteessa soita numeroon 112.'};
+const urgent = (text, name = 'urgentOf') => { env.text = text; return vm.runInContext(`${name}(text)`, env); };
+
+test('the words of an emergency are read as people write them, and no other word is', () => {
+  for (const text of ['chest pain', 'Chest pains', 'chestpain', 'pain in my chest', 'my chest hurts', 'medicine for chest pain', 'heart attack', 'heartattack', 'stroke', 'stroke medicine', 'rintakipu', 'rintakipua', 'rintakivut', 'rintakivun', 'rinta kipu', 'lääke rintakipuun', 'kipua rinnassa',
+    'rintaan sattuu', 'sydänkohtaus', 'sydänkohtauksen', 'sydankohtaus', 'sydäninfarkti', 'infarkti', 'aivoinfarktin', 'aivohalvaus', 'aivohalvauksen', 'aivoverenvuoto', 'aivoverenkiertohäiriö', 'sattuu rintaan', 'koskee rintaan', 'rinnassa on kova kipu', 'rintaani sattuu', 'rinnassani on kipua', 'rintakehän kipu', 'rintakehäkipu', 'kipua rintalastan takana', 'rinnassa puristaa', 'rintaa puristaa', 'puristava tunne rinnassa', 'rintaan pistää',
+    'sydämeen sattuu', 'sydänkipu', 'sydämenkohtaus', 'sydänpysähdys', 'aivoverenkierron häiriö', 'aivotukos', 'TIA-kohtaus', 'chest hurting', 'chest tightness', 'chest is painful', 'tight chest', 'chest pressure', 'pain in my left chest', 'heart pain', 'cardiac arrest', 'ministroke', 'brain haemorrhage']) assert.equal(urgent(text), 'call', text);
+  for (const text of ['stomach ache', 'stomachache', 'stomach pains', 'belly pain', 'tummy ache', 'pain in my stomach', 'vatsakipu', 'vatsakivut', 'mahakipua', 'vatsa kipeä', 'vatsa on kipeä', 'alavatsakipu', 'vatsaan sattuu', 'vatsasärky', 'vatsaani sattuu', 'vatsani on kipeä', 'vatsa tosi kipeä', 'sattuu vatsaan', 'kipua vatsassa', 'vatsaa särkee', 'kipeä vatsa', 'vatsanpuru', 'vatsanväänteet', 'masukipu', 'maha kouristaa', 'keskivatsakipu', 'stomach hurting', 'stomach is hurting', 'stomach cramping', 'sore stomach', 'pain in lower abdomen']) assert.equal(urgent(text), 'pain', text);
+  for (const text of ['', 'rasitusrintakipu', 'rasitus-rintakipu', 'rasituksen rintakipu', 'angina', 'rintatulehdus', 'kurkkukipu', 'kurkkuun sattuu', 'heartburn', 'heart failure', 'kova vatsa', 'päänsärky', 'rintasyöpä', 'chest', 'chesty cough', 'heart', 'sydän', 'aivot', 'stomach', 'vatsa', 'vatsahaava', 'stomach ulcer', 'kipu', 'pain', 'Stromease', 'Burana', 'chest p', 'stro', 'aivo']) assert.deepEqual([urgent(text), urgent(text, 'nearUrgent')], ['', ''], text);
+  for (const [text, kind] of [['strok', 'call'], ['chest pian', 'call'], ['chest pai', 'call'], ['heart atack', 'call'], ['rintakpu', 'call'], ['sydänkohtau', 'call'], ['aivohalvus', 'call'], ['stomach ahce', 'pain'], ['stomach ach', 'pain'], ['vatsakpu', 'pain']]) assert.equal(urgent(text, 'nearUrgent'), kind, text);
+});
+
+test('an emergency is answered with 112 alone, also without the words and the names, and with no similar name', async () => {
+  const current = [{...listed, name: 'Stromease'}, {...listed, NordicArticleNumber: '100002', name: 'Strokon'}];
+  for (const [lang, texts] of [['en', ['chest pain', 'heart attack', 'stroke']], ['fi', ['rintakipu', 'sydänkohtaus', 'aivohalvaus']]]) for (const text of texts) for (const words of [doc(), null]) {
+    const html = await search(text, {lang, words, current});
+    assert.match(html, new RegExp(`^<p class="care-note"><b>${CALL[lang]}</b>`), text);
+    assert.doesNotMatch(html, /Stromease|Strokon|pt-card|rs-rows|button|Search by illness|sairauden nimellä/, text);
+  }
+  assert.ok((await search('heart atack')).includes(CALL.en));
+  // A text with an answer of its own keeps it: the beginning of a name, and a group.
+  assert.doesNotMatch(await search('strok', {current}), /112/);
+  assert.match(await search('strok', {current}), /Strokon/);
+  assert.doesNotMatch(await search('heart'), /112/);
+});
+
+test('an emergency is answered before the data of the page is there, and with an error of the data', () => {
+  const [own, get] = page({});
+  own.text = 'chest pain';
+  vm.runInContext('readQuery(text, true, true)', own);
+  assert.ok(get('pt-results').innerHTML.includes(CALL.en));
+  assert.equal(get('loading').hidden, true);
+  own.text = 'burana';
+  vm.runInContext('readQuery(text, true)', own);
+  assert.doesNotMatch(get('pt-results').innerHTML, /112/);
+});
+
+test('stomach pain has the line about health care above the usual answer, and no similar name', async () => {
+  const current = [{...listed, name: 'Vatsakip'}];
+  for (const [lang, text] of [['en', 'stomach ache'], ['fi', 'vatsakipu'], ['fi', 'vatsakpu']]) {
+    const html = await search(text, {lang, current});
+    assert.ok(html.startsWith(`<p class="care-note">${PAIN[lang]}</p>`), html.slice(0, 200));
+    assert.match(html, /pt-notfound/);
+    assert.doesNotMatch(html, /Vatsakip</);
+  }
+});
+
+test('no word of a group and no name in the register is a word of an emergency', {skip: NOT_BUILT}, () => {
+  const words = JSON.parse(read('words.json')), names = JSON.parse(read('names.json')), text = JSON.stringify([names.names, names.substances]);
+  const all = [...words.groups.flatMap(g => [g.fi, g.en, ...g.fi_words, ...g.en_words]), ...JSON.parse(text).flat(3).filter(x => typeof x === 'string').map(x => x.split('|')[0])];
+  assert.ok(all.length > 10000);
+  assert.deepEqual(all.filter(x => urgent(x)), []);
+  // A name that is typed on the shortage list, which does not know the register, gives no message on the way either.
+  const starts = [...new Set(all.flatMap(x => Array.from({length: 13}, (_, i) => x.slice(0, 4 + i))))];
+  assert.deepEqual(starts.filter(x => { env.text = x; return vm.runInContext('nearUrgent(text, 9)', env); }), []);
+  // With one typing mistake too, but for the names that then have an answer of their own.
+  assert.deepEqual(words.groups.flatMap(g => [...g.fi_words, ...g.en_words]).filter(x => urgent(x, 'nearUrgent')), []);
+});
