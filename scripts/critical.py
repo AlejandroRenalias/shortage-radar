@@ -19,6 +19,7 @@ from xml.sax.saxutils import escape
 
 from changes import date_text
 from gaps import MAX_GAP_DAYS, days_between as _days, is_gap
+from packs import strength_label
 from periods import first_key
 from triage import one_per_vnr, shown_exit
 from site_url import SITE_URL, page_url
@@ -326,7 +327,7 @@ def alert_item(n, m, meta, sources=None):
 
     The id comes from `origin` (shortages), so it does not change when the start date or the estimated end date is edited.
     """
-    name = ' '.join(x for x in (m['name'], m['strength']) if x) or f"VNR {n['NordicArticleNumber']}"
+    name = ' '.join(x for x in (m['name'], strength_label(m['strength'], 'en')) if x) or f"VNR {n['NordicArticleNumber']}"
     upcoming = n['Valid'] != 'K'
     lines = [f"First seen in the capture of {_day_text(n['first_seen'])}." + (' Fimea lists it as not started yet (Voimassa E).' if upcoming else ' Fimea lists it as ongoing (Voimassa K).'),
              f"ATC code: {m['atc']} ({m['list_description']}). Match: exact (EU list version {meta['version']}, row {m['list_row']}).",

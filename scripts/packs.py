@@ -55,18 +55,22 @@ def pack_label(text, unit='', form=''):
     return {'en': f'{text} {unit}', 'fi': f'{text} {unit}'}
 
 
-# Finnish unit words in a register strength, for English readers.
-STRENGTH_WORDS = {'tuntia': 'hours', 'tunti': 'hour', 'annosta': 'dose', 'annos': 'dose', 'mikrog': 'microg', 'yksikköä': 'units', 'yksikkö': 'unit', 'vuorokautta': 'day', 'vuorokausi': 'day'}
-STRENGTH_WORD = re.compile(r'(?<![^\W\d_])(' + '|'.join(STRENGTH_WORDS) + r')(?![^\W\d_])', re.IGNORECASE)
+# Finnish words in a register strength, for English readers; site/lib.js has the same words. A word without a sure English one stays ("D-potenssia", "RI", "resepti / muut itsehoito").
+STRENGTH_WORDS = {'tuntia': 'hours', 'tunti': 'hour', 'annosta': 'dose', 'annos': 'dose', 'mikrog': 'microg', 'yksikköä': 'units', 'yksikkö': 'unit', 'vuorokautta': 'day', 'vuorokausi': 'day',
+                  'mikrogrammaa': 'microg', 'mikrol': 'microl', 'mikrolitra': 'microlitre', 'mikromol': 'micromol', 'milj': 'million', 'miljoona': 'million', 'miljoonaa': 'million', 'ky': 'IU', 'ja': 'and',
+                  'suihke': 'spray', 'inhalaatio': 'inhalation', 'painallus': 'actuation', 'käyttökerta': 'actuation', 'pumpun': 'pump', 'tippa': 'drop', 'vapautunut': 'delivered',
+                  'solua': 'cells', 'soluja': 'cells', 'elinkykyisiä': 'viable', 'solupalloa': 'spheroids', 'mikropalloa': 'microspheres', 'viruspartikkelia': 'viral particles', 'vektorigenomia': 'vector genomes', 'genomikopiota': 'genome copies',
+                  'hepariini': 'heparin', 'glukoosi': 'glucose', 'kalsium': 'calcium', 'kalium': 'potassium', 'fosfaatti': 'phosphate'}
+STRENGTH_WORD = re.compile(r'(?<![^\W\d_])(?:milj\.\s*|(?:' + '|'.join(sorted(STRENGTH_WORDS, key=len, reverse=True)) + r')(?![^\W\d_]))', re.IGNORECASE)
 
 
 def strength_label(strength, lang):
-    """A strength as written for a language: Finnish keeps the register wording with a decimal comma ("2,5 mg"); English translates common unit words."""
+    """A strength as written for a language: Finnish keeps the register wording with a decimal comma ("2,5 mg"); English translates the Finnish words."""
     text = ' '.join((strength or '').split())
     if lang == 'fi':
         return re.sub(r'(?<=\d)\.(?=\d)', ',', text)
     text = re.sub(r'(?<=\d )h(?![^\W\d_])', 'hours', text)
-    return STRENGTH_WORD.sub(lambda m: STRENGTH_WORDS[m.group(1).lower()], text)
+    return STRENGTH_WORD.sub(lambda m: STRENGTH_WORDS[m.group(0).lower()] if m.group(0).lower() in STRENGTH_WORDS else 'million ', text)
 
 
 def name_with_strength(name, strength, lang, pack=''):
@@ -75,7 +79,9 @@ def name_with_strength(name, strength, lang, pack=''):
     pack, own = (pack or '').lower(), label.lower()
     # A name that holds the strength with a decimal point ("4.25 %") already has it as the label's decimal comma ("4,25 %").
     point = lambda text: re.sub(r'(?<=\d),(?=\d)', '.', text)
-    if not label or (pack.startswith(own) and not re.match(r'[^\W_]|[.,]', pack[len(own):len(own) + 1])) or point(own) in point((name or '').lower()):
+    # The names and the pack texts keep the register's words, so in English the strength is looked for in both.
+    held = [own] if lang == 'fi' else [own, ' '.join((strength or '').split()).lower()]
+    if not label or any(pack.startswith(s) and not re.match(r'[^\W_]|[.,]', pack[len(s):len(s) + 1]) or point(s) in point((name or '').lower()) for s in held):
         return name or ''
     return f'{name} {label}' if name else label
 

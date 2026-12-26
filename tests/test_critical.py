@@ -555,3 +555,16 @@ def test_strip_number_column_grows_with_the_digits_of_the_row_count():
     assert all(x - len(str(n)) * glyph >= 0 for n, x in rows)       # no number starts left of the drawing
     assert all(x < 28 + 10 for _, x in rows) and set(starts(long)) == {38.0}
     assert all(x < start for (_, x), start in zip(rows, starts(long)))
+
+
+def test_a_strength_has_english_words_on_the_english_side_only():
+    import critical_charts as charts
+    import critical_pages as page
+    r = dict(match('H01BA02', ['1070']), name='Avamys', strength='27.5 mikrog/suihke', status='ongoing', company='A', start='', end='')
+    en, fi = 'Avamys 27.5 microg/spray', 'Avamys 27.5 mikrog/suihke'
+    assert f'<span class="l-en" lang="en">{en}</span><span class="l-fi" lang="fi">{fi}</span>' in page.name_cell(r)
+    row = page.list_row(r, 1, {}).replace('\u00a0', ' ')
+    assert f'>{en}<' in row and f'>{fi}<' in row and f'Details: {en}, A' in row and f'Lisätiedot: {fi}, A' in row
+    n = {'name': 'Avamys', 'strength': r['strength'], 'first_seen': '2026-09-15', 'last_seen': '2026-11-20', 'removed_on': None, 'listed_at_first_capture': False, 'start_unknown': False, 'gaps': []}
+    svg = charts.timeline_strip([n], '2026-09-15', '2026-11-23')
+    assert f'data-en="{en}' in svg and f'data-fi="{fi}' in svg and f'>{en}' in svg

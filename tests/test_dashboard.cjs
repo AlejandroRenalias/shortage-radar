@@ -956,11 +956,12 @@ test('strength is not repeated, never breaks between number and unit, and transl
     assert.equal(context.nameWithStrength(octreotide), 'Octreotide ratiopharm');
   }
   setLanguage(context, 'en');
-  for (const [raw, en] of [['20 mikrog / 24 tuntia', '20 microg / 24 hours'], ['5 mikrog/tunti', '5 microg/hour'], ['24 h', '24 hours'], ['200 Speywood-yksikköä/ml', '200 Speywood-units/ml'], ['3 mg / vuorokausi', '3 mg / day']]) {
+  for (const [raw, en] of [['20 mikrog / 24 tuntia', '20 microg / 24 hours'], ['5 mikrog/tunti', '5 microg/hour'], ['24 h', '24 hours'], ['200 Speywood-yksikköä/ml', '200 Speywood-units/ml'], ['3 mg / vuorokausi', '3 mg / day'],
+    ['27.5 mikrog/suihke', '27.5 microg/spray'], ['160 mikrog / 4.5 mikrog / inhalaatio', '160 microg / 4.5 microg / inhalation'], ['125 mikrog + 50 mikrog /painallus', '125 microg + 50 microg /actuation'], ['5 mg / pumpun painallus', '5 mg / pump actuation'], ['2.2 mg/pumpun käyttökerta', '2.2 mg/pump actuation'], ['2.5 mg/tippa', '2.5 mg/drop'], ['25 mikrogrammaa / annos', '25 microg / dose'], ['10 mikrog/ vapautunut annos', '10 microg/ delivered dose'], ['20 mikrog / 80 mikrol', '20 microg / 80 microl'], ['500 mikromol/ml', '500 micromol/ml'], ['10 000 solua / mikrolitra', '10 000 cells / microlitre'], ['0.23 x 10E6 elinkykyisiä CD34+ -soluja/ml', '0.23 x 10E6 viable CD34+ -cells/ml'], ['2 x 10exp13 vektorigenomia/ml', '2 x 10exp13 vector genomes/ml'], ['1 x 10exp13 genomikopiota/ml', '1 x 10exp13 genome copies/ml'], ['3x10exp11 viruspartikkelia/ml', '3x10exp11 viral particles/ml'], ['10-70 solupalloa/cm2', '10-70 spheroids/cm2'], ['200 milj. mikropalloa', '200 million microspheres'], ['3 milj.IU/0.5 ml', '3 million IU/0.5 ml'], ['2 miljoonaa KY', '2 million IU'], ['1 miljoona KY', '1 million IU'], ['1400 anti-hepariini KY/ml', '1400 anti-heparin IU/ml'], ['1.5 % glukoosi, 1.25 mmol/l kalsium', '1.5 % glucose, 1.25 mmol/l calcium'], ['4 mmol/l kalium', '4 mmol/l potassium'], ['1.2 mmol/l fosfaatti', '1.2 mmol/l phosphate'], ['25 mg ja 100 mg', '25 mg and 100 mg']]) {
     setLanguage(context, 'en');
     assert.equal(nb(context.strengthText({strength:raw})), en, raw);
     setLanguage(context, 'fi');
-    assert.equal(nb(context.strengthText({strength:raw})), raw, raw);
+    assert.equal(nb(context.strengthText({strength:raw})), raw.replace(/(\d)\.(?=\d)/g, '$1,'), raw);
   }
   setLanguage(context, 'en');
 });
@@ -2063,4 +2064,25 @@ test('a search hides the extra home content and the answer cards still draw', as
   assert.equal(get('pt-results').innerHTML, '');
   const css = read('style.css');
   assert.match(css, /\.pt-searching \.pt-extra\{display:none\}/);
+});
+
+test('a strength that is in the name is not added again in English words', () => {
+  const e = {name: 'Bicavera 1.5 % Glukoosi, 1.25 Mmol/L Kalsium', strength: '1.5 % glukoosi, 1.25 mmol/l kalsium', pack_label: {en: '', fi: ''}};
+  setLanguage(context, 'en');
+  assert.equal(context.nameWithStrength(e), e.name);
+});
+
+test('the list search finds a strength as the page shows it in English, and in the words of the register', () => {
+  setLanguage(context, 'en');
+  for (const strength of ['1.53 mg/suihke', '50 mikrog/annos', '3 milj.IU', '800 IU/tippa', '25 mg ja 100 mg', '25 mikrog / 24 tuntia']) {
+    const e = {name: 'Product', strength, substances: '', atc: '', Company: '', NordicArticleNumber: '', substance_fi: ''}, shown = context.strengthText(e);
+    for (const typed of [shown, `Product ${shown}`, `Product ${shown.replace(/(\d)\s/g, '$1')}`, `Product ${strength}`]) assert.equal(context.searchMatches(e, typed), true, typed);
+    assert.equal(context.searchMatches(e, 'Product 7 mg/spray'), false);
+  }
+});
+
+test('a strength that the pack text starts with is not repeated in English words', () => {
+  setLanguage(context, 'en');
+  const e = {name: 'Kolistimetatnatrium Noridem', strength: '2 milj. IU', pack_label: {en: '2 milj. IU', fi: '2 milj. IU'}};
+  assert.equal(context.nameWithStrength(e), e.name);
 });

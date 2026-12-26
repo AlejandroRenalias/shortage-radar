@@ -58,11 +58,11 @@ def explained():
 
 
 def name_cell(r):
-    name = ' '.join(x for x in (r.get('name'), r.get('strength')) if x) or f"VNR {r['vnr']}"
+    name = charts.named(r)
     sub = r.get('substances') or ''
     form_en, form_fi = r.get('form_en') or r.get('form') or '', r.get('form') or r.get('form_en') or ''
     detail = both(', '.join(x for x in (sub, form_en) if x), ', '.join(x for x in (sub, form_fi) if x))
-    return f'<strong>{E(name)}</strong>' + (f'<span class="note">{detail}</span>' if detail else '')
+    return f'<strong>{both(*name)}</strong>' + (f'<span class="note">{detail}</span>' if detail else '')
 
 
 def note_text(r, index):
@@ -173,8 +173,8 @@ def last_date(r, key):
 
 def list_row(r, number, packs, search_words=''):
     """The row of one package and the row of its details, which site/critical.js keeps closed until the button opens it."""
-    name = ' '.join(x for x in (r.get('name'), r.get('strength')) if x) or f"VNR {r['vnr']}"
-    shown = UNIT_SPACE.sub('\\1\u00a0', name)
+    name = charts.named(r)
+    shown = [UNIT_SPACE.sub('\\1\u00a0', x) for x in name]
     text = ' '.join(str(r.get(k, '')) for k in ('vnr', 'atc', 'name', 'substances', 'company', 'list_description')).casefold()
     label = packs.get(r['vnr']) or {}
     pack_en, pack_fi = label.get('en') or r.get('pack') or '', label.get('fi') or r.get('pack') or ''
@@ -187,7 +187,7 @@ def list_row(r, number, packs, search_words=''):
     button = (f'<button type="button" class="el-open needs-js" aria-expanded="false" aria-controls="{detail_id}"'
               f'{swap_attr("aria-label", "row.open", medicine=name, company=r.get("company", ""))}></button>')
     return (f'<tr class="el-row" data-type="{E(r["match_type"])}" data-status="{r["status"]}" data-text="{E(text)}" data-fi="{E(search_words)}">'
-            f'<td class="el-med"><p class="el-line"><span class="el-name">{whole(shown)}</span>{pack}{status_sign(r)}</p><p class="el-meta">{meta}</p>'
+            f'<td class="el-med"><p class="el-line"><span class="el-name">{words(*shown)}</span>{pack}{status_sign(r)}</p><p class="el-meta">{meta}</p>'
             f'<p class="el-dates"><span>{t("phone.start")} <b>{bday(r["start"])}</b></span> <span>{phone_label} <b>{last}</b></span></p></td>'
             f'<td class="el-date">{bday(r["start"])}</td><td class="el-date">{f"{phone_label} " if r.get("exit") else ""}{last}</td><td class="el-more">{button}</td></tr>'
             f'<tr class="el-detail" id="{detail_id}"><td colspan="4">{row_facts(r)}</td></tr>')
@@ -315,8 +315,8 @@ def timeline_item(n):
     key = {'off_by_end': 'step.vs.off_by_end', 'on_end': 'step.vs.on_end', 'unknown': 'step.vs.unknown'}.get(n.get('removed_vs_end'))
     ended = f'<p class="note">{t(key)}</p>' if key else ''
     between = t('unknown') if n['gaps'] else str(n['days_between_captures'])
-    name = " ".join(x for x in (n["name"], n["strength"]) if x)
-    return (f'<li class="eu-step"><div class="eu-step-head"><strong>{E(name)}</strong> {chip(n["match_type"])}</div>'
+    name = charts.named(n)
+    return (f'<li class="eu-step"><div class="eu-step-head"><strong>{both(*name)}</strong> {chip(n["match_type"])}</div>'
             f'<p class="eu-step-line">{first} · {seen}</p>{ended}{unobserved}'
             f'<details class="eu-fold"><summary>{t("row.details")}</summary><dl class="eu-facts"><dt>{t("dl.package")}</dt><dd>{t("step.package", vnr=n["NordicArticleNumber"], company=n["Company"])}</dd>'
             f'<dt>{t("row.start")}</dt><dd>{bday(n["UnavailableFrom"])}</dd><dt>{t("dl.between")}</dt><dd>{between}</dd></dl>'
