@@ -70,7 +70,7 @@ def strength_label(strength, lang):
     if lang == 'fi':
         return re.sub(r'(?<=\d)\.(?=\d)', ',', text)
     text = re.sub(r'(?<=\d )h(?![^\W\d_])', 'hours', text)
-    return STRENGTH_WORD.sub(lambda m: STRENGTH_WORDS.get(m.group(0).lower(), 'million '), text)
+    return STRENGTH_WORD.sub(lambda m: STRENGTH_WORDS[m.group(0).lower()] if m.group(0).lower() in STRENGTH_WORDS else 'million ', text)
 
 
 def name_with_strength(name, strength, lang, pack=''):
@@ -79,8 +79,9 @@ def name_with_strength(name, strength, lang, pack=''):
     pack, own = (pack or '').lower(), label.lower()
     # A name that holds the strength with a decimal point ("4.25 %") already has it as the label's decimal comma ("4,25 %").
     point = lambda text: re.sub(r'(?<=\d),(?=\d)', '.', text)
-    in_name = point(own) in point((name or '').lower()) or lang != 'fi' and ' '.join((strength or '').split()).lower() in (name or '').lower()
-    if not label or (pack.startswith(own) and not re.match(r'[^\W_]|[.,]', pack[len(own):len(own) + 1])) or in_name:
+    # The names and the pack texts keep the register's words, so in English the strength is looked for in both.
+    held = [own] if lang == 'fi' else [own, ' '.join((strength or '').split()).lower()]
+    if not label or any(pack.startswith(s) and not re.match(r'[^\W_]|[.,]', pack[len(s):len(s) + 1]) or point(s) in point((name or '').lower()) for s in held):
         return name or ''
     return f'{name} {label}' if name else label
 

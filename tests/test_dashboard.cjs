@@ -2071,3 +2071,18 @@ test('a strength that is in the name is not added again in English words', () =>
   setLanguage(context, 'en');
   assert.equal(context.nameWithStrength(e), e.name);
 });
+
+test('the list search finds a strength as the page shows it in English, and in the words of the register', () => {
+  setLanguage(context, 'en');
+  for (const strength of ['1.53 mg/suihke', '50 mikrog/annos', '3 milj.IU', '800 IU/tippa', '25 mg ja 100 mg', '25 mikrog / 24 tuntia']) {
+    const e = {name: 'Product', strength, substances: '', atc: '', Company: '', NordicArticleNumber: '', substance_fi: ''}, shown = context.strengthText(e);
+    for (const typed of [shown, `Product ${shown}`, `Product ${shown.replace(/(\d)\s/g, '$1')}`, `Product ${strength}`]) assert.equal(context.searchMatches(e, typed), true, typed);
+    assert.equal(context.searchMatches(e, 'Product 7 mg/spray'), false);
+  }
+});
+
+test('a strength that the pack text starts with is not repeated in English words', () => {
+  setLanguage(context, 'en');
+  const e = {name: 'Kolistimetatnatrium Noridem', strength: '2 milj. IU', pack_label: {en: '2 milj. IU', fi: '2 milj. IU'}};
+  assert.equal(context.nameWithStrength(e), e.name);
+});

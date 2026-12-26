@@ -106,3 +106,8 @@ def test_a_strength_that_is_in_the_name_is_not_added_in_english_words():
 def test_the_site_and_the_build_use_the_same_english_words():
     line = re.search(r'const strengthWords = \{(.*?)\};', (Path(__file__).resolve().parents[1] / 'site/lib.js').read_text(encoding='utf-8'), re.S).group(1)
     assert {key.strip("'"): word for key, word in re.findall(r"('[^']+'|\w+):\s*'([^']+)'", line)} == STRENGTH_WORDS
+
+
+def test_a_strength_that_the_pack_text_starts_with_is_not_repeated_in_english_words():
+    for lang in ('en', 'fi'):
+        assert name_with_strength('Kolistimetatnatrium Noridem', '2 milj. IU', lang, '2 milj. IU') == 'Kolistimetatnatrium Noridem'

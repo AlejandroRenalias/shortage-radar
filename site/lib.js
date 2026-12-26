@@ -56,19 +56,21 @@ const strengthWords = {tuntia:'hours', tunti:'hour', annosta:'dose', annos:'dose
 const strengthWord = new RegExp(`(?<![\\p{L}])(?:milj\\.\\s*|(?:${Object.keys(strengthWords).sort((a, b) => b.length - a.length).join('|')})(?![\\p{L}]))`, 'giu');
 function strengthText(e) {
   let text=String(e.strength || '').replace(/\s+/g,' ').trim();
-  text = language === 'fi' ? text.replace(/(\d)\.(?=\d)/g,'$1,') : text.replace(/(?<=\d )h(?![\p{L}])/gu,'hours').replace(strengthWord, w => strengthWords[w.toLocaleLowerCase()] || 'million ');
+  text = language === 'fi' ? text.replace(/(\d)\.(?=\d)/g,'$1,') : text.replace(/(?<=\d )h(?![\p{L}])/gu,'hours').replace(strengthWord, w => strengthWords[w.toLowerCase()] || (/^milj\./i.test(w) ? 'million ' : w));
   return text.replace(/(\d) (?=[\p{L}%µ])/gu,'$1\u00a0');
 }
 const plainText = s => String(s || '').replace(/\u00a0/g,' ').toLocaleLowerCase();
+// A strength as shown and, in English, also in the register's words, because the pack texts and the names keep those.
+const strengthsHeld = (e, strength) => [strength, ...(language === 'fi' ? [] : [String(e.strength).replace(/\s+/g, ' ').trim()])].map(plainText);
 // The strength to show next to a name or pack: nothing when the pack label already starts with it ("10 mg + 2 ml").
 function strengthShown(e) {
-  const strength=strengthText(e), pack=plainText(packText(e)), own=plainText(strength);
-  return !strength || (pack.startsWith(own) && !/^[\p{L}\d.,]/u.test(pack.slice(own.length))) ? '' : strength;
+  const strength=strengthText(e), pack=plainText(packText(e));
+  return !strength || strengthsHeld(e, strength).some(own => pack.startsWith(own) && !/^[\p{L}\d.,]/u.test(pack.slice(own.length))) ? '' : strength;
 }
 // The name with the strength, unless the name has it already, as shown or in the register's words.
 function nameWithStrength(e) {
-  const name=e.name || '', strength=strengthShown(e), held = [strength, ...(language === 'fi' ? [] : [String(e.strength).replace(/\s+/g, ' ').trim()])];
-  return !strength || held.some(s => plainText(name).includes(plainText(s))) ? name : `${name} ${strength}`.trim();
+  const name=e.name || '', strength=strengthShown(e);
+  return !strength || strengthsHeld(e, strength).some(s => plainText(name).includes(s)) ? name : `${name} ${strength}`.trim();
 }
 const foldNumbers = s => s.replace(/(\d),(?=\d)/g,'$1.');
 const NUMBER = /^\d+(?:\.\d*)?$/;
@@ -91,7 +93,7 @@ function termsFor(word) {
 }
 // ---- The list search. Both the typed text and the fields pass through searchText, so only spacing differs from the raw text: any space is one space, a spaced
 // thousands number is one number ("100 000" is "100000"), a number and its unit are one word ("5 mg" is "5mg"), and "2,5" is "2.5".
-const SEARCH_UNITS = String.raw`(?:mikrogrammaa|mikromol|mikrog|mikrol|mcg|µg|milj|mmol|meq|miu|mu|mbq|mg|gbq|g|kbq|kg|kiu|ky|ml|l|iu|u|yksikkoa|yksikko|tuntia|tunti|annosta|annos|h|%)(?![a-z])`;
+const SEARCH_UNITS = String.raw`(?:mikrogrammaa|mikromol|mikrog|mikrol|mcg|µg|milj|mmol|meq|miu|mu|mbq|mg|microg|microl|micromol|million|hours|hour|dose|units|unit|gbq|g|kbq|kg|kiu|ky|ml|l|iu|u|yksikkoa|yksikko|tuntia|tunti|annosta|annos|h|%)(?![a-z])`;
 const UNIT_GAP = new RegExp(String.raw`(\d) (?=${SEARCH_UNITS})`, 'g');
 const searchCache = new Map();
 function searchText(s) {
@@ -127,7 +129,7 @@ function searchMatches(e, query) {
   const number = numberTyped(query.trim());
   if (number && packageMatches(e, number)) return true;
   const q=searchText(query.trim());
-  const fields=[e.name,e.strength,e.substances,e.atc,e.Company,e.NordicArticleNumber].map(x=>searchText(x));
+  const fields=[e.name,e.strength,strengthText(e),e.substances,e.atc,e.Company,e.NordicArticleNumber].map(x=>searchText(x));
   // substance_fi: the Finnish names of the package's active substances (scripts/build.py). A name matches from its start (typing), or in a Finnish case form ("galantamiinia", "galantamiinin", "galantamiinilla"); no other tail, and never inside another word. It finds packages only; it says nothing about supply.
   const fiWords=fold(e.substance_fi).split(' ').filter(Boolean);
   const fiStem=word=>word.length>=3 && !word.includes(' ') && fiWords.some(w=>w.startsWith(word) || (w.endsWith('i') && word.startsWith(w.slice(0,-1)) && FI_ENDINGS.includes(word.slice(w.length-1))));
@@ -168,7 +170,7 @@ function editDistance(a, b, max) {
 }
 // ---- Labels: a typed name with an optional strength ("Panadol 500 mg"), and tolerant matching on names.
 // ONE function writes strength text in a single form: normalizeStrength. The register's strengths (the name index and the packages of the lists) and the typed text all pass through it, so
-// "50 mg/g", "50mg/g" and "50 MG / G" are one strength, and so are "0.03 mg / 3 mg" and "0,03mg/3mg" and "0.3 mg/annos" and "0.3MG/ANNOS": case, spaces, decimal comma or point and the spelling of a unit (UNIT_SPELLINGS: the micro sign, and the English words the page shows) are the only differences it removes.
+// "50 mg/g", "50mg/g" and "50 MG / G" are one strength, and so are "0.03 mg / 3 mg" and "0,03mg/3mg" and "0.3 mg/annos" and "0.3MG/ANNOS": case, spaces, decimal comma or point and the spelling of a unit (UNIT_SPELLINGS and WORD_SPELLINGS: the micro sign, and the English words the page shows) are the only differences it removes.
 // A strength matches exactly (same numbers, same units) or not at all; a number without a unit ("400") matches the first number of a strength ("400 mg") and nothing longer ("4" does not match "400 mg" or "2.5 mg").
 // One spelling for the units a strength can be written with: Fimea's words, the English words strengthText shows and the micro sign. Takes folded text.
 const UNIT_SPELLINGS = [[/[µμ]g/g, 'mikrog'], [/(?<![a-z])(?:mcg|microg|mikrogrammaa)(?![a-z])/g, 'mikrog'], [/(?<![a-z])(?:tuntia|tunti|hours|hour)(?![a-z])/g, 'h'], [/(?<![a-z])(?:annosta|annos|dose)(?![a-z])/g, 'annos'], [/(?<![a-z])(?:yksikkoa|yksikko|units|unit)(?![a-z])/g, 'yksikko'], [/(?<![a-z])(?:vuorokautta|vuorokausi|day)(?![a-z])/g, 'vrk']];
