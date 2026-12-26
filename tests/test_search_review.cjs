@@ -46,7 +46,8 @@ test('D1: spaced thousands match however they are written', () => {
   assert.deepEqual(found(['100 000 IU/ml'], '000 IU'), []);
 });
 
-const UNIT_STRENGTHS = ['160 mikrog/annos', '9.5 mg / 24 tuntia', '25 mikrog/tunti', '1 mg / 1 vuorokausi', '2 mg / vuorokautta', '100 yksikköä', '1 yksikkö/ml', '100 Allergan-yksikköä', '200 Speywood-yksikköä/ml', '50 mikrog / 5 annosta', '10 mg / 16 h', '5 µg', '1 mikrogrammaa/2 ml'];
+const UNIT_STRENGTHS = ['160 mikrog/annos', '9.5 mg / 24 tuntia', '25 mikrog/tunti', '1 mg / 1 vuorokausi', '2 mg / vuorokautta', '100 yksikköä', '1 yksikkö/ml', '100 Allergan-yksikköä', '200 Speywood-yksikköä/ml', '50 mikrog / 5 annosta', '10 mg / 16 h', '5 µg', '1 mikrogrammaa/2 ml',
+  '27.5 mikrog/suihke', '160 mikrog / 4.5 mikrog / inhalaatio', '125 mikrog + 50 mikrog /painallus', '5 mg / pumpun painallus', '2.2 mg/pumpun käyttökerta', '2.5 mg/tippa', '25 mikrogrammaa / annos', '10 mikrog/ vapautunut annos', '20 mikrog / 80 mikrol', '500 mikromol/ml', '10 000 solua / mikrolitra', '0.23 x 10E6 elinkykyisiä CD34+ -soluja/ml', '2 x 10exp13 vektorigenomia/ml', '1 x 10exp13 genomikopiota/ml', '3x10exp11 viruspartikkelia/ml', '10-70 solupalloa/cm2', '200 milj. mikropalloa', '3 milj.IU/0.5 ml', '2 miljoonaa KY', '1 miljoona KY', '1400 anti-hepariini KY/ml', '1.5 % glukoosi, 1.25 mmol/l kalsium', '4 mmol/l kalium', '1.2 mmol/l fosfaatti', '25 mg ja 100 mg'];
 test('D2: a strength as the page shows it, in English or Finnish, is the same strength', () => {
   const normalize = vm.runInContext('normalizeStrength', lib);
   for (const lang of ['en', 'fi']) {
@@ -58,7 +59,7 @@ test('D2: a strength as the page shows it, in English or Finnish, is the same st
 
 test('D2: the English suggestion opens its card instead of coming back', () => {
   const [env] = load(['words.js', 'boxes.js', 'patient.js']);
-  env.rows = UNIT_STRENGTHS.map((strength, i) => ({NordicArticleNumber: String(100000 + i), name: `Product${'abcdefghijklm'[i]}`, strength}));
+  env.rows = UNIT_STRENGTHS.map((strength, i) => ({NordicArticleNumber: String(100000 + i), name: `Product${String.fromCharCode(97 + i % 26, 97 + Math.floor(i / 26))}`, strength}));
   env.index = {names: [], substances: []};
   for (const row of env.rows) {
     env.q = `${row.name} ${env.strengthText(row)}`;

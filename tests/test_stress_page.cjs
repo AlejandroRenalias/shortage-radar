@@ -232,3 +232,12 @@ test('the page counts the same as the build for every worst case of the built fi
     assert.equal(swaps, 0);
   }
 });
+
+test('the strength of a group has English words on the English page, and the Finnish page keeps the words of the register', async () => {
+  for (const [lang, name] of [['en', 'Quetiapine 27.5 microg/spray'], ['fi', 'Ketiapiini 27.5 mikrog/suihke']]) {
+    const file = sample(); file.groups[1][2] = '27.5 mikrog/suihke';
+    const p = await open(file, lang);
+    p.run("sxCount = 'group'");
+    assert.equal(nb(p.run("sxName({atc: 3, strength: '27.5 mikrog/suihke'})")), name);
+  }
+});

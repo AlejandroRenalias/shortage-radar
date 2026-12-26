@@ -8,6 +8,7 @@ from datetime import date
 from html import escape
 
 from critical_copy import ATC_GROUPS_FI, ROUTE_NAMES_FI, bi, plain, swap, swap_attr, t
+from packs import strength_label
 
 E = lambda value: escape(str(value if value is not None else ''), quote=True)
 
@@ -103,6 +104,12 @@ def group_bars(rows):
             f'<tbody>{"".join(table)}</tbody></table></div>')
 
 
+def named(r):
+    """The name and strength of a package as (English, Finnish). The Finnish text has the strength as the register writes it."""
+    strengths = strength_label(r.get('strength'), 'en'), r.get('strength')
+    return tuple(' '.join(x for x in (r.get('name'), s) if x) or f"VNR {r.get('vnr', '')}" for s in strengths)
+
+
 def timeline_strip(notices, archive_start, snapshot_date):
     """One bar for each shortage from first to last capture that listed it. Hatched: captures are missing there (unknown time).
     Dashed outline: the start is unknown. Rows are in the same order as the list below the strip."""
@@ -134,7 +141,7 @@ def timeline_strip(notices, archive_start, snapshot_date):
         parts.append(f'<line x1="{28 + extra}" x2="{pct(x0)}" y1="{y + 6}" y2="{y + 6}" class="eu-ax" opacity=".5"/>')
         unknown = n['listed_at_first_capture'] or n['start_unknown']
         cls = 'eu-tl-bar eu-tl-unknown' if unknown else 'eu-tl-bar'
-        name = ' '.join(p for p in (n['name'], n['strength']) if p)
+        name = named(n)
         state = ('chart.strip.still', {}) if n['removed_on'] is None else ('chart.strip.last', {'date': n['last_seen']})
         label = {i: plain('chart.strip.label', i, name=name, first=n['first_seen'], state=plain(state[0], i, **state[1]),
                           unknown=plain('chart.strip.unknownstart', i) if unknown else '',

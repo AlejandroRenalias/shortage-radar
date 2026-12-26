@@ -47,11 +47,16 @@ function pageNumbers(current, pages) {
   return [1, '…', current - 1, current, current + 1, '…', pages];
 }
 // Strengths are stored with decimal points; Finnish readers write and search "2,5".
-// Strengths are raw register wording. Finnish readers get a decimal comma; English readers get common Finnish unit words translated. A number and its unit never break apart.
-const strengthWords = {tuntia:'hours', tunti:'hour', annosta:'dose', annos:'dose', mikrog:'microg', 'yksikköä':'units', 'yksikkö':'unit', vuorokautta:'day', vuorokausi:'day'};
+// Strengths are raw register wording. Finnish readers get a decimal comma; English readers get the Finnish words translated (the same words as STRENGTH_WORDS in scripts/packs.py; "D-potenssia", "RI" and "resepti / muut itsehoito" have no sure English word and stay). A number and its unit never break apart.
+const strengthWords = {tuntia:'hours', tunti:'hour', annosta:'dose', annos:'dose', mikrog:'microg', 'yksikköä':'units', 'yksikkö':'unit', vuorokautta:'day', vuorokausi:'day',
+  mikrogrammaa:'microg', mikrol:'microl', mikrolitra:'microlitre', mikromol:'micromol', milj:'million', miljoona:'million', miljoonaa:'million', ky:'IU', ja:'and',
+  suihke:'spray', inhalaatio:'inhalation', painallus:'actuation', 'käyttökerta':'actuation', pumpun:'pump', tippa:'drop', vapautunut:'delivered',
+  solua:'cells', soluja:'cells', 'elinkykyisiä':'viable', solupalloa:'spheroids', mikropalloa:'microspheres', viruspartikkelia:'viral particles', vektorigenomia:'vector genomes', genomikopiota:'genome copies',
+  hepariini:'heparin', glukoosi:'glucose', kalsium:'calcium', kalium:'potassium', fosfaatti:'phosphate'};
+const strengthWord = new RegExp(`(?<![\\p{L}])(?:milj\\.\\s*|(?:${Object.keys(strengthWords).sort((a, b) => b.length - a.length).join('|')})(?![\\p{L}]))`, 'giu');
 function strengthText(e) {
   let text=String(e.strength || '').replace(/\s+/g,' ').trim();
-  text = language === 'fi' ? text.replace(/(\d)\.(?=\d)/g,'$1,') : text.replace(/(?<=\d )h(?![\p{L}])/gu,'hours').replace(/(?<![\p{L}])(tuntia|tunti|annosta|annos|mikrog|yksikköä|yksikkö|vuorokautta|vuorokausi)(?![\p{L}])/giu, w => strengthWords[w.toLocaleLowerCase()]);
+  text = language === 'fi' ? text.replace(/(\d)\.(?=\d)/g,'$1,') : text.replace(/(?<=\d )h(?![\p{L}])/gu,'hours').replace(strengthWord, w => strengthWords[w.toLocaleLowerCase()] || 'million ');
   return text.replace(/(\d) (?=[\p{L}%µ])/gu,'$1\u00a0');
 }
 const plainText = s => String(s || '').replace(/\u00a0/g,' ').toLocaleLowerCase();
@@ -60,7 +65,11 @@ function strengthShown(e) {
   const strength=strengthText(e), pack=plainText(packText(e)), own=plainText(strength);
   return !strength || (pack.startsWith(own) && !/^[\p{L}\d.,]/u.test(pack.slice(own.length))) ? '' : strength;
 }
-function nameWithStrength(e) { const name=e.name || '', strength=strengthShown(e); return !strength || plainText(name).includes(plainText(strength)) ? name : `${name} ${strength}`.trim(); }
+// The name with the strength, unless the name has it already, as shown or in the register's words.
+function nameWithStrength(e) {
+  const name=e.name || '', strength=strengthShown(e), held = [strength, ...(language === 'fi' ? [] : [String(e.strength).replace(/\s+/g, ' ').trim()])];
+  return !strength || held.some(s => plainText(name).includes(plainText(s))) ? name : `${name} ${strength}`.trim();
+}
 const foldNumbers = s => s.replace(/(\d),(?=\d)/g,'$1.');
 const NUMBER = /^\d+(?:\.\d*)?$/;
 // Endings of a Finnish word in -i after its stem: nominative, partitive, genitive, essive, translative, illative, inessive, elative, adessive, ablative, allative; plural nominative, genitive, partitive.
@@ -163,7 +172,13 @@ function editDistance(a, b, max) {
 // A strength matches exactly (same numbers, same units) or not at all; a number without a unit ("400") matches the first number of a strength ("400 mg") and nothing longer ("4" does not match "400 mg" or "2.5 mg").
 // One spelling for the units a strength can be written with: Fimea's words, the English words strengthText shows and the micro sign. Takes folded text.
 const UNIT_SPELLINGS = [[/[µμ]g/g, 'mikrog'], [/(?<![a-z])(?:mcg|microg|mikrogrammaa)(?![a-z])/g, 'mikrog'], [/(?<![a-z])(?:tuntia|tunti|hours|hour)(?![a-z])/g, 'h'], [/(?<![a-z])(?:annosta|annos|dose)(?![a-z])/g, 'annos'], [/(?<![a-z])(?:yksikkoa|yksikko|units|unit)(?![a-z])/g, 'yksikko'], [/(?<![a-z])(?:vuorokautta|vuorokausi|day)(?![a-z])/g, 'vrk']];
-const canonUnits = s => UNIT_SPELLINGS.reduce((text, [from, to]) => text.replace(from, to), s);
+// The other words of strengthWords, folded: the English one, or a second Finnish one, reads as the first. One pattern for all, because the name index has thousands of strengths.
+const WORD_SPELLINGS = new Map([['mikrol', 'microl'], ['mikrolitra', 'microlitre'], ['mikromol', 'micromol'], ['milj', 'milj.', 'miljoonaa', 'miljoona', 'million'], ['iu', 'ky'], ['ja', 'and'], ['suihke', 'spray'], ['inhalaatio', 'inhalation'],
+  ['painallus', 'kayttokerta', 'actuation'], ['pumpun', 'pump'], ['tippa', 'drop'], ['vapautunut', 'delivered'], ['solua', 'soluja', 'cells'], ['elinkykyisia', 'viable'], ['solupalloa', 'spheroids'], ['mikropalloa', 'microspheres'],
+  ['viruspartikkelia', 'viral particles'], ['vektorigenomia', 'vector genomes'], ['genomikopiota', 'genome copies'], ['hepariini', 'heparin'], ['glukoosi', 'glucose'], ['kalsium', 'calcium'], ['kalium', 'potassium'], ['fosfaatti', 'phosphate']]
+  .flatMap(([first, ...more]) => more.map(word => [word, first])));
+const WORD_SPELLING = new RegExp(`(?<![a-z])(?:milj\\.|(?:${[...WORD_SPELLINGS.keys()].filter(w => w !== 'milj.').join('|')})(?![a-z]))`, 'g');
+const canonUnits = s => UNIT_SPELLINGS.reduce((text, [from, to]) => text.replace(from, to), s).replace(WORD_SPELLING, w => WORD_SPELLINGS.get(w));
 // Kept like fold: the name index has the same strengths thousands of times.
 const strengthCache = new Map();
 const normalizeStrength = s => {
