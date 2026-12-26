@@ -154,17 +154,25 @@ def test_the_build_warns_of_a_product_that_nobody_has_checked_and_leaves_it_out(
 
 
 def test_a_new_product_is_not_in_a_group_for_an_illness_before_it_is_checked():
-    packs = lambda *names: [{'vnr': f'{i:06d}', 'name': name, 'on': 1} for i, name in enumerate(names)]
+    number = iter(range(9))
+    packs = lambda *names: [{'vnr': f'{next(number):06d}', 'name': name, 'on': 1} for name in names]
     pages = {'C09CA03': dict(page(), forms=[{'fi': form, 'en': form, 'strengths': [{'strength': strength, 'packs': packs(*names)} for strength, names in found]} for form, found in
                                             (('tabletti', [('80 mg', ['Diovan', 'Newsartan']), ('320 mg', ['Diovan'])]), ('oraaliliuos', [('', ['Diovan'])]))])}
-    names = lambda doc: [p for p in doc['names'].values()]
     new = []
     doc = word_groups.build([group('heart', codes=['C09'])], pages, META, known={'heart': {'C09CA03': ['Diovan 80 mg']}}, new=new)
-    # A product without a strength is written with its form, because its name alone would leave out the known ones too.
-    assert [x[2] for x in new] == ['Diovan 320 mg', 'Diovan oraaliliuos', 'Newsartan 80 mg'] and names(doc) == [[[], [x[2] for x in new]]] and doc['medicines'][0][5:7] == [1, 1]
+    # They are left out by their numbers: the name alone of a product without a strength ("Diovan") would leave out the known one too.
+    assert [x[2] for x in new] == ['Diovan', 'Diovan 320 mg', 'Newsartan 80 mg'] and doc['names'] == {'0': [[], [], ['000001', '000002', '000003']]} and doc['medicines'][0][5:7] == [1, 1]
     # Without one known product the medicine is not in the group, and a kind of medicine needs no check.
     assert word_groups.build([group('heart', codes=['C09'])], pages, META, known={})['groups'] == []
     assert word_groups.build([dict(group('sartan', codes=['C09']), kind=True)], pages, META, known={})['medicines'][0][5:7] == [4, 4]
+
+
+def test_another_spelling_of_a_strength_is_the_same_known_product():
+    """The page writes the most common spelling of a strength, so that of a product changes when another package comes or goes."""
+    is_known = lambda name, strength, *known: word_groups.is_known({'name': name, 'strength': strength}, known)
+    assert is_known('Fortibec', '100 / 6 mikrog/annos', 'Fortibec 100 / 6 mikrog / annos') and is_known('Oftastad comp', '50 mikrog/ml + 5 mg/ml', 'Oftastad comp 50 mikrog/ml+ 5 mg/ml')
+    assert is_known('Bimatoprost STADA', '0,3 mg/ml', 'Bimatoprost Stada 0.3 mg/ml') and is_known('Mirena', '', 'Mirena')
+    assert not any((is_known('Abilify', '', 'Abilify 5 mg'), is_known('Abilify', '10 mg', 'Abilify 5 mg'), is_known('Abilify', '5 mg', 'Abilify Maintena 5 mg'), is_known('Abilify Maintena', '5 mg', 'Abilify 5 mg'), is_known('Abil', '5 mg', 'Abilify 5 mg')))
 
 
 def test_the_list_of_known_products_fits_the_groups():
@@ -217,10 +225,10 @@ def products_of(id, forms=False):
     """The products of a group in the built file, each as its name and strength, and as its name, strength and form; with `forms` as (name and strength, form)."""
     doc, pages, found = read('words.json'), built_pages(), set()
     for i in next(g['rows'] for g in doc['groups'] if g['id'] == id):
-        only, without = doc['names'].get(str(i), [[], []])
+        only, without, waiting = [*doc['names'].get(str(i), [[], []]), []][:3]
         for p in word_groups.strengths_of(pages[doc['medicines'][i][0]]):
             label, form = word_groups.product(p), p['form']
-            if (not only or word_groups.of_product(label, only, form)) and not word_groups.of_product(label, without, form):
+            if p['vnr'] not in waiting and (not only or word_groups.of_product(label, only, form)) and not word_groups.of_product(label, without, form):
                 found |= {(label, form)} if forms else {label, f'{label} {form}'}
     return found
 
@@ -249,6 +257,7 @@ APPROVED = [
     ('Perindopril Krka 8 mg', 'blood-pressure', 'heart-failure'), ('Perindopril Orion 8 mg', 'blood-pressure', 'heart-failure'), ('Perindopril Ratiopharm 8 mg', 'blood-pressure', 'heart-failure'),
     ('Coversyl Novum 10 mg', 'blood-pressure', 'heart-failure'), ('Medipam 5 mg', 'anxiety', 'epilepsy'), ('Medipam 10 mg', 'anxiety', 'epilepsy'),
     ('Furosemid hameln 10 mg/ml', '', 'blood-pressure'), ('Furosemide Norameda 10 mg/ml', '', 'blood-pressure'), ('Toilax Yhdistelmäpakkaus', '', 'constipation'), ('Toilax 5 mg', 'constipation', ''),
+    ('Prednison 5 mg', 'rheumatism', 'bowel-disease'), ('Prednisolon 5 mg', 'bowel-disease', ''), ('Melatonin Glenmark 3 mg', '', 'sleep'),
     ('Ibuprofen Sandoz 600 mg', 'joints', 'fever'), ('Ibuprofen B. Braun 600 mg', 'pain', 'fever'), ('Di-Adreson F Aquosum 25 mg', 'rheumatism', 'bowel-disease'),
     ('Rivaroxaban Sandoz 2.5 mg', 'blood-thinner', 'atrial-fibrillation'), ('Rivaroxaban Krka 10 mg', 'blood-thinner', 'atrial-fibrillation'), ('Xarelto 1 mg/ml', 'blood-thinner', 'atrial-fibrillation'),
     ('Xarelto 15 mg', 'blood-thinner atrial-fibrillation', ''), ('Rivaroxaban Stada 20 mg', 'blood-thinner atrial-fibrillation', ''), ('Dabigatran etexilate Krka 75 mg', 'blood-thinner', 'atrial-fibrillation'),

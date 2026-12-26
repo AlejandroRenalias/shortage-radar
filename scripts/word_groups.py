@@ -17,6 +17,7 @@ import unicodedata
 from collections import Counter
 from pathlib import Path
 
+from research import strength_signature
 from substances import link, packs_of, read_pages
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,15 +56,11 @@ def left_out(code, group, own_use):
     return [*group.get('without', {}).get(code, ()), *(name for name, ids in own_use.get(code, {}).items() if group['id'] not in ids)]
 
 
-def new_products(code, group, packs, known):
-    """The products of `packs` that are not in the list of known products of this group, written so that they leave out none of the known ones: with the form where the name and
-    strength alone would. None in a group that is a kind of medicine."""
-    if group.get('kind'):
-        return []
-    mine = set(known.get(group['id'], {}).get(code, ()))
-    kept = [(product(p), p['form']) for p in packs if product(p) in mine]
-    new = {(product(p), p['form']) for p in packs if product(p) not in mine}
-    return sorted({label if not any(of_product(name, [label], form) for name, form in kept) else f'{label} {own}'.strip() for label, own in new})
+def is_known(p, names):
+    """Is the package one of the known products (name and strength)? Capitals and spaces in the name do not matter, and the strength is compared as everywhere else (strength_signature):
+    the page writes the most common spelling of a strength, so the spelling of a product can change when another package comes or goes."""
+    name = f'{" ".join(p["name"].split())} '.casefold()
+    return any(f'{x} '.casefold().startswith(name) and strength_signature(x[len(name):]) == strength_signature(p['strength']) for x in names)
 
 
 def known_faults(groups, own_use, known):
@@ -146,7 +143,8 @@ def tell_apart(rows, medicines, pages):
 def build(groups, pages, meta, own_use={}, not_names=(), known=None, new=None):
     """The document of site/words.json. A medicine is a page with a package on the market: [code, Finnish name, English name, trade name in brackets,
     1 when the English name is missing, 2 when the Finnish one is, packages on the shortage list, packages, and what tells it from a medicine with the same name
-    in its group (tell_apart) or the most common product when the group has only some, more than three (label_of)]. `names` has the products of a medicine of which the group has some only: {place: [the products, or none for all, [the products left out]]}.
+    in its group (tell_apart) or the most common product when the group has only some, more than three (label_of)]. `names` has the products of a medicine of which the group has some only: {place: [the products, or none for all, [the products left out], and the numbers of the packages
+    that are not known (a third list, only when there are some)]}.
     With `known`, the products that are not in that list are left out, and added to the list `new` as (group, code, product). A group without medicines is left out. `not_names` are everyday words without a group for which the search guesses no similar names (medicines for cancer, a poisoning)."""
     medicines, place, names, out = [], {}, {}, []
     for group in groups:
@@ -157,21 +155,24 @@ def build(groups, pages, meta, own_use={}, not_names=(), known=None, new=None):
             only, without = tuple(group.get('only', {}).get(code, ())), tuple(left_out(code, group, own_use))
             every = strengths_of(pages[code])
             packs = [p for p in every if (not only or of_product(product(p), only, p['form'])) and not of_product(product(p), without, p['form'])]
-            if known is not None and (unknown := new_products(code, group, packs, known)):
+            # Left out by their numbers, not by a text: the shortage list can write the strength of a package in another way than its page.
+            waiting = ()
+            if known is not None and not group.get('kind'):
+                unknown = [p for p in packs if not is_known(p, known.get(group['id'], {}).get(code, ()))]
+                waiting = tuple(sorted({v for p in unknown for v in (p['vnr'], *p.get('old', ()))}))
+                packs = [p for p in packs if p not in unknown]
                 if new is not None:
-                    new += [(group['id'], code, name) for name in unknown]
-                without += tuple(unknown)
-                packs = [p for p in packs if not of_product(product(p), unknown, p['form'])]
+                    new += [(group['id'], code, name) for name in sorted({product(p) for p in unknown})]
             if not packs:
                 continue
-            if (code, only, without) not in place:
-                page, place[code, only, without] = pages[code], len(medicines)
+            if (code, only, without, waiting) not in place:
+                page, place[code, only, without, waiting] = pages[code], len(medicines)
                 label, mark = label_of(only, packs, [p for p in every if p not in packs]) if only else (page['brand'], [])
                 medicines.append([code, page['fi'], page['en'], label, 1 if page['finnish'] else 2 if page['english'] else 0,
                                   sum('on' in p for p in packs), len(packs), *mark])
-                if only or without:
-                    names[str(place[code, only, without])] = [list(only), list(without)]
-            rows.append(place[code, only, without])
+                if only or without or waiting:
+                    names[str(place[code, only, without, waiting])] = [list(only), list(without), *([list(waiting)] if waiting else [])]
+            rows.append(place[code, only, without, waiting])
         if rows:
             tell_apart(rows, medicines, pages)
             out.append({'id': group['id'], 'fi': group['fi']['title'], 'en': group['en']['title'], 'fi_words': group['fi']['words'],
