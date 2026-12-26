@@ -12,7 +12,7 @@ let savedAsof = '';
 // `el`: the control that was changed. Before the data is here the other controls do not show the filters of the address yet, so only this one is read and the others stay.
 function readControls(el) {
   if (!loaded) {
-    const key = {search: 'q', 'f-group': 'group', 'f-form': 'form', 'f-company': 'company'}[el.id] || el.id || el.name;
+    const key = el === $('search') ? 'q' : {'f-group': 'group', 'f-form': 'form', 'f-company': 'company'}[el.id] || el.id || el.name;
     if (key in filters) filters[key] = el.value.trim().slice(0, 100);
     return;
   }
@@ -165,7 +165,7 @@ function render() {
 }
 function changed(el, resetPage = true) { if (past.state === 'error') past = {state: 'idle', rows: []}; if (wordsState === 'failed') wordsState = 'idle'; readControls(el); if (resetPage) visible = PAGE_SIZE; draw(); clearTimeout(urlTimer); urlTimer = setTimeout(syncUrl, 300); }
 $('finder').addEventListener('submit', e => e.preventDefault());
-$('search').addEventListener('input', e => changed(e.target));
+$('search').addEventListener('input', () => changed($('search')));
 // A hand-picked status leaves the home tile's two-week window; the general 'Starting soon' filter stays available.
 $('finder').addEventListener('change', e => { if (e.target.id !== 'search') { if (e.target.name === 'status') { delete filters.within; delete filters.asof; savedAsof = ''; } changed(e.target); } });
 function clearFilters() { filters = {q: filters.q, impact: '', status: '', group: '', form: '', company: '', sort: ''}; render(); syncUrl(); }
