@@ -10,11 +10,16 @@ The page puts two rows side by side and says what differs. It never says that on
 - The medicine is the group that the medicine page has (substances.medicine_groups; a form with `of` begins the next one). Groups of two pages are one medicine when a package of each
   is of the same salt-free substances (substances.medicines), the rule by which the pages link to each other.
 - The substances are the register's own words with their salts, because the milligrams of two salts are not always the same amount.
-- The strength is that of research.strength_signature, by which 1 g and 1000 mg are one."""
+- The strength is that of research.strength_signature, by which 1 g and 1000 mg are one.
+- The unit is the one that the register writes in every package of the row, when each strength is one plain amount ("1 g"). A row can show the spelling of another package ("1000 mg"),
+  because the page of a medicine writes one strength in one way."""
+import re
+
 from research import strength_signature
 from substances import clean, medicines
 
 V = 1
+_PLAIN = re.compile(r'\d[\d\s]*(?:[.,]\d+)?\s*(mg|g|mikrog|iu)', re.IGNORECASE)
 UNKNOWN, CAN, SWALLOW, NOT, NOT_DESPITE_LINE, NOT_BOTH, SOME_NOT = range(7)   # NOT: also not crushed. The register says that of NOT only.
 MEANINGS = {
     ('1', 'jakouurre, tabletin voi jakaa yhtä suuriin annoksiin'): CAN,
@@ -42,6 +47,12 @@ def agreed(answers):
     if len(answers) == 1:
         return answers.pop()
     return SOME_NOT if answers & {NOT, NOT_DESPITE_LINE} else UNKNOWN
+
+
+def unit_of(strengths):
+    """The one unit of some strengths of the register that are each one plain amount, else ''."""
+    found = {m[1].casefold() if (m := _PLAIN.fullmatch(clean(s))) else '' for s in strengths}
+    return found.pop() if len(found) == 1 else ''
 
 
 def rows_of(pages):
@@ -80,7 +91,7 @@ def medicine_numbers(rows, register_packs):
 
 
 def facts(pages, register_packs):
-    """{row: [splitting, number of its medicine (-1: not known), the substances of its packages, its strength (None: not known)]}. The substances are a list for each way in which the
+    """{row: [splitting, number of its medicine (-1: not known), the substances of its packages, its strength (None: not known), its unit]}. The substances are a list for each way in which the
     register gives them; the strength is its text without numbers, and the numbers."""
     rows, out = rows_of(pages), {}
     numbers = medicine_numbers(rows, register_packs)
@@ -89,16 +100,16 @@ def facts(pages, register_packs):
         for p in products:
             names = tuple(dict.fromkeys(map(clean, p['substances'])))
             texts.setdefault(frozenset(names), names)
-        out[key] = [agreed(p['score'] for p in products), numbers[next(iter(groups))] if len(groups) == 1 else -1, tuple(sorted(texts.values())), strength_signature(key[-1])]
+        out[key] = [agreed(p['score'] for p in products), numbers[next(iter(groups))] if len(groups) == 1 else -1, tuple(sorted(texts.values())), strength_signature(key[-1]), unit_of(p['strength'] for p in products)]
     return out
 
 
 def document(doc, found, meta):
-    """The document of site/compare.json for the boxes `doc`: {code: [place in `substances`, place in `strengths` (-1: not known)] of each row, in the order of its page}. Each text is there once."""
+    """The document of site/compare.json for the boxes `doc`: {code: [place in `substances`, place in `strengths` (-1: not known), unit] of each row, in the order of its page}. Each text is there once."""
     substances, strengths, pages = {}, {}, {}
     number = lambda n: int(n) if n == int(n) else float(n)
     for code, page in doc['pages'].items():
         for row in page[5]:
-            _, _, texts, signature = found[(code, row[0], *doc['forms'][row[1]], row[2])]
-            pages.setdefault(code, []).append([substances.setdefault(texts, len(substances)), -1 if signature is None else strengths.setdefault(signature, len(strengths))])
+            _, _, texts, signature, unit = found[(code, row[0], *doc['forms'][row[1]], row[2])]
+            pages.setdefault(code, []).append([substances.setdefault(texts, len(substances)), -1 if signature is None else strengths.setdefault(signature, len(strengths)), unit])
     return dict({'v': V}, **meta, substances=[[list(names) for names in texts] for texts in substances], strengths=[[shape, [number(n) for n in values]] for shape, values in strengths], pages=pages)

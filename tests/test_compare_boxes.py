@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -13,6 +14,7 @@ import boxes
 import compare_boxes
 from build import register
 from pages import PAGES, render_pages
+from research import strengths_differ
 from substances import medicines
 
 SITE = ROOT / 'site'
@@ -22,8 +24,8 @@ CAN, SWALLOW, NOT, NOT_DESPITE_LINE, NOT_BOTH, SOME_NOT = 1, 2, 3, 4, 5, 6
 built = pytest.mark.skipif(not os.environ.get('REQUIRE_BUILD') and not (SITE / 'boxes.json').exists(), reason='The site is not built')
 
 
-def entry(score='', substances=('Warfarin sodium',), group=''):
-    return {'products': [{'score': score, 'substances': list(substances), 'group': group, 'atc': 'B01AA03'}]}
+def entry(score='', substances=('Warfarin sodium',), group='', strength=''):
+    return {'products': [{'score': score, 'strength': strength, 'substances': list(substances), 'group': group, 'atc': 'B01AA03'}]}
 
 
 def page(*forms, **more):
@@ -46,7 +48,7 @@ def made(pages, packs):
 def rows(docs, code='B01AA03'):
     """{(name, strength): [splitting, medicine, substances, strength]}"""
     doc, more = docs
-    return {(r[0], r[2]): r[6] + [more['substances'][s], more['strengths'][n] if n > -1 else None] for r, (s, n) in zip(doc['pages'][code][5], more['pages'][code], strict=True)}
+    return {(r[0], r[2]): r[6] + [more['substances'][s], more['strengths'][n] if n > -1 else None] for r, (s, n, _) in zip(doc['pages'][code][5], more['pages'][code], strict=True)}
 
 
 # The texts are those of the register: a number whose text changes is not read by its old meaning.
@@ -79,7 +81,7 @@ def test_the_register_reader_keeps_the_answer_of_each_product(tmp_path):
 def test_a_row_says_splitting_and_medicine_at_its_end_and_the_rest_is_in_a_file_of_its_own():
     pages = {'B01AA03': page(tablets(('3 mg', [('000001', 'Marevan'), ('000002', 'Marevan')]), ('5 mg', [('000003', 'Marevan Forte')])))}
     doc, more = made(pages, {'000001': entry(CAN), '000002': entry(CAN), '000003': entry(NOT)})
-    assert more == dict(META, v=1, substances=[[['Warfarin sodium']]], strengths=[['#mg', [3]], ['#mg', [5]]], pages={'B01AA03': [[0, 0], [0, 1]]})
+    assert more == dict(META, v=1, substances=[[['Warfarin sodium']]], strengths=[['#mg', [3]], ['#mg', [5]]], pages={'B01AA03': [[0, 0, ''], [0, 1, '']]})
     # The fields before it keep their places, so a page script that a browser has kept still reads the file.
     assert doc['pages']['B01AA03'][5] == [['Marevan', 0, '3 mg', '00', [], {}, [CAN, 0]], ['Marevan Forte', 0, '5 mg', '0', [], {}, [NOT, 0]]] and doc['v'] == 1
     assert boxes.differences(doc, pages, CURRENT) == []
@@ -111,6 +113,38 @@ def test_one_strength_written_in_two_ways_is_one_and_an_empty_one_is_not_known()
     docs = made(pages, {f'00000{n}': entry() for n in range(1, 5)})
     assert {strength: fact[3] for (_, strength), fact in rows(docs).items()} == {'1 g': ['#mg', [1000]], '1000 mg': ['#mg', [1000]], '': None, '50 mg / 1000 mg': ['#mg/#mg', [50, 1000]]}
     assert len(docs[1]['strengths']) == 2
+
+
+@pytest.mark.parametrize('strengths, unit', [(['1 g'], 'g'), (['1 g', '1 G'], 'g'), (['1 g', '1000 mg'], ''), (['1000 mg', '1 000 mg'], 'mg'), (['0,5 mg'], 'mg'), (['50 mg / 1000 mg'], ''), (['5 mg/ml'], ''), (['5 mg', ''], ''), ([''], ''), ([], '')])
+def test_the_unit_is_the_one_that_the_register_writes_in_every_package(strengths, unit):
+    assert compare_boxes.unit_of(strengths) == unit
+
+
+def test_a_row_that_shows_the_spelling_of_another_package_keeps_the_unit_of_its_own():
+    pages = {'B01AA03': page(tablets(('1000 mg', [('000001', 'A'), ('000002', 'B')])))}
+    _, more = made(pages, {'000001': entry(strength='1 g'), '000002': entry(strength='1000 mg')})
+    assert [unit for _, _, unit in more['pages']['B01AA03']] == ['g', 'mg']
+
+
+# The browser has its own copy of strengths_differ (cmSurely in site/compare.js). It must give the same answer for every pair of two boxes of one medicine.
+SURELY = '''const fs = require('fs'), vm = require('vm'), read = f => fs.readFileSync('site/' + f, 'utf8');
+const env = vm.createContext({Intl, Date, URL, URLSearchParams, setTimeout, document: {getElementById: () => ({}), documentElement: {dataset: {}}}, window: {}, navigator: {}, location: {hash: ''}});
+vm.runInContext(['i18n.js', 'lib.js', 'boxes.js', 'compare.js'].map(read).join('\\n'), env);
+env.data = ['boxes.json', 'compare.json', 'source.json'].map(f => JSON.parse(read(f)));
+console.log(vm.runInContext(`(() => { const rows = cmLoad(...data).rows, groups = {}, out = new Map();
+  for (const x of rows) if (x.medicine >= 0 && x.signature) (groups[x.medicine] ||= []).push(x);
+  for (const g of Object.values(groups)) for (const a of g) for (const b of g) {
+    const several = [a, b].some(x => x.substances.some(n => n.length > 1)), pair = [a.strength, b.strength, several, a.name !== b.name], key = JSON.stringify(pair);
+    if (!out.has(key)) out.set(key, [...pair, cmSurely(a, b) && a.place !== b.place]);
+  }
+  return JSON.stringify([...out.values()]); })()`, env));'''
+
+
+@built
+def test_the_browser_and_the_build_have_one_rule_for_two_strengths():
+    pairs = json.loads(subprocess.run(['node', '-e', SURELY], cwd=ROOT, capture_output=True, text=True, check=True).stdout)
+    assert len(pairs) > 5000 and sum(p[4] for p in pairs) > 1000 and sum(p[2] for p in pairs) > 300
+    assert [p for p in pairs if strengths_differ(*p[:4]) != p[4]] == []
 
 
 def site(tmp_path, pages):
@@ -159,11 +193,13 @@ def test_the_built_file_says_what_the_register_says_of_every_package():
                     vnrs.setdefault((code, k['name'], form['fi'], s['strength']), []).append(k['vnr'])
     found = {(code, r[0], doc['forms'][r[1]][0], r[2]): r[6] + place for code, p in doc['pages'].items() for r, place in zip(p[5], more['pages'][code], strict=True)}
     assert found.keys() == vnrs.keys()
-    for key, (split, medicine, substances, strength) in found.items():
+    for key, (split, medicine, substances, strength, unit) in found.items():
         answers = {min(p['score'], NOT) for v in vnrs[key] for p in packs[v]['products']}
         expected = answers.pop() if len(answers) == 1 else SOME_NOT if NOT in answers else 0
         assert (split if split == SOME_NOT else min(split, NOT)) == expected, key
         assert {frozenset(x) for x in more['substances'][substances]} == {frozenset(' '.join(s.split()) for s in p['substances']) for v in vnrs[key] for p in packs[v]['products']}, key
+        written = {(re.fullmatch(r'[\d\s.,]+(mg|g|mikrog|iu)', ' '.join(p['strength'].split()).casefold()) or [0, ''])[1] for v in vnrs[key] for p in packs[v]['products']}
+        assert unit == (written.pop() if len(written) == 1 else ''), key
     # Two rows of one salt-free medicine are never called different.
     names = {}
     for key, fact in found.items():

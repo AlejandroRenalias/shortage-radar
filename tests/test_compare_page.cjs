@@ -23,6 +23,8 @@ const ROWS = [
   ['B01AA03', 'Warfarin Swallow', 1, '3 mg', SWALLOW, 1, [['Warfarin sodium']], ['#mg', [3]]],
   ['B01AA03', 'Warfarin Twin', 1, '3 mg', CAN, 1, [['Warfarin sodium']], ['#mg', [3]]],
   ['B01AA03', 'Warfarin Micro', 1, '5000 mikrog', CAN, 1, [['Warfarin sodium']], ['#mg', [5]]],
+  ['B01AA03', 'Warfarin Gram', 1, '5 mg', CAN, 1, [['Warfarin sodium']], ['#mg', [5]]],
+  ['B01AA03', 'Warfarin Some', 1, '3 mg', SOME, 1, [['Warfarin sodium']], ['#mg', [3]]],
   ['B01AA03', 'Warfarin Small', 1, '500 mikrog', CAN, 1, [['Warfarin sodium']], ['#mg', [0.5]]],
   ['B01AA03', 'Warfarin Depot', 4, '5 mg', CAN, 1, [['Warfarin sodium']], ['#mg', [5]]],
   ['B01AA03', 'Warfarin Nothing', 1, '', CAN, 1, [['Warfarin sodium']], null],
@@ -55,13 +57,14 @@ const ROWS = [
   ['C10AA05', 'Atorva Mixed', 0, '40 mg', CAN, 0, [['Atorvastatin calcium trihydrate'], ['Atorvastatin calcium']], ['#mg', [40]]],
   ['X01XX01', 'Torn', 1, '10 mg', CAN, -1, [['One'], ['Two']], ['#mg', [10]]],
 ];
+const UNITS = {'Warfarin Gram': 'g'};   // the register writes 0.005 g, and the page of the medicine has the spelling of the other packages
 const PAGES = {C10AA05: ['atorvastatiini', 'atorvastatin'], B01AA03: ['varfariini', 'warfarin'], A10BD07: ['metformiini ja sitagliptiini', 'metformin and sitagliptin'], J01CA04: ['amoksisilliini', 'amoxicillin'], C09AA04: ['perindopriili', 'perindopril'], N02BA51: ['yksi ja kaksi', 'one and two'], X01XX01: ['repeytynyt', 'torn']};
 function files() {
   const boxes = {v: 1, ...meta, forms: FORMS, pages: {}, unresolved: []}, compare = {v: 1, ...meta, substances: [], strengths: [], pages: {}};
   const place = (list, value) => { const at = list.findIndex(x => JSON.stringify(x) === JSON.stringify(value)); return at > -1 ? at : list.push(value) - 1; };
   for (const [atc, name, form, strength, split, medicine, substances, signature] of ROWS) {
     (boxes.pages[atc] ||= [...PAGES[atc], '', 0, {}, [], []])[5].push([name, form, strength, '0', [], {}, [split, medicine]]);
-    (compare.pages[atc] ||= []).push([place(compare.substances, substances), signature ? place(compare.strengths, signature) : -1]);
+    (compare.pages[atc] ||= []).push([place(compare.substances, substances), signature ? place(compare.strengths, signature) : -1, UNITS[name] || (/^[\d.]+ (mg|g|mikrog)$/.exec(strength) || ['', ''])[1]]);
   }
   return {'boxes.json': boxes, 'compare.json': compare, 'source.json': {...meta, source_metadata: {register_date: '2026-12-24'}}};
 }
@@ -129,7 +132,7 @@ test('Atorvastatin ratiopharm 20 mg and Lipitor 20 mg: do not split the new tabl
 });
 
 test('Marevan 3 mg and Marevan Forte 5 mg: the new tablet is stronger, and weaker the other way round', async () => {
-  for (const [lang, up, down, name] of [['en', 'The new tablet is stronger', 'The new tablet is weaker', 'Warfarin sodium'], ['fi', 'Uusi tabletti on vahvempi', 'Uusi tabletti on miedompi', 'Varfariini']]) {
+  for (const [lang, up, down, name] of [['en', 'The new tablet is stronger', 'The new tablet is weaker', 'Warfarin sodium'], ['fi', 'Uusi tabletti on vahvempi', 'Uusi tabletti on miedompi', 'Varfariini Warfarin sodium']]) {
     const x = await both(MAREVAN, FORTE, lang);
     assert.equal(x.title, up);
     assert.deepEqual(x.rows, {ingredient: {band: false, old: name, new: name, pills: ','}, strength: {band: true, old: '3 mg', new: '5 mg', pills: ','}, split: {band: false, old: lang === 'en' ? 'Can be split' : 'Voidaan jakaa', new: lang === 'en' ? 'Can be split' : 'Voidaan jakaa', pills: ','}});
@@ -396,6 +399,49 @@ test('the built data: no pair of one medicine has a band without words', {skip: 
   assert.ok(pairs > 10000); assert.deepEqual([...bad], []);
 });
 
+// What the page must say of a pair, computed here from the files alone and not with the functions of the page.
+test('the built data: splitting, certainty and the words for a box of which some packages must not be split are as the files say', {skip: NOT_BUILT}, async () => {
+  const data = Object.fromEntries(['boxes.json', 'compare.json', 'source.json'].map(f => [f, JSON.parse(read(f))])), page = await open({data});
+  const facts = Object.fromEntries(Object.entries(data['boxes.json'].pages).flatMap(([atc, p]) => p[5].map((r, i) => [[atc, r[0], r[2], data['boxes.json'].forms[r[1]][0]].join('|'), {split: r[6][0], tablet: /tabletti(?!en|a)/.test(data['boxes.json'].forms[r[1]][0]), unit: data['compare.json'].pages[atc][i][2]}])));
+  page.env.see = [];
+  vm.runInContext(`(() => { const groups = {}; for (const x of cmRows) if (x.medicine >= 0) (groups[x.medicine] ||= []).push(x);
+    for (const g of Object.values(groups)) for (const a of g) for (const b of g) { const {title, html} = cmResult(a, b); see.push([cmId(a), cmId(b), title, html]); } })()`, page.env);
+  const t = page.t, seen = {never: 0, some: 0, stronger: 0, unsure: 0}, bad = [];
+  for (const [a, b, title, html] of page.env.see) {
+    const [x, y] = [facts[a], facts[b]], words = title + ' ' + html.slice(0, html.indexOf('class="cm-boxes"')), must = (ok, what) => { if (!ok) bad.push(`${what}: ${a} > ${b}`); };
+    const rows = [...html.matchAll(/class="cm-row( cm-band)?" data-row="(\w+)"><span[^>]*>([^<]*)</g)].map(m => ({key: m[2], band: Boolean(m[1]), unsure: m[3].includes(t.cmHalf)}));
+    // The new box must not be split, and nothing says that of the old one.
+    if ([1, 2].includes(x.split) && x.tablet && [3, 4, 5].includes(y.split)) { seen.never++; must(rows.some(r => r.key === 'split' && r.band) && [t.cmDoNotSplit, t.cmDoNotCrush, t.cmDoNotCrushTablet].some(s => words.includes(s)), 'must not be split'); }
+    if (y.split === 6) { seen.some++; must(words.includes(t.cmSomeNewTablet) || words.includes(t.cmSomeNewOther), 'some packages'); must(html.includes(t.cmSomeNot), 'some packages in the row'); }
+    if (/stronger|weaker/.test(title)) { seen.stronger++; must(x.unit && x.unit === y.unit, 'unit'); }
+    // A difference that is only possible never stands above a sure one. Names of the ingredient that are not known are said first of all.
+    const list = rows.filter(r => r.band && r.key !== 'ingredient' && !(r.key === 'split' && [t.cmDoNotSplit, t.cmDoNotCrush, t.cmDoNotCrushTablet, t.cmSwallowNew].some(s => words.includes(s)))), first = list.findIndex(r => r.unsure);
+    if (first > -1) { seen.unsure++; must(list.slice(first).every(r => r.unsure), 'order'); }
+  }
+  assert.ok(Object.values(seen).every(n => n > 100), JSON.stringify(seen)); assert.deepEqual(bad.slice(0, 5), []);
+});
+
+test('a box is called stronger only when the register writes both in one unit, also when the page of the medicine shows one spelling', async () => {
+  assert.equal((await both(MAREVAN, FORTE)).title, 'The new tablet is stronger');
+  for (const [a, b] of [[MAREVAN, id('Warfarin Gram', '5 mg')], [id('Warfarin Gram', '5 mg'), MAREVAN]]) assert.equal((await both(a, b)).title, 'The strength is different');
+});
+
+test('a box of which some packages must not be split says so above the rows, also when nothing differs', async () => {
+  const some = id('Warfarin Some', '3 mg'), above = x => x.html.slice(0, x.html.indexOf('class="cm-boxes"'));
+  for (const [lang, words] of [['en', 'In some packages the new tablet must not be split'], ['fi', 'Joissakin pakkauksissa uutta tablettia ei saa jakaa']]) {
+    assert.equal((await both(MAREVAN, some, lang)).title, words);
+    const twice = await both(some, some, lang);
+    assert.ok(above(twice).indexOf(words) < above(twice).indexOf(twice.page.t.cmNoDiff.slice(0, 20)) && above(twice).includes(words));
+  }
+});
+
+test('the Finnish page shows every active substance of the register, in the order of the amounts', async () => {
+  const x = await both(id('Janumet', '50 mg / 850 mg'), id('Janumet', '50 mg / 1000 mg'), 'fi');
+  assert.equal(x.rows.ingredient.old, 'Sitagliptin + Metformin hydrochloride');
+  assert.match(x.html, /<span lang="en">Sitagliptin \+ Metformin hydrochloride<\/span>/);
+  assert.equal((await both(MAREVAN, FORTE, 'fi')).rows.ingredient.new, 'Varfariini Warfarin sodium');
+});
+
 // ---- One medicine that the register writes in two ways, often two salts
 const order = html => [...html.matchAll(/data-row="(\w+)"/g)].map(m => m[1]);
 const bands = html => [...html.matchAll(/cm-band" data-row="(\w+)"/g)].map(m => m[1]);
@@ -451,7 +497,7 @@ test('the built data: every pair that is written in two ways names a difference,
       const says = cmSays(a, b, c), {title, html} = cmResult(a, b), rows = [...html.matchAll(/class="cm-row( cm-band)?" data-row="(\\w+)"/g)], first = rows.find(r => r[1]); pairs++;
       const only = says[0].row === 'ingredient'; alone += only;
       // The names stand behind only a difference that is sure.
-      const sure = Object.entries(c).some(([k, v]) => k !== 'ingredient' && v && !['same', 'unknown', 'apart', 'half', 'unsure'].includes(v)) || says.some(s => s.row === 'split' && ![copy.en.cmSplitHalfNew, copy.en.cmSplitHalfOld, copy.en.cmSplitHalfOther].includes(s.text));
+      const sure = Object.entries(c).some(([k, v]) => k !== 'ingredient' && v && !['same', 'unknown', 'apart', 'half', 'unsure'].includes(v)) || says.some(s => s.row === 'split' && !s.unknown);
       if (only === sure) bad.push('order ' + cmId(a) + ' > ' + cmId(b));
       const fits = first && first[2] === says[0].row && title === says[0].text && rows[only ? 0 : rows.length - 1][2] === 'ingredient' && Boolean(rows.find(r => r[2] === 'ingredient')[1]) === only;
       if (!fits || ['stronger', 'weaker'].includes(c.strength) || html.split(copy[language].cmWritten).length !== 2 || html.includes(copy[language].cmNoDiff)) bad.push(cmId(a) + ' > ' + cmId(b));
@@ -497,7 +543,7 @@ test('a tablet beside a capsule or a liquid: each dark splitting band has its wo
 test('one package of several that must not be split is said, and the splitting stays not known', async () => {
   for (const lang of ['en', 'fi']) {
     const x = await both(id('Amoxi Tablet', '500 mg'), id('Amoxi Some', '500 mg'), lang), t = x.page.t;
-    assert.equal(x.title, t.cmSplitHalfNew);
+    assert.equal(x.title, t.cmSomeNewTablet);
     assert.equal(x.rows.split.new, `${t.cmUnknown} ${t.cmSomeNot}`); assert.equal(x.rows.split.pills, 'line,');
   }
 });
@@ -514,7 +560,7 @@ test('the title of the browser tab says what the page shows', async () => {
 test('two names of the ingredient are a sure difference: they are the heading and the first dark band before what is not known', async () => {
   for (const [lang, title] of [['en', 'The name of the active ingredient is different'], ['fi', 'Vaikuttavan aineen nimi on eri']]) {
     // [the new box, what is not known: its rows keep their dark bands and their sentences, after the names]
-    for (const [box, unknown, says] of [[id('Atorva Bare', ''), ['strength', 'split'], ['cmStrengthHalf', 'cmSplitHalfNew']], [id('Atorva Formless', '20 mg'), ['form', 'split'], ['cmFormHalf', 'cmSplitHalfOther']], [id('Atorva Some', '20 mg'), ['split'], ['cmSplitHalfNew', 'cmSomeNot']]]) {
+    for (const [box, unknown, says] of [[id('Atorva Bare', ''), ['strength', 'split'], ['cmStrengthHalf', 'cmSplitHalfNew']], [id('Atorva Formless', '20 mg'), ['form', 'split'], ['cmFormHalf', 'cmSplitHalfOther']], [id('Atorva Some', '20 mg'), ['split'], ['cmSomeNewTablet', 'cmSomeNot']]]) {
       const x = await both(ATORVA, box, lang), t = x.page.t;
       assert.equal(x.title, title, box);
       assert.deepEqual(bands(x.html), ['ingredient', ...unknown], box); assert.equal(order(x.html)[0], 'ingredient');
@@ -530,7 +576,7 @@ test('a box with several names of its ingredient, one of them also of the other 
   const mixed = id('Atorva Mixed', '20 mg'), more = id('Atorva Mixed', '40 mg');
   for (const lang of ['en', 'fi']) {
     // [the pair, the heading, the dark bands from the top]
-    for (const [a, b, title, rows] of [[ATORVA, mixed, 'cmSplitHalfNew', ['split', 'ingredient']], [ATORVA, more, 'cmStrengthWritten', ['strength', 'ingredient']], [mixed, mixed, 'cmIngredientHalf', ['ingredient']]]) {
+    for (const [a, b, title, rows] of [[ATORVA, mixed, 'cmSomeNewTablet', ['split', 'ingredient']], [ATORVA, more, 'cmStrengthWritten', ['strength', 'ingredient']], [mixed, mixed, 'cmIngredientHalf', ['ingredient']]]) {
       const x = await both(a, b, lang), t = x.page.t;
       assert.equal(x.title, t[title], a + b);
       assert.deepEqual(bands(x.html), rows, a + b);
