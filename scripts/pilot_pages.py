@@ -28,7 +28,7 @@ from datetime import date, datetime
 from html import escape
 
 from packs import strength_label
-from pages import PAGES, PREVIEW, PREVIEW_ALT, asset, font_preloads
+from pages import PAGES, PREVIEW, PREVIEW_ALT, asset, font_preloads, repair_script, script_policy
 from pilot_list import FOLDER, INDEX_FILE, PILOT, check_list, path
 from site_url import SITE_URL, page_url
 from sitemap import sitemap_xml
@@ -375,7 +375,7 @@ def head(name, description, file, indexed, up='../', *, entry=None, parts=None):
     tags = (f'<link rel="canonical" href="{url}">\n' if indexed else '<meta name="robots" content="noindex">\n')
     og_url = f'<meta property="og:url" content="{url}">' if indexed else ''
     return ('<!doctype html>\n<html lang="fi" data-page="laake">\n<head>\n<meta charset="utf-8">\n'
-            '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; img-src \'self\' data:; style-src \'self\'; script-src \'self\'; base-uri \'none\'; form-action \'none\'">\n'
+            '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; img-src \'self\' data:; style-src \'self\'; ' + script_policy() + '; base-uri \'none\'; form-action \'none\'">\n'
             '<meta name="referrer" content="no-referrer">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n'
             f'<meta name="description" content="{d}">\n<meta name="theme-color" content="#f1eadc">\n{tags}'
             f'<meta property="og:title" content="{t}"><meta property="og:description" content="{d}"><meta property="og:type" content="website">{og_url}'
@@ -384,7 +384,7 @@ def head(name, description, file, indexed, up='../', *, entry=None, parts=None):
             f'<link rel="alternate" type="application/atom+xml" title="Saatavuustutka: muutokset (suomi)" href="{up}feed-fi.xml">\n'
             f'<link rel="icon" href="{up}favicon.svg" type="image/svg+xml"><link rel="icon" href="{up}favicon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="{up}apple-touch-icon.png">\n'
             f'{font_preloads(up)}\n'
-            f'<title>{t}</title><link rel="stylesheet" href="{asset(up, "style.css")}">'
+            f'<title>{t}</title><script>{repair_script()}</script><link rel="stylesheet" href="{asset(up, "style.css")}">'
             + markup + ''.join(f'<script src="{asset(up, name)}" defer></script>' for name in ('i18n.js', 'lib.js', 'laake.js'))
             + '</head>\n<body>\n')
 

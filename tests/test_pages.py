@@ -6,7 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import assets
 import check_design
-from pages import PAGES, footer, header, render_pages
+from pages import PAGES, footer, header, render_pages, repair_script, script_policy
 from pilot_list import PILOT
 from site_url import SITE_URL, page_url
 from sitemap import sitemap_urls
@@ -64,7 +64,7 @@ def test_each_page_has_one_h1_a_skip_link_main_and_its_own_canonical_and_csp():
         assert html.count('<h1') == (0 if f in ('medicine.html', 'group.html', 'substance.html', 'medicines.html') else 1), f
         assert 'class="skip-link" href="#main"' in html and '<main id="main"' in html
         assert 'name="referrer" content="no-referrer"' in html
-        assert "default-src 'self'" in html and 'script-src \'self\'' in html and '<script>' not in html
+        assert "default-src 'self'" in html and f"; {script_policy()}; " in html and html.count('<script>') == html.count(f'<script>{repair_script()}</script>') == 1
         if f not in ('medicine.html', 'group.html', 'substance.html', 'medicines.html'):  # noindex: tests/test_search_visibility.py
             expected = page_url(f)
             assert f'<link rel="canonical" href="{expected}">' in html

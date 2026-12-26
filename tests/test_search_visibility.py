@@ -15,7 +15,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-from pages import render_pages
+from pages import render_pages, repair_script
 from pilot_list import INDEX_FILE, PILOT, path
 from pilot_pages import INDEX_DESCRIPTION, INDEX_TITLE, SHARED, index_page, medicine_page, name_html, publish_pilot
 from site_url import SITE_URL, page_url
@@ -252,7 +252,8 @@ def test_the_index_page_names_every_entry_and_states_nothing_that_the_data_decid
     assert not STATUS.search(main) and not re.search(r'\d', main.replace('0–9', '')), main
     assert not Snippet(html).hidden and 'data-nosnippet' not in html and 'id="stale"' not in html
     # The scripts of the other pages, so that the page loads like them (the page check needs them); they write nothing into this page.
-    assert re.findall(r'<script[^>]*src="assets/([a-z0-9]+)\.[0-9a-f]{10}\.js" defer></script>', html) == ['i18n', 'lib', 'laake'] and html.count('<script') == 4
+    assert re.findall(r'<script[^>]*src="assets/([a-z0-9]+)\.[0-9a-f]{10}\.js" defer></script>', html) == ['i18n', 'lib', 'laake'] and html.count('<script') == 5
+    assert re.findall(r'<script>(.*?)</script>', html, re.S) == [repair_script()]
     assert html.count('<script type="application/ld+json">') == 1
     for m in PILOT:
         # The name may break after a slash on a phone (pilot_pages.name_html); the link is inline-flex, so its text is one span.
@@ -314,4 +315,4 @@ def test_json_ld_round_trips_script_end_tags_and_special_characters():
     html = document(medicine, '', META)
     raw = check_structured_head(html, medicine)
     assert '<' not in raw and '\u2028' not in raw and '\u2029' not in raw
-    assert html.count('<script') == 4
+    assert html.count('<script') == 5  # with the repair of a file that does not load

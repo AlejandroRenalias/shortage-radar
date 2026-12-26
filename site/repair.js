@@ -1,0 +1,102 @@
+// Written into every page (scripts/pages.py, repair_script), before the style sheet: a file of its own could be missing too.
+// For some seconds after a release Cloudflare Pages can send a new page before its new files, which then give 404. Each missing file is asked for again a few times;
+// the page is never loaded again, so it cannot loop and typed text stays. The query makes each try a new address, because a browser can keep a 404; both hosts ignore it.
+// A build writes this file without its comment lines, so a comment has a line of its own.
+(() => {
+  const root = document.documentElement, id = name => document.getElementById(name), WAITS = [300, 700, 1000, 2000, 4000], LIMIT = 12000;
+  const ours = new WeakSet(), typed = new Map(), aside = document.implementation.createHTMLDocument('');
+  let open = 0, limit, note;
+  // Without language.js the page has its English text and no choice yet: the rule of language.js, for the message alone.
+  const finnish = () => {
+    if (root.lang === 'fi' || root.classList.contains('js')) return root.lang === 'fi';
+    let saved;
+    try { saved = localStorage.getItem('language'); } catch (_) {}
+    return (['en', 'fi'].includes(saved) ? saved : [...(navigator.languages || [navigator.language])].map(l => String(l).toLowerCase().split('-')[0]).find(l => l === 'fi' || l === 'en')) === 'fi';
+  };
+  const write = () => {
+    note.lang = finnish() ? 'fi' : 'en';
+    note.textContent = finnish() ? 'Sivu ei latautunut kokonaan. Osa siitä, esimerkiksi haku, ei ehkä toimi. Lataa sivu uudelleen hetken kuluttua.'
+      : 'This page did not load completely. Some parts, such as the search, may not work. Load the page again in a moment.';
+    // The link to the source, as in the load error that this message stands for.
+    const source = document.querySelector('#load-error a');
+    if (source) note.append(' ', source.cloneNode(true));
+  };
+  const tell = () => {
+    if (note || !open) return;
+    if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', tell); return; }
+    note = document.createElement('p');
+    note.id = 'repair-note';
+    note.className = 'state';
+    note.setAttribute('role', 'alert');
+    write();
+    const form = id('pt-form'), wrap = document.createElement('div');
+    wrap.className = form ? '' : 'wrap';
+    wrap.append(note);
+    if (form) form.after(wrap); else id('main').prepend(wrap);
+    if ('repair' in root.dataset) for (const name of ['loading', 'load-error']) if (id(name)) id(name).hidden = true;
+    root.classList.remove('i18n-pending');
+    // When only the script of the page is missing, lib.js is there and gives the page the language of the message.
+    if (typeof applyStatic === 'function') applyStatic();
+  };
+  const begin = () => { open += 1; limit = limit || setTimeout(tell, LIMIT); };
+  const end = () => {
+    open -= 1;
+    if (open) return;
+    clearTimeout(limit);
+    limit = 0;
+    if (note) note.parentNode.remove();
+    note = null;
+  };
+  // Asks for one file: at its own address, or for the try with that number.
+  const load = (tag, address, number, done) => setTimeout(() => {
+    const el = document.createElement(tag);
+    ours.add(el);
+    if (tag === 'link') el.rel = 'stylesheet';
+    el[tag === 'link' ? 'href' : 'src'] = number ? `${address}?try=${number}` : address;
+    el.onload = done;
+    el.onerror = () => { el.remove(); if (number < WAITS.length) load(tag, address, number + 1, done); else tell(); };
+    root.append(el);
+  }, number ? WAITS[number - 1] : 0);
+  // The scripts after a missing one need it, and a script cannot run twice. A script that is moved to another document before its turn does not run there, so they wait and then run in order.
+  const hold = first => {
+    const all = [...document.querySelectorAll('script[src]')].filter(isOwn), rest = all.slice(all.indexOf(first)), addresses = rest.map(s => s.src);
+    rest.slice(1).forEach(s => aside.adoptNode(s));
+    const loading = id('loading');
+    if (loading) { loading.hidden = false; loading.textContent = finnish() ? 'Ladataan…' : 'Loading…'; }
+    const step = i => {
+      if (i < addresses.length) { load('script', addresses[i], i ? 0 : 1, () => step(i + 1)); return; }
+      if (!root.dataset.appReady) { tell(); return; }
+      delete root.dataset.repair;
+      restore();
+      end();
+    };
+    step(0);
+  };
+  // A page script fills its fields from the address, so what was typed before it ran is put back and announced as typed.
+  const restore = () => typed.forEach((was, el) => {
+    if (!el.isConnected) return;
+    Object.assign(el, was);
+    for (const type of ['input', 'change']) el.dispatchEvent(new Event(type, {bubbles: true}));
+  });
+  const isOwn = el => !ours.has(el) && /\/assets\/[^/?]+\.(js|css)$/.test(el.src || el.href || '');
+  document.addEventListener('input', e => {
+    if (root.dataset.appReady) return;
+    const el = e.target;
+    // The last choice goes last: a radio button that is put back takes the choice from the others.
+    typed.delete(el);
+    typed.set(el, el.type === 'checkbox' || el.type === 'radio' ? {checked: el.checked} : {value: el.value});
+  }, true);
+  // The language buttons work when only the style sheet is missing.
+  document.addEventListener('click', () => setTimeout(() => note && write()));
+  // Errors of files do not bubble; only the files of this site count, not a script that the content policy blocks.
+  window.addEventListener('error', e => {
+    const el = e.target;
+    if (!el || !/^(SCRIPT|LINK)$/.test(el.nodeName) || !isOwn(el)) return;
+    if (el.nodeName === 'LINK') { if (el.rel === 'stylesheet') { begin(); load('link', el.href, 1, end); } return; }
+    if ('repair' in root.dataset) return;
+    root.dataset.repair = '';
+    begin();
+    // language.js fails while the page is read: the scripts after it are there, and have not run, when the reading ends.
+    if (document.readyState === 'loading') document.addEventListener('readystatechange', () => hold(el), {once: true}); else hold(el);
+  }, true);
+})();

@@ -16,7 +16,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import pilot_pages
-from pages import HOME_LINKS, PAGES, render_pages
+from pages import HOME_LINKS, PAGES, render_pages, repair_script, script_policy
 import assets
 from site_url import SITE_URL, page_url
 from pilot_list import INDEX_FILE, PILOT, path
@@ -83,8 +83,9 @@ def test_a_page_for_every_entry_with_its_own_title_description_and_canonical(tmp
         html = pages[m['slug']]
         url = page_url(path(m))
         assert url.isascii() and '<html lang="fi"' in html and 'noindex' not in html
-        # Only the old-data script and what it needs: no language.js, no inline executable script, nothing that translates the page.
-        assert re.findall(r'<script[^>]*src="\.\./assets/([a-z0-9]+)\.[0-9a-f]{10}\.js" defer></script>', html) == ['i18n', 'lib', 'laake'] and html.count('<script') == 4
+        # Only the old-data script and what it needs: no language.js, no inline executable script but the repair of a file that does not load, nothing that translates the page.
+        assert re.findall(r'<script[^>]*src="\.\./assets/([a-z0-9]+)\.[0-9a-f]{10}\.js" defer></script>', html) == ['i18n', 'lib', 'laake'] and html.count('<script') == 5
+        assert re.findall(r'<script>(.*?)</script>', html, re.S) == [repair_script()] and f"; {script_policy()}; " in html
         assert html.count('<script type="application/ld+json">') == 1
         title = one(r'<title>(.*?)</title>', html)
         description = one(r'<meta name="description" content="([^"]*)">', html)

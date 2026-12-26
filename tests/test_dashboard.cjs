@@ -26,7 +26,8 @@ function pageEnv(scripts = ['trends.js'], fetchImpl = () => new Promise(() => {}
 
 test('initial language is selected without inline scripts', () => {
   const script = read('language.js');
-  for (const html of Object.values(pages)) assert.doesNotMatch(html, /<script>/);
+  // The one text in the page is the repair of a file that does not load (site/repair.js); it chooses no language.
+  for (const html of Object.values(pages)) { const inline = [...html.matchAll(/<script>([^]*?)<\/script>/g)]; assert.equal(inline.length, 1); assert.doesNotMatch(inline[0][1], /setItem|\.lang = language|classList\.add/); }
   for (const [browser, saved, expected] of [['fi-FI', null, 'fi'], ['en-US', 'fi', 'fi'], ['fi-FI', 'en', 'en']]) {
     const classes = new Set();
     const document = {documentElement: {lang:'en', dataset:{}, classList: {add: name => classes.add(name)}}};

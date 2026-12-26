@@ -4,6 +4,8 @@ The English text here is the no-script text. site/i18n.js holds the same text fo
 and tests/test_pages.py checks that the two agree, so a string is only ever changed in one idea.
 """
 import os
+from base64 import b64encode
+from hashlib import sha256
 from html import escape
 
 import assets
@@ -63,9 +65,21 @@ def font_preloads(prefix):
     return ''.join(f'<link rel="preload" href="{asset(prefix, "fonts/" + name + ".woff2")}" as="font" type="font/woff2" crossorigin>' for name in ('figtree-latin', 'literata-latin'))
 
 
+def repair_script():
+    """site/repair.js without its comment lines: the one script written into the HTML of every page, because a file could be missing as well.
+    It asks again for a style sheet or script that does not load."""
+    lines = (assets.SOURCE / 'repair.js').read_text(encoding='utf-8').splitlines()
+    return '\n'.join(line.strip() for line in lines if not line.strip().startswith('//'))
+
+
+def script_policy():
+    """The scripts that a page may run: the files of the site and, by its hash, the text of repair_script and no other text."""
+    return f"script-src 'self' 'sha256-{b64encode(sha256(repair_script().encode('utf-8')).digest()).decode()}'"
+
+
 def head(page, prefix, meta):
     url = page_url(meta['file'])
-    csp = f"default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action {meta['form_action']}"
+    csp = f"default-src 'self'; img-src 'self' data:; style-src 'self'; {script_policy()}; connect-src 'self'; base-uri 'none'; form-action {meta['form_action']}"
     title, desc = escape(meta['title'], quote=True), escape(meta['description'], quote=True)
     scripts = f'<script src="{asset(prefix, "language.js")}"></script><script src="{asset(prefix, "i18n.js")}" defer></script><script src="{asset(prefix, "lib.js")}" defer></script>'
     for name in [meta['script']] if isinstance(meta.get('script'), str) else meta.get('script') or ():
@@ -86,7 +100,7 @@ def head(page, prefix, meta):
             f'<link rel="alternate" type="application/atom+xml" title="Shortage Radar: changes (English)" href="{prefix}feed.xml"><link rel="alternate" type="application/atom+xml" title="Saatavuustutka: muutokset (suomi)" href="{prefix}feed-fi.xml">\n'
             f'<link rel="icon" href="{prefix}favicon.svg" type="image/svg+xml"><link rel="icon" href="{prefix}favicon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="{prefix}apple-touch-icon.png">\n'
             f'{font_preloads(prefix)}\n'
-            f'<title>{escape(meta["title"])}</title><link rel="stylesheet" href="{asset(prefix, "style.css")}">{scripts}</head>')
+            f'<title>{escape(meta["title"])}</title><script>{repair_script()}</script><link rel="stylesheet" href="{asset(prefix, "style.css")}">{scripts}</head>')
 
 
 def header(current, prefix, nosnippet=False):

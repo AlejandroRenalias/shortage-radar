@@ -10,7 +10,8 @@
   if (language === 'fi') document.documentElement.classList.add('i18n-pending');
   window.addEventListener('DOMContentLoaded', () => {
     setTimeout(() => {
-      if (document.documentElement.dataset.appReady) return;
+      // While repair.js asks again for a missing script, it says itself how that ends.
+      if (document.documentElement.dataset.appReady || 'repair' in document.documentElement.dataset) return;
       const error = document.getElementById('load-error'), loading = document.getElementById('loading');
       if (error) error.hidden = false;
       if (loading) loading.hidden = true;
