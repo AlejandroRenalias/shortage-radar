@@ -86,7 +86,8 @@ function sxByLot(k, n) {
 const sxThing = n => copy[language]['sxThing_' + sxCount](n);
 const sxMany = n => `${numberText(n)} ${sxThing(n)}`;
 const sxSubstance = a => mapCap(sx.atc[a][language === 'fi' ? 1 : 2]);
-const sxName = row => [sxSubstance(row.atc), row.strength].filter(Boolean).join(' ');
+// The Finnish page has the strength as the register writes it.
+const sxName = row => [sxSubstance(row.atc), language === 'fi' ? row.strength : strengthText(row)].filter(Boolean).join(' ');
 // Under ten, one decimal: the average of few is not nothing.
 const sxMean = x => x > 0 && x < 9.95 ? new Intl.NumberFormat(language === 'fi' ? 'fi-FI' : 'en-GB', {minimumFractionDigits: 1, maximumFractionDigits: 1}).format(x) : numberText(Math.round(x));
 const sxList = (names, most, more) => names.length > most + 1 ? more(names.slice(0, most).join(', '), numberText(names.length - most)) : names.join(', ');
@@ -304,7 +305,7 @@ function searchStress(text) {
     if (companies.size) sxFound = {companies, medicines};
     else {
       const holders = new Set();
-      rows.forEach((r, i) => { if (has(fold([...sx.atc[r.atc].slice(0, 4), r.strength || '', ...[...r.all].map(n => sx.names[n])].join(' ')))) { medicines.add(i); sxOf(r).forEach(c => holders.add(c)); } });
+      rows.forEach((r, i) => { if (has(fold([...sx.atc[r.atc].slice(0, 4), r.strength || '', strengthText(r), ...[...r.all].map(n => sx.names[n])].join(' ')))) { medicines.add(i); sxOf(r).forEach(c => holders.add(c)); } });
       if (medicines.size === 1) sxChosen = [...medicines][0];
       sxFound = {companies: holders, medicines};
     }

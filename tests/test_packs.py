@@ -1,9 +1,10 @@
+import re
 import sys
 from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from packs import name_with_strength, pack_label, strength_label
+from packs import STRENGTH_WORDS, name_with_strength, pack_label, strength_label
 
 
 @pytest.mark.parametrize('text,unit,form,en,fi', [
@@ -57,11 +58,36 @@ def test_name_with_strength():
     ('20 mikrog/annos', '20 microg/dose'),
     ('200 Speywood-yksikköä/ml', '200 Speywood-units/ml'),
     ('3 mg / vuorokausi', '3 mg / day'),
+    ('27.5 mikrog/suihke', '27.5 microg/spray'),
+    ('160 mikrog / 4.5 mikrog / inhalaatio', '160 microg / 4.5 microg / inhalation'),
+    ('125 mikrog + 50 mikrog /painallus', '125 microg + 50 microg /actuation'),
+    ('5 mg / pumpun painallus', '5 mg / pump actuation'),
+    ('2.2 mg/pumpun käyttökerta', '2.2 mg/pump actuation'),
+    ('2.5 mg/tippa', '2.5 mg/drop'),
+    ('25 mikrogrammaa / annos', '25 microg / dose'),
+    ('10 mikrog/ vapautunut annos', '10 microg/ delivered dose'),
+    ('20 mikrog / 80 mikrol', '20 microg / 80 microl'),
+    ('500 mikromol/ml', '500 micromol/ml'),
+    ('10 000 solua / mikrolitra', '10 000 cells / microlitre'),
+    ('0.23 x 10E6 elinkykyisiä CD34+ -soluja/ml', '0.23 x 10E6 viable CD34+ -cells/ml'),
+    ('2 x 10exp13 vektorigenomia/ml', '2 x 10exp13 vector genomes/ml'),
+    ('1 x 10exp13 genomikopiota/ml', '1 x 10exp13 genome copies/ml'),
+    ('3x10exp11 viruspartikkelia/ml', '3x10exp11 viral particles/ml'),
+    ('10-70 solupalloa/cm2', '10-70 spheroids/cm2'),
+    ('200 milj. mikropalloa', '200 million microspheres'),
+    ('3 milj.IU/0.5 ml', '3 million IU/0.5 ml'),
+    ('2 miljoonaa KY', '2 million IU'),
+    ('1 miljoona KY', '1 million IU'),
+    ('1400 anti-hepariini KY/ml', '1400 anti-heparin IU/ml'),
+    ('1.5 % glukoosi, 1.25 mmol/l kalsium', '1.5 % glucose, 1.25 mmol/l calcium'),
+    ('4 mmol/l kalium', '4 mmol/l potassium'),
+    ('1.2 mmol/l fosfaatti', '1.2 mmol/l phosphate'),
+    ('25 mg ja 100 mg', '25 mg and 100 mg'),
     ('10 mg', '10 mg'),
 ])
 def test_english_strength_translates_common_finnish_unit_words(raw, en):
     assert strength_label(raw, 'en') == en
-    assert strength_label(raw, 'fi') == raw
+    assert strength_label(raw, 'fi') == re.sub(r'(?<=\d)\.(?=\d)', ',', raw)
 
 
 def test_strength_is_not_repeated_when_the_pack_label_starts_with_it():
@@ -69,3 +95,19 @@ def test_strength_is_not_repeated_when_the_pack_label_starts_with_it():
     assert name_with_strength('Octreotide ratiopharm', '10 mg', 'en', '100 mg') == 'Octreotide ratiopharm 10 mg'
     assert name_with_strength('Octreotide ratiopharm', '22.5 mg', 'fi', '22,5 mg + 2 ml') == 'Octreotide ratiopharm'
     assert name_with_strength('Apixaban Sandoz', '5 mg', 'en', '60 tablets') == 'Apixaban Sandoz 5 mg'
+
+
+def test_a_strength_that_is_in_the_name_is_not_added_in_english_words():
+    name = 'Bicavera 1.5 % Glukoosi, 1.25 Mmol/L Kalsium'
+    for lang in ('en', 'fi'):
+        assert name_with_strength(name, '1.5 % glukoosi, 1.25 mmol/l kalsium', lang) == name
+
+
+def test_the_site_and_the_build_use_the_same_english_words():
+    line = re.search(r'const strengthWords = \{(.*?)\};', (Path(__file__).resolve().parents[1] / 'site/lib.js').read_text(encoding='utf-8'), re.S).group(1)
+    assert {key.strip("'"): word for key, word in re.findall(r"('[^']+'|\w+):\s*'([^']+)'", line)} == STRENGTH_WORDS
+
+
+def test_a_strength_that_the_pack_text_starts_with_is_not_repeated_in_english_words():
+    for lang in ('en', 'fi'):
+        assert name_with_strength('Kolistimetatnatrium Noridem', '2 milj. IU', lang, '2 milj. IU') == 'Kolistimetatnatrium Noridem'
