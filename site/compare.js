@@ -4,11 +4,18 @@
 const CM_ROWS = 10;
 const [CM_CAN, CM_SWALLOW, CM_NOT, CM_NOT_LINE, CM_NOT_BOTH] = [1, 2, 3, 4, 5];   // the splitting of a row (scripts/compare_boxes.py); 0 is not known. "Not crushed" is said of CM_NOT only.
 const CM_SIDES = ['old', 'new'];
-let cmState = 'loading', cmRows = [], cmById = new Map(), cmPages = {}, cmDate = '', cmNext = '';   // cmNext: the id of the element that gets the focus after the next change of the address
+let cmState = 'loading', cmRows = [], cmById = new Map(), cmPages = {}, cmForms = [], cmDate = '', cmNext = '';   // cmNext: the id of the element that gets the focus after the next change of the address
 const cmTyped = {old: '', new: ''}, cmAll = {old: false, new: false};
 
 // ---- The data: one entry for each row of boxes.json, with the facts of compare.json. A row that does not fit withholds all of it.
 const cmId = x => [x.atc, x.name, x.strength, x.form[0]].join('|');
+// The row of an address. Two Finnish spellings can be one form (`form_key` in scripts/substances.py), and the page of a medicine has the one of most of its packages: an address with
+// the other one finds its row by the form, as `bxKey` in site/boxes.js does.
+function cmFromId(id) {
+  if (cmById.has(id)) return cmById.get(id);
+  const at = id.lastIndexOf('|'), form = cmForms.find(f => at > 0 && f[0] && fold(f[0]) === fold(id.slice(at + 1)));
+  return form && cmRows.find(x => formKey(x.form) === formKey(form) && [x.atc, x.name, x.strength].join('|') === id.slice(0, at));
+}
 function cmLoad(boxes, more, source) {
   if (!bxValid(boxes) || !fwObject(more) || more.v !== 1 || !sameBuild(boxes, more) || !sameBuild(boxes, source)) throw Error('compare.json');
   const rows = Object.entries(boxes.pages).flatMap(([atc, page]) => {
@@ -21,7 +28,7 @@ function cmLoad(boxes, more, source) {
   });
   const pages = {};
   for (const [atc, page] of Object.entries(boxes.pages)) pages[atc] = {fi: page[0], en: page[1], foreign: page[3], one: new Set(rows.filter(x => x.atc === atc).map(x => x.medicine)).size === 1};
-  return {rows, pages, date: sourceDays(source.source_metadata).register};
+  return {rows, pages, forms: boxes.forms, date: sourceDays(source.source_metadata).register};
 }
 
 // ---- What differs. Each part is 'same', 'unknown' (on both sides), 'half' (not known on one side), 'unsure' (both are known, and nothing tells if they differ), or a kind of difference.
@@ -71,24 +78,26 @@ function cmCompare(a, b) {
   const ingredient = cmIngredient(a, b), form = cmForm(a, b), strength = cmStrength(a, b, ingredient, form), split = cmSplit(a, b);
   return {ingredient, strength, form, split};
 }
-// The differences in words, the most important first: ingredient, strength, form, splitting, and after them what is not known. The first is the heading.
+// The differences in words, each with its row, the most important first: ingredient, strength, form, splitting, and after them what is not known. The first is the heading.
 // Every dark band has its words here (a test goes through all pairs of the built data).
 function cmSays(a, b, c) {
   const t = copy[language], says = [], later = [], kind = cmKind(a);
-  const add = (state, words) => { if (words[state]) (['half', 'unsure'].includes(state) ? later : says).push(words[state]); };
-  if (c.ingredient === 'half') says.push(t.cmIngredientHalf);
-  add(c.ingredient, {different: t.cmIngredientDiffers});
-  add(c.strength, {stronger: t['cmStronger_' + kind], weaker: t['cmWeaker_' + kind], different: t.cmStrengthDiffers, unsure: t.cmStrengthHalf, half: t.cmStrengthHalf});
-  add(c.form, {different: t.cmFormDiffers, half: t.cmFormHalf});
+  const say = (row, text, unknown) => { if (text) (unknown ? later : says).push({row, text}); };
+  const add = (row, words) => say(row, words[c[row]], ['half', 'unsure'].includes(c[row]));
+  if (c.ingredient === 'half') say('ingredient', t.cmIngredientHalf);
+  else add('ingredient', {different: t.cmIngredientDiffers});
+  add('strength', {stronger: t['cmStronger_' + kind], weaker: t['cmWeaker_' + kind], different: t.cmStrengthDiffers, unsure: t.cmStrengthHalf, half: t.cmStrengthHalf});
+  add('form', {different: t.cmFormDiffers, half: t.cmFormHalf});
   if (c.split === 'different' || c.split === 'half') {
-    if (cmNever(b)) says.push(!cmTablet(b) ? t.cmDoNotCrush : b.split === CM_NOT && cmNever(a) ? t.cmDoNotCrushTablet : t.cmDoNotSplit);
-    else if (!cmTablet(b)) later.push(cmNever(a) ? t.cmSplitHalfOther : '');
-    else if (!b.split) later.push(t.cmSplitHalfNew);
-    else if (b.split === CM_SWALLOW) says.push(t.cmSwallowNew);
-    else if (cmTablet(a)) (a.split ? says : later).push(a.split ? t.cmSplitDiffers : t.cmSplitHalfOld);
+    if (cmNever(b)) say('split', !cmTablet(b) ? t.cmDoNotCrush : b.split === CM_NOT && cmNever(a) ? t.cmDoNotCrushTablet : t.cmDoNotSplit);
+    else if (!cmTablet(b)) say('split', cmNever(a) ? t.cmSplitHalfOther : '', true);
+    else if (!b.split) say('split', t.cmSplitHalfNew, true);
+    else if (b.split === CM_SWALLOW) say('split', t.cmSwallowNew);
+    else if (cmTablet(a)) say('split', a.split ? t.cmSplitDiffers : t.cmSplitHalfOld, !a.split);
   }
-  const all = [...says, ...later].filter(Boolean);
-  return c.ingredient === 'written' && !all.length ? [t.cmWrittenTitle] : all;
+  // Two ways to write the ingredient are named last: only when nothing else differs are they the heading.
+  if (c.ingredient === 'written' && !says.length && !later.length) say('ingredient', t.cmWrittenTitle);
+  return [...says, ...later];
 }
 
 // ---- The two boxes
@@ -107,26 +116,31 @@ function cmSplitHtml(x, differs) {
   const more = {[CM_NOT]: t.cmNorCrush, [CM_NOT_LINE]: t.cmDespiteLine}[x.split];
   return `${differs ? cmPill(x.split) : ''}${esc([t.cmUnknown, t.cmCan, t.cmSwallow, t.cmNot, t.cmNot, t.cmNot][x.split])}${more ? ` <small>${esc(more)}</small>` : ''}`;
 }
-function cmRow(key, label, state, cells) {
-  const t = copy[language], band = !['same', 'unknown', 'apart'].includes(state);
-  return `<div role="row" class="cm-row${band ? ' cm-band' : ''}" data-row="${key}"><span class="sr-only" role="rowheader">${esc(label)}${band ? `, ${esc(state === 'half' || state === 'unsure' ? t.cmHalf : t.cmDiffers)}` : ''}</span>${cells.map(cell => `<div role="cell"><small class="cm-what" aria-hidden="true">${esc(label)}</small>${cell}</div>`).join('')}</div>`;
+function cmRow(key, label, state, cells, band = !['same', 'unknown', 'apart'].includes(state)) {
+  const t = copy[language], said = state === 'written' ? t.cmWrittenRow : !band ? '' : state === 'half' || state === 'unsure' ? t.cmHalf : t.cmDiffers;
+  return `<div role="row" class="cm-row${band ? ' cm-band' : ''}" data-row="${key}"><span class="sr-only" role="rowheader">${esc(label)}${said ? `, ${esc(said)}` : ''}</span>${cells.map(cell => `<div role="cell"><small class="cm-what" aria-hidden="true">${esc(label)}</small>${cell}</div>`).join('')}</div>`;
 }
-function cmTable(a, b, c) {
+function cmTable(a, b, c, first) {
   const t = copy[language], both = [a, b], unknown = esc(t.cmUnknown);
   // Two medicines with one Finnish name are told apart by the register's words.
   const full = c.ingredient === 'written' || c.ingredient !== 'same' && cmPages[a.atc].fi === cmPages[b.atc].fi;
   const head = `<div role="row" class="cm-row cm-names"><span class="sr-only" role="columnheader">${esc(t.cmWhat)}</span>${both.map((x, i) => `<div role="columnheader"><small>${esc(i ? t.cmNew : t.cmOld)}</small> <b>${nameHtml(x.name)}</b></div>`).join('')}</div>`;
-  return `<div class="cm-boxes" role="table" aria-labelledby="cm-title">${head}`
-    + cmRow('ingredient', t.cmIngredient, c.ingredient, both.map(x => cmIngredientHtml(x, full)))
-    + cmRow('strength', t.cmStrength, c.strength, both.map(x => x.strength ? esc(strengthText(x)) : unknown))
-    + (c.form === 'same' ? '' : cmRow('form', t.cmForm, c.form, both.map(x => formKey(x.form) ? formHtml(x.form) : unknown)))
-    + (c.split ? cmRow('split', t.cmSplit, c.split, both.map(x => cmSplitHtml(x, c.split !== 'same' && c.split !== 'unknown'))) : '') + '</div>';
+  const rows = {strength: cmRow('strength', t.cmStrength, c.strength, both.map(x => x.strength ? esc(strengthText(x)) : unknown)),
+    form: c.form === 'same' ? '' : cmRow('form', t.cmForm, c.form, both.map(x => formKey(x.form) ? formHtml(x.form) : unknown)),
+    split: c.split ? cmRow('split', t.cmSplit, c.split, both.map(x => cmSplitHtml(x, c.split !== 'same' && c.split !== 'unknown'))) : ''};
+  const ingredient = band => cmRow('ingredient', t.cmIngredient, c.ingredient, both.map(x => cmIngredientHtml(x, full)), band);
+  // One medicine that is written in two ways: the names are not what the visitor has to act on, and a dark band at the top looks like another medicine. So they stand last and plain,
+  // and the first dark band is the row of the heading (what is not known goes under it). When the names are all that differs, they are the heading and the band.
+  const last = c.ingredient === 'written' && first !== 'ingredient', keys = ['strength', 'form', 'split'], at = keys.indexOf(first);
+  const under = last ? keys.filter((key, i) => i < at && ['half', 'unsure'].includes(c[key])) : [], order = keys.flatMap(key => under.includes(key) ? [] : key === first ? [key, ...under] : [key]);
+  const body = order.map(key => rows[key]).join('');
+  return `<div class="cm-boxes" role="table" aria-labelledby="cm-title">${head}${last ? body + ingredient(false) : ingredient() + body}</div>`;
 }
 function cmResult(a, b) {
-  const t = copy[language], c = cmCompare(a, b), says = cmSays(a, b, c), note = text => `<p>${esc(text)}</p>`;
-  const notes = [...says.slice(1).map(x => x + '.'), ...(c.ingredient === 'written' ? [t.cmWritten] : []), ...(c.strength === 'apart' ? [t.cmApart] : []), ...(says.length ? [] : [t.cmNoDiff]),
+  const t = copy[language], c = cmCompare(a, b), says = cmSays(a, b, c), first = says.length ? says[0].row : '', note = text => `<p>${esc(text)}</p>`;
+  const notes = [...says.slice(1).map(x => x.text + '.'),  ...(c.strength === 'apart' ? [t.cmApart] : []), ...(says.length ? [] : [t.cmNoDiff]),
     ...(!says.length && Object.values(c).includes('unknown') ? [t.cmSomeUnknown] : []), ...(cmId(a) === cmId(b) ? [t.cmTwice] : [])];
-  return {title: says[0] || t.cmAskTitle, html: `<div class="cm-notes">${notes.map(note).join('')}</div>${cmTable(a, b, c)}`
+  return {title: first ? says[0].text : t.cmAskTitle, html: `<div class="cm-notes">${notes.map(note).join('')}</div>${cmTable(a, b, c, first)}${c.ingredient === 'written' ? note(t.cmWritten) : ''}`
     + `<p class="cm-ask"><b>${esc(t.cmAskFirst)}</b> <span>${esc(t.cmSafety)}</span></p><p class="cm-source">${esc(t.cmSource(cmDate ? dateText(cmDate) : t.dateUnknown))}</p>`
     + `<p class="cm-acts">${CM_SIDES.map(side => `<button type="button" class="btn-quiet" data-side="${side}" data-change="1">${esc(side === 'old' ? t.cmChangeOld : t.cmChangeNew)}</button>`).join('')}</p>`};
 }
@@ -173,7 +187,7 @@ function cmAddress(sides) {
   return '#' + new URLSearchParams(chosen).toString();
 }
 function cmRender() {
-  const t = copy[language], params = cmParams(), sides = Object.fromEntries(CM_SIDES.map(side => [side, cmById.get(params.get(side) || '')])), show = (title, html, lead) => { $('cm-title').textContent = title; $('cm-lead').hidden = !lead; $('cm').innerHTML = html; };
+  const t = copy[language], params = cmParams(), sides = Object.fromEntries(CM_SIDES.map(side => [side, cmFromId(params.get(side) || '')])), show = (title, html, lead) => { $('cm-title').textContent = title; $('cm-lead').hidden = !lead; $('cm').innerHTML = html; };
   if (cmState === 'loading') return;
   if (cmState === 'failed') { show(t.cmTitle, `<p class="cm-gone">${esc(t.cmDown)}</p>`, false); return; }
   if (sides.old && sides.new) { const {title, html} = cmResult(sides.old, sides.new); show(title, html, false); return; }
@@ -200,7 +214,7 @@ function cmTap(event) {
   if (all) { cmAll[side] = true; $(`cm-${side}-found`).innerHTML = cmFound(side); $(`cm-${side}-q`).focus(); return; }
   sides[side] = change ? '' : pick;
   if (pick) cmTyped[side] = '';
-  const other = CM_SIDES.find(x => !cmById.has(sides[x] || ''));
+  const other = CM_SIDES.find(x => !cmFromId(sides[x] || ''));
   cmNext = other ? `cm-${other}-q` : 'cm-title';
   location.hash = cmAddress(sides);
 }
@@ -211,7 +225,7 @@ if (typeof document !== 'undefined' && document.documentElement.dataset && docum
   $('cm').addEventListener('click', cmTap);
   window.addEventListener('hashchange', cmMoved);
   Promise.all(['boxes.json', 'compare.json'].map(fetchJson).concat(loadSource().then(d => { try { renderChrome(d); } catch (_) {} return d; }))).then(([boxes, more, source]) => {
-    ({rows: cmRows, pages: cmPages, date: cmDate} = cmLoad(boxes, more, source));
+    ({rows: cmRows, pages: cmPages, forms: cmForms, date: cmDate} = cmLoad(boxes, more, source));
     cmById = new Map(cmRows.map(x => [cmId(x), x])); cmState = 'ready';
   }).catch(() => { cmState = 'failed'; }).then(cmRender);
   markReady();

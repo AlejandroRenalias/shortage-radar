@@ -13,6 +13,8 @@ const ROWS = [
   ['C10AA05', 'Atorvastatin ratiopharm', 0, '20 mg', CAN, 0, [['Atorvastatin calcium']], ['#mg', [20]]],
   ['C10AA05', 'Lipitor', 0, '20 mg', NOT, 0, [['Atorvastatin calcium trihydrate']], ['#mg', [20]]],
   ['C10AA05', 'Lipitor', 0, '40 mg', NOT, 0, [['Atorvastatin calcium trihydrate']], ['#mg', [40]]],
+  ['C10AA05', 'Torvast', 0, '20 mg', CAN, 0, [['Atorvastatin calcium trihydrate']], ['#mg', [20]]],
+  ['C10AA05', 'Atorva Drops', 3, '4 mg/ml', 0, 0, [['Atorvastatin calcium trihydrate']], ['#mg/ml', [4]]],
   ['B01AA03', 'Marevan', 1, '3 mg', CAN, 1, [['Warfarin sodium']], ['#mg', [3]]],
   ['B01AA03', 'Marevan Forte', 1, '5 mg', CAN, 1, [['Warfarin sodium']], ['#mg', [5]]],
   ['B01AA03', 'Warfarin Line', 1, '3 mg', LINE, 1, [['Warfarin sodium']], ['#mg', [3]]],
@@ -108,7 +110,7 @@ test('Atorvastatin ratiopharm 20 mg and Lipitor 20 mg: do not split the new tabl
     assert.deepEqual(x.rows.split, {band: true, old: can, new: not, pills: 'line,plain'});
     assert.deepEqual([x.rows.strength.band, x.rows.strength.old, x.rows.strength.new], [false, '20 mg', '20 mg']);
     // The register names two forms of the ingredient. Both are shown in full, and it is not called another ingredient.
-    assert.deepEqual(x.rows.ingredient, {band: true, old: 'Atorvastatin calcium', new: 'Atorvastatin calcium trihydrate', pills: ','});
+    assert.deepEqual(x.rows.ingredient, {band: false, old: 'Atorvastatin calcium', new: 'Atorvastatin calcium trihydrate', pills: ','});
     assert.ok(x.words.includes(x.page.t.cmWritten) && !x.words.includes(x.page.t.cmIngredientDiffers));
     assert.equal(x.rows.form, undefined, 'the form is a row only when it differs or is not known');
     assert.ok(x.words.includes(lang === 'en' ? 'From Fimea’s register, 24 Dec 2026' : 'Fimean rekisteristä, 24.12.2026'));
@@ -383,4 +385,75 @@ test('the built data: no pair of one medicine has a band without words', {skip: 
     return [pairs, bad.slice(0, 5)];
   })()`, page.env);
   assert.ok(pairs > 10000); assert.deepEqual([...bad], []);
+});
+
+// ---- One medicine that the register writes in two ways, often two salts
+const order = html => [...html.matchAll(/data-row="(\w+)"/g)].map(m => m[1]);
+const bands = html => [...html.matchAll(/cm-band" data-row="(\w+)"/g)].map(m => m[1]);
+test('one medicine that is written in two ways: the first dark band is what the heading names, and the names stand lower down and plain', async () => {
+  for (const [lang, title] of [['en', 'Do not split the new tablet'], ['fi', 'Älä jaa uutta tablettia']]) {
+    const x = await both(ATORVA, LIPITOR, lang), t = x.page.t;
+    assert.equal(x.title, title);
+    assert.deepEqual(bands(x.html), ['split']);
+    assert.deepEqual(order(x.html), ['strength', 'split', 'ingredient']);
+    assert.deepEqual(x.rows.ingredient, {band: false, old: 'Atorvastatin calcium', new: 'Atorvastatin calcium trihydrate', pills: ','});
+    // The sentence about the strength stays, under the boxes and not over them. A visitor who does not see the page hears that the names differ.
+    assert.ok(x.words.indexOf(t.cmWritten) > x.words.indexOf('Atorvastatin calcium trihydrate'));
+    assert.equal(x.words.split(t.cmWritten).length, 2);
+    assert.match(x.html, new RegExp(`role="rowheader"[^>]*>${t.cmIngredient}, ${t.cmWrittenRow}<`));
+    assert.ok(!x.words.includes(t.cmNoDiff) && x.words.includes(t.cmAskFirst));
+  }
+  // Another strength: that is the heading and the first band, and no box is called stronger.
+  const other = await both(ATORVA, id('Lipitor', '40 mg'));
+  assert.equal(other.title, 'The strength is different');
+  assert.deepEqual(bands(other.html), ['strength', 'split']);
+  // The strength is not sure and the form surely differs: the form is the heading, so its band is the first one.
+  const drops = await both(ATORVA, id('Atorva Drops', '4 mg/ml'));
+  assert.equal(drops.title, 'The form is different');
+  assert.equal(bands(drops.html)[0], 'form'); assert.equal(order(drops.html).at(-1), 'ingredient');
+});
+
+test('when the names are the only difference, they are the heading and the dark band', async () => {
+  for (const [lang, title] of [['en', 'The active ingredient is written in two ways'], ['fi', 'Vaikuttava aine on kirjoitettu kahdella tavalla']]) {
+    const x = await both(ATORVA, id('Torvast', '20 mg'), lang), t = x.page.t;
+    assert.equal(x.title, title);
+    assert.deepEqual(bands(x.html), ['ingredient']); assert.equal(order(x.html)[0], 'ingredient');
+    assert.ok(x.words.includes(t.cmWritten) && !x.words.includes(t.cmNoDiff));
+  }
+});
+
+test('two different ingredients keep their heading and their dark band at the top', async () => {
+  for (const lang of ['en', 'fi']) {
+    const x = await both(ATORVA, MAREVAN, lang);
+    assert.equal(x.title, x.page.t.cmIngredientDiffers);
+    assert.equal(bands(x.html)[0], 'ingredient'); assert.equal(order(x.html)[0], 'ingredient');
+    assert.ok(!x.words.includes(x.page.t.cmWritten));
+  }
+});
+
+test('the built data: every pair that is written in two ways names a difference, bands it first and calls no box stronger', {skip: NOT_BUILT}, async () => {
+  const page = await open({data: Object.fromEntries(['boxes.json', 'compare.json', 'source.json'].map(f => [f, JSON.parse(read(f))]))});
+  const [pairs, alone, bad] = vm.runInContext(`(() => {
+    const groups = {}, bad = []; let pairs = 0, alone = 0;
+    for (const x of cmRows) if (x.medicine >= 0) (groups[x.medicine] ||= []).push(x);
+    for (const g of Object.values(groups)) for (const a of g) for (const b of g) {
+      const c = cmCompare(a, b); if (c.ingredient !== 'written') continue;
+      const says = cmSays(a, b, c), {title, html} = cmResult(a, b), rows = [...html.matchAll(/class="cm-row( cm-band)?" data-row="(\\w+)"/g)], first = rows.find(r => r[1]); pairs++;
+      const only = says[0].row === 'ingredient'; alone += only;
+      const fits = first && first[2] === says[0].row && title === says[0].text && rows[only ? 0 : rows.length - 1][2] === 'ingredient' && Boolean(rows.find(r => r[2] === 'ingredient')[1]) === only;
+      if (!fits || ['stronger', 'weaker'].includes(c.strength) || html.split(copy[language].cmWritten).length !== 2 || html.includes(copy[language].cmNoDiff)) bad.push(cmId(a) + ' > ' + cmId(b));
+    }
+    return [pairs, alone, bad.slice(0, 5)];
+  })()`, page.env);
+  assert.ok(pairs > 1000 && alone > 100); assert.deepEqual([...bad], []);
+});
+
+test('an address with the other spelling of a form finds its box, and never a box of another form', async () => {
+  const data = files();
+  // Two Finnish spellings of one form: the page of the medicine has the first one, another page the second.
+  data['boxes.json'].forms[1] = ['tabletti', 'Tablet']; data['boxes.json'].forms.push(['tabletit', 'Tablet']);
+  const page = await open({data, at: hash('B01AA03|Marevan|3 mg|tabletit', FORTE)});
+  assert.equal(page.title(), 'The new tablet is stronger');
+  const other = await open({at: hash('B01AA03|Marevan|3 mg|depottabletti', FORTE)});
+  assert.equal(other.title(), other.t.cmTitle); assert.ok(text(other.html()).includes(other.t.cmGone));
 });
