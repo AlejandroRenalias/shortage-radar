@@ -1099,7 +1099,7 @@ def test_a_link_that_only_points_inside_the_page_does_not_name_a_row(browser):
     assert check_layout.compare(layout_faults(browser, f'<ul>{row_with(DETAIL)}{row_with(DETAIL)}</ul>'), base)
 
 
-@pytest.mark.parametrize('own', ['data/published_pages.txt', 'data/word-groups.json'])
+@pytest.mark.parametrize('own', ['data/published_pages.txt', 'data/word-groups.json', 'data/word-groups-known.json'])
 def test_a_staged_checkout_builds_with_its_own_hand_written_lists(tmp_path, own):
     """The list of published pages and the everyday words are read by the code of the same checkout: the base branch is not built with the head's longer list, or with a format
     that its code does not know."""
