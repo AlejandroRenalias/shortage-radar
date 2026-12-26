@@ -26,6 +26,26 @@ jobs:
       - run: python -m pip install pytest
       - run: python -m pytest -q
       - run: node --test tests/*.cjs
+  # Types and bug patterns that can be read in the source (docs/guardrails.md). Its tools are pinned in checks/.
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: npm ci --prefix checks --no-fund --no-audit && python -m pip install -r checks/requirements.txt
+      - run: python checks/lint.py
+      # The list of known faults only gets shorter. The first parent of the pull request's merge commit is the tip of the base branch.
+      - if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: python checks/known.py --base HEAD^1
+      - if: ${{ !cancelled() }}
+        run: python -m pytest -q tests/test_checks_lint.py
+        env:
+          REQUIRE_CHECKS: '1'
   # Tells the heavy page jobs below whether the pull request changes only documentation (scripts/docs_only.py). It compares the tip of the base (the first parent) with the
   # merge commit that this job checks out (github.sha): that tree is what the page jobs build, and git has carried every edit into its place there.
   changes:

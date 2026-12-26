@@ -1,0 +1,6 @@
+# The tools of the checks, pinned: a new version can find other things, so it comes in a change of its own (docs/guardrails.md).
+actionlint-py==1.7.12.25
+mypy==2.3.1
+pytest==9.1.0
+ruff==0.16.9
+shellcheck-py==0.11.0.1
