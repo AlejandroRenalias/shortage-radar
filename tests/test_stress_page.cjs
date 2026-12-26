@@ -239,5 +239,7 @@ test('the strength of a group has English words on the English page, and the Fin
     const p = await open(file, lang);
     p.run("sxCount = 'group'");
     assert.equal(nb(p.run("sxName({atc: 3, strength: '27.5 mikrog/suihke'})")), name);
+    p.run(`searchStress('${name.split(' ').slice(1).join(' ')}')`);
+    assert.equal(p.run('sxFound.medicines.size'), 1, 'the strength is found as it is shown');
   }
 });

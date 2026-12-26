@@ -305,7 +305,7 @@ function searchStress(text) {
     if (companies.size) sxFound = {companies, medicines};
     else {
       const holders = new Set();
-      rows.forEach((r, i) => { if (has(fold([...sx.atc[r.atc].slice(0, 4), r.strength || '', ...[...r.all].map(n => sx.names[n])].join(' ')))) { medicines.add(i); sxOf(r).forEach(c => holders.add(c)); } });
+      rows.forEach((r, i) => { if (has(fold([...sx.atc[r.atc].slice(0, 4), r.strength || '', strengthText(r), ...[...r.all].map(n => sx.names[n])].join(' ')))) { medicines.add(i); sxOf(r).forEach(c => holders.add(c)); } });
       if (medicines.size === 1) sxChosen = [...medicines][0];
       sxFound = {companies: holders, medicines};
     }
