@@ -23,9 +23,27 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      - run: python -m pip install pytest
+      - run: python -m pip install pytest==9.1.0
       - run: python -m pytest -q
       - run: node --test tests/*.cjs
+  # The same tests on other days and in another order (checks/clock.py): a test that passes only today fails here, and not on that day on main.
+  days:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        day: [later, new-year, leap-day]
+    steps:
+      - uses: actions/checkout@v7
+      - run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pytest==9.1.0
+      - run: python checks/clock.py ${{ matrix.day }} python -m pytest -q --shuffle=${{ matrix.day }}
+      - if: ${{ !cancelled() }}
+        run: python checks/clock.py ${{ matrix.day }} node --test tests/*.cjs
   # Types and bug patterns that can be read in the source (docs/guardrails.md). Its tools are pinned in checks/.
   lint:
     runs-on: ubuntu-latest
@@ -86,7 +104,7 @@ jobs:
       # Every fact of the built medicine pages against the build's own data (captures, register, Kanta); exits 1 on a mismatch.
       - run: python scripts/audit_medicine_pages.py
       - run: node --test tests/test_names_exhaustive.cjs tests/test_service_links.cjs
-      - run: python -m pip install pytest && python -m pytest -q tests/test_group_pages.py tests/test_history_cards.py tests/test_built_assets.py tests/test_data_dictionary.py tests/test_critical_snippets.py tests/test_word_groups.py tests/test_boxes.py && node --test tests/test_word_search.cjs tests/test_boxes_page.cjs
+      - run: python -m pip install pytest==9.1.0 && python -m pytest -q tests/test_group_pages.py tests/test_history_cards.py tests/test_built_assets.py tests/test_data_dictionary.py tests/test_critical_snippets.py tests/test_word_groups.py tests/test_boxes.py && node --test tests/test_word_search.cjs tests/test_boxes_page.cjs
         env:
           REQUIRE_BUILD: "1"
       # A kept page and a new page across a deploy, in a real browser.
@@ -112,7 +130,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      - run: python -m pip install pytest playwright==1.65.2 && python -m playwright install --with-deps chromium
+      - run: python -m pip install pytest==9.1.0 playwright==1.65.2 && python -m playwright install --with-deps chromium
       # The tests of the page check, in 4 parts (tests/conftest.py --shard): every test runs in exactly one part.
       # Skipped only when the classifier succeeded and printed page_tests=false: no file that these tests read or run changed.
       - name: python -m pytest -q tests/test_check_pages.py

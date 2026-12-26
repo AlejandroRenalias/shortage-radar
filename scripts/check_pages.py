@@ -17,6 +17,7 @@ import json
 import lzma
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -251,6 +252,15 @@ def visits(site, panels=()):
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 128  # many pages ask at once; the default of 5 drops connections
+
+    def server_bind(self):
+        """A free port that a browser opens: browsers refuse some ports up to 10080 (ERR_UNSAFE_PORT), and the system can hand one out."""
+        wanted = self.server_address
+        super().server_bind()
+        while not wanted[1] and self.server_address[1] <= 10080:
+            self.socket.close()
+            self.socket, self.server_address = socket.socket(self.address_family, self.socket_type), wanted
+            super().server_bind()
 
 
 class Quiet(SimpleHTTPRequestHandler):
