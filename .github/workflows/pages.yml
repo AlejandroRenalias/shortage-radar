@@ -31,6 +31,8 @@ jobs:
       actions: read
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      waiting: ${{ steps.waiting.outputs.waiting }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -58,6 +60,10 @@ jobs:
           LAST_CHECKED: ${{ steps.freshness.outputs.date }}
           SITE_PATH: /shortage-radar/
           PREVIOUS_SITE_URL: https://alejandrorenalias.github.io/shortage-radar/
+      # The products that the build left out of the groups for an illness until they are checked. A failed look-up must not stop the deploy: the issue then stays as it is.
+      - id: waiting
+        run: |
+          if WAITING=$(python scripts/word_groups.py --json); then echo "waiting=$WAITING" >> "$GITHUB_OUTPUT"; else echo "::warning::The medicines that wait for a check could not be listed"; fi
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
@@ -94,3 +100,8 @@ jobs:
           PIPELINE: pages
           RESULT: ${{ needs.build.result == 'success' && needs.deploy.result == 'success' && 'success' || 'failure' }}
         run: python scripts/pipeline_alert.py
+      - if: needs.build.outputs.waiting != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WAITING: ${{ needs.build.outputs.waiting }}
+        run: python scripts/waiting_alert.py

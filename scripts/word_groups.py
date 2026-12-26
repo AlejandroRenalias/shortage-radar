@@ -13,6 +13,7 @@ The medicines and their counts are those of the medicine pages (site/a/*.json, s
 code with two uses counts fewer packages than its page. A group says what the medicines are mainly used for. It never says that one can replace another, or that a medicine is available."""
 import json
 import re
+import sys
 import unicodedata
 from collections import Counter
 from pathlib import Path
@@ -208,10 +209,10 @@ def publish_words(site, meta, codes):
 
 
 if __name__ == '__main__':
-    # The products that the last build left out, one on a line: group, code, product.
+    # The products that the last build left out, one on a line: group, code, product. With --json, their number and the first 200, for scripts/waiting_alert.py.
     source, found = json.loads(SOURCE.read_text(encoding='utf-8')), []
     shards = [json.loads(path.read_text(encoding='utf-8')) for path in sorted((ROOT / 'site/a').glob('*.json'))]
     if not shards:
         raise SystemExit('Build the site first.')
     build(source['groups'], {code: page for shard in shards for code, page in shard['pages'].items()}, shards[0], source['own_use'], (), json.loads(KNOWN.read_text(encoding='utf-8')), found)
-    print('\n'.join('\t'.join(x) for x in found) or 'Every product of the groups for an illness is known.')
+    print(json.dumps({'count': len(found), 'rows': found[:200]}) if '--json' in sys.argv else '\n'.join('\t'.join(x) for x in found) or 'Every product of the groups for an illness is known.')
