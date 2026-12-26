@@ -14,7 +14,15 @@ function bxItem(x) {
   return Object.assign({atc: x.atc, name: x.name, strength: x.strength}, titled && {title: [...x.title]}, formed && {form: [...x.form]});
 }
 // The form is known by its Finnish text, which is of the register: the English name is of scripts/form_names.py, and can be new or another one at the next visit.
-const bxKey = item => [item.atc, fold(item.name), normalizeStrength(item.strength), ...(item.form ? [fold(item.form[0] || item.form[1])] : [])].join('|');
+// Two Finnish spellings can be one form (`form_key` in scripts/substances.py): with the file it is the spelling that the page of the box has, so a box saved with the other one is the same box.
+function bxKey(item) {
+  let form = item.form;
+  if (form && bxDoc && bxDoc.pages[item.atc]) {
+    const key = formKey(bxFormNow(form)), row = bxDoc.pages[item.atc][5].find(r => formKey(bxDoc.forms[r[1]]) === key);
+    if (row) form = bxDoc.forms[row[1]];
+  }
+  return [item.atc, fold(item.name), normalizeStrength(item.strength), ...(form ? [fold(form[0] || form[1])] : [])].join('|');
+}
 function bxParse(text) {
   if (text === null || text === undefined) return {status: 'ok', items: []};
   let d;

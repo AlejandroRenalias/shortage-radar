@@ -547,6 +547,14 @@ test('the names of the home page have their boxes here too, also when no package
   assert.deepEqual(both.doc.htmlWrites, []);
 });
 
+test('a name saved with two spellings of one form is one box when the file has loaded', async () => {
+  const forms = [['injektio-/infuusioneste, liuos', 'Solution for injection/infusion'], ['tabletti', 'Tablet']], other = ['injektio/infuusioneste, liuos', forms[0][1]], storage = storageOf();
+  storage.map.set(NAMES, JSON.stringify({v: 1, items: [forms[0], other, forms[1]].map(form => ({atc: 'G03CA03', name: 'Estradot', strength: '', form}))}));
+  const files = nameFiles(); files['boxes.json'].forms = forms; files['boxes.json'].pages.G03CA03[5] = [['Estradot', 0, '50 mg', '1', ['999991']], ['Estradot', 1, '50 mg', '0']];
+  const html = (await myPage({storage, files})).doc.nameBoxes.at(-1);
+  assert.equal(html.match(/data-bx-open=/g).length, 2, html);
+});
+
 test('without names the page asks for no file of the boxes', async () => {
   const page = await myPage({storage: withStorage(SEED.slice(0, 2), []), files: filesOf()});
   assert.equal(page.requests.includes('boxes.json'), false);

@@ -650,6 +650,30 @@ for (const lang of ['en', 'fi']) test(`a saved box keeps its packages when the E
   }
 });
 
+for (const lang of ['en', 'fi']) test(`a saved box with another spelling of its form is the same box, with all its packages (${lang})`, async () => {
+  const solution = ['injektio-/infuusiokuiva-aine ja liuotin, liuosta varten', 'Powder and solvent for solution for injection/infusion'], old = ['injektio/infuusiokuiva-aine ja liuotin, liuosta varten', solution[1]], tablet = ['tabletti', 'Tablet'];
+  const pages = {B01AD02: ['alteplaasi', 'Alteplase', '', 0, {}, [['Actilyse', 0, '50 mg', '001', ['200001']], ['Actilyse', 1, '50 mg', '0']], []]}, names = {...meta, names: ['Actilyse|50 mg'], substances: ['Alteplase', 'alteplaasi'], codes: ['B01AD02'], name_pages: [0], substance_pages: [0, 0]};
+  // The old spelling is on no page any more, or only on the page of another substance.
+  for (const forms of [[solution, tablet], [solution, tablet, old]]) {
+    const page = await home({files: {...KETIPINOR, 'boxes.json': boxes({forms, pages}), 'names.json': names}, lang, saved: [{atc: 'B01AD02', name: 'Actilyse', strength: '', form: old}]});
+    assert.deepEqual(shown(softless(page.get('pt-boxes').innerHTML)).map(x => x[1]), ['001']);
+    await page.add(`Actilyse ${lang === 'fi' ? solution[0] : solution[1]}`); assert.equal(page.saved().length, 1);
+    await page.add(`Actilyse ${lang === 'fi' ? tablet[0] : tablet[1]}`); assert.equal(page.saved().length, 2, 'another form is another box');
+  }
+});
+
+for (const lang of ['en', 'fi']) test(`a form is found by each of its spellings in the register (${lang})`, async () => {
+  const hyphen = ['injektio-/infuusioneste, liuos', 'Solution for injection/infusion'], plain = ['injektio/infuusioneste, liuos', hyphen[1]], only = ['injektioneste, liuos', 'Solution for injection'];
+  // The page of ondansetron has the first spelling for all its packages; the other one is on another page.
+  const files = {...KETIPINOR, 'boxes.json': boxes({forms: [hyphen, only, plain], pages: {A04AA01: ['ondansetroni', 'Ondansetron', '', 0, {}, [['Zofran', 0, '2 mg/ml', '01', ['200001']], ['Zofran', 1, '2 mg/ml', '0']], []], M03AC11: ['sisatrakuuri', 'Cisatracurium', '', 0, {}, [['Nimbex', 2, '2 mg/ml', '0']], []]}}),
+    'names.json': {...meta, names: ['Zofran|2 mg/ml', 'Nimbex|2 mg/ml'], substances: ['Ondansetron', 'ondansetroni'], codes: ['A04AA01', 'M03AC11'], name_pages: [0, 1], substance_pages: [0, 0]}};
+  for (const typed of [`Zofran ${plain[0]}`, `Zofran ${hyphen[0]}`]) {
+    const page = await home({files, lang});
+    assert.deepEqual(shown(softless(await page.type(typed))), [[`Zofran ${lang === 'fi' ? 'Injektio-/infuusioneste, liuos' : hyphen[1]}`, '01', 'on', lang === 'fi' ? '1/2 listalla' : '1 of 2 on the list']], typed);
+    await page.add(typed); assert.equal(page.saved().length, 1, typed);
+  }
+});
+
 test('forms with one English name are one line of an open box, with all their packages', async () => {
   const forms = [['injektio/infuusioneste, liuos', 'Solution for injection/infusion'], ['injektio-/infuusioneste, liuos', 'Solution for injection/infusion'], ['injektioneste, liuos', 'Solution for injection']];
   const files = {...KETIPINOR, 'boxes.json': boxes({forms, pages: {A04AA01: ['ondansetroni', 'Ondansetron', '', 0, {}, [['Zofran', 0, '2 mg/ml', '00'], ['Zofran', 1, '2 mg/ml', '01', ['200001']], ['Zofran', 2, '2 mg/ml', '0']], []]}})};
