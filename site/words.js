@@ -121,7 +121,7 @@ const nearUrgent = (text, shortest = 0) => { const q = wordKey(text); return urg
 const crisisLine = t => `<a href="tel:0925250111">09&nbsp;2525&nbsp;0111</a> ${esc(t.urgentCrisisOpen)}`;
 const alarmTexts = (kind, found) => (t => ({call: [`<p class="care-note"><b>${esc(t.urgentCall)}</b> ${esc(t.urgentLimit)}</p>`, esc(t.urgentName)], breath: [`<p class="care-note"><b>${esc(t.urgentBreath)}</b> ${esc(t.urgentLimit)}</p>`, found ? esc(t.urgentBreathNote) : ''],
   poison: [`<p class="care-note"><b>${esc(t.urgentPoison)}</b> ${esc(t.urgentPoisonElse)} <a href="tel:0800147111">0800&nbsp;147&nbsp;111</a> ${esc(t.urgentPoisonFree)} ${esc(t.urgentLimit)}</p>`, `${esc(t.urgentCrisisAsk)} ${crisisLine(t)} ${esc(t.urgentPoisonNote)}`],
-  crisis: [`<p class="care-note"><b>${esc(t.urgentCrisis)}</b> ${esc(t.urgentCrisisDanger)} ${esc(t.urgentCrisisTalk)} ${crisisLine(t)} ${esc(t.urgentCrisisMore)} <a href="${esc(t.urgentCrisisUrl)}">mieli.fi</a></p>`, ''],
+  crisis: [`<p class="care-note"><b>${esc(t.urgentCrisis)}</b> ${esc(t.urgentCrisisDanger)} ${esc(t.urgentCrisisTalk)} ${crisisLine(t)}</p>`, `${esc(t.urgentCrisisMore)} <a href="${esc(t.urgentCrisisUrl)}">mieli.fi</a>`],
   allergy: [`<p class="care-note"><b>${esc(t.urgentAllergy)}</b> ${esc(t.urgentAllergyPen)} ${esc(t.urgentLimit)}</p>`, found ? esc(t.urgentAllergyNote) : ''],
   pain: [`<p class="care-note">${esc(t.urgentPain)}</p>`, '']})[kind] || ['', ''])(copy[language]);
 let alarmDrawn = ['', ''];
