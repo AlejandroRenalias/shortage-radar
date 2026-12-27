@@ -685,3 +685,10 @@ def test_medicines_with_the_same_name_are_told_apart():
     # The same form does not tell them apart: the most common package name does.
     pages['D06BB03'] = page('asikloviiri', [('tabletti', 'Tablet')], names=('Anti', 'Anti'))
     assert marks(pages) == [[['Anti', 'Anti', 0]], [['Zovirax', 'Zovirax', 1]], []]
+
+
+@built
+def test_a_row_for_headache_or_toothache_names_the_few_products_it_has():
+    doc = read('words.json')
+    marks = {id: {m[0]: m[3] for m in (doc['medicines'][i] for i in next(g['rows'] for g in doc['groups'] if g['id'] == id))} for id in ('headache', 'toothache')}
+    assert all((of['M01AB05'], of['M01AE03'], of['M01AE17'], of['M01AE51']) == ('Dicuno', '25 mg', 'Ketesse 25 mg', 'Ibumax-C') for of in marks.values()), marks

@@ -570,7 +570,7 @@ test('the built file answers these words with the right groups', {skip: NOT_BUIL
     ['fi', 'rokote', ['vaccine']], ['fi', 'rautatabletti', ['iron']], ['en', 'afib', ['arrhythmia', 'atrial-fibrillation']], ['fi', 'beetasalpaajat', ['beta-blocker']], ['fi', 'kortisonivoide', ['steroid-cream']],
     ['fi', 'kova vatsa', ['constipation']], ['fi', 'kovaan vatsaan', ['constipation']], ['fi', 'oksennustauti', ['nausea']], ['fi', 'oksennustaudin', ['nausea']], ['en', 'nail infection', ['fungus']], ['fi', 'verenpainelääkehoito', ['blood-pressure']],
     ['en', 'headache', ['headache', 'migraine']], ['fi', 'päänsärky', ['headache', 'migraine']], ['en', 'toothache', ['toothache']], ['fi', 'hammassärkyyn', ['toothache']], ['en', 'period pains', ['period-pain']], ['fi', 'kuukautiskipuihin', ['period-pain']],
-    ['en', 'pain gel', ['pain-gel']], ['fi', 'kylmägeeli', ['pain-gel']], ['en', 'anticoagulants', ['anticoagulant']], ['fi', 'hyytymisenestolääkkeet', ['anticoagulant']], ['en', 'blood thinner', ['blood-thinner']], ['fi', 'särkylääke', ['pain']], ['en', 'back pain', ['pain']]])
+    ['en', 'pain gel', ['pain-gel']], ['fi', 'kylmägeeli', ['pain-gel']], ['fi', 'hammaskipuun', ['toothache']], ['fi', 'kuukautissärky', ['period-pain']], ['fi', 'antikoagulantit', ['anticoagulant']], ['fi', 'kipuvoide', ['pain-gel']], ['en', 'anticoagulants', ['anticoagulant']], ['fi', 'hyytymisenestolääkkeet', ['anticoagulant']], ['en', 'blood thinner', ['blood-thinner']], ['fi', 'särkylääke', ['pain']], ['en', 'back pain', ['pain']]])
     assert.deepEqual(foundIn(lang, text, built).sort(), [...ids].sort(), `${lang} ${text}`);
 });
 
