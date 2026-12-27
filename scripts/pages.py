@@ -349,6 +349,7 @@ def shortages():
 </form>
 </div>
 <div class="wrap results needs-js">
+<div id="urgent" aria-live="polite"></div>
 <div class="list-panel">
 <p class="crit-callout" id="crit-callout" hidden><span id="crit-callout-text"></span> <a href="shortages.html?impact=no_alternative" id="crit-show" data-i18n="critShow">Show them by medicine</a></p>
 <p class="crit-intro" id="crit-intro" data-i18n="critIntro" hidden>One row for each medicine and form. Open a row to see its packages.</p>
