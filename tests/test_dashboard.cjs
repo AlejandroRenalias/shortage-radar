@@ -1417,6 +1417,46 @@ test('the shortage list has the warning about belly pain above the packages for 
   for (const search of ['?q=other', '?q=buranagel', '']) assert.doesNotMatch((await listPage(search, {words})).list, /belly pain/);
 });
 
+test('the shortage list answers an emergency with 112, and stomach pain with a line above the usual answer', async () => {
+  const words = {v:2, not_names:[], medicines:[['M02AA13', 'ibuprofeeni', 'Ibuprofen', '', 0, 1, 1]], groups:[{id:'other', fi:'Muut', en:'Other medicines', fi_words:['muu'], en_words:['other'], rows:[0]}]};
+  for (const [q, lang, start] of [['chest pain', 'en', 'Call 112 now'], ['heart atack', 'en', 'Call 112 now'], ['rintakipu', 'fi', 'Soita heti 112'], ['aivohalvaus&impact=no_alternative', 'fi', 'Soita heti 112']]) {
+    const page = await listPage(`?q=${q}`, {words, lang});
+    assert.ok(page.get('urgent').innerHTML.startsWith(`<p class="care-note"><b>${start}`), q);
+    assert.equal(page.root.dataset.urgent, 'true', q);
+  }
+  const pain = await listPage('?q=vatsakipu', {words, lang:'fi'});
+  assert.match(pain.get('urgent').innerHTML, /^<p class="care-note">Voimakas tai äkillinen kipu\?/);
+  assert.match(pain.list, /class="state"/); assert.equal(pain.root.dataset.urgent, undefined);
+  // "Strome" begins the name of a medicine that this page does not know.
+  for (const q of ['?q=buranagel', '?q=strome', '?q=other', '']) { const page = await listPage(q, {words}); assert.equal(page.get('urgent').innerHTML, '', q); assert.equal(page.root.dataset.urgent, undefined, q); }
+  // The style sheet hides everything else under the search.
+  assert.ok(read('style.css').includes('html[data-urgent] .results>:not(#urgent):not(.urgent-name),html[data-urgent] #load-error{display:none}'));
+});
+
+test('the shortage list has 112 above the medicines for asthma and COPD when the text says shortness of breath', async () => {
+  const words = {v:2, not_names:[], names:{}, medicines:[['M02AA13', 'ibuprofeeni', 'Ibuprofen', '', 0, 1, 1]], groups:[{id:'asthma-copd', fi:'Astmalääkkeet', en:'Asthma medicines', fi_words:['astma'], en_words:['asthma'], rows:[0]}]};
+  const page = await listPage('?q=shortness of breath', {words});
+  assert.match(page.get('urgent').innerHTML, /^<p class="care-note"><b>Sudden or severe shortness of breath\? Call 112 now\./); assert.match(page.get('urgent-note').textContent, /only medicines for asthma and COPD/);
+  // The same with a typing mistake.
+  const typo = await listPage('?q=shortnes of breath', {words}); assert.match(typo.list, /Buranagel/); assert.match(typo.get('urgent-note').textContent, /asthma and COPD/);
+  assert.match(page.list, /Buranagel/); assert.equal(page.root.dataset.urgent, undefined);
+  assert.equal((await listPage('?q=asthma', {words})).get('urgent').innerHTML, '');
+});
+
+test('a search on the shortage list has its short head before the data is there, so a message is not under the screen of a phone', async () => {
+  const down = await listPage('?q=chest pain', {gate:Promise.reject(Error('current.json'))});
+  assert.equal(down.root.dataset.searching, 'true');
+  assert.equal((await listPage('', {gate:Promise.reject(Error('current.json'))})).root.dataset.searching, undefined);
+});
+
+test('the message for an emergency on the shortage list needs no data and goes with the next search', async () => {
+  const words = {v:2, not_names:[], medicines:[['M02AA13', 'ibuprofeeni', 'Ibuprofen', '', 0, 1, 1]], groups:[{id:'other', fi:'Muut', en:'Other medicines', fi_words:['muu'], en_words:['other'], rows:[0]}]};
+  const down = await listPage('?q=chest pain', {words, gate:Promise.reject(Error('current.json'))});
+  assert.match(down.get('urgent').innerHTML, /Call 112 now/); assert.equal(down.root.dataset.urgent, 'true');
+  const next = await listPage('?q=chest pain', {words, after:get => { assert.match(get('urgent').innerHTML, /Call 112 now/); get('search').value = 'buranagel'; get('search').handlers.input(); }});
+  assert.equal(next.get('urgent').innerHTML, ''); assert.equal(next.root.dataset.urgent, undefined); assert.match(next.list, /Buranagel/);
+});
+
 test('a past package shows when it was last seen in a capture, never as supply returned, and links to its archived page', () => {
   setLanguage(context, 'en');
   const elvanse = context.pastRow(REMOVED[0]);

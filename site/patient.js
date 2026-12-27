@@ -462,9 +462,19 @@ function render() {
   if (opening) bxShow(target);
   opening = false;
 }
+// The message for an emergency is drawn last and once: the answer can find that a text without an answer is a mistyped word of an emergency.
+let alarmNow = ['', false];
 function draw() {
+  alarmNow = [urgentOf(query), false];
+  drawAnswer();
+  drawAlarm(...alarmNow);
+}
+function drawAnswer() {
   const section = $('pt-page');
   if (section && section.classList) section.classList.toggle('pt-searching', Boolean(query));
+  // An emergency is answered without the data of the page.
+  const urgent = urgentOf(query), callOnly = () => { alarmNow = ['call', false]; adding = false; $('loading').hidden = true; $('pt-more-row').hidden = true; fill($('pt-results'), ''); };
+  if (urgent === 'call') { callOnly(); return; }
   const box = $('pt-results'), ready = Boolean(currentRows && pastRows && (registerNames || namesFailed));
   $('loading').hidden = !query || ready || !$('load-error').hidden;
   if (!query || !ready) { fill(box, ''); $('pt-more-row').hidden = true; return; }
@@ -475,7 +485,8 @@ function draw() {
     $('pt-more-row').hidden = true;
     return;
   }
-  const words = wordDoc && sameBuild(currentBuild, wordDoc) ? wordDoc : null, groups = wordGroups(query, words);
+  const words = wordDoc && sameBuild(currentBuild, wordDoc) ? wordDoc : null;
+  let groups = wordGroups(query, words);
   let items = answerFor(query, currentRows, pastRows, registerNames, pastFailed);
   if (items.length === 1 && items[0].state === 'vnrnotfound') {
     const vnr = typedNumber(query), pack = numberPacks.get(vnr);
@@ -490,6 +501,10 @@ function draw() {
   if (waiting && registerNames && !items.some(item => item.e)) { $('loading').hidden = false; fill(box, ''); $('pt-more-row').hidden = true; return; }
   const asked = groups.length || items.some(item => item.e) || splitAnswer(items).boxes.length ? null : formAnswer(words), text = asked ? asked.text : query;
   if (asked) items = asked.items;
+  const alarm = urgent || (groups.length || items.some(item => item.e || item.state === 'nameuncertain') || splitAnswer(items).boxes.length ? '' : nearUrgent(query));
+  if (alarm === 'call') { callOnly(); return; }
+  if (alarm === 'breath' && !groups.length) groups = breathGroups(words);
+  alarmNow = [alarm, groups.length > 0];
   const note = namesFailed && !registerNames ? `<p class="pt-note">${esc(copy[language].ptNamesLimited)}</p>` : '';
   // A name that was never on the list has the page behind its own row.
   // The typed name of a substance has its page above the results, by its name, unless its own row already links there.
@@ -508,8 +523,8 @@ function draw() {
     return;
   }
   // A typed word that is not a name and not quite a word of a group: the near groups are offered with the near names, but none beside a word that the site has no answer for.
-  if (items.length === 1 && items[0].state === 'suggest' && wordAlone(query, words)) items = [{state: 'notfound'}];
-  const labels = wordAlone(query, words) ? [] : items.length === 1 && ['suggest', 'notfound', 'unchecked'].includes(items[0].state) ? suggestedLabels(items[0].labels || [], nearGroups(query, words)) : [];
+  if (items.length === 1 && items[0].state === 'suggest' && (alarm || wordAlone(query, words))) items = [{state: 'notfound'}];
+  const labels = alarm || wordAlone(query, words) ? [] : items.length === 1 && ['suggest', 'notfound', 'unchecked'].includes(items[0].state) ? suggestedLabels(items[0].labels || [], nearGroups(query, words)) : [];
   if (labels.length) items = [{state: 'suggest', labels}];
   const {boxes, rest} = asked || splitAnswer(items);
   if (adding) {
