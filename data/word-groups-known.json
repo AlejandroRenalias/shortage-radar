@@ -739,6 +739,7 @@
  "R01AD12": ["Avamys 27.5 mikrog/suihke", "Fluticasone furoate ratiopharm 27.5 mikrog/suihke"],
  "R01AD58": ["Allestin 125 mikrog + 50 mikrog / annos", "Azeflone 125 mikrog + 50 mikrog / annos", "Azelastine/Fluticasone Advanz Pharma 125 mikrog + 50 mikrog / annos", "Azelastine/Fluticasone Newbury 125 mikrog + 50 mikrog / annos", "Azelastine/Fluticasone Sandoz 125 mikrog + 50 mikrog / annos", "Duonasa 125 mikrog + 50 mikrog / annos", "Dymista 125 mikrog + 50 mikrog / annos", "Flutista 125 mikrog + 50 mikrog /painallus"],
  "R01AD59": ["Ryaltris 25 mikrogrammaa / annos + 600 mikrogrammaa / annos"],
+ "R01AX03": ["Rinivent 21 mikrog/annos"],
  "R01BA52": ["Acriseu 8 mg / 60 mg", "Aerinaze 2.5 mg / 120 mg", "Cirrus 5 mg / 120 mg"],
  "R03DC03": ["Montelukast Krka 10 mg", "Montelukast Orion 10 mg", "Montelukast Ratiopharm 10 mg", "Montelukast Sandoz 10 mg", "Singulair 10 mg"],
  "R06AA04": ["Clemastine Macure 1 mg/ml"],
@@ -1097,7 +1098,8 @@
  "D01AE15": ["Fungorin 1 %", "Lamisil 1 %", "Lamisil Dermgel 1 %", "Lamisil Solo 1 %", "Terbistada 10 mg/g"],
  "D01BA02": ["Fungorin 250 mg", "Terbinafin Hexal 250 mg", "Terbinafin Ratiopharm 250 mg"],
  "D07CA01": ["Pimafucort"],
- "J02AC01": ["Diflucan 150 mg", "Diflucan 40 mg/ml", "Diflucan 50 mg", "Fluconazol Krka 100 mg", "Fluconazol Krka 150 mg", "Fluconazol Krka 50 mg", "Fluconazol Orion 100 mg", "Fluconazol Orion 150 mg", "Fluconazol Orion 50 mg", "Fluconazol ratiopharm 150 mg", "Fluconazol Vitabalans 150 mg"]
+ "J02AC01": ["Diflucan 150 mg", "Diflucan 40 mg/ml", "Diflucan 50 mg", "Fluconazol Krka 100 mg", "Fluconazol Krka 150 mg", "Fluconazol Krka 50 mg", "Fluconazol Orion 100 mg", "Fluconazol Orion 150 mg", "Fluconazol Orion 50 mg", "Fluconazol ratiopharm 150 mg", "Fluconazol Vitabalans 150 mg"],
+ "J02AC02": ["Sporanox 100 mg"]
 },
 "nail-fungus": {
  "D01AA02": ["Pimafucin 2 %"],
@@ -1215,7 +1217,8 @@
  "A07DA53": ["Imodium Plus 2 mg / 125 mg"],
  "A07FA": ["Mutaflor 100000000 CFU/ml"],
  "A07FA02": ["Precosa 250 mg"],
- "A07XA04": ["Hidrasec 100 mg"]
+ "A07XA04": ["Hidrasec 100 mg"],
+ "C10AC01": ["Questran Loc 4 g"]
 },
 "nausea": {
  "A03FA01": ["Metoclopramide Accord 10 mg", "Metoclopramide G.L. Pharma 5 mg/ml", "Metoclopramide Noridem 5 mg/ml", "Metoclopramide Orion 10 mg"],
@@ -1504,6 +1507,9 @@
  "S03CA04": ["Terra-Cortril-P 5 mg/g + 10 mg/g + 10 000 IU/g", "Terra-Cortril-P 5 mg/ml + 15 mg/ml + 10 000 IU/ml"]
 },
 "ear-canal-infection": {
+ "D06AX01": ["Fucidin 2 %"],
+ "D07AB02": ["Locoid 0.1 %"],
+ "D07CA01": ["Pimafucort"],
  "S02AA03": ["Otiborin", "Otiborin Forte"],
  "S02AA15": ["Cetraxal 2 mg/ml"],
  "S02CA02": ["Locacorten-Vioform 0.2 mg/ml + 10 mg/ml"],
@@ -1553,6 +1559,8 @@
 "transplant": {
  "H02AB02": ["Oradexon 5 mg/ml", "Pantadexa 5 mg/ml"],
  "H02AB04": ["Medrol 16 mg", "Medrol 32 mg", "Medrol 4 mg", "Solomet 16 mg", "Solomet 4 mg", "Solu-Medrol 1 g", "Solu-Medrol 125 mg", "Solu-Medrol 40 mg", "Solu-Medrol 500 mg"],
+ "J05AB11": ["Flushnil 500 mg", "Valaciclovir ratiopharm 500 mg", "Valavir 500 mg", "Valtrex 250 mg", "Valtrex 500 mg"],
+ "J05AB14": ["Valcyte 50 mg/ml", "Valganciclovir Accord 450 mg", "Valganciclovir Orion 450 mg"],
  "J05AX10": ["LIVTENCITY 200 mg"],
  "J05AX18": ["PREVYMIS 120 mg", "PREVYMIS 240 mg", "PREVYMIS 480 mg"],
  "L04AA04": ["Thymoglobuline 5 mg/ml"],
@@ -1705,6 +1713,7 @@
 "sore-throat": {
  "A01AB11": ["Betadine 10 mg/ml"],
  "A01AD02": ["Bertolix 3 mg/ml"],
+ "M01AE01": ["Ibuprofen Farmalider 20 mg/ml", "Ibuprofen Farmalider 40 mg/ml"],
  "R02AA03": ["Strepsils Appelsiini 1.2 mg / 0.6 mg", "Strepsils Hunaja & Sitruuna 1.2 mg / 0.6 mg", "Strepsils Inkivääri 1.2 mg / 0.6 mg", "Strepsils Mansikka 1.2 mg / 0.6 mg", "Strepsils Menthol 1.2 mg / 0.6 mg / 8.0 mg", "Strepsils Mint 1.2 mg / 0.6 mg", "Strepsils Sitrus 1.2 mg / 0.6 mg"],
  "R02AA05": ["Coldycin Hunaja 5 mg / 1 mg", "Coldycin Mansikka 5 mg / 1 mg", "Coldycin Mentoli 5 mg / 1 mg", "Coldycin Sitruuna 5 mg / 1 mg"],
  "R02AA20": ["Lidomax Appelsiini 2 mg / 0.6 mg / 1.2 mg", "Lidomax Hunaja & Sitruuna 2 mg / 0.6 mg / 1.2 mg"],
@@ -1719,7 +1728,8 @@
  "G03DA04": ["Gepretix 100 mg", "Gepretix 200 mg"],
  "G03DB01": ["Terolut 10 mg"],
  "G03DC02": ["Primolut N 5 mg", "Primolut Nor 10 mg"],
- "G03DC03": ["Orgametril 5 mg"]
+ "G03DC03": ["Orgametril 5 mg"],
+ "M01AE02": ["Napromex 500 mg", "Pronaxen 500 mg", "Pronaxen 25 mg/ml"]
 },
 "period-delay": {
  "G03DC02": ["Primolut N 5 mg", "Primolut Nor 10 mg"],
