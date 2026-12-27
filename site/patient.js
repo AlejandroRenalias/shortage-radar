@@ -473,8 +473,8 @@ function drawAnswer() {
   const section = $('pt-page');
   if (section && section.classList) section.classList.toggle('pt-searching', Boolean(query));
   // An emergency is answered without the data of the page.
-  const urgent = urgentOf(query), callOnly = () => { alarmNow = ['call', false]; adding = false; $('loading').hidden = true; $('pt-more-row').hidden = true; fill($('pt-results'), ''); };
-  if (urgent === 'call') { callOnly(); return; }
+  const urgent = urgentOf(query), alarmOnly = kind => { alarmNow = [kind, false]; adding = false; $('loading').hidden = true; $('pt-more-row').hidden = true; fill($('pt-results'), ''); };
+  if (alarmAlone(urgent)) { alarmOnly(urgent); return; }
   const box = $('pt-results'), ready = Boolean(currentRows && pastRows && (registerNames || namesFailed));
   $('loading').hidden = !query || ready || !$('load-error').hidden;
   if (!query || !ready) { fill(box, ''); $('pt-more-row').hidden = true; return; }
@@ -502,8 +502,8 @@ function drawAnswer() {
   const asked = groups.length || items.some(item => item.e) || splitAnswer(items).boxes.length ? null : formAnswer(words), text = asked ? asked.text : query;
   if (asked) items = asked.items;
   const alarm = urgent || (groups.length || items.some(item => item.e || item.state === 'nameuncertain') || splitAnswer(items).boxes.length ? '' : nearUrgent(query));
-  if (alarm === 'call') { callOnly(); return; }
-  if (alarm === 'breath' && !groups.length) groups = breathGroups(words);
+  if (alarmAlone(alarm)) { alarmOnly(alarm); return; }
+  if (!groups.length) groups = alarmGroups(words, alarm);
   alarmNow = [alarm, groups.length > 0];
   const note = namesFailed && !registerNames ? `<p class="pt-note">${esc(copy[language].ptNamesLimited)}</p>` : '';
   // A name that was never on the list has the page behind its own row.

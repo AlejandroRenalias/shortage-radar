@@ -121,9 +121,9 @@ function draw() {
   if (filters.q && wordsState === 'idle') loadWords();
   const find = groups => sortPackages(filterPackages(wordRowsOf(rows, groups), groups.length ? {...filters, q: ''} : filters, now), filters.sort, now);
   let groups = filters.q ? wordGroups(filters.q, words) : [], found = find(groups);
-  // A text that finds nothing can be a mistyped word of an emergency. Shortness of breath then has the same medicines as without the mistake.
+  // A text that finds nothing can be a mistyped word of an emergency. It then has the same medicines as without the mistake.
   const alarm = filters.q && !found.length && !groups.length && (words || wordsFailed) ? nearUrgent(filters.q, 9) : urgentOf(filters.q || '');
-  if (alarm === 'breath' && !groups.length) { groups = breathGroups(words); if (groups.length) found = find(groups); }
+  if (!groups.length) { groups = alarmGroups(words, alarm); if (groups.length) found = find(groups); }
   // Before the everyday words are read, a search that finds no package by name has no answer yet: the text can be a word like "migraine", with packages on the list.
   // The count line then says that they are loading. When they failed it says that beside the count, or what was not found, also above earlier packages with the letters of the word in their names.
   const missed = Boolean(filters.q) && !found.length, waiting = missed && !words && !wordsFailed, down = Boolean(filters.q) && !words && wordsFailed;

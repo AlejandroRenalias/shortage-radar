@@ -167,6 +167,7 @@
    "fi": {"title": "Antihistamiinit", "words": ["antihistamiini", "antihistamiineja"]}, 
    "en": {"title": "Antihistamines", "words": ["antihistamine", "anti-histamine"]}, 
    "codes": ["R06A", "R01AC02", "R01AC03", "S01GX02", "S01GX06", "S01GX08", "S01GX09"], "not": ["R06AA09", "R06AA59", "R06AE03", "R06AE05"]},
+  {"id": "adrenaline-carry", "fi": {"title": "Adrenaliinikynät ja adrenaliininenäsumute", "words": []}, "en": {"title": "Adrenaline pens and nasal spray", "words": []}, "codes": ["C01CA24"], "not": [], "only": {"C01CA24": ["EURneffy", "Epipen", "Jext"]}},
   {"id": "adrenaline-pen", "kind": true, 
    "fi": {"title": "Adrenaliini, myös adrenaliinikynät", "words": ["adrenaliinikynä", "adrenaliinikyniä", "allergiakynä", "allergiakyniä"]}, 
    "en": {"title": "Adrenaline, also as pens", "words": ["adrenaline pen", "epinephrine pen", "epi pen", "allergy pen", "adrenalin pen"]}, 

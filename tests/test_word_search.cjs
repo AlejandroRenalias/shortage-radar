@@ -393,7 +393,7 @@ test('the built file passes the checks of the page', {skip: NOT_BUILT}, () => {
 // Words that stand for something else than the word they are near to, or for a possible emergency: neither a list nor a guess.
 test('the built file does not answer or guess for these words', {skip: NOT_BUILT}, () => {
   const built = JSON.parse(read('words.json'));
-  for (const text of ['bleeding', 'verenvuoto', 'haava', 'ruusu', 'silmäkipu', 'raskaus', 'huimaus', 'dizzy', 'rintakipu', 'chest pain', 'heart attack', 'stroke', 'aivohalvaus', 'sydäninfarkti', 'tajuton', 'unconscious', 'seizure', 'kouristus', 'tukehtuminen', 'anafylaksia',
+  for (const text of ['bleeding', 'verenvuoto', 'haava', 'ruusu', 'silmäkipu', 'raskaus', 'huimaus', 'dizzy', 'rintakipu', 'chest pain', 'heart attack', 'stroke', 'aivohalvaus', 'sydäninfarkti', 'tajuton', 'unconscious', 'seizure', 'kouristus', 'tukehtuminen',
     'myrkytys', 'poisoning', 'overdose', 'itsemurha', 'suicide', 'medicine', 'medicines', 'lääke', 'lääkkeet', 'tabletti', 'matala verenpaine', 'keuhkoverenpaine', 'syöpä', 'cancer']) {
     assert.deepEqual([...found(text, built), ...near(text, built)], [], text);
   }
@@ -402,6 +402,13 @@ test('the built file does not answer or guess for these words', {skip: NOT_BUILT
 test('shortness of breath leads to the medicines for asthma and COPD and to no others, in the built file', {skip: NOT_BUILT}, () => {
   const built = JSON.parse(read('words.json'));
   for (const text of ['hengenahdistus', 'hengenahdistusta', 'shortness of breath', 'cant breathe']) for (const lang of ['fi', 'en']) assert.deepEqual(foundIn(lang, text, built), ['asthma-copd'], text);
+});
+
+test('a severe allergic reaction leads to the adrenaline that is carried along and to nothing else, in the built file', {skip: NOT_BUILT}, () => {
+  const built = JSON.parse(read('words.json')), g = built.groups.find(x => x.id === 'adrenaline-carry');
+  for (const text of ['anafylaksia', 'anaphylaxis', 'allergic reaction', 'allerginen reaktio']) for (const lang of ['fi', 'en']) assert.deepEqual(foundIn(lang, text, built), ['adrenaline-carry'], text);
+  assert.equal(g.rows.length, 1);
+  assert.deepEqual(built.names[g.rows[0]][0], ['EURneffy', 'Epipen', 'Jext']);
 });
 
 test('the strengths in brackets have a decimal comma in Finnish', async () => {
@@ -773,8 +780,14 @@ test('the words of an emergency are read as people write them, and no other word
     'tajuton', 'tajuttomuus', 'tajunnan menetys', 'menetti tajuntansa', 'ei herää', 'ei hengitä', 'tukehtuu', 'kouristuskohtaus', 'epilepsiakohtaus', 'kuumekouristus', 'kouristelee', 'kouristus', 'kouristukset', 'kouristukset lapsella', 'lapsi kouristaa', 'loss of consciousness', 'lost consciousness', "doesn't breathe", 'does not breathe', "won't wake up", 'blacked out', 'choked', 'taju pois', 'tajunta meni', 'en hengitä', 'tukehdun', 'chest pain and shortness of breath', 'rintakipu ja hengenahdistus']) assert.equal(urgent(text), 'call', text);
   for (const text of ['stomach ache', 'stomachache', 'stomach pains', 'belly pain', 'tummy ache', 'pain in my stomach', 'vatsakipu', 'vatsakivut', 'mahakipua', 'vatsa kipeä', 'vatsa on kipeä', 'alavatsakipu', 'vatsaan sattuu', 'vatsasärky', 'vatsaani sattuu', 'vatsani on kipeä', 'vatsa tosi kipeä', 'sattuu vatsaan', 'kipua vatsassa', 'vatsaa särkee', 'kipeä vatsa', 'vatsanpuru', 'vatsanväänteet', 'masukipu', 'maha kouristaa', 'vatsa kouristelee', 'keskivatsakipu', 'stomach hurting', 'stomach is hurting', 'stomach cramping', 'sore stomach', 'pain in lower abdomen']) assert.equal(urgent(text), 'pain', text);
   for (const text of ['shortness of breath', 'short of breath', 'breathlessness', 'difficulty breathing', 'trouble breathing', 'hard to breathe', "can't breathe", 'I cannot breathe', 'breathing difficulties', 'dyspnoea', 'hengenahdistus', 'hengenahdistusta', 'henkeä ahdistaa', 'ahdistaa henkeä', 'hengitysvaikeus', 'hengitysvaikeuksia', 'vaikea hengittää', 'hengittäminen on vaikeaa', 'en saa henkeä', 'en saa happea', 'en pysty hengittämään', 'en voi hengittää', 'vaikeuksia hengittää', 'vaikeus hengittää', 'henkeäni ahdistaa', 'henki ei kulje', 'hengitysongelmat', "couldn't breathe", 'not able to breathe', 'gasping for air', 'shortness breath']) assert.equal(urgent(text), 'breath', text);
-  for (const text of ['anti-seizure', 'antiseizure', 'epilepsia', 'epilepsy', 'jäykkäkouristus', 'jäykkäkouristusrokote', 'kouristus jalassa', 'jalat kouristelevat', 'cramp', 'waking up at night', 'unable to sleep', 'ahdistus', 'ahdistuslääke', 'anxiety', 'astma', 'asthma', 'bad breath', 'breath', 'unettomuus', 'fitness', '', 'rasitusrintakipu', 'rasitus-rintakipu', 'rasituksen rintakipu', 'angina', 'rintatulehdus', 'kurkkukipu', 'kurkkuun sattuu', 'heartburn', 'heart failure', 'kova vatsa', 'päänsärky', 'rintasyöpä', 'chest', 'chesty cough', 'heart', 'sydän', 'aivot', 'stomach', 'vatsa', 'vatsahaava', 'stomach ulcer', 'kipu', 'pain', 'Stromease', 'Burana', 'chest p', 'stro', 'aivo']) assert.deepEqual([urgent(text), urgent(text, 'nearUrgent')], ['', ''], text);
-  for (const [text, kind] of [['strok', 'call'], ['chest pian', 'call'], ['chest pai', 'call'], ['heart atack', 'call'], ['rintakpu', 'call'], ['sydänkohtau', 'call'], ['aivohalvus', 'call'], ['stomach ahce', 'pain'], ['stomach ach', 'pain'], ['vatsakpu', 'pain'], ['hengenahdisus', 'breath'], ['shortnes of breath', 'breath'], ['unconcious', 'call'], ['siezure', 'call'], ['tajutton', 'call']]) assert.equal(urgent(text, 'nearUrgent'), kind, text);
+  for (const text of ['poisoning', 'poison', 'poisoned', 'medicine poisoning', 'carbon monoxide poisoning', 'overdose', 'overdosed', 'paracetamol overdose', 'took too many pills', 'I have taken too much paracetamol', 'my child ate pills', 'toddler swallowed tablets', 'myrkytys', 'myrkytyksen', 'lääkemyrkytys', 'unilääkemyrkytys', 'häkämyrkytys', 'sienimyrkytys', 'myrkytystietokeskus', 'myrkky', 'joi myrkkyä',
+    'yliannostus', 'yliannostuksen', 'lääkkeen yliannostus', 'unilääkeyliannostus', 'otin liikaa lääkettä', 'söin liikaa buranaa', 'buranaa liikaa', 'lapsi söi lääkkeitä', 'taapero nieli tabletin', 'took too many blood pressure pills', 'overdose of blood pressure medicine', 'blood thinner overdose', 'child ate blood pressure pills', 'söin liikaa verenpainelääkettä', 'lapsi söi verenpainelääkkeitä', 'verenohennuslääkkeen yliannostus', 'yliannostus raskauden aikana', 'overdosed on pills without food', 'food poisoning and overdose', 'toddler ate cat medicine', 'lapsi söi koiran lääkkeen',
+    'eläinlääkkeen yliannostus', 'too many pills', 'too much medicine', 'my child accidentally ate pills', 'my child just swallowed tablets', 'child drank cough medicine', 'took too much insulin', 'accidentally took his pills', 'drank bleach', 'liian monta tablettia', 'söin liian monta tablettia', 'söin liian paljon lääkettä', 'otin liian paljon panadolia', 'panadolia otin liikaa', 'lapsi nielaisi tabletin', 'lapsi joi yskänlääkettä', 'poika söi lääkkeitä', '2-vuotias söi lääkkeitä',
+    'otin liikaa insuliinia', 'joi pesuainetta', 'poisoning and shortness of breath']) assert.equal(urgent(text), 'poison', text);
+  for (const text of ['anaphylaxis', 'anaphylactic shock', 'allergic reaction', 'severe allergic reaction', 'allergic reaction and shortness of breath', 'anafylaksia', 'anafylaktinen reaktio', 'anafylaktinen sokki', 'allerginen reaktio', 'vakava allerginen reaktio', 'allergisen reaktion', 'allergiareaktio', 'allergy reaction', 'allergiakohtaus', 'kurkku turpoaa', 'allerginen shokki', 'allerginen šokki', 'yliherkkyysreaktio']) assert.equal(urgent(text), 'allergy', text);
+  assert.equal(urgent('overdose and unconscious'), 'call');
+  for (const text of ['food poisoning', 'ruokamyrkytys', 'liikaa vatsahappoja lääke', 'lääke kun hikoilee liikaa', 'lääkettä kun hikoilee liikaa', 'närästyslääke liikaa happoja', 'liikaa kolesterolia lääke', 'liikaa sokeria veressä lääke', 'söin liikaa närästyslääke', 'my son took his medicine', 'has my child taken his medicine', 'lapsi otti lääkkeen', 'lapsi ei ottanut lääkettä', 'lapsi ei syönyt lääkettä', 'my child has not swallowed the tablet', 'medicine for too much stomach acid', 'too much stomach acid medicine', 'verenpainelääke', 'blood pressure', 'blood poisoning', 'verenmyrkytys', 'raskausmyrkytys', 'koiran myrkytys', 'dog poisoning', 'poison ivy', 'ampiaisen myrkky', 'liikahappoisuus', 'liikaa vatsahappoja', 'allergia', 'allergy', 'allergies', 'allerginen nuha', 'allergic rhinitis', 'allergiakynä', 'adrenaline pen', 'yliherkkyys', 'annostus', 'dose', 'too much stomach acid', 'liikakasvu', 'lapsi', 'lasten lääke', 'child fever medicine', 'sore throat', 'anti-seizure', 'antiseizure', 'epilepsia', 'epilepsy', 'jäykkäkouristus', 'jäykkäkouristusrokote', 'kouristus jalassa', 'jalat kouristelevat', 'cramp', 'waking up at night', 'unable to sleep', 'ahdistus', 'ahdistuslääke', 'anxiety', 'astma', 'asthma', 'bad breath', 'breath', 'unettomuus', 'fitness', '', 'rasitusrintakipu', 'rasitus-rintakipu', 'rasituksen rintakipu', 'angina', 'rintatulehdus', 'kurkkukipu', 'kurkkuun sattuu', 'heartburn', 'heart failure', 'kova vatsa', 'päänsärky', 'rintasyöpä', 'chest', 'chesty cough', 'heart', 'sydän', 'aivot', 'stomach', 'vatsa', 'vatsahaava', 'stomach ulcer', 'kipu', 'pain', 'Stromease', 'Burana', 'chest p', 'stro', 'aivo']) assert.deepEqual([urgent(text), urgent(text, 'nearUrgent')], ['', ''], text);
+  for (const [text, kind] of [['strok', 'call'], ['chest pian', 'call'], ['chest pai', 'call'], ['heart atack', 'call'], ['rintakpu', 'call'], ['sydänkohtau', 'call'], ['aivohalvus', 'call'], ['stomach ahce', 'pain'], ['stomach ach', 'pain'], ['vatsakpu', 'pain'], ['hengenahdisus', 'breath'], ['shortnes of breath', 'breath'], ['unconcious', 'call'], ['siezure', 'call'], ['tajutton', 'call'], ['poisonin', 'poison'], ['overdos', 'poison'], ['myrkyts', 'poison'], ['yliannosus', 'poison'], ['anaphilaxis', 'allergy'], ['anafylaksi', 'allergy'], ['alergic reaction', 'allergy']]) assert.equal(urgent(text, 'nearUrgent'), kind, text);
 });
 
 test('an emergency is answered with 112 alone, also without the words and the names, and with no similar name', async () => {
@@ -819,6 +832,32 @@ test('shortness of breath has 112 first, then what the medicines under it are fo
   own.text = 'shortness of breath';
   vm.runInContext('readQuery(text, true)', own);
   assert.ok(answerOf(get).includes(BREATH.en[0]));
+});
+
+const POISON = {en: ['Unconscious, trouble breathing or a seizure? Call 112 now.', 'Otherwise call the Poison Information Centre now:'], fi: ['Tajuttomuus, hengitysvaikeus tai kouristelu? Soita heti 112.', 'Soita muuten heti Myrkytystietokeskukseen:']};
+test('a poisoning and an overdose have 112 and the Poison Information Centre alone, also without the words and before the data', async () => {
+  const current = [{...listed, name: 'Overdos'}];
+  for (const [lang, text] of [['en', 'poisoning'], ['en', 'overdose'], ['fi', 'myrkytys'], ['fi', 'otin liikaa lääkettä'], ['fi', 'yliannosus']]) for (const words of [doc(), null]) {
+    const html = await search(text, {lang, words, current});
+    assert.ok(html.startsWith(`<p class="care-note"><b>${POISON[lang][0]}</b> ${POISON[lang][1]} <a href="tel:0800147111">0800&nbsp;147&nbsp;111</a>`), html.slice(0, 300));
+    assert.doesNotMatch(html, /pt-card|rs-rows|button|pt-notfound/, text);
+  }
+  const [own, get] = page({});
+  own.text = 'overdose';
+  vm.runInContext('readQuery(text, true)', own);
+  assert.ok(answerOf(get).includes(POISON.en[0]));
+  assert.equal(get('loading').hidden, true);
+});
+
+test('a severe allergic reaction has 112 first, then what the medicines under it are', async () => {
+  const words = doc({medicines: [['C01CA24', 'adrenaliini', 'Adrenaline', 'Epipen', 0, 1, 2]], groups: [{id: 'adrenaline-carry', fi: 'Adrenaliinikynät', en: 'Adrenaline pens', fi_words: [], en_words: [], rows: [0]}, {id: 'other', fi: 'Muut lääkkeet', en: 'Other medicines', fi_words: ['muu'], en_words: ['other'], rows: [0]}]});
+  for (const [lang, text, start, note] of [['en', 'anaphylaxis', 'Severe allergic reaction? Call 112 now.', 'covers only adrenaline pens'], ['en', 'alergic reaction', 'Severe allergic reaction? Call 112 now.', 'covers only adrenaline pens'], ['fi', 'anafylaksia', 'Vakava allerginen reaktio? Soita heti 112.', 'vain adrenaliinikyniä']]) {
+    const html = await search(text, {lang, words}), at = [start, note, 'rs-rows'].map(x => html.indexOf(x));
+    assert.ok(at[0] > 0 && at[0] < at[1] && at[1] < at[2], `${text} ${at}`);
+  }
+  assert.doesNotMatch(await search('other', {words}), /112/);
+  const bare = await search('anaphylaxis', {words: null});
+  assert.ok(bare.includes('Severe allergic reaction?') && !bare.includes('only adrenaline'));
 });
 
 test('stomach pain has the line about health care above the usual answer, and no similar name', async () => {
