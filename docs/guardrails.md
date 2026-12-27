@@ -67,7 +67,24 @@ The checks were built from 75 of the 103. The other 28 were kept aside and put b
 | The checks were built from them | 73 of 75 |
 | Kept aside | 7 of 28 |
 
-So the checks stop most faults of a kind that was there before, and far fewer of a new kind. After that measurement they were extended with what the missed ones showed.
+So the checks stop most faults of a kind that was there before, and far fewer of a new kind.
+
+After that measurement they were extended with what the missed ones showed. Now they catch 96 of the 103. This figure is no forecast, because the checks have seen all of these faults:
+
+| Kind of fault | Reached `main` | A machine can decide | Caught |
+|---|---|---|---|
+| Counts, dates and matching | 22 | 22 | 20 |
+| Layout and keyboard | 22 | 21 | 21 |
+| Files that do not load | 17 | 17 | 15 |
+| Daily job, build and hosts | 17 | 17 | 17 |
+| Wording | 12 | 2 | 2 |
+| Search | 9 | 9 | 9 |
+| Tests | 9 | 9 | 6 |
+| Medical facts | 7 | 0 | 0 |
+| Language | 6 | 6 | 6 |
+| **All** | **121** | **103** | **96** |
+
+The reason for each of the other seven is in `checks/replay/undo.json` (`missed`).
 
 ## What they do not stop
 
