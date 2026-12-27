@@ -619,6 +619,9 @@
  "R01AD58": ["Allestin 125 mikrog + 50 mikrog / annos", "Azeflone 125 mikrog + 50 mikrog / annos", "Azelastine/Fluticasone Advanz Pharma 125 mikrog + 50 mikrog / annos", "Azelastine/Fluticasone Newbury 125 mikrog + 50 mikrog / annos", "Azelastine/Fluticasone Sandoz 125 mikrog + 50 mikrog / annos", "Duonasa 125 mikrog + 50 mikrog / annos", "Dymista 125 mikrog + 50 mikrog / annos", "Flutista 125 mikrog + 50 mikrog /painallus"],
  "R01AD59": ["Ryaltris 25 mikrogrammaa / annos + 600 mikrogrammaa / annos"]
 },
+"adrenaline-carry": {
+ "C01CA24": ["Epipen 300 mikrog", "Epipen Jr. 150 mikrog", "EURneffy 2 mg", "Jext 150 mikrog", "Jext 300 mikrog"]
+},
 "asthma-copd": {
  "D11AH05": ["Dupixent 200 mg", "Dupixent 300 mg"],
  "R03AC02": ["Airomir 0.1 mg/annos", "Airomir Autohaler 0.1 mg/annos", "Buventol Easyhaler 100 mikrog/annos", "Buventol Easyhaler 200 mikrog/annos", "Ventoline 1 mg/ml", "Ventoline 2 mg/ml", "Ventoline 5 mg/ml", "Ventoline Diskus 200 mikrog/annos", "Ventoline Evohaler 0.1 mg/annos"],
