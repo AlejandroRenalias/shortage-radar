@@ -1420,7 +1420,7 @@ test('the shortage list has the warning about belly pain above the packages for 
 test('the shortage list answers an emergency with 112, and stomach pain with a line above the usual answer', async () => {
   const words = {v:2, not_names:[], medicines:[['M02AA13', 'ibuprofeeni', 'Ibuprofen', '', 0, 1, 1]], groups:[{id:'other', fi:'Muut', en:'Other medicines', fi_words:['muu'], en_words:['other'], rows:[0]}]};
   for (const [q, lang, start] of [['chest pain', 'en', 'Call 112 now'], ['heart atack', 'en', 'Call 112 now'], ['rintakipu', 'fi', 'Soita heti 112'], ['aivohalvaus&impact=no_alternative', 'fi', 'Soita heti 112'],
-    ['overdose', 'en', 'Unconscious, trouble breathing or a seizure? Call 112 now.'], ['myrkytys', 'fi', 'Tajuttomuus, hengitysvaikeus tai kouristelu? Soita heti 112.']]) {
+    ['suicide', 'en', 'Are you thinking about suicide'], ['overdose', 'en', 'Unconscious, trouble breathing or a seizure? Call 112 now.'], ['myrkytys', 'fi', 'Tajuttomuus, hengitysvaikeus tai kouristelu? Soita heti 112.']]) {
     const page = await listPage(`?q=${q}`, {words, lang});
     assert.ok(page.get('urgent').innerHTML.startsWith(`<p class="care-note"><b>${start}`), q);
     assert.equal(page.root.dataset.urgent, 'true', q);
@@ -1437,9 +1437,9 @@ test('the shortage list answers an emergency with 112, and stomach pain with a l
 test('the shortage list has 112 above the medicines for asthma and COPD when the text says shortness of breath', async () => {
   const words = {v:2, not_names:[], names:{}, medicines:[['M02AA13', 'ibuprofeeni', 'Ibuprofen', '', 0, 1, 1]], groups:[{id:'asthma-copd', fi:'Astmalääkkeet', en:'Asthma medicines', fi_words:['astma'], en_words:['asthma'], rows:[0]}]};
   const page = await listPage('?q=shortness of breath', {words});
-  assert.match(page.get('urgent').innerHTML, /^<p class="care-note"><b>Sudden or severe shortness of breath\? Call 112 now\./); assert.match(page.get('urgent-note').textContent, /only medicines for asthma and COPD/);
+  assert.match(page.get('urgent').innerHTML, /^<p class="care-note"><b>Sudden or severe shortness of breath\? Call 112 now\./); assert.match(page.get('urgent-note').innerHTML, /only medicines for asthma and COPD/);
   // The same with a typing mistake.
-  const typo = await listPage('?q=shortnes of breath', {words}); assert.match(typo.list, /Buranagel/); assert.match(typo.get('urgent-note').textContent, /asthma and COPD/);
+  const typo = await listPage('?q=shortnes of breath', {words}); assert.match(typo.list, /Buranagel/); assert.match(typo.get('urgent-note').innerHTML, /asthma and COPD/);
   assert.match(page.list, /Buranagel/); assert.equal(page.root.dataset.urgent, undefined);
   assert.equal((await listPage('?q=asthma', {words})).get('urgent').innerHTML, '');
 });
@@ -1449,7 +1449,7 @@ test('the shortage list has 112 above the adrenaline pens when the text says a s
   for (const q of ['anaphylaxis', 'anaphilaxis']) {
     const page = await listPage(`?q=${q}`, {words});
     assert.match(page.get('urgent').innerHTML, /^<p class="care-note"><b>Severe allergic reaction\? Call 112 now\.<\/b> If the person has an adrenaline pen/);
-    assert.match(page.get('urgent-note').textContent, /only adrenaline pens/); assert.match(page.list, /Buranagel/); assert.equal(page.root.dataset.urgent, undefined);
+    assert.match(page.get('urgent-note').innerHTML, /only adrenaline pens/); assert.match(page.list, /Buranagel/); assert.equal(page.root.dataset.urgent, undefined);
   }
 });
 
