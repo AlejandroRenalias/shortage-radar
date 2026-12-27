@@ -8,6 +8,8 @@ const WORD_ENDINGS = ['t', 'n', 'a', 'ta', 'ja', 'ia', 'in', 'an', 'en', 'on', '
 const WORD_LAAKE = /laak(?:ity(?:s|sta|kse(?:n|en|t|ssa|sta|lla|lta|lle|na|ksi)?|ksi(?:a|en|in|ssa|sta|lla|lta|lle))|ehoi(?:to(?:a|on|ja|jen|ihin|na|ina)?|do(?:n|t|i?(?:ssa|sta|lla|lta|lle|ksi)))|k?e|k?een|etta|keeseen|keessa|keesta|keella|keelta|keelle|keena|keeksi|et|k?eet?|k?eiden|keitten|k?eita|keisiin|keissa|keista|keilla|keilta|keille|keina|keiksi)(?:ni|si|nsa|mme|nne|en|an)?$/;
 const WORD_TAIL = / ?(?:laake|tabletti|tabletit|pilleri|pillerit|medicines?|medications?|meds|drugs?|tablets?|pills?)$/;
 const WORD_HEAD = /^(?:laak(?:e|keet|keita|etta)|(?:medicines?|medications?|meds|drugs?|tablets?|pills?|something) for) /;
+// "Antibiotics for a sinus infection", with the words for an infection that has a group of antibiotics: not "antibiotics for eczema", whose group has other medicines.
+const WORD_ANTIBIOTIC = /^antibiotics? for (?:an? )?/;
 const wordCache = new WeakMap();
 // `names` says which products of a medicine count ([only these, not these, package numbers that wait for a check]). A file without it, or with a part that cannot be read, would show medicines
 // that are not approved for the illness, so it is not used.
@@ -37,6 +39,7 @@ function wordGroups(text, doc) {
   for (const k of words) if (own.has(k) || other.has(k)) return own.get(k) || other.get(k);
   for (const k of words) if (k.endsWith('s') && en.has(k.slice(0, -1))) return en.get(k.slice(0, -1));
   for (const k of words) for (const ending of WORD_ENDINGS) { const stem = k.slice(0, -ending.length); if (k.endsWith(ending) && stem.length > 3 && fi.has(stem)) return fi.get(stem); }
+  if (WORD_ANTIBIOTIC.test(typed)) return (en.get(typed.replace(WORD_ANTIBIOTIC, '')) || []).filter(g => WORD_ANTIBIOTIC.test(wordKey(g.en)));
   return alarmGroups(doc, urgentOf(text));
 }
 // The groups for "Did you mean": most of a word is typed, or the whole word with one typing mistake after its first letter. A wider guess would answer another word:

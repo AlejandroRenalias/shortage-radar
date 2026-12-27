@@ -560,6 +560,8 @@
  "M05BX06": ["EVENITY 105 mg"]
 },
 "sleep": {
+ "N05BA01": ["Diapam 10 mg", "Diapam 2 mg", "Diapam 2 mg/ml", "Diapam 5 mg", "Medipam 10 mg", "Medipam 5 mg"],
+ "N05BA04": ["Opamox 15 mg", "Opamox 30 mg", "Oxamin 15 mg"],
  "N05CD05": ["Halcion 0.25 mg"],
  "N05CD07": ["Tenox 10 mg", "Tenox 20 mg"],
  "N05CD08": ["Dormicum 15 mg", "Dormicum 7.5 mg"],
@@ -579,6 +581,8 @@
  "N05BA12": ["Alprazolam Grindeks 0.5 mg", "Alprazolam Grindeks 1 mg", "Alprazolam Krka 0.5 mg", "Alprazolam Krka 1 mg", "Alprazolam Krka 2 mg", "Alprox 0.25 mg", "Alprox 0.5 mg", "Alprox 1 mg", "Xanor 0.25 mg", "Xanor 0.5 mg", "Xanor 1 mg", "Xanor 2 mg", "Xanor Depot 0.5 mg", "Xanor Depot 1 mg", "Xanor Depot 2 mg"],
  "N05BB01": ["Atarax 2 mg/ml", "Atarax 25 mg", "Hydroxyzine Orifarm 25 mg"],
  "N05BE01": ["Anksilon 10 mg", "Anksilon 5 mg", "Buspiron ratiopharm 10 mg", "Buspiron ratiopharm 5 mg"],
+ "N05CD07": ["Tenox 10 mg", "Tenox 20 mg"],
+ "N06AA04": ["Anafranil 10 mg", "Anafranil 25 mg", "Anafranil Retard 75 mg"],
  "N06AB04": ["Citalopram Orion 10 mg", "Citalopram Orion 20 mg", "Citalopram Orion 40 mg", "Citalopram Vitabalans 20 mg", "Sepram 10 mg", "Sepram 20 mg", "Sepram 30 mg", "Sepram 40 mg"],
  "N06AB05": ["Optipar 20 mg", "Optipar 40 mg", "Paroxetin Orion 20 mg", "Seroxat 20 mg"],
  "N06AB06": ["Sertralin Hexal 100 mg", "Sertralin Hexal 50 mg", "Sertralin Orion 100 mg", "Sertralin Orion 50 mg", "Sertralin ratiopharm 100 mg", "Sertralin ratiopharm 50 mg", "Sertraline Accord 100 mg", "Sertraline Accord 50 mg", "Zoloft 50 mg"],
@@ -692,6 +696,7 @@
  "N06DX05": ["Kisunla 350 mg"]
 },
 "ms-disease": {
+ "L01DB07": ["Mitoxantron Ebewe 2 mg/ml"],
  "L03AB07": ["AVONEX 30 mikrog / 0.5 ml", "Rebif 22 mikrog", "Rebif 22 mikrog/0.5 ml", "Rebif 44 mikrog", "Rebif 44 mikrog/0.5 ml"],
  "L03AB08": ["Betaferon 250 mikrog/ml"],
  "L03AB13": ["Plegridy 125 mikrog", "Plegridy Aloituspakkaus 63 mikrog + 94 mikrog"],
@@ -974,6 +979,7 @@
  "J01DD52": ["Zavicefta 2 g / 0.5 g"],
  "J01DE01": ["Cefepim MIP Pharma 1 g", "Cefepim MIP Pharma 2 g"],
  "J01DE51": ["EXBLIFEP 2 g / 0.5 g"],
+ "J01DF01": ["Azactam"],
  "J01DF51": ["Emblaveo 1.5 g / 0.5 g"],
  "J01DH02": ["Meropenem B. Braun 1 g", "Meropenem B. Braun 500 mg", "Meropenem Kalceks 1 g", "Meropenem Kalceks 500 mg", "Meropenem Medical Valley 1 g", "Meropenem Qilu 1 g", "Meropenem Qilu 500 mg", "Meropenem Stada 1 g", "Meropenem Stada 500 mg", "Meropenem SUN 1 g", "Meropenem SUN 500 mg"],
  "J01DH03": ["Ertapenem Qilu 1 g", "Ertapenem SUN 1 g", "Invanz 1 g"],
@@ -982,6 +988,7 @@
  "J01DH56": ["Recarbrio 500 mg / 500 mg / 250 mg"],
  "J01DI01": ["Zevtera 500 mg"],
  "J01DI02": ["Zinforo 600 mg"],
+ "J01DI04": ["Fetcroja 1 g"],
  "J01DI54": ["Zerbaxa 1 g / 0.5 g"],
  "J01EE01": ["Cotrim 80 mg / 400 mg", "Cotrim Forte 160 mg / 800 mg"],
  "J01FA01": ["Abboticin 1 g"],
@@ -1117,6 +1124,7 @@
  "A07DA02": ["Dropizol 10 mg/ml"],
  "A07DA03": ["Imocur 2 mg", "Imodium 2 mg", "Lopacut 2 mg", "Loperamide Grindeks 2 mg", "Lopex 2 mg", "Loritax 2 mg"],
  "A07DA53": ["Imodium Plus 2 mg / 125 mg"],
+ "A07FA": ["Mutaflor 100000000 CFU/ml"],
  "A07FA02": ["Precosa 250 mg"],
  "A07XA04": ["Hidrasec 100 mg"]
 },
@@ -1128,6 +1136,7 @@
  "A04AA55": ["Akynzeo 300 mg / 0.5 mg"],
  "A04AD01": ["Scopoderm 1 mg / 72 tuntia"],
  "A04AD12": ["Aprepitant STADA 125 mg", "Aprepitant STADA 125 mg + 80 mg", "Aprepitant STADA 80 mg", "Fosaprepitant Accord 150 mg", "Ivemend 150 mg"],
+ "N05AB03": ["Peratsin 2 mg", "Peratsin 4 mg", "Peratsin 8 mg"],
  "N05AB04": [],
  "N05AD08": ["Dehydrobenzperidol 2.5 mg/ml", "Droperidol Sintetica 0.5 mg/ml"],
  "R06AA59": ["Bonjesta 20 mg / 20 mg", "Xonvea 10 mg / 10 mg"],
@@ -1144,7 +1153,9 @@
  "A07EC01": ["Salazopyrin 500 mg", "Salazopyrin EN 500 mg"],
  "A07EC02": ["Asacol 1 g", "Asacol 1600 mg", "Asacol 400 mg", "Asacol 500 mg", "Asacol 800 mg", "Mesalazin Orion 1 g", "Mesalazin Orion 1000 mg", "Mesalazin Orion 500 mg", "Pentasa 1 g", "Pentasa 1 g / 100 ml", "Pentasa 2 g", "Pentasa 4 g", "Pentasa 500 mg", "Salofalk 1 g", "Salofalk 1 g/painallus", "Salofalk 1500 mg", "Salofalk 3000 mg"],
  "A07EC03": ["Dipentum 250 mg"],
+ "A07FA": ["Mutaflor 2.5-25x10exp 9 CFU"],
  "H02AB06": ["Prednisolon 20 mg", "Prednisolon 40 mg", "Prednisolon 5 mg"],
+ "L01BB02": ["Mercaptopurin Orion 50 mg"],
  "L04AB02": ["Flixabi 100 mg", "Remicade 100 mg", "Remsima 100 mg", "Remsima 120 mg", "Remsima 40 mg/ml", "Zessly 100 mg"],
  "L04AB04": ["AMGEVITA 20 mg", "AMGEVITA 40 mg", "AMGEVITA 80 mg", "Hukyndra 40 mg", "Hukyndra 80 mg", "Hulio 40 mg", "Hyrimoz 20 mg", "Hyrimoz 40 mg", "Hyrimoz 80 mg", "Idacio 40 mg", "Imraldi 40 mg", "Yuflyma 40 mg", "Yuflyma 80 mg"],
  "L04AB06": ["Gobivaz 100 mg", "Gobivaz 50 mg", "Simponi 100 mg", "Simponi 45 mg / 0.45 ml", "Simponi 50 mg"],
@@ -1217,6 +1228,7 @@
  "N06AX21": ["Duloxetin Stada 20 mg", "Duloxetin Stada 40 mg", "Duloxetine Accordpharma 40 mg", "Loxentia 20 mg", "Loxentia 40 mg"]
 },
 "prostate": {
+ "C02CA01": ["Pratsiol 1 mg", "Pratsiol 2 mg"],
  "G04BE08": ["Cialis 5 mg", "Tadalafil Accord 5 mg", "Tadalafil Krka 5 mg", "Tadalafil Mylan 5 mg", "Tadalafil Orion 5 mg", "Tadalafil Ratiopharm 5 mg", "Tadalafil Sandoz 5 mg", "Tadalafil STADA Nordic 5 mg"],
  "G04CA01": ["Alfuzosin Hydrochlorid Ratiopharm 10 mg", "Alfuzosin Hydrochloride Orion 10 mg", "Xatral Cr 10 mg"],
  "G04CA02": ["Expros 0.4 mg", "Omnic Ocas 0.4 mg", "Promictan 0.4 mg", "Tamictor 0.4 mg", "Tamsulogen 0.4 mg", "Tamsulosiinihydrokloridi Orion 0.4 mg", "Tamsulosin hydrochloride Viatris 0.4 mg", "Tamsumin 0.4 mg"],
@@ -1272,6 +1284,7 @@
  "D07AC13": ["Demoson 1 mg/g", "Elocon 0.1 %", "Ovixan 1 mg/g"],
  "D07AD01": ["Clobex 500 mikrog/g", "Dermovat 0.5 mg/g", "Dermovat Scalp 0.5 mg/ml"],
  "D07XC01": ["Diprosalic 0.5 mg/g + 20 mg/g", "Diprosalic 0.5 mg/g + 30 mg/g"],
+ "H02AB01": ["Celeston Chronodose (3+3) mg/ml"],
  "H02AB04": ["Depo-Medrol 40 mg/ml"],
  "L04AA32": ["Apremilast Accord 30 mg", "Apremilast Avansor 30 mg", "Apremilast Hexal 30 mg", "Apremilast Krka 10 mg + 20 mg + 30 mg", "Apremilast Krka 30 mg", "Apremilast ratiopharm 30 mg", "Apremilast STADA 10 mg + 20 mg + 30 mg", "Apremilast STADA 30 mg", "Otezla 30 mg"],
  "L04AB01": ["Benepali 25 mg", "Benepali 50 mg", "Enbrel 10 mg", "Enbrel 25 mg", "Enbrel 50 mg", "Erelzi 50 mg", "Nepexto 50 mg"],
@@ -1309,6 +1322,7 @@
  "J01AA07": ["Oricyclin 500 mg"]
 },
 "glaucoma": {
+ "B05BC01": ["Mannitol Baxter Viaflo 150 mg/ml", "Mannitol Braun 150 mg/ml"],
  "C07AA05": ["Ranoprin 40 mg", "Ranoprin 80 mg"],
  "S01EA05": ["Alphagan 0.2 % (2 mg/ml)"],
  "S01EB01": ["Isopto Carpine 20 mg/ml", "Isopto Carpine 40 mg/ml"],
@@ -1392,6 +1406,7 @@
  "A10BX16": ["Mounjaro KwikPen 10 mg/annos", "Mounjaro KwikPen 12.5 mg/annos", "Mounjaro KwikPen 15 mg/annos", "Mounjaro KwikPen 2.5 mg/annos", "Mounjaro KwikPen 5 mg/annos", "Mounjaro KwikPen 7.5 mg/annos"]
 },
 "transplant": {
+ "H02AB04": ["Solomet 16 mg", "Solomet 4 mg", "Solu-Medrol 1 g", "Solu-Medrol 125 mg", "Solu-Medrol 40 mg", "Solu-Medrol 500 mg"],
  "J05AX10": ["LIVTENCITY 200 mg"],
  "J05AX18": ["PREVYMIS 120 mg", "PREVYMIS 240 mg", "PREVYMIS 480 mg"],
  "L04AA04": ["Thymoglobuline 5 mg/ml"],
@@ -1443,6 +1458,7 @@
  "N02BG10": ["Sativex"]
 },
 "night-urination": {
+ "G04BD04": ["Oxybutynin Viatris 5 mg"],
  "H01BA02": ["Desmopressin ratiopharm 120 mikrog", "Desmopressin ratiopharm 240 mikrog", "Desmopressin ratiopharm 60 mikrog", "Desmopressin Sandoz 120 mikrog", "Desmopressin Sandoz 60 mikrog", "Desmopressin STADA 120 mikrog", "Desmopressin STADA 240 mikrog", "Desmopressin STADA 60 mikrog", "Desmopressin Zentiva 120 mikrog", "Desmopressin Zentiva 240 mikrog", "Desmopressin Zentiva 60 mikrog", "Minirin 120 mikrog", "Minirin 240 mikrog", "Minirin 60 mikrog", "Nocdurna 25 mikrog", "Nocdurna 50 mikrog"],
  "N06AA09": ["Amitriptylin Abcur 10 mg", "Amitriptylin Abcur 25 mg", "Amitriptylin Abcur 50 mg", "Triptyl 10 mg", "Triptyl 25 mg", "Triptyl 50 mg"]
 },
@@ -1465,6 +1481,7 @@
  "H01CA02": ["Synarela 200 mikrog/annos"],
  "H01CC01": ["Fyremadel 0.25 mg / 0.5 ml", "Ganirelix Gedeon Richter 0.25 mg / 0.5 ml", "Ganirelix Orifarm 0.25 mg / 0.5 ml"],
  "H01CC02": ["Cetrotide 0.25 mg"],
+ "L02AE03": ["Zoladex 3.6 mg"],
  "L02AE04": ["Gonapeptyl 0.1 mg/ml"]
 },
 "fever": {
