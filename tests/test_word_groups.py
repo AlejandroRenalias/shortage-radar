@@ -646,6 +646,14 @@ def test_a_word_for_eye_drops_a_nasal_spray_a_gel_or_a_patch_gives_only_those_fo
 
 
 @built
+def test_every_pain_patch_is_found_or_waits_for_a_check():
+    """The build warns of a product that waits, but not of one that the group leaves out."""
+    group = next(g for g in GROUPS if g['id'] == 'pain-patch')
+    patches = {(code, word_groups.product(p)) for code, page in built_pages().items() if code.startswith(('M02A', 'N01BX', 'N02A')) for p in word_groups.strengths_of(page) if 'laastari' in p['form']}
+    assert patches and [x for x in sorted(patches) if not word_groups.belongs(x[0], group) or word_groups.of_product(x[1], word_groups.left_out(x[0], group, OWN_USE)) or x[0] in group.get('only', {})] == []
+
+
+@built
 def test_every_group_has_medicines_and_every_code_is_used():
     pages = {code for path in (SITE / 'a').glob('*.json') for code in json.loads(path.read_text(encoding='utf-8'))['pages']}
     assert {g['id'] for g in read('words.json')['groups']} == {g['id'] for g in GROUPS}
