@@ -186,6 +186,10 @@ test('a name with an extra word or a missing space gets "Did you mean", never "w
   // A strength that the name does not have is never offered, and a text that starts with no name of the register is still not found.
   assert.ok(!labels('burana800').some(x => x.includes('800')));
   for (const q of ['orion tabletti', 'xyzzy foo', 'abc 12']) assert.deepEqual(ask(q).map(i => i.state), ['notfound'], q);
+  // "For" begins the Finnish name of formoterol, but a short word stands only for itself.
+  idx.names.push('Formoterol Easyhaler|12 mikrog/annos');
+  for (const q of ['medicine for snoring', 'for cancer', 'tablets for hiccups']) assert.deepEqual(ask(q).map(i => i.state), ['notfound'], q);
+  assert.deepEqual(labels('lasten formoteroli'), ['Lasten Barn Multi-Tabs', 'Formoterol Easyhaler']);
   // The everyday name of levothyroxine finds it.
   assert.deepEqual(ask('tyroksiini').map(i => i.e.name), ['Levothyroxine sodium']);
 });

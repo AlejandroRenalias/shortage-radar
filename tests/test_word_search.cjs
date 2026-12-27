@@ -490,7 +490,7 @@ test('"eye drops" gives eye medicines only, and "nasal spray" nose medicines onl
     assert.deepEqual([...codes].filter(c => !code.test(c)), [], `${lang} "${text}"`);
   }
   // The same for a word that is almost finished.
-  for (const [text, ids] of [['silmätip', ['allergy-eyes', 'glaucoma', 'eye-infection', 'dry-eyes']], ['eye drop', ['allergy-eyes', 'glaucoma', 'eye-infection', 'dry-eyes']], ['nenäsuih', ['allergy-nose', 'nose-spray']], ['nasal spra', ['allergy-nose', 'nose-spray']]]) assert.deepEqual(near(text, built).sort(), [...ids].sort(), text);
+  for (const [text, ids] of [['silmätip', ['allergy-eyes', 'glaucoma-drops', 'eye-infection', 'dry-eyes']], ['eye drop', ['allergy-eyes', 'glaucoma-drops', 'eye-infection', 'dry-eyes']], ['nenäsuih', ['allergy-nose', 'nose-spray']], ['nasal spra', ['allergy-nose', 'nose-spray']]]) assert.deepEqual(near(text, built).sort(), [...ids].sort(), text);
   // The allergy medicines still have the tablets, the eye drops and the nasal sprays.
   for (const code of ['R06AE07', 'S01GX08', 'R01AD09']) assert.ok(medicinesOf('fi', 'allergia', built).has(code) && medicinesOf('en', 'allergy', built).has(code), code);
 });
@@ -586,7 +586,7 @@ test('a word for gout or osteoarthritis finds the products whose text names it, 
 test('the built file answers these words with the right groups', {skip: NOT_BUILT}, () => {
   const built = JSON.parse(read('words.json'));
   for (const [lang, text, ids] of [['fi', 'kilpirauhasen vajaatoiminta', ['underactive-thyroid']], ['fi', 'kilpirauhasen liikatoiminta', ['overactive-thyroid']], ['en', 'thyroid', ['thyroid']], ['fi', 'matala verensokeri', ['low-blood-sugar']],
-    ['en', 'high blood sugar', ['high-blood-sugar']], ['fi', 'angiina', ['antibiotic']], ['fi', 'paine', ['blood-pressure', 'glaucoma']], ['fi', 'biologinen lääke', ['biological']], ['fi', 'influenssarokote', ['flu-vaccine']],
+    ['en', 'high blood sugar', ['high-blood-sugar']], ['fi', 'angiina', ['throat-infection']], ['fi', 'paine', ['blood-pressure', 'glaucoma']], ['fi', 'biologinen lääke', ['biological']], ['fi', 'influenssarokote', ['flu-vaccine']],
     ['fi', 'rokote', ['vaccine']], ['fi', 'rautatabletti', ['iron']], ['en', 'afib', ['arrhythmia', 'atrial-fibrillation']], ['fi', 'beetasalpaajat', ['beta-blocker']], ['fi', 'kortisonivoide', ['steroid-cream']],
     ['fi', 'kova vatsa', ['constipation']], ['fi', 'kovaan vatsaan', ['constipation']], ['fi', 'oksennustauti', ['nausea']], ['fi', 'oksennustaudin', ['nausea']], ['en', 'nail infection', ['fungus']], ['fi', 'verenpainelääkehoito', ['blood-pressure']],
     ['en', 'headache', ['headache', 'migraine']], ['fi', 'päänsärky', ['headache', 'migraine']], ['en', 'toothache', ['toothache']], ['fi', 'hammassärkyyn', ['toothache']], ['en', 'period pains', ['period-pain']], ['fi', 'kuukautiskipuihin', ['period-pain']],
@@ -594,7 +594,18 @@ test('the built file answers these words with the right groups', {skip: NOT_BUIL
     ['en', 'lower back pain', ['back-pain']], ['fi', 'selkäkipuun', ['back-pain']], ['fi', 'selkäsärky', ['back-pain']], ['fi', 'selkäkipulääke', ['back-pain']], ['fi', 'noidannuoli', ['back-pain']], ['en', 'sore muscles', ['muscle-pain']], ['fi', 'lihassärkyyn', ['muscle-pain']], ['fi', 'lihaskivut', ['muscle-pain']],
     ['en', 'joint pain', ['joint-pain', 'joints', 'rheumatism']], ['fi', 'nivelkipuun', ['joint-pain', 'joints', 'rheumatism']], ['en', 'pain patch', ['pain-patch']], ['en', 'pain patches', ['pain-patch']], ['fi', 'kipulaastarit', ['pain-patch']], ['fi', 'kipulaastaria', ['pain-patch']], ['fi', 'särkylaastari', ['pain-patch']],
     ['fi', 'noidannuolta', ['back-pain']], ['en', 'pain in my back', ['back-pain']], ['fi', 'lihaskivuista', ['muscle-pain']], ['en', 'muscular pain', ['muscle-pain']], ['en', 'joint aches', ['joint-pain', 'joints', 'rheumatism']], ['fi', 'nivelkivusta', ['joint-pain', 'joints', 'rheumatism']],
-    ['fi', 'kipulaastareihin', ['pain-patch']], ['en', 'pain relief patches', ['pain-patch']], ['en', 'strong pain patch', ['pain-patch']]])
+    ['fi', 'kipulaastareihin', ['pain-patch']], ['en', 'pain relief patches', ['pain-patch']], ['en', 'strong pain patch', ['pain-patch']],
+    ['en', 'neck pain', ['neck-pain']], ['fi', 'niskakipuun', ['neck-pain']], ['fi', 'niska-hartiakipu', ['neck-pain']], ['en', 'shoulder pain', ['shoulder-pain']], ['fi', 'olkapääkipu', ['shoulder-pain']], ['fi', 'hartiasärky', ['shoulder-pain']],
+    ['en', 'sciatica', ['nerve-pain', 'sciatica']], ['fi', 'iskias', ['nerve-pain', 'sciatica']], ['en', 'pneumonia', ['pneumonia']], ['fi', 'keuhkokuumeeseen', ['pneumonia']], ['en', 'sinus infection', ['sinus-infection']], ['fi', 'poskiontelotulehdus', ['sinus-infection']],
+    ['en', 'ear infection', ['ear', 'ear-infection']], ['fi', 'korvatulehdus', ['ear', 'ear-infection']], ['fi', 'välikorvatulehdus', ['ear-infection']], ['fi', 'korvatipat', ['ear']], ['fi', 'nielutulehdus', ['sore-throat', 'throat-infection']], ['en', 'strep throat', ['throat-infection']],
+    ['fi', 'borrelioosi', ['lyme-disease']], ['en', 'lyme disease', ['lyme-disease']], ['en', 'antibiotics', ['antibiotic']], ['fi', 'bakteeritulehdus', ['antibiotic']], ['fi', 'märkärupi', ['impetigo']], ['en', 'impetigo', ['impetigo']], ['fi', 'antibioottivoide', ['antibiotic-cream']],
+    ['en', 'fluid retention', ['fluid-retention']], ['fi', 'nesteturvotus', ['fluid-retention']], ['en', 'water pills', ['diuretic']], ['en', 'glaucoma', ['glaucoma']], ['fi', 'silmänpainetipat', ['glaucoma-drops']],
+    ['fi', 'välikorvantulehdus', ['ear-infection']], ['en', 'otitis media', ['ear-infection']], ['en', 'middle ear infection', ['ear-infection']], ['en', 'neck and shoulder pain', ['neck-pain']], ['fi', 'niska- ja hartiakipu', ['neck-pain']], ['fi', 'tonsilliitti', ['throat-infection']],
+    ['fi', 'kurkkutulehdus', ['sore-throat', 'throat-infection']], ['fi', 'märkäruven', ['impetigo']], ['en', 'lung infection', ['pneumonia']], ['en', 'glaucoma drops', ['glaucoma-drops']], ['en', 'eye drops for glaucoma', ['glaucoma-drops']],
+    ['en', 'antibiotics for a sinus infection', ['sinus-infection']], ['en', 'antibiotics for sinus infection', ['sinus-infection']], ['en', 'antibiotic for pneumonia', ['pneumonia']], ['en', 'antibiotics for an ear infection', ['ear-infection']], ['en', 'antibiotics for ear infection', ['ear-infection']],
+    ['en', 'antibiotics for strep throat', ['throat-infection']], ['en', 'antibiotic for lyme disease', ['lyme-disease']], ['en', 'antibiotics for eczema', []], ['en', 'antibiotics for cats', []],
+    ['en', 'antibiotics for ear infections', ['ear-infection']], ['en', 'Antibiotics for sinus infections', ['sinus-infection']], ['en', 'antibiotic for impetigo', ['impetigo']], ['en', 'antibiotics for impetigo', ['impetigo']], ['en', 'antibiotics for a uti', ['urinary-infection']],
+    ['en', 'antibiotics for chest pain', []], ['en', 'antibiotics for sepsis', []], ['en', 'walking pneumonia', ['pneumonia']], ['fi', 'glaukoomatipat', ['glaucoma-drops']], ['fi', 'olkapään kipu', ['shoulder-pain']], ['en', 'pain in my neck', ['neck-pain']]])
     assert.deepEqual(foundIn(lang, text, built).sort(), [...ids].sort(), `${lang} ${text}`);
 });
 

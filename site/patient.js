@@ -113,7 +113,8 @@ function suggestionsForText(text, rows, entries) {
   }
   // Does the name, or one of its substances, begin with the word? Up to two letters may be missing at the end of a longer word ("ventolin").
   const begins = word => {
-    const terms = termsFor(fold(word)).filter(term => term.length >= 3);
+    // A short word stands only for itself: "for" begins "formoteroli", and "medicine for snoring" offered the medicines for asthma.
+    const short = fold(word), terms = (short.length < 5 ? [short] : termsFor(short)).filter(term => term.length >= 3);
     return e => [e.name, ...(e.substances || '').split(', '), ...(e.substance_fi || '').split(' ')].map(fold).some(field => terms.some(term =>
       (field.startsWith(term) && field.slice(term.length).match(/^[\p{L}\p{N}]*/u)[0].length <= (term.length >= 5 ? 2 : 0))
       || (field.endsWith('i') && term.startsWith(field.slice(0, -1)) && FI_ENDINGS.includes(term.slice(field.length - 1)))));
