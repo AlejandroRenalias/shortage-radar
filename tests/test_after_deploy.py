@@ -467,11 +467,18 @@ def test_a_static_medicine_page_repairs_itself_or_says_so_in_finnish(sites, brow
     page.context.close()
 
 
-def test_a_blocked_script_of_the_host_starts_no_repair(browser, late):
-    """Cloudflare can add its visit counter to a page. The content policy blocks it, which is an error of a script too."""
+def test_only_the_files_of_the_site_are_repaired(browser, late):
+    """Cloudflare can add its visit counter to a page. The content policy blocks it, which is an error of a script too. A file of the same host outside /assets/ is not one of the site either."""
     page = visit(browser, 'en', late((), 0) + 'index.html')
     page.wait_for_selector('html[data-app-ready="true"]', state='attached')
-    page.evaluate("""() => new Promise(done => { const s = document.createElement('script'); s.src = 'https://static.cloudflareinsights.com/beacon.min.js';
-        s.onerror = () => setTimeout(done, 1500); document.body.append(s); })""")
-    assert page.locator('#repair-note').count() == 0 and not [url for url in files(page) if '?' in url]
+    # A new try is a new element whose address has "?try=". It is counted when it is added, because a blocked file gives no request.
+    tries = page.evaluate("""() => new Promise(done => {
+        const tries = [], add = (tag, address) => new Promise(failed => { const el = document.createElement(tag); if (tag === 'link') el.rel = 'stylesheet';
+            el.onerror = failed; el[tag === 'link' ? 'href' : 'src'] = address; document.body.append(el); });
+        new MutationObserver(all => all.forEach(m => m.addedNodes.forEach(n => { if (/[?]try=/.test(n.src || n.href || '')) tries.push(n.src || n.href); }))).observe(document, {childList: true, subtree: true});
+        const all = ['https://static.cloudflareinsights.com/beacon.min', '/cdn-cgi/scripts/beacon.min'].flatMap(a => [add('script', a + '.js'), add('link', a + '.css')]);
+        Promise.all(all).then(() => setTimeout(() => done(tries), 1500));
+    })""")
+    assert tries == [] and not page.evaluate("'repair' in document.documentElement.dataset")
+    assert page.locator('#repair-note').count() == 0
     page.context.close()

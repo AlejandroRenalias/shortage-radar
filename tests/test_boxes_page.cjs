@@ -24,11 +24,11 @@ const names = {...meta, names: ['Concerta|18 mg|36 mg', 'Tuzulby|20 mg', 'Estrad
 const FILES = () => ({'boxes.json': boxes(), 'current.json': {...meta, events, source_metadata: {}}, 'removed.json': {...meta, events: []}, 'names.json': names, 'summary.json': {...meta, short_now: 2, expected_soon: 1, impact: {}}});
 const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(resolve => setImmediate(resolve)); };
 
-async function home({files = {}, saved, follow, search = '', lang = 'en', blocked = false, full = false, later = {}} = {}) {
-  const elements = {}, requests = [], writes = [], timers = [], focused = [], scrolled = [], tops = {}, addresses = [], windowHandlers = {}, map = new Map([['language', lang]]);
+async function home({files = {}, saved, follow, search = '', lang = 'en', blocked = false, full = false, later = {}, touch = false} = {}) {
+  const elements = {}, requests = [], writes = [], timers = [], focused = [], blurred = [], scrolled = [], tops = {}, addresses = [], windowHandlers = {}, map = new Map([['language', lang]]);
   if (saved !== undefined) map.set(KEY, typeof saved === 'string' ? saved : JSON.stringify({v: 1, items: saved}));
   if (follow) map.set(FOLLOW, JSON.stringify(follow));
-  const get = id => elements[id] ||= {id, textContent: '', html: '', get innerHTML() { return this.html; }, set innerHTML(v) { this.html = v; writes.push(id); }, hidden: id !== 'pt-page', value: '', dataset: {}, handlers: {}, addEventListener(type, fn) { (this.handlers[type] ||= []).push(fn); }, setAttribute() {}, scrollIntoView() { scrolled.push(id); }, getBoundingClientRect: () => ({top: tops[id] || 0}), blur() {},
+  const get = id => elements[id] ||= {id, textContent: '', html: '', get innerHTML() { return this.html; }, set innerHTML(v) { this.html = v; writes.push(id); }, hidden: id !== 'pt-page', value: '', dataset: {}, handlers: {}, addEventListener(type, fn) { (this.handlers[type] ||= []).push(fn); }, setAttribute() {}, scrollIntoView() { scrolled.push(id); }, getBoundingClientRect: () => ({top: tops[id] || 0}), blur() { blurred.push(id); },
     focus() { focused.push(id); document.activeElement = this; }, classList: {on: new Set(), toggle(name, on) { if (on) this.on.add(name); else this.on.delete(name); }, add() {}, remove() {}}};
   const document = {title: '', getElementById: get, documentElement: {dataset: {page: 'index'}, classList: {add() {}, remove() {}, toggle() {}}}, querySelector: () => ({}), querySelectorAll: () => [], createElement: () => get('new'), addEventListener() {}};
   const store = {getItem(k) { if (blocked) throw Error('SecurityError'); return map.has(k) ? map.get(k) : null; }, setItem(k, v) { if (blocked || full) throw Error('QuotaExceededError'); map.set(k, String(v)); }, removeItem(k) { map.delete(k); }};
@@ -36,12 +36,12 @@ async function home({files = {}, saved, follow, search = '', lang = 'en', blocke
   const fetch = url => { requests.push(url); const body = () => all[url] ? {ok: true, status: 200, json: () => Promise.resolve(structuredClone(all[url]))} : {ok: false, status: 404, json: () => Promise.reject(Error(url))}; return (later[url] || Promise.resolve()).then(body); };
   // The wait of 3 seconds for boxes.json ends only when a test says so.
   const later3 = (fn, ms) => ms === 3000 ? timers.push(fn) : setTimeout(fn, ms);
-  const env = vm.createContext({Intl, Date, URL, URLSearchParams, innerHeight: 800, setTimeout: later3, clearTimeout, document, fetch, localStorage: store, navigator: {language: lang}, matchMedia: () => ({matches: false}), window: {addEventListener: (type, fn) => (windowHandlers[type] ||= []).push(fn)},
+  const env = vm.createContext({Intl, Date, URL, URLSearchParams, innerHeight: 800, setTimeout: later3, clearTimeout, document, fetch, localStorage: store, navigator: {language: lang}, matchMedia: query => ({matches: touch && query === '(pointer: coarse)'}), window: {addEventListener: (type, fn) => (windowHandlers[type] ||= []).push(fn)},
     location: {search, href: 'https://example.test/' + search}, history: {replaceState: (a, b, url) => addresses.push(String(url))}});
   vm.runInContext(['i18n.js', 'lib.js', 'words.js', 'boxes.js', 'patient.js'].map(read).join('\n'), env);
   await settle();
   const fire = (id, type, event = {}) => { for (const fn of get(id).handlers[type] || []) fn({preventDefault() {}, ...event}); };
-  return {env, get, requests, writes, focused, scrolled, tops, addresses, map, settle, document, fire, async threeSeconds() { timers.splice(0).forEach(fn => fn()); await settle(); }, fireWindow: (type, e) => (windowHandlers[type] || []).forEach(fn => fn(e)),
+  return {env, get, requests, writes, focused, blurred, scrolled, tops, addresses, map, settle, document, fire, async threeSeconds() { timers.splice(0).forEach(fn => fn()); await settle(); }, fireWindow: (type, e) => (windowHandlers[type] || []).forEach(fn => fn(e)),
     saved: () => { const text = map.get(KEY); return text === undefined ? undefined : JSON.parse(text).items.map(x => [x.atc, x.name, x.strength].join('|')); },
     // Types a text without pressing Add, as the 350 ms delay of the field does.
     async type(text) { get('q').value = text; env.typed = text; vm.runInContext('readQuery(typed, false)', env); await settle(); return get('pt-results').innerHTML; },
@@ -706,4 +706,12 @@ test('in the built file every listed package for people is found by its name, an
   }
   assert.ok(listedNow.length > 100);
   assert.deepEqual(bad, []);
+});
+
+test('Enter closes the keyboard of a touch screen, and leaves the focus in the field with a real keyboard', async () => {
+  for (const [touch, blurred] of [[true, ['q']], [false, []]]) {
+    const page = await home({touch});
+    await page.add('zzzz');
+    assert.deepEqual(page.blurred, blurred);
+  }
 });
