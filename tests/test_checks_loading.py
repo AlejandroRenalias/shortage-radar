@@ -1,0 +1,128 @@
+"""The rules of checks/loading.py find a page that is wrong when a file does not arrive as it should, and nothing on a page that says so."""
+import asyncio
+import json
+import os
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'checks'))
+import loading
+
+GOOD = ['Shortages', 'Burana 400 mg', 'Not a stock check.', '768 packages on 26 Dec 2026', 'Earlier: 1,146 packages', 'About']
+
+
+def visit(lines, **more):
+    return {'lines': lines, 'typed': [], 'expected': [], 'errors': [], 'saved': {}, **more}
+
+
+def rules(lines, kind='missing', file='current.json', good=GOOD, **more):
+    return {rule for rule, *_ in loading.judge(visit(good), visit(lines, **more), loading.Fault(kind, file, (404, '', '')))}
+
+
+@pytest.mark.parametrize('lines, rule', [
+    (GOOD, None),
+    ([x.replace('768', '701').replace('26 Dec', '3 Jan') for x in GOOD], None),  # a list of another day
+    (['Shortages', 'The list did not load. Try again.', 'About'], None),
+    (['Listat', 'Lista ei latautunut.', 'Tietoa'], None),
+    (['Shortages', 'About'], 'silent'),
+    ([*GOOD, 'We did not find this name.'], 'false-absence'),
+    ([*GOOD, 'Not on Fimea’s list now.'], 'false-absence'),
+    ([*GOOD, 'Ei ole nyt Fimean listalla.'], 'false-absence'),
+    ([*GOOD, 'Not on Fimea’s list now. We cannot show the rest.'], None),
+    ([*GOOD, 'Ei ole nyt Fimean listalla. Loppua ei voi nyt näyttää.'], None),
+    ([*GOOD, 'Ei ole nyt Fimean listalla. Ei voida päätellä, oliko ilmoitus aikaisemmin.'], 'false-absence'),
+    # The sentence of the safety rules behind a claim does not say that something did not load.
+    ([*GOOD, 'Not on Fimea’s list now. This does not show if the pharmacy has it.'], 'false-absence'),
+    ([*GOOD, 'Ei Fimean listalla nyt. Tämä ei kerro, onko sitä apteekissa.'], 'false-absence'),
+    ([*GOOD, 'Ei Fimean saatavuushäiriölistalla 27.12.2026.'], 'false-absence'),
+    ([*GOOD, '0 packages'], 'false-absence'),
+    ([*GOOD, 'We did not find this name. Earlier lists did not load.'], None),
+    ([*GOOD, 'NaN days'], 'not-a-value'), ([*GOOD, 'undefined'], 'not-a-value'),
+    ([*GOOD, 'Loading the list'], 'still-loading'), ([*GOOD, 'Ladataan listaa'], 'still-loading'),
+])
+def test_what_a_page_says_without_a_file(lines, rule):
+    assert rules(lines) == ({rule} if rule else set())
+
+
+def test_a_claim_that_the_page_also_makes_when_all_is_well_is_not_a_finding():
+    assert not rules([*GOOD, 'No match here.'], good=[*GOOD, 'No match for this name.'])
+
+
+def test_a_message_does_not_excuse_a_claim_when_only_one_file_came():
+    lines = [*GOOD, 'We did not find this number.', 'Name search is not available right now.']
+    assert not rules(lines) and rules(lines, kind='dropped') == {'false-absence'}
+
+
+def test_the_other_rules_of_a_visit():
+    assert rules(GOOD, errors=['x is not defined']) == {'script-error'} and not rules(GOOD, file='assets/a.0123456789.js', errors=['x is not defined'])
+    assert rules(GOOD, expected=['Burana 400'], typed=['']) == {'typed-text'} and not rules(GOOD, expected=['Burana 400'], typed=['Burana 400', ''])
+    assert rules(GOOD[:-1], kind='slow') == {'slow-differs'}
+
+
+@pytest.mark.parametrize('kind, path, applies', [('missing', 'a.json', True), ('missing', 'b.json', False), ('dropped', 'a.json', False), ('dropped', 'p/01.json', True), ('dropped', 'assets/a.js', False)])
+def test_the_files_that_a_fault_is_about(kind, path, applies):
+    assert loading.Fault(kind, 'a.json').applies('http://127.0.0.1/', f'http://127.0.0.1/{path}') is applies
+
+
+def older(now, missing=('Shortages', 'Earlier lists did not load.', *GOOD[1:4], 'About'), saved=None, data=('current.json', 'removed.json')):
+    good = visit(GOOD)
+    return {rule for rule, *_ in loading.judge_older(good, visit(GOOD, saved={'follow': 'new'}), visit(now, saved=saved or {'follow': 'new'}), missing and visit(list(missing)), list(data))}
+
+
+def test_a_file_of_an_older_build():
+    assert not older(GOOD)
+    mixed = [*GOOD[:4], 'Earlier: Aspirin', 'About']
+    assert older(mixed) == {'mixed-builds'} and not older(mixed, data=['current.json'])
+    assert not older(['Shortages', 'Earlier lists did not load.', *GOOD[1:4], 'About'])  # the same as without the file
+    assert older(GOOD, saved={'follow': 'old'}) == {'older-is-saved'} and older(mixed, missing=None, saved={'follow': 'old'}) == {'older-is-saved'}
+
+
+# ---- In a browser: a small page with one data file
+PAGE = '''<!doctype html><html lang="en"><head><title>A page</title></head><body><main><input id="q"><p id="a">Loading</p><p id="b"></p></main><script>
+const show = () => fetch('current.json').then(r => r.json()).then(d => { RIGHT }, () => { WRONG });
+show().finally(() => document.documentElement.dataset.appReady = 'true');
+</script></body></html>'''
+SHOWS = "a.textContent = d.events.length + ' packages'; b.textContent = d.names.join('. ') + '.';"
+
+
+@pytest.mark.parametrize('right, wrong, found', [
+    (SHOWS, "a.textContent = 'The list did not load.'", {}),
+    (SHOWS, "a.textContent = '0 packages'", {'missing': {'false-absence', 'silent'}}),
+    (SHOWS, "a.textContent = ''", {'missing': {'silent'}}),
+    (SHOWS, '', {'missing': {'still-loading', 'silent'}}),
+    (SHOWS + "q.value = '';", "a.textContent = 'The list did not load.'", {'slow': {'typed-text'}}),
+    (SHOWS + "b.textContent += (q.value ? ' You typed.' : '')", "a.textContent = 'The list did not load.'", {'slow': {'slow-differs'}}),
+])
+def test_a_page_in_a_browser(tmp_path, right, wrong, found):
+    if os.environ.get('REQUIRE_BROWSER'):
+        from playwright import async_api
+    else:
+        async_api = pytest.importorskip('playwright.async_api')
+    (tmp_path / 'index.html').write_text(PAGE.replace('RIGHT', right).replace('WRONG', wrong), encoding='utf-8')
+    (tmp_path / 'current.json').write_text(json.dumps({'events': [1, 2, 3], 'names': ['Burana', 'Panadol', 'Aspirin']}), encoding='utf-8')
+
+    async def run():
+        async with async_api.async_playwright() as playwright:
+            browser, server = await playwright.chromium.launch(), loading.check_pages.serve(tmp_path)
+            try:
+                visitor = loading.Browser(browser, f'http://127.0.0.1:{server.server_port}/', datetime(2026, 12, 27, 12, tzinfo=timezone.utc))
+                good, out = await visitor.visit('index.html', 'en', {}), {}
+                assert '3 packages' in good['lines'] and 'current.json' in good['files'] and good['typed'] == [loading.PROBE] == good['expected'] or 'q.value = ' in right
+                for fault in (loading.Fault('missing', 'current.json', (404, 'text/html', 'x')), loading.Fault('slow', 'current.json')):
+                    bad = {rule for rule, *_ in loading.judge(good, await visitor.visit('index.html', 'en', {}, [fault]), fault)}
+                    out |= {fault.kind: bad} if bad else {}
+                return out
+            finally:
+                server.shutdown()
+                await browser.close()
+    assert asyncio.run(run()) == found
+
+
+def test_the_known_faults_need_the_whole_check(monkeypatch):
+    monkeypatch.setattr(sys, 'argv', ['loading.py', '--only', 'my.html', '--add-known'])
+    with pytest.raises(SystemExit, match='leave --only out'):
+        loading.main()
