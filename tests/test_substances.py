@@ -186,11 +186,20 @@ def test_a_heading_names_the_medicine_and_not_a_class():
     assert title(pack(atc_name='rokote', substances=long))[1:3] == ['rokote', 1] and title(pack(atc_name='rokote', substances=long[:2]))[1:3] == ['Measles virus (strain Measles 12345) + Mumps virus (strain Mumps 12345)', 0]
 
 
+def test_a_code_without_a_shared_english_name_has_the_one_of_the_classification():
+    acids = lambda name, atc='N03AG01': made({'000001': pack(atc=atc, atc_name=name, substances=('Sodium valproate',)), '000002': pack(atc=atc, atc_name=name, substances=('Valproic acid',))})[0][atc]
+    assert [(p['fi'], p['en'], p['finnish']) for p in (acids('valproiinihappo'), acids('VALPROIINIHAPPO'))] == [('valproiinihappo', 'Valproic acid', 0)] * 2
+    # A code that the classification gives to another medicine, and one that is not in the file, keep the Finnish name.
+    assert [(p['en'], p['finnish']) for p in (acids('toinen aine'), acids('valproiinihappo', 'X03AA01'))] == [('toinen aine', 1), ('valproiinihappo', 1)]
+    # The name that the packages share comes first.
+    assert made({'000001': pack(atc='N03AG01', atc_name='valproiinihappo', substances=('Sodium valproate',))})[0]['N03AG01']['en'] == 'Sodium valproate'
+
+
 def test_medicines_of_one_code_have_their_own_sections():
     drops = lambda *substances, form='silmätipat, liuos': pack(atc='S01ED51', atc_name='timololi, yhdistelmävalmisteet', substances=substances, form=form, strength='5 mg/ml')
     page = made({'000001': drops('Timolol maleate', 'Latanoprost'), '000002': drops('Dorzolamide', 'Timolol'), '000003': drops('Timolol', 'Dorzolamide hydrochloride'), '000004': drops('Timolol', 'Dorzolamide', form='geeli')})[0]['S01ED51']
     assert [(f['en'], f.get('of')) for f in page['forms']] == [('Eye drops, solution', 'Dorzolamide + Timolol'), ('Gel', None), ('Eye drops, solution', 'Timolol + Latanoprost')]
-    assert numbers(page) == [['000002', '000003'], ['000004'], ['000001']] and page['finnish'] == 1
+    assert numbers(page) == [['000002', '000003'], ['000004'], ['000001']] and (page['en'], page['finnish']) == ('Timolol, combinations', 0)
     # A salt is not another medicine. A Finnish name that has one substance of two gets the names.
     assert not any('of' in f for f in made({'000001': pack(), '000002': pack(substances=('Quetiapine hemifumarate',))})[0]['N05AH04']['forms'])
     of = lambda *packs: [f.get('of') for f in made({f'{i:06}': p for i, p in enumerate(packs)})[0]['N05AH04']['forms']]

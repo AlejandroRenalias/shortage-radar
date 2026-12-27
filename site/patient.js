@@ -113,7 +113,8 @@ function suggestionsForText(text, rows, entries) {
   }
   // Does the name, or one of its substances, begin with the word? Up to two letters may be missing at the end of a longer word ("ventolin").
   const begins = word => {
-    const terms = termsFor(fold(word)).filter(term => term.length >= 3);
+    // A short word stands only for itself: "for" begins "formoteroli", and "medicine for snoring" offered the medicines for asthma.
+    const short = fold(word), terms = (short.length < 5 ? [short] : termsFor(short)).filter(term => term.length >= 3);
     return e => [e.name, ...(e.substances || '').split(', '), ...(e.substance_fi || '').split(' ')].map(fold).some(field => terms.some(term =>
       (field.startsWith(term) && field.slice(term.length).match(/^[\p{L}\p{N}]*/u)[0].length <= (term.length >= 5 ? 2 : 0))
       || (field.endsWith('i') && term.startsWith(field.slice(0, -1)) && FI_ENDINGS.includes(term.slice(field.length - 1)))));
@@ -494,6 +495,8 @@ function drawAnswer() {
     if (pack === undefined) { $('loading').hidden = false; fill(box, ''); $('pt-more-row').hidden = true; return; }
     if (pack) items = [numberRow(vnr, pack)];
   }
+  // A vaccine for cats has "leukemia" in its name. For an illness that the site has no answer for, only a name with a notice stays.
+  if (wordAlone(query, words)) { items = items.filter(item => item.state !== 'registered'); if (!items.length) items = [{state: 'notfound'}]; }
   // "Insuliinisokki" begins like insulin, which must not stand under advice for low blood sugar.
   if (urgent === 'sugar') items = [{state: 'notfound'}];
   // The boxes are waited for: the same names first as cards and then as boxes would move under a finger. A package number has its card at once, but adding it also needs them.
@@ -577,7 +580,8 @@ if (typeof document !== 'undefined' && document.documentElement.dataset && docum
   const input = $('q');
   input.value = queryFromUrl(location.search);
   query = input.value.trim();
-  $('pt-form').addEventListener('submit', e => { e.preventDefault(); clearTimeout(typing); readQuery(input.value, true, true); input.blur(); if (query) showAnswer(); });
+  // On a touch screen the field loses the focus, so that the keyboard closes and the answer can be seen. With a real keyboard the focus stays, or its place on the page would be lost.
+  $('pt-form').addEventListener('submit', e => { e.preventDefault(); clearTimeout(typing); readQuery(input.value, true, true); if (matchMedia('(pointer: coarse)').matches) input.blur(); if (query) showAnswer(); });
   input.addEventListener('input', () => { adding = false; clearTimeout(typing); typing = setTimeout(() => readQuery(input.value, false), 350); });
   $('pt-more').addEventListener('click', () => { shown += SHOWN; render(); });
   // A "Did you mean" name searches for that name.

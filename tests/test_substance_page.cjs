@@ -71,6 +71,9 @@ test('medicines of one code have their names above their forms, and the one that
   // The heading of the page has already said the name in English; the Finnish name of the code can have one substance of two.
   const single = sample({en: 'Hydrocortisone + Dexpanthenol', fi: 'hydrokortisoni', forms: [form('000001', 'Hydrocortisone + Dexpanthenol')]});
   assert.deepEqual(heads(draw(single)), ['2 Gel']); assert.deepEqual(heads(draw(single, {lang: 'fi'})), ['2 Hydrocortisone + Dexpanthenol', '3 Geeli']);
+  // Below another medicine the same name is said again, or its packages would read as those of the medicine above; that is so too when the visitor came from the other one.
+  assert.deepEqual(heads(draw(sample({en: 'Kabiven', forms}))).slice(-2), ['2 Kabiven', '3 Gel']);
+  assert.deepEqual(heads(draw(sample({en: 'Dorzolamide + Timolol', forms}), {vnr: '000003'})), ['2 Kabiven', '3 Gel', '2 Dorzolamide + Timolol', '3 Gel', '3 Gel']);
 });
 
 test('a strength has one square for each package and its count, and opens for the package of the address', () => {

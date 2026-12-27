@@ -89,6 +89,9 @@ def test_the_english_name_is_shared_by_all_packs_or_the_finnish_one_is_used():
     assert register_names({('Hepatitis B virus, surface antigen, rDNA',), ('Air, medicinal',), ()}) == {'Hepatitis B virus', 'Air, medicinal', ''}
     register = {'000001': pack(atc='N04BA02', atc_name='levodopa', substances=['Levodopa', 'Carbidopa']), '000002': pack(atc='N04BA02', atc_name='levodopa', substances=['Levodopa', 'Benserazide'])}
     assert build_map(days([], []), META, register)['atc'] == [['N04BA02', 'levodopa', 'levodopa', 'Benserazide Carbidopa Levodopa']]
+    # A code with a name in data/english-names.json has that one; the substances still help the search.
+    acids = {vnr: pack(atc='N03AG01', atc_name='valproiinihappo', substances=[name]) for vnr, name in (('000001', 'Sodium valproate'), ('000002', 'Valproic acid'))}
+    assert build_map(days([], []), META, acids)['atc'] == [['N03AG01', 'valproiinihappo', 'Valproic acid', 'Sodium Valproic acid valproate']]
 
 
 def site_of(tmp_path, events):

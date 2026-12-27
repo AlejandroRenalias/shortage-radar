@@ -217,10 +217,10 @@ function bxPagesOf(typed, substance) {
   return [...new Set(own.flatMap(atc => [atc, ...bxSisters({atc, name: ''})]))].sort((x, y) => bxSize(y) - bxSize(x));
 }
 // The pages with the typed word inside the name of the substance ("tyroksiini", levotyroksiininatrium), or with another name of it ("nitroglyseriini"), and their sisters. Medicines of several substances
-// are shown only when no single one has the word. A word that is in too many names says little.
+// are shown only when no single one has the word. A comma in an English name says nothing ("Cholera vaccine, inactivated"). A word that is in too many names says little.
 function bxPagesWith(typed) {
   if (typed.length < 5 || /\d/.test(typed)) return [];
-  const terms = termsFor(typed).filter(x => x.length >= 5), mixed = ([, p]) => / ja | \+ |,/.test(p[0] + p[1]), all = Object.entries(bxDoc.pages);
+  const terms = termsFor(typed).filter(x => x.length >= 5), mixed = ([, p]) => / ja | \+ |,/.test(p[0]) || p[1].includes(' + '), all = Object.entries(bxDoc.pages);
   const found = starts => { const pages = all.filter(([, p]) => [p[0], p[1]].map(fold).some(name => terms.some(x => starts ? startsWord(name, x) : name.includes(x)))), single = pages.filter(x => !mixed(x)); return (single.length ? single : pages).map(([atc]) => atc); };
   const inside = typed.length >= 6 ? found(false) : [], pages = inside.length && inside.length <= BX_PAGES ? inside : found(true);
   return pages.length > BX_PAGES ? [] : [...new Set(pages.flatMap(atc => [atc, ...bxSisters({atc, name: ''})]))].sort((x, y) => bxSize(y) - bxSize(x));
