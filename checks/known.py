@@ -14,6 +14,7 @@ import json
 import re
 import subprocess
 import sys
+import zlib
 from collections import Counter
 from pathlib import Path
 from typing import NamedTuple
@@ -86,6 +87,26 @@ def report(findings, checks, forget_fixed=False, add_known=False, file=FILE):
     held = sum(count for key, count in known.items() if key[0] in checks) - sum(gone.values())
     print(f'{", ".join(checks)}: {len(new)} new, {held} known')
     return 1 if new or gone else 0
+
+
+class Unreadable(Exception):
+    """The check cannot read what it should: it would find nothing, for ever. That stops it."""
+
+
+def add_part(parser):
+    parser.add_argument('--part', default='1/1', help='one of some equal parts, which CI runs side by side: 1/3, 2/3, 3/3')
+
+
+def part_of(names, args, steady=False):
+    """The names that belong to `--part`. Every name is in one part, also one that is new. `steady`: a name is in the same part whatever the others are. The pages need that: with
+    one page more than the base has, the two would else be compared on different pages."""
+    if not (m := re.fullmatch(r'([1-9]\d*)/([1-9]\d*)', args.part)) or int(m[1]) > int(m[2]):
+        raise SystemExit(f'--part {args.part}: write 1/3 for the first of three parts')
+    if args.part != '1/1' and (args.add_known or args.forget_fixed):
+        raise SystemExit('The list of known faults needs the whole check: leave --part out.')
+    if steady:
+        return [n for n in names if zlib.crc32(n.encode()) % int(m[2]) == int(m[1]) - 1]
+    return list(names)[int(m[1]) - 1::int(m[2])]
 
 
 def some_of(all_, args, always=()):

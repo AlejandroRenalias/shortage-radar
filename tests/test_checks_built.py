@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -89,10 +90,12 @@ def change_of(rule):
         'every_package_of_the_register_has_its_name': {'current.json': lambda d: current(d).update(name='')},
         'the_files_agree_about_the_market': {f'p/{free[-2:]}.json': market},
         'the_last_package_has_no_other': {'briefing.json': last},
+        'the_last_package_shares_its_substance_with_no_other': {'briefing.json': lambda d: d['leaving']['ahead'].insert(0, {'vnr': '000001', 'exit': d['snapshot_date'], 'last': True, 'atc': 'Z99ZZ99'})},
         'every_number_of_a_package_opens_it': {'p/00.json': lambda d: d['events'].pop()},
         'a_disputed_package_is_never_a_sure_one': {f'p/{free[-2:]}.json': lambda d: None},
         'the_names_and_the_words_lead_to_pages': {'names.json': lambda d: d['codes'].append('Z99ZZ99')},
         'the_other_files_repeat_the_lists': {'critical-feed.json': lambda d: d['items'][0].update(date_published='2026-10-01T00:00:00Z')},
+        'the_address_of_a_script_names_its_content': {'index.html': lambda text: re.sub(r'(src="assets/[a-z]+)\.([0-9a-f]{10})\.js', r'\1.js?v=\2', text, count=1)},
         'every_data_file_is_checked': {'new-file.json': lambda d: d.update(a=1)},
     }[rule], free
 
@@ -104,11 +107,22 @@ def test_each_rule_finds_a_broken_site(rule, tmp_path, as_built, monkeypatch):
     if rule == 'a_disputed_package_is_never_a_sure_one':
         record = ('2020-01-01', '', ('0001', 'A', '1 mg', 'B', '10', '1', '0'))
         monkeypatch.setattr(built_rules, 'register_of', lambda root: {free: [record, (*record[:2], ('0001', 'A', '2 mg', 'B', '10', '1', '0'))]})
+    if rule == 'the_last_package_shares_its_substance_with_no_other':
+        records, names = built_rules.read_register(BUILT)
+        one, other = {number: [('2020-01-01', '', ('', number, '', '', '10', '1', '0'))] for number in ('000001', '000002')}, {'000001': {frozenset(('sodium', 'radarate'))}, '000002': {frozenset(('radarate', 'sodium'))}}
+        monkeypatch.setattr(built_rules, 'read_register', lambda root: ({**records, **one}, {**names, **other}))
     found = built_rules.findings(broken(tmp_path, changes))
     # The site has some of these faults already, so the numbers of a kind that is there are compared too.
     more = [f for f in found if f['rule'] == rule]
     before = [f for f in built_rules.findings(BUILT) if f['rule'] == rule] if any(r == rule for r, _ in as_built) else []
     assert len(more) > len(before)
+
+
+@built
+def test_a_script_that_was_changed_under_its_old_name_is_found(tmp_path):
+    name = re.search(r'src="(assets/lib[^"]+)"', (BUILT / 'site/index.html').read_text(encoding='utf-8'))[1]
+    found = built_rules.the_address_of_a_script_names_its_content(built_rules.Site(broken(tmp_path, {name: lambda text: text + '\n'})))
+    assert [where.partition(': ')[2] for _, _, where in found].count(name) == 1
 
 
 @built
@@ -155,6 +169,44 @@ def test_the_group_of_a_product_is_read_from_its_id():
     assert [built_rules.value(record, tag) for tag in ('Substituutioryhma', 'Kauppanimi', 'Vahvuus', 'Haltija')] == ['0701', 'A B', '', '']
 
 
+def test_the_words_of_a_substance_have_no_order(tmp_path):
+    aine = '<Laakeaine id="RES{}"><VaikuttavaAine><Aine listname="Substance" id="1" value="{}"/></VaikuttavaAine></Laakeaine>'
+    pack = '<Pakkaus Laakevalmiste-ref="REL1"><VNR-numero>{}</VNR-numero><Pakkaus_Laakeaine Laakeaine-ref="RES{}"/></Pakkaus>'
+    (tmp_path / 'data/source').mkdir(parents=True)
+    (tmp_path / 'data/source/register.xml').write_text(pack.format('000001', 1) + pack.format('000002', 2) + '<Laakevalmiste id="REL1"></Laakevalmiste>' + aine.format(1, 'Insulin human') + aine.format(2, 'Human insulin'), encoding='utf-8')
+    names = built_rules.read_register(tmp_path)[1]
+    assert names['000001'] == names['000002'] == {frozenset(('human', 'insulin'))}
+
+
+@pytest.mark.parametrize('script, found', [
+    ('', []),
+    ("print('laake/imigran.html: 012345 register substance: found x, expected y'); raise SystemExit(1)", [('laake/*', '# register substance')]),
+    ("print('laake/imigran.html: 012345 has no Kanta row in the release')", []),
+    ("print('laake/imigran.html: 012345 has no Kanta row in the release'); print('laakkeet.html: link count: found 3, expected 4'); raise SystemExit(1)", [('laakkeet.html', 'link count')]),
+    ("print('laake/imigran.html: cannot verify notices: no file'); raise SystemExit(1)", [('laake/*', 'cannot verify notices: no file')]),
+    ("raise ValueError('no saved release covers 2026-12-26')", [('scripts/', 'the audit of the medicine pages stops: ValueError: no saved release covers #-#-#')]),
+])
+def test_what_the_audit_of_the_medicine_pages_says(tmp_path, script, found):
+    (tmp_path / 'scripts').mkdir()
+    (tmp_path / 'scripts/audit_medicine_pages.py').write_text(script, encoding='utf-8')
+    assert [(f['file'], f['message']) for f in altered.audit(tmp_path)] == found
+
+
+def test_an_audit_that_fails_without_a_reason_stops_the_check(tmp_path):
+    (tmp_path / 'scripts').mkdir()
+    (tmp_path / 'scripts/audit_medicine_pages.py').write_text("print('changed its words'); raise SystemExit(1)", encoding='utf-8')
+    with pytest.raises(SystemExit, match='without a reason'):
+        altered.audit(tmp_path)
+
+
+def test_a_day_that_no_price_release_covers(tmp_path):
+    shutil.copytree(ROOT / 'data/kanta', tmp_path / 'data/kanta')
+    shutil.copytree(ROOT / 'data/snapshots', tmp_path / 'data/snapshots')
+    altered.no_prices(tmp_path, None)
+    before, after = (json.loads((folder / 'data/kanta/manifest.json').read_text(encoding='utf-8')) for folder in (ROOT, tmp_path))
+    assert 0 < len(after) < len(before) and all(x in before for x in after) and not altered.releases_of(tmp_path, altered.check_pages.build_day(tmp_path))[2]
+
+
 def test_a_register_that_is_not_read_as_it_should_stops_the_check(tmp_path):
     """A difficulty without packages is only a warning, because the data of a day can have none. Several at once are a fault of the check."""
     (tmp_path / 'data/snapshots').mkdir(parents=True)
@@ -178,11 +230,11 @@ def test_only_the_order_of_lists_may_differ(tmp_path):
         folder.mkdir()
         (folder / 'a.json').write_text(json.dumps(data), encoding='utf-8')
         (folder / 'a.csv').write_text(page, encoding='utf-8')
-    assert not list(altered.same_site(a, b))
+    assert not list(altered.same_site(a, b, 'rule', 'the order'))
     (b / 'a.json').write_text(json.dumps({'rows': [{'n': 1, 'x': [1, 2]}, {'n': 3, 'x': []}]}), encoding='utf-8')
     (b / 'a.csv').write_text('one\nthree\n', encoding='utf-8')
     (b / 'new.json').write_text('{}', encoding='utf-8')
-    assert [(f['file'], f['message'].split(' ')[0]) for f in altered.same_site(a, b)] == [('a.csv', 'the'), ('a.json', 'rows[].n'), ('new.json', 'the')]
+    assert [(f['file'], f['message'].split(' ')[0]) for f in altered.same_site(a, b, 'rule', 'the order')] == [('a.csv', 'the'), ('a.json', 'rows[].n'), ('new.json', 'the')]
 
 
 @pytest.mark.parametrize('a, b', [
@@ -198,7 +250,7 @@ def test_a_line_that_only_one_side_has_is_a_difference(tmp_path, one, other):
     for folder, text in (('a', one), ('b', other)):
         (tmp_path / folder).mkdir()
         (tmp_path / folder / 'a.csv').write_text(text, encoding='utf-8')
-    assert len(list(altered.same_site(tmp_path / 'a', tmp_path / 'b'))) == 1
+    assert len(list(altered.same_site(tmp_path / 'a', tmp_path / 'b', 'rule', 'the order'))) == 1
 
 
 def test_a_part_that_the_build_leaves_out_of_the_hard_data_is_a_finding(tmp_path):
@@ -246,3 +298,30 @@ def test_a_part_of_a_check_that_does_not_exist_is_an_error():
         asked('hard,hrad')
     with pytest.raises(SystemExit, match='needs the whole check'):
         asked('hard', forget_fixed=True)
+
+
+def test_a_page_more_moves_no_other_page_to_another_part():
+    kinds = [f'{c}.html' for c in 'abcdefghij']
+    parts = lambda names: [known.part_of(names, argparse.Namespace(part=f'{n}/2', add_known=False, forget_fixed=False), steady=True) for n in (1, 2)]
+    before, after = parts(kinds), parts(['aa.html', *kinds])
+    assert all(set(b) <= set(a) for b, a in zip(before, after, strict=True)) and sorted(before[0] + before[1]) == kinds and all(before)
+
+
+def test_each_name_is_in_one_part_of_a_check():
+    asked = lambda part, **more: known.part_of('abcdefg', argparse.Namespace(**{'part': part, 'add_known': False, 'forget_fixed': False, **more}))
+    assert asked('1/1') == [*'abcdefg'] and sorted(asked('1/3') + asked('2/3') + asked('3/3')) == [*'abcdefg']
+    for wrong in ('0/3', '4/3', '1/0', '1'):
+        with pytest.raises(SystemExit, match='write 1/3'):
+            asked(wrong)
+    with pytest.raises(SystemExit, match='needs the whole check'):
+        asked('1/3', add_known=True)
+
+
+def test_only_files_that_ci_skips_are_changed(tmp_path):
+    for name in ('scripts/a.py', 'site/a.html', 'docs/a.txt', 'README.md', '.git/a'):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text('x', encoding='utf-8')
+    (tmp_path / 'scripts/docs_only.py').write_text("def docs_only(changes):\n    return all(p.startswith('docs/') or p.endswith('.md') for _, p in changes)\n", encoding='utf-8')
+    altered.docs(tmp_path, None)
+    changed = {p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob('*') if p.is_file() and b'no page may show' in p.read_bytes()}
+    assert changed == {'README.md', 'scripts/README.md', 'site/README.md', 'docs/README.md', 'docs/LICENSE', 'docs/a.txt'}

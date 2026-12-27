@@ -1,18 +1,22 @@
-"""Builds the site from data that was altered and checks the results: `python checks/altered.py` (two to four minutes, four builds at the same time).
+"""Builds the site from data that was altered and checks the results: `python checks/altered.py` (two to four minutes, the builds run at the same time).
 
 - `plain`: the data as it is.
 - `shuffled`: the rows of the lists and of the register in another order. The site must stay the same as `plain`.
 - `hard`: a second notice for a package, an edited start date, an upcoming shortage whose start has passed, a notice under an old package number, register records
-  that disagree with each other or with themselves, an old record beside the one of today, an empty flag, a package that leaves the market before its estimated end.
+  that disagree with each other or with themselves, an old record beside the one of today, an empty flag, a package that leaves the market before its estimated end, a package
+  that the price list of Kanta does not have.
 - `gap`: no saved lists for some weeks before the newest ones.
+- `no_prices`: no saved price list of Kanta covers the day, as between two price periods.
+- `docs`: other text in every file for which CI skips the page jobs, and new files where it skips those too. The site must stay the same as `plain`.
 
-Every site must keep the rules of checks/built_rules.py. The packages are chosen by what they are, never by number, so the check goes on working when the data changes.
+Every site must keep the rules of checks/built_rules.py and pass the audit of the medicine pages (scripts/audit_medicine_pages.py), which CI runs on the site of the day. The packages are chosen by what they are, never by number, so the check goes on working when the data changes.
 A site that does not build, or that has lost a part that `plain` has, is a finding too.
 A new list can bring a new kind of row at any time. So with `--base DIRECTORY`, a checkout of the base, only what its code does not give with the same data is a
 failure: a pull request never fails for a fault that is there without it.
 """
 import argparse
 import csv
+import hashlib
 import io
 import json
 import lzma
@@ -22,6 +26,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
@@ -96,6 +101,37 @@ def shuffled(folder, register):
         edit_list(path, lambda rows: chance.sample(rows, len(rows)))
 
 
+def repacked(data, change):
+    """A Kanta release with another content: `change` gets the text of its file."""
+    with zipfile.ZipFile(io.BytesIO(data)) as old:
+        name = next(n for n in old.namelist() if n.lower().endswith('.xml'))
+        content = old.read(name)
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, 'w', zipfile.ZIP_DEFLATED, compresslevel=1) as new:
+        new.writestr(name, change(content))
+    return packed.getvalue()
+
+
+def releases_of(folder, day):
+    """(the path of the list of the saved Kanta releases, the list, the ones that cover the day)"""
+    path = folder / 'data/kanta/manifest.json'
+    releases = json.loads(path.read_text(encoding='utf-8'))
+    return path, releases, [r for r in releases if r['status'] == 'ok' and r['valid_from'] <= day <= r['valid_to']]
+
+
+def without_prices(folder, numbers):
+    """Takes packages out of the Kanta releases of the day."""
+    path, releases, today = releases_of(folder, check_pages.build_day(folder))
+    gone = re.compile(rb'\s*<Laakepakkaus>(?:(?!</Laakepakkaus>).)*?<Yksilointitunnus>(?:' + '|'.join(numbers).encode() + rb')<.*?</Laakepakkaus>', re.S)
+    for release in today:
+        file, extract = folder / 'data/kanta' / release['file'], folder / 'data/kanta' / release['extract']
+        data = repacked(file.read_bytes(), lambda xml: gone.sub(b'', xml))
+        file.write_bytes(data)
+        release.update(size_bytes=len(data), sha256=hashlib.sha256(data).hexdigest(), sha512=hashlib.sha512(data).hexdigest())
+        extract.write_text(''.join(line for line in extract.read_text(encoding='utf-8').splitlines(True) if line[:6] not in numbers), encoding='utf-8')
+    path.write_text(json.dumps(releases, indent=1) + '\n', encoding='utf-8')
+
+
 def hard(folder, register):
     paths, products = lists_of(folder), {re.search(r'id="([^"]+)"', r)[1]: r for r in register.products}
     newest = {row[0]: row for row in csv.reader(io.StringIO(paths[-1].read_text(encoding='utf-8-sig')), delimiter=';')}
@@ -161,9 +197,37 @@ def hard(folder, register):
     for number in take('alternatives with records that disagree', others, 3 * EACH):
         twin(number, lambda r: with_market(r, 0, value(r, 'Kauppaantulopaiva') or '2020-01-01', ''))
 
+    # The price list does not have a listed package, and the records of another package of its group disagree.
+    neighbours = {n: next((x for x in others if x not in twins and group_of[x] == group_of[n]), '') for n in listed if n in group_of}
+    unpriced = take('not in the price list', [n for n, other in neighbours.items() if other])
+    without_prices(folder, unpriced)
+    for number in unpriced:
+        if neighbours[number] not in twins:
+            twin(neighbours[number], lambda r: with_market(r, 0, value(r, 'Kauppaantulopaiva') or '2020-01-01', ''))
+
     # A second record of a listed package that left the market long ago, with another pack size.
     for number in take('old record beside the one of today', [n for n in listed if value(register.packages[records[n][0]], 'Kaupan') == '1']):
         twin(number, lambda r: with_market(with_value(r, 'Pakkauskokoteksti', '7'), 0, '1999-01-04', '2001-01-01'))
+
+    # One substance with its words in two orders, under two codes that no other package has: one package leaves the market next week, the other one stays.
+    substance = {re.search(r'id="([^"]+)"', r)[1]: r for r in register.substances}
+    single = lambda n: re.findall(r'Laakeaine-ref="([^"]+)"', register.packages[records[n][0]])
+    product_of = lambda n: products[re.search(r'Laakevalmiste-ref="([^"]+)"', register.packages[records[n][0]])[1]]
+    code_of = lambda n: (re.search(r'<ATC-koodi [^>]*id="([^"]*)"', product_of(n)) or ['', ''])[1]
+    codes, used = Counter(re.findall(r'<ATC-koodi [^>]*id="([^"]*)"', ''.join(register.products))), records.keys() | newest.keys() | olds.keys()
+    free = (n for n in (f'{i:06d}' for i in range(999999, 900000, -7)) if n not in used)
+    for i, number in enumerate(take('substance with its words in two orders', [n for n in others if n not in twins and len(single(n)) == 1 and len(code_of(n)) == 7], 3)):
+        pack, ref = register.packages[records[number][0]], single(number)[0]
+        product = re.search(r'Laakevalmiste-ref="([^"]+)"', pack)[1]
+        code = code_of(number)
+        for j, name in enumerate((f'Radarium exemplare{"abc"[i]}', f'Exemplare{"abc"[i]} radarium')):
+            new, own = f'WORDS{i}{j}', next(c for c in (f'{code[:5]}{k:02d}' for k in range(99, -1, -1)) if c not in codes)
+            codes[own] += 1
+            register.substances.append(re.sub(r'(<Aine [^>]*value=")[^"]*', rf'\g<1>{name}', substance[ref].replace(f'id="{ref}"', f'id="{new}"', 1), count=1))
+            register.products.append(re.sub(r'(<ATC-koodi [^>]*id=")[^"]*("[^>]*value=")[^"]*', rf'\g<1>{own}\g<2>radarium', with_value(with_value(products[product].replace(f'id="{product}"', f'id="{new}"', 1), 'Kauppanimi', f'Radarina {i}{j}'), 'Substituutioryhma', ''), count=1))
+            copy = with_value(pack.replace(f'Laakevalmiste-ref="{product}"', f'Laakevalmiste-ref="{new}"').replace(f'Laakeaine-ref="{ref}"', f'Laakeaine-ref="{new}"'), 'VNR-numero', next(free))
+            copy = re.sub(r'<VanhaVNR>\d*</VanhaVNR>', '', copy)
+            register.packages.append(copy if j else with_market(copy, 1, '2020-01-01', (day + timedelta(6)).isoformat()))
 
     # The register does not say whether a package is sold.
     for number in take('no market flag', [n for n in others if n not in twins]):
@@ -190,7 +254,27 @@ def gap(folder, register):
             path.unlink()
 
 
-ALTERATIONS = (plain, shuffled, hard, gap)
+def no_prices(folder, register):
+    path, releases, today = releases_of(folder, check_pages.build_day(folder))
+    left = [r for r in releases if r not in today]
+    if not left:
+        raise ValueError('data/kanta/manifest.json has no release for another day')
+    path.write_text(json.dumps(left, indent=1) + '\n', encoding='utf-8')
+
+
+def docs(folder, register):
+    """Every file that the page jobs are skipped for (scripts/docs_only.py) is changed, and a new one is added where a new one is skipped too."""
+    folders = {p.parent for p in folder.rglob('*') if p.is_file() and '.git' not in p.parts}
+    new = [p / name for p in folders for name in ('README.md', 'LICENSE') if not (p / name).exists()]
+    paths = {p.relative_to(folder).as_posix(): p for p in [*new, *folder.rglob('*')] if (p in new or p.is_file()) and '.git' not in p.parts}
+    done = subprocess.run([sys.executable, '-c', 'import json, sys; sys.path.insert(0, sys.argv[1]); from docs_only import docs_only; print(json.dumps([p for p in json.load(sys.stdin) if docs_only([("M", p)])]))',
+                           str(folder / 'scripts')], input=json.dumps(sorted(paths)), capture_output=True, text=True, check=True)
+    for name in json.loads(done.stdout):
+        with paths[name].open('ab') as f:
+            f.write(b'\nA line that no page may show.\n')
+
+
+ALTERATIONS = (plain, shuffled, hard, gap, no_prices, docs)
 
 
 # ---- Building and comparing
@@ -210,10 +294,24 @@ def build(source, folder, alteration):
         shutil.rmtree(folder / 'site', ignore_errors=True)  # a part of a site is not judged
         last = (done.stderr.strip().splitlines() or ['no message'])[-1]
         return [{'rule': 'the_site_builds', 'file': 'scripts/', 'message': f'does not build: {re.sub(r"[0-9]+", "#", last)[:160]}', 'where': last[:400]}]
+    audited = audit(folder)
     # A part of the site that the build leaves out only gives a warning. That is right on the day, and a finding here, unless the altered data asks for it: for that
     # `lost_parts` compares the files.
-    return [] if alteration in (hard, gap) else [{'rule': 'the_build_leaves_nothing_out', 'file': 'scripts/', 'message': re.sub(r'\d+', '#', line.removeprefix('::warning::'))[:160], 'where': line[:400]}
+    return audited if alteration in (hard, gap, no_prices) else audited + [{'rule': 'the_build_leaves_nothing_out', 'file': 'scripts/', 'message': re.sub(r'\d+', '#', line.removeprefix('::warning::'))[:160], 'where': line[:400]}
             for line in done.stdout.splitlines() if line.startswith('::warning::')]
+
+
+def audit(folder):
+    """What the audit of the medicine pages finds. A fault that is there with data that can come on any day would stop every pull request on that day."""
+    done = subprocess.run([sys.executable, 'scripts/audit_medicine_pages.py'], cwd=folder, capture_output=True, text=True, encoding='utf-8', check=False)
+    found = [line for line in done.stdout.splitlines() if re.search(r': found .*, expected |: cannot verify ', line)]
+    if 'Traceback (most recent call last)' in done.stderr:
+        last = done.stderr.strip().splitlines()[-1]
+        return [{'rule': 'the_audit_agrees', 'file': 'scripts/', 'message': f'the audit of the medicine pages stops: {re.sub(r"[0-9]+", "#", last)[:160]}', 'where': last[:400]}]
+    if done.returncode and not found:
+        raise SystemExit(f'the audit of the medicine pages failed without a reason: {done.stdout[-300:]}{done.stderr[-1500:]}')
+    # "laake/imigran.html: 012345 register substance: found ...": the kind of the page and the name of the fact.
+    return [{'rule': 'the_audit_agrees', 'file': kind_of(line.split(': ')[0]), 'message': re.sub(r'[0-9]+', '#', re.split(r': found |: cannot ', line.split(': ', 1)[1])[0])[:160], 'where': line[:400]} for line in found]
 
 
 def unordered(x):
@@ -252,8 +350,12 @@ def differences(a, b, path=''):
         yield path, f'{str(a)[:200]!r} and {str(b)[:200]!r}'
 
 
-def same_site(one, other):
-    """The findings of `shuffled`: each place in the files that is not the same as in `plain`."""
+# What is altered in the sites that must be the same as `plain`: (the rule, what a place in a file then depends on).
+SAME = {'shuffled': ('the_order_of_the_rows_changes_nothing', 'the order of the rows'), 'docs': ('what_ci_skips_changes_nothing', 'a file for which CI skips the page jobs')}
+
+
+def same_site(one, other, rule, what):
+    """The findings of a site that must be the same as `plain`: each place in the files that is not."""
     names = {p.relative_to(folder).as_posix() for folder in (one, other) for p in folder.rglob('*') if p.is_file()}
     for name in sorted(names):
         a, b = one / name, other / name
@@ -269,7 +371,7 @@ def same_site(one, other):
                 if only := without(*lines) or without(*lines[::-1]):
                     found = [('', f'{only[0][:200]!r} is only in one, or more often')]
         for place, example in found:
-            yield {'rule': 'the_order_of_the_rows_changes_nothing', 'file': kind, 'message': f'{place or "the text"} depends on the order of the rows', 'where': f'{name}: {example}'}
+            yield {'rule': rule, 'file': kind, 'message': f'{place or "the text"} depends on {what}', 'where': f'{name}: {example}'}
 
 
 def kind_of(name):
@@ -292,7 +394,7 @@ def findings(source, alterations=ALTERATIONS, keep=None):
         for name, site in sites.items():
             out[name] = out[name] + built_rules.findings(copies[name])
             if 'plain' in sites and name != 'plain':
-                out[name] += same_site(sites['plain'], site) if name == 'shuffled' else lost_parts(sites['plain'], site)
+                out[name] += same_site(sites['plain'], site, *SAME[name]) if name in SAME else lost_parts(sites['plain'], site) if name != 'no_prices' else []
         return [known.Finding('built', **f)._replace(where=f'{name} data: {f["where"]}') for name, found in out.items() for f in found]
 
 
@@ -302,9 +404,12 @@ def main():
     parser.add_argument('--base', type=Path, help='a checkout of the base: a finding that its code also has is no failure')
     parser.add_argument('--only', help=f'some of the alterations, with commas ({", ".join(a.__name__ for a in ALTERATIONS)}); `plain`, which the others are compared with, always comes along')
     parser.add_argument('--keep', type=Path, help='an empty folder for the altered copies, to look at them afterwards')
+    known.add_part(parser)
     known.add_options(parser)
     args = parser.parse_args()
-    alterations = known.some_of({a.__name__: a for a in ALTERATIONS}, args, always=('plain',))
+    chosen = known.some_of({a.__name__: a for a in ALTERATIONS}, args, always=('plain',))
+    # `plain` is in every part: the others are compared with it.
+    alterations = [plain, *known.part_of([a for a in chosen if a is not plain], args)]
     of_base = (lambda: findings(args.base.resolve(), alterations)) if args.base else None
     return known.report_data(findings(args.root.resolve(), alterations, args.keep), ['built'], of_base, args.add_known, args.forget_fixed)
 

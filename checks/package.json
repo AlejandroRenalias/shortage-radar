@@ -4,6 +4,7 @@
   "private": true,
   "license": "MIT",
   "dependencies": {
+    "axe-core": "4.12.1",
     "css-tree": "3.2.1",
     "eslint": "10.16.0",
     "typescript": "6.0.3"

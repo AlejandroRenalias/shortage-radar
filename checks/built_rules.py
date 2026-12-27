@@ -6,6 +6,7 @@ the same rule holds after a rewrite of the build. checks/altered.py runs all of 
 A new data file is a finding (`every_data_file_is_checked`) until a rule reads it or UNCHECKED says why none does.
 """
 import csv
+import hashlib
 import json
 import re
 import traceback
@@ -240,24 +241,45 @@ def the_last_package_has_no_other(s):
             yield 'briefing.json', 'calls a package the last with its ingredient, and the medicine page has another', f"{row['vnr']} and {others[0]}"
 
 
+@rule
+def the_last_package_shares_its_substance_with_no_other(s):
+    """The same in the register: no package that stays on the market has a substance with the same words, in any order."""
+    briefing = s.json('briefing.json')
+    last = [row for row in (briefing['leaving']['ahead'] if briefing and briefing.get('leaving') else []) if row['last']]
+    if not last:
+        return
+    records, names = read_register(s.root)
+    for row in last:
+        others = [n for n, theirs in names.items() if n != row['vnr'] and theirs & names[row['vnr']] and any(r[2][5] == '1' and (not r[1] or r[1] > row['exit']) for r in records[n])]
+        if others:
+            yield 'briefing.json', 'calls a package the last with its ingredient, and the register has another on the market', f"{row['vnr']} and {others[0]}"
+
+
 def value(record, tag):
     """The text of an element of the register, or its id when it is a choice from one of the lists of the register."""
     found = re.search(f'<{tag}(?:>([^<]*)</{tag}>|\\s[^>]*?\\bid="([^"]*)")', record)
     return ' '.join((found[1] or found[2] or '').split()) if found else ''
 
 
-@cache
 def register_of(root):
-    """{package number: [(day of entry, day of leaving, (group, name, strength, holder, pack size, on the market, short))]}, one for each record. Read as text: the file has 225 MB."""
+    return read_register(root)[0]
+
+
+@cache
+def read_register(root):
+    """({package number: [(day of entry, day of leaving, (group, name, strength, holder, pack size, on the market, short))]}, one for each record,
+    {package number: the substances of its records, each as the set of its words}). Read as text: the file has 225 MB."""
     text = (root / 'data/source/register.xml').read_text(encoding='utf-8')
     packages, products = text[:text.rindex('</Pakkaus>')].split('</Pakkaus>'), text[text.index('<Laakevalmiste '):text.rindex('</Laakevalmiste>')].split('</Laakevalmiste>')
     about = {re.search(r'<Laakevalmiste id="([^"]+)"', r)[1]: tuple(value(r, tag) for tag in ('Substituutioryhma', 'Kauppanimi', 'Vahvuus', 'Haltija')) for r in products}
-    out = defaultdict(list)
+    substance = {m[1]: frozenset(re.findall(r'\w+', m[2].casefold())) for m in re.finditer(r'<Laakeaine id="([^"]+)"(?:(?!</Laakeaine>).)*?<Aine [^>]*value="([^"]*)"', text[text.rindex('</Laakevalmiste>'):], re.S)}
+    out, names = defaultdict(list), defaultdict(set)
     for r in packages:
         if number := value(r, 'VNR-numero'):
+            names[number] |= {substance[x] for x in re.findall(r'<Pakkaus_Laakeaine Laakeaine-ref="([^"]+)"', r) if substance.get(x)}
             product = re.search(r'Laakevalmiste-ref="([^"]+)"', r)
             out[number].append((value(r, 'Kauppaantulopaiva'), value(r, 'Kaupastapoistumispaiva'), (*about.get(product[1], ('',) * 4), value(r, 'Pakkauskokoteksti'), value(r, 'Kaupan'), value(r, 'Saatavuushairio'))))
-    return dict(out)
+    return dict(out), dict(names)
 
 
 @cache
@@ -487,6 +509,25 @@ def every_package_of_the_register_has_its_name(s):
         if 'name' in e or 'removed_on' in e:
             if e['NordicArticleNumber'] in known and not e.get('name') and not e.get('unresolved_search'):
                 yield file, 'a package that the register has is without a name', e['NordicArticleNumber']
+
+
+@rule
+def the_address_of_a_script_names_its_content(s):
+    """A host ignores what follows a `?`, and a browser may keep a page or a script for a while. When the name of a script, a style sheet or a font has the hash of
+    its content, a page can never run a script of another build."""
+    wanted = r'<script\b[^>]*?\ssrc="([^"]+)"|<link\b(?=[^>]*rel="(?:stylesheet|preload|modulepreload)")[^>]*?\shref="([^"]+)"|url\(([^)]+)\)|\bimport\(?\s*[\'"]([^\'"]+)'
+    seen, files = set(), sorted(s.site.rglob('*.html'))
+    for path in files:  # and the style sheets and scripts that they load, which are added below
+        for link in {next(filter(None, m)).strip('\'" ') for m in re.findall(wanted, path.read_text(encoding='utf-8'))}:
+            target = (s.site / link.lstrip('/') if link.startswith('/') else path.parent / link).resolve()
+            if (target, link) in seen or re.match(r'(?:[a-z]+:|#)', link):
+                continue
+            seen.add((target, link))
+            if target.suffix in ('.css', '.js') and target.is_file():
+                files.append(target)
+            found = re.search(r'\b([0-9a-f]{8,})\.\w+$', link)
+            if not found or target.is_file() and not hashlib.sha256(target.read_bytes()).hexdigest().startswith(found[1]):
+                yield 'assets/', 'an address of a script, a style sheet or a font has no hash of the content in its name', f'{path.relative_to(s.site.resolve()) if path.is_relative_to(s.site.resolve()) else path.name}: {link}'
 
 
 UNCHECKED = {
