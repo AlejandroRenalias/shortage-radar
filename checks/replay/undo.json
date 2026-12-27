@@ -733,8 +733,7 @@
 },
 {
   "id": "finnish-strength-words",
-  "check": "rendered",
-  "only": ["stress.html", "critical.html", "medicine.html", "shortages.html"],
+  "check": "agreeing",
   "edits": [
     ["site/lib.js", "vuorokautta:'day', vuorokausi:'day',\n  mikrogrammaa:'microg', mikrol:'microl', mikrolitra:'microlitre', mikromol:'micromol', milj:'million', miljoona:'million', miljoonaa:'million', ky:'IU', ja:'and',\n  suihke:'spray', inhalaatio:'inhalation', painallus:'actuation', 'käyttökerta':'actuation', pumpun:'pump', tippa:'drop', vapautunut:'delivered',\n  solua:'cells', soluja:'cells', 'elinkykyisiä':'viable', solupalloa:'spheroids', mikropalloa:'microspheres', viruspartikkelia:'viral particles', vektorigenomia:'vector genomes', genomikopiota:'genome copies',\n  hepariini:'heparin', glukoosi:'glucose', kalsium:'calcium', kalium:'potassium', fosfaatti:'phosphate'};\n", "vuorokautta:'day', vuorokausi:'day'};\n"],
     ["site/lib.js", "(?:milj\\\\.\\\\s*|(?:${Object.keys(strengthWords).sort((a, b) => b.length - a.length).join('|')})(?![\\\\p{L}]))`, 'giu')", "(?:${Object.keys(strengthWords).join('|')})(?![\\\\p{L}])`, 'giu')"],

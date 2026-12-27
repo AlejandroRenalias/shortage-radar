@@ -54,9 +54,10 @@ class Agree(Search):
         return {k: v for some in await asyncio.gather(*(part(addresses[i::PAGES]) for i in range(PAGES) if addresses[i::PAGES])) for k, v in some.items()}
 
     def alike(self):
-        """What the device follows: packages that only their form tells apart."""
-        data = check_pages.read_json(self.site / 'current.json')
+        """What the device follows, and the names that are searched for: packages that only their form tells apart."""
+        data = check_pages.read_json(self.like / 'current.json')
         numbers = rendered.look_alikes(data['events'], 6)
+        self.names = sorted({e['name'] for e in data['events'] if e['NordicArticleNumber'] in numbers})
         if not numbers:
             print('::warning::checks/agreeing.py finds no two packages that only their form tells apart: whether a followed package can be told from another is not checked')
         return json.dumps({'v': 1, 'items': [{'vnr': n, 'listed': True, 'end': None, 'seen': data['snapshot_date'], 'since': data['snapshot_date']} for n in numbers], 'pending': []})
@@ -75,7 +76,8 @@ class Agree(Search):
         groups = sorted({link for row in rows for link in row['links'] if link.startswith('group.html?g=')})
         if lang != 'en':
             listed, groups = dict(sorted(listed.items())[::4]), groups[::4]
-        home, pages = await asyncio.gather(self.ask('index.html', lang, 'home', list(listed)), self.read(lang, [*(f'medicine.html?vnr={n}' for n in listed), *groups, 'my.html', 'index.html']))
+        # A search for a name has another form of answer than one for a number: the packages of the name together, told apart by their strength and form.
+        home, pages = await asyncio.gather(self.ask('index.html', lang, 'home', [*listed, *self.names]), self.read(lang, [*(f'medicine.html?vnr={n}' for n in listed), *groups, 'my.html', 'index.html']))
         found = {**{address: page['found'] for address, page in pages.items()}, **{f'index.html?q={number}': answer['claims'] for number, answer in home.items()}, 'shortages.html': everything['claims']}
         for address, faults in found.items():
             for f in faults:
@@ -98,15 +100,15 @@ class Agree(Search):
         return self.found
 
 
-async def run(site, words=None):
-    """`words`: the Finnish words to look for, those of the site when none are given."""
+async def run(site, words=None, like=None):
+    """`words`: the Finnish words to look for, those of the site when none are given. `like`: the build whose data chooses what is followed and searched for by name."""
     from playwright.async_api import async_playwright
     server = check_pages.serve(site)
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch()
         try:
             check = Agree(browser, site, f'http://127.0.0.1:{server.server_port}/')
-            check.finnish = words
+            check.finnish, check.like = words, like or site
             return [f._replace(check='agreeing') for f in await check.run()]
         finally:
             await browser.close()
@@ -137,8 +139,8 @@ def main():
         base = pool.submit(built, args.base.resolve(), Path(folder) / 'base') if args.base else None
         site, base_site = head.result() if head else args.site.resolve(), base and base.result()
         words = rendered.finnish_words(base_site or site)  # see main of rendered.py
-        of_base = (lambda: asyncio.run(run(base_site, words))) if args.base else None
-        return known.report_data(asyncio.run(run(site, words)), ['agreeing'], of_base, args.add_known, args.forget_fixed)
+        of_base = (lambda: asyncio.run(run(base_site, words, base_site))) if args.base else None
+        return known.report_data(asyncio.run(run(site, words, base_site)), ['agreeing'], of_base, args.add_known, args.forget_fixed)
 
 
 if __name__ == '__main__':

@@ -104,6 +104,7 @@ SEARCHING = {
 }
 AGREEING = {
     'a Finnish word in an answer': ([('<p>${about}</p></article>', '<p>${about}</p><p>tabletti</p></article>')], 'index.html marked-language'),
+    'a Finnish word in the answer to a name': ([('<p>${about}</p></article>', '<p>${about}</p>${/[a-z]/i.test(q) ? "<p>tabletti</p>" : ""}</article>')], 'index.html marked-language'),
     'a Finnish word in the list': ([('<p class="row-form">${r.form}</p>', '<p class="row-form">tabletti</p>')], 'shortages.html marked-language'),
     'two followed packages that say the same': ([('</a> ${r.form}</li>', '</a></li>')], 'my.html two-items-can-be-told-apart'),
     'another status': ([('<h1>${r.name}</h1><p>${status(r)}</p>', '<h1>${r.name}</h1><p>${status(rows[0])}</p>')], 'medicine.html the-status-is-the-same-everywhere'),
