@@ -4,7 +4,8 @@ A check reports findings. One that is not in the list fails. The list holds the 
 often it occurs, so a second one like it fails too. It has no line numbers: moving code changes nothing.
 
 The list can only get shorter:
-- An entry whose fault is gone fails the check until it is removed: `--forget-fixed` removes it.
+- An entry whose fault is gone fails the check until it is removed: `--forget-fixed` removes it. (A check that reads the data of the day knows only with
+  the code of the base whether a fault is fixed or not there today: `report_data`.)
 - `--add-known` adds entries, for a new check or a new version of a tool. `python checks/known.py --base COMMIT`, which CI runs, fails when an
   entry was added by a change that also touches the checked code.
 """
@@ -28,7 +29,7 @@ class Finding(NamedTuple):
     file: str       # the file or page that has the fault
     rule: str
     message: str    # without line numbers, and without names of medicines, which change with the data
-    where: str = ''  # for the reader only: a line, a width, an example
+    where: str = ''  # for the reader only: a line number or an example
 
     @property
     def key(self):
@@ -71,7 +72,8 @@ def report(findings, checks, forget_fixed=False, add_known=False, file=FILE):
         return report(findings, checks, forget_fixed, file=file)
     for f in new:
         allowed = known[f.key]
-        print(f'NEW  {f.check}: {f.file}{":" + f.where if f.where else ""}  {f.rule}  {f.message}' + (f'  ({allowed} known, now more)' if allowed else ''))
+        line, more = (f':{f.where}', '') if f.where.isdigit() else ('', f'\n       {f.where}' if f.where else '')
+        print(f'NEW  {f.check}: {f.file}{line}  {f.rule}  {f.message}' + (f'  ({allowed} known, now more)' if allowed else '') + more)
     if forget_fixed and gone:
         known -= Counter(gone)
         file.write_text(dump(known), encoding='utf-8')
@@ -83,6 +85,48 @@ def report(findings, checks, forget_fixed=False, add_known=False, file=FILE):
         print('These faults are fixed: run the same command with --forget-fixed and commit the shorter list.')
     held = sum(count for key, count in known.items() if key[0] in checks) - sum(gone.values())
     print(f'{", ".join(checks)}: {len(new)} new, {held} known')
+    return 1 if new or gone else 0
+
+
+def some_of(all_, args, always=()):
+    """The parts of a check that `--only` names, in order. A name that does not exist is an error: the check would pass without having checked anything."""
+    names = [n.strip() for n in (args.only or '').split(',') if n.strip()]
+    if wrong := [n for n in names if n not in all_]:
+        raise SystemExit(f'no such part: {", ".join(wrong)}. There are: {", ".join(all_)}')
+    if names and (args.add_known or args.forget_fixed):
+        raise SystemExit('The list of known faults needs the whole check: leave --only out.')
+    return [part for name, part in all_.items() if not names or name in names or name in always]
+
+
+def report_data(findings, checks, of_base=None, add_known=False, forget_fixed=False, file=FILE):
+    """The same for a check that reads the data of the day, which changes every night: how often a fault occurs changes with it, and one can be there on some days only.
+
+    So the numbers of the list say little. With `of_base`, which gives the findings of the code of the base on the same data, that code decides: what it has less often is
+    new, and a known fault that it has and that is gone here is fixed and must leave the list. Without it, each fault that is not in the list is new."""
+    known, seen = load(file.read_text(encoding='utf-8') if file.exists() else '[]'), Counter(f.key for f in findings)
+    if add_known or forget_fixed:
+        mine = Counter({key: n for key, n in known.items() if key[0] in checks})
+        file.write_text(dump(known - mine + (mine | seen if add_known else mine & seen)), encoding='utf-8')
+        print(f'{file.name} is written.')
+        return 0
+    example, gone = {f.key: f.where for f in reversed(findings)}, []
+    if of_base:
+        there = Counter(f.key for f in of_base())
+        new = {key: f'{n} times, {there[key]} in the base' for key, n in seen.items() if n > there[key]}
+        gone = [key for key in there if key in known and key not in seen]
+        for key in seen.keys() - new.keys() - known.keys():
+            print(f'NOTE {key[0]}: {key[1]}  {key[2]}  {key[3]}  (the base has it too on the data of today; it is not in {file.name})')
+    else:
+        new = {key: f'{n} times' for key, n in seen.items() if key not in known}
+    for key, times in new.items():
+        print(f'NEW  {key[0]}: {key[1]}  {key[2]}  {key[3]}  ({times})\n       {example[key][:600]}')
+    for key in gone:
+        print(f'GONE {key[0]}: {key[1]}  {key[2]}  {key[3]}')
+    if gone:
+        print(f'These faults are fixed: take them out of {file.name}.')
+    if new and not of_base:
+        print('With --base DIRECTORY, a checkout of the base, a fault that the base has too is left out.')
+    print(f'{", ".join(checks)}: {len(new)} new, {len(seen.keys() - new.keys())} known')
     return 1 if new or gone else 0
 
 

@@ -87,6 +87,25 @@ jobs:
       # Whether the design job runs the tests of the page check (scripts/page_tests.py), on the same two commits.
       - id: page_tests
         run: python scripts/page_tests.py ${{ github.sha }}^1 ${{ github.sha }}
+  # The site built from altered data: rows in another order, records that disagree, days without a list (checks/altered.py). Counts, lists and names must still agree.
+  # The data of the day changes every night, so what the code of the base also gets wrong with it is not a failure.
+  data:
+    needs: changes
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && (needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      # The first parent of the pull request's merge commit is the tip of the base branch.
+      - run: git worktree add ../base HEAD^1
+      - run: python checks/altered.py --base ../base --keep "$RUNNER_TEMP/altered"
+      - if: ${{ !cancelled() }}
+        run: python -m pip install pytest==9.1.0 && BUILT_SITE="$RUNNER_TEMP/altered/plain" python -m pytest -q tests/test_checks_built.py
   # The heavy jobs wait for the quick `test` job and do not start when it fails: its failure shows within minutes and keeps the pull request red.
   # Skipped as docs-only only when the classifier succeeded and printed docs_only=true: if it fails (an unknown base, a git error), the heavy jobs run.
   pages-build:
