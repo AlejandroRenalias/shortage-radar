@@ -462,20 +462,26 @@ function render() {
   if (opening) bxShow(target);
   opening = false;
 }
+// The message for an emergency is drawn last and once: the answer can find that a text without an answer is a mistyped word of an emergency.
+let alarmNow = ['', false];
 function draw() {
+  alarmNow = [urgentOf(query), false];
+  drawAnswer();
+  drawAlarm(...alarmNow);
+}
+function drawAnswer() {
   const section = $('pt-page');
   if (section && section.classList) section.classList.toggle('pt-searching', Boolean(query));
-  // An emergency is answered first, without the data of the page.
-  const urgent = urgentOf(query), first = alarmMarkup(urgent), callFirst = () => { markUrgent(true); adding = false; $('loading').hidden = true; $('pt-more-row').hidden = true; fill($('pt-results'), urgentMarkup()); };
-  markUrgent(false);
-  if (urgent === 'call') { callFirst(); return; }
+  // An emergency is answered without the data of the page.
+  const urgent = urgentOf(query), callOnly = () => { alarmNow = ['call', false]; adding = false; $('loading').hidden = true; $('pt-more-row').hidden = true; fill($('pt-results'), ''); };
+  if (urgent === 'call') { callOnly(); return; }
   const box = $('pt-results'), ready = Boolean(currentRows && pastRows && (registerNames || namesFailed));
   $('loading').hidden = !query || ready || !$('load-error').hidden;
-  if (!query || !ready) { fill(box, first); $('pt-more-row').hidden = true; return; }
+  if (!query || !ready) { fill(box, ''); $('pt-more-row').hidden = true; return; }
   // A card says what the current list and the earlier list say together, and the count above it comes from the summary: from different builds, no card.
   if ([pastBuild, summary].some(other => other && !sameBuild(currentBuild, other))) {
     adding = false;
-    fill(box, `${first}<article class="pt-card pt-notfound">${stateLine(copy[language].mixedBuild)}<p class="pt-next">${esc(copy[language].ptNotFoundNext)}</p></article>`);
+    fill(box, `<article class="pt-card pt-notfound">${stateLine(copy[language].mixedBuild)}<p class="pt-next">${esc(copy[language].ptNotFoundNext)}</p></article>`);
     $('pt-more-row').hidden = true;
     return;
   }
@@ -489,15 +495,16 @@ function draw() {
     if (pack) items = [numberRow(vnr, pack)];
   }
   // The boxes are waited for: the same names first as cards and then as boxes would move under a finger. A package number has its card at once, but adding it also needs them.
-  if (bxState === 'loading' && (adding || !typedNumber(query))) { $('loading').hidden = false; fill(box, first); $('pt-more-row').hidden = true; return; }
+  if (bxState === 'loading' && (adding || !typedNumber(query))) { $('loading').hidden = false; fill(box, ''); $('pt-more-row').hidden = true; return; }
   // Cards never wait for the everyday words, nor does an answer without the name index. Another answer without a card does, because the text can be such a word; a number cannot.
   const waiting = wordsLoading && !wordsFailed && !typedNumber(query);
-  if (waiting && registerNames && !items.some(item => item.e)) { $('loading').hidden = false; fill(box, first); $('pt-more-row').hidden = true; return; }
+  if (waiting && registerNames && !items.some(item => item.e)) { $('loading').hidden = false; fill(box, ''); $('pt-more-row').hidden = true; return; }
   const asked = groups.length || items.some(item => item.e) || splitAnswer(items).boxes.length ? null : formAnswer(words), text = asked ? asked.text : query;
   if (asked) items = asked.items;
   const alarm = urgent || (groups.length || items.some(item => item.e || item.state === 'nameuncertain') || splitAnswer(items).boxes.length ? '' : nearUrgent(query));
-  if (alarm === 'call') { callFirst(); return; }
+  if (alarm === 'call') { callOnly(); return; }
   if (alarm === 'breath' && !groups.length) groups = breathGroups(words);
+  alarmNow = [alarm, groups.length > 0];
   const note = namesFailed && !registerNames ? `<p class="pt-note">${esc(copy[language].ptNamesLimited)}</p>` : '';
   // A name that was never on the list has the page behind its own row.
   // The typed name of a substance has its page above the results, by its name, unless its own row already links there.
@@ -510,7 +517,7 @@ function draw() {
     // that may be about the typed name is told before all.
     const names = items.filter(item => item.e), unsure = items.filter(item => item.state === 'nameuncertain'), typed = fold(query.trim()), called = names.some(({state, e}) => (state !== 'registered' || e.trade) && !e.animal && !isVet(e) && fold(e.base || e.name) === typed);
     const t = copy[language], count = found => new Set(found.map(({e}) => fold(e.base || e.name))).size;
-    fill(box, whyNot() + alarmMarkup(alarm, true) + unsure.map(cardMarkup).join('') + (groups.length > 1 ? choiceMarkup(t.ptWordWhich, groups.map(groupTitle)) : groupMarkup(groups[0], words))
+    fill(box, whyNot() + unsure.map(cardMarkup).join('') + (groups.length > 1 ? choiceMarkup(t.ptWordWhich, groups.map(groupTitle)) : groupMarkup(groups[0], words))
       + (names.length ? `<details class="rs-more pt-named"${called ? ' open' : ''}><summary>${esc(t.ptWordNames(count(names), count(names.filter(item => item.state === 'shortage'))))}</summary>${note}${all}${resultsMarkup(names, false, unsure.length)}</details>` : '') + sourceLine());
     $('pt-more-row').hidden = true;
     return;
@@ -530,7 +537,7 @@ function draw() {
   // screen reader tells it too. An older i18n.js that a browser kept has only the longer text of the note.
   const onList = items.some(item => item.state === 'shortage') || boxes.some(({item}) => bxFacts(item).on), line = text => `<p class="pt-note">${esc(text)}</p>`;
   const top = waiting ? (onList ? '' : line(copy[language].ptLoading)) : !words && (wordsFailed || !wordsLoading) ? line(copy[language].wordsDown || copy[language].ptWordsDown) : '';
-  const why = whyNot() + alarmMarkup(alarm);
+  const why = whyNot();
   if (boxes.length) {
     const t = copy[language], limit = Math.ceil(shown / SHOWN) * SHOWN_BOXES, saved = new Set(bxRead().items.map(bxKey)), typed = fold(text.trim());
     if (answeredFor !== query) { answeredFor = query; bxOpen = boxes.length === 1 ? bxKey(boxes[0].item) : ''; }

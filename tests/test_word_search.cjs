@@ -33,8 +33,10 @@ async function search(text, {words = doc(), lang = 'en', current = [listed]} = {
   env.text = text;
   vm.runInContext('readQuery(text, true)', env);
   for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve));
-  return get('pt-results').innerHTML;
+  return answerOf(get);
 }
+// The message for an emergency and the line under it stand above the answer, each in its own element.
+const answerOf = get => get('urgent').innerHTML + get('urgent-note').textContent + get('pt-results').innerHTML;
 const [env] = page({}), given = doc();
 const found = (text, words = given) => { env.text = text; env.words = words; return plain(vm.runInContext('wordGroups(text, words).map(g => g.id)', env)); };
 const near = (text, words = given) => { env.text = text; env.words = words; return plain(vm.runInContext('nearGroups(text, words).groups.map(g => g.id)', env)); };
@@ -768,10 +770,10 @@ test('the words of an emergency are read as people write them, and no other word
   for (const text of ['chest pain', 'Chest pains', 'chestpain', 'pain in my chest', 'my chest hurts', 'medicine for chest pain', 'heart attack', 'heartattack', 'stroke', 'stroke medicine', 'rintakipu', 'rintakipua', 'rintakivut', 'rintakivun', 'rinta kipu', 'lääke rintakipuun', 'kipua rinnassa',
     'rintaan sattuu', 'sydänkohtaus', 'sydänkohtauksen', 'sydankohtaus', 'sydäninfarkti', 'infarkti', 'aivoinfarktin', 'aivohalvaus', 'aivohalvauksen', 'aivoverenvuoto', 'aivoverenkiertohäiriö', 'sattuu rintaan', 'koskee rintaan', 'rinnassa on kova kipu', 'rintaani sattuu', 'rinnassani on kipua', 'rintakehän kipu', 'rintakehäkipu', 'kipua rintalastan takana', 'rinnassa puristaa', 'rintaa puristaa', 'puristava tunne rinnassa', 'rintaan pistää',
     'sydämeen sattuu', 'sydänkipu', 'sydämenkohtaus', 'sydänpysähdys', 'aivoverenkierron häiriö', 'aivotukos', 'TIA-kohtaus', 'chest hurting', 'chest tightness', 'chest is painful', 'tight chest', 'chest pressure', 'pain in my left chest', 'heart pain', 'cardiac arrest', 'ministroke', 'brain haemorrhage', 'unconscious', 'unconsciousness', 'he passed out', 'not breathing', 'choking', 'seizure', 'seizures', 'convulsions', 'epileptic fit',
-    'tajuton', 'tajuttomuus', 'tajunnan menetys', 'menetti tajuntansa', 'ei herää', 'ei hengitä', 'tukehtuu', 'kouristuskohtaus', 'epilepsiakohtaus', 'kuumekouristus', 'kouristelee', 'kouristus', 'kouristukset', 'chest pain and shortness of breath', 'rintakipu ja hengenahdistus']) assert.equal(urgent(text), 'call', text);
-  for (const text of ['stomach ache', 'stomachache', 'stomach pains', 'belly pain', 'tummy ache', 'pain in my stomach', 'vatsakipu', 'vatsakivut', 'mahakipua', 'vatsa kipeä', 'vatsa on kipeä', 'alavatsakipu', 'vatsaan sattuu', 'vatsasärky', 'vatsaani sattuu', 'vatsani on kipeä', 'vatsa tosi kipeä', 'sattuu vatsaan', 'kipua vatsassa', 'vatsaa särkee', 'kipeä vatsa', 'vatsanpuru', 'vatsanväänteet', 'masukipu', 'maha kouristaa', 'keskivatsakipu', 'stomach hurting', 'stomach is hurting', 'stomach cramping', 'sore stomach', 'pain in lower abdomen']) assert.equal(urgent(text), 'pain', text);
-  for (const text of ['shortness of breath', 'short of breath', 'breathlessness', 'difficulty breathing', 'trouble breathing', 'hard to breathe', "can't breathe", 'I cannot breathe', 'breathing difficulties', 'dyspnoea', 'hengenahdistus', 'hengenahdistusta', 'henkeä ahdistaa', 'ahdistaa henkeä', 'hengitysvaikeus', 'hengitysvaikeuksia', 'vaikea hengittää', 'hengittäminen on vaikeaa', 'en saa henkeä']) assert.equal(urgent(text), 'breath', text);
-  for (const text of ['anti-seizure', 'antiseizure', 'epilepsia', 'epilepsy', 'jäykkäkouristus', 'jäykkäkouristusrokote', 'kouristus jalassa', 'cramp', 'ahdistus', 'ahdistuslääke', 'anxiety', 'astma', 'asthma', 'bad breath', 'breath', 'unettomuus', 'fitness', '', 'rasitusrintakipu', 'rasitus-rintakipu', 'rasituksen rintakipu', 'angina', 'rintatulehdus', 'kurkkukipu', 'kurkkuun sattuu', 'heartburn', 'heart failure', 'kova vatsa', 'päänsärky', 'rintasyöpä', 'chest', 'chesty cough', 'heart', 'sydän', 'aivot', 'stomach', 'vatsa', 'vatsahaava', 'stomach ulcer', 'kipu', 'pain', 'Stromease', 'Burana', 'chest p', 'stro', 'aivo']) assert.deepEqual([urgent(text), urgent(text, 'nearUrgent')], ['', ''], text);
+    'tajuton', 'tajuttomuus', 'tajunnan menetys', 'menetti tajuntansa', 'ei herää', 'ei hengitä', 'tukehtuu', 'kouristuskohtaus', 'epilepsiakohtaus', 'kuumekouristus', 'kouristelee', 'kouristus', 'kouristukset', 'kouristukset lapsella', 'lapsi kouristaa', 'loss of consciousness', 'lost consciousness', "doesn't breathe", 'does not breathe', "won't wake up", 'blacked out', 'choked', 'taju pois', 'tajunta meni', 'en hengitä', 'tukehdun', 'chest pain and shortness of breath', 'rintakipu ja hengenahdistus']) assert.equal(urgent(text), 'call', text);
+  for (const text of ['stomach ache', 'stomachache', 'stomach pains', 'belly pain', 'tummy ache', 'pain in my stomach', 'vatsakipu', 'vatsakivut', 'mahakipua', 'vatsa kipeä', 'vatsa on kipeä', 'alavatsakipu', 'vatsaan sattuu', 'vatsasärky', 'vatsaani sattuu', 'vatsani on kipeä', 'vatsa tosi kipeä', 'sattuu vatsaan', 'kipua vatsassa', 'vatsaa särkee', 'kipeä vatsa', 'vatsanpuru', 'vatsanväänteet', 'masukipu', 'maha kouristaa', 'vatsa kouristelee', 'keskivatsakipu', 'stomach hurting', 'stomach is hurting', 'stomach cramping', 'sore stomach', 'pain in lower abdomen']) assert.equal(urgent(text), 'pain', text);
+  for (const text of ['shortness of breath', 'short of breath', 'breathlessness', 'difficulty breathing', 'trouble breathing', 'hard to breathe', "can't breathe", 'I cannot breathe', 'breathing difficulties', 'dyspnoea', 'hengenahdistus', 'hengenahdistusta', 'henkeä ahdistaa', 'ahdistaa henkeä', 'hengitysvaikeus', 'hengitysvaikeuksia', 'vaikea hengittää', 'hengittäminen on vaikeaa', 'en saa henkeä', 'en saa happea', 'en pysty hengittämään', 'en voi hengittää', 'vaikeuksia hengittää', 'vaikeus hengittää', 'henkeäni ahdistaa', 'henki ei kulje', 'hengitysongelmat', "couldn't breathe", 'not able to breathe', 'gasping for air', 'shortness breath']) assert.equal(urgent(text), 'breath', text);
+  for (const text of ['anti-seizure', 'antiseizure', 'epilepsia', 'epilepsy', 'jäykkäkouristus', 'jäykkäkouristusrokote', 'kouristus jalassa', 'jalat kouristelevat', 'cramp', 'waking up at night', 'unable to sleep', 'ahdistus', 'ahdistuslääke', 'anxiety', 'astma', 'asthma', 'bad breath', 'breath', 'unettomuus', 'fitness', '', 'rasitusrintakipu', 'rasitus-rintakipu', 'rasituksen rintakipu', 'angina', 'rintatulehdus', 'kurkkukipu', 'kurkkuun sattuu', 'heartburn', 'heart failure', 'kova vatsa', 'päänsärky', 'rintasyöpä', 'chest', 'chesty cough', 'heart', 'sydän', 'aivot', 'stomach', 'vatsa', 'vatsahaava', 'stomach ulcer', 'kipu', 'pain', 'Stromease', 'Burana', 'chest p', 'stro', 'aivo']) assert.deepEqual([urgent(text), urgent(text, 'nearUrgent')], ['', ''], text);
   for (const [text, kind] of [['strok', 'call'], ['chest pian', 'call'], ['chest pai', 'call'], ['heart atack', 'call'], ['rintakpu', 'call'], ['sydänkohtau', 'call'], ['aivohalvus', 'call'], ['stomach ahce', 'pain'], ['stomach ach', 'pain'], ['vatsakpu', 'pain'], ['hengenahdisus', 'breath'], ['shortnes of breath', 'breath'], ['unconcious', 'call'], ['siezure', 'call'], ['tajutton', 'call']]) assert.equal(urgent(text, 'nearUrgent'), kind, text);
 });
 
@@ -793,11 +795,11 @@ test('an emergency is answered before the data of the page is there, and with an
   const [own, get] = page({});
   own.text = 'chest pain';
   vm.runInContext('readQuery(text, true, true)', own);
-  assert.ok(get('pt-results').innerHTML.includes(CALL.en));
+  assert.ok(answerOf(get).includes(CALL.en));
   assert.equal(get('loading').hidden, true);
   own.text = 'burana';
   vm.runInContext('readQuery(text, true)', own);
-  assert.doesNotMatch(get('pt-results').innerHTML, /112/);
+  assert.doesNotMatch(answerOf(get), /112/);
 });
 
 const BREATH = {en: ['Sudden or severe shortness of breath? Call 112 now.', 'Shortness of breath has many causes. This search shows only medicines for asthma and COPD.'], fi: ['Äkillinen tai voimakas hengenahdistus? Soita heti 112.', 'Hengenahdistuksella on monta syytä. Tämä haku näyttää vain astman ja keuhkoahtaumataudin lääkkeitä.']};
@@ -816,7 +818,7 @@ test('shortness of breath has 112 first, then what the medicines under it are fo
   const [own, get] = page({});
   own.text = 'shortness of breath';
   vm.runInContext('readQuery(text, true)', own);
-  assert.ok(get('pt-results').innerHTML.includes(BREATH.en[0]));
+  assert.ok(answerOf(get).includes(BREATH.en[0]));
 });
 
 test('stomach pain has the line about health care above the usual answer, and no similar name', async () => {
