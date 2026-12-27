@@ -437,7 +437,7 @@ test('the strengths in brackets have a decimal comma in Finnish', async () => {
   assert.match(await search('depression', {words}), /Flupentixol<\/span> \(0\.5\u00a0mg, 1\u00a0mg\)/);
 });
 
-test('the answer for constipation has the warning about belly pain above the list, and no other group has it', async () => {
+test('the answers for constipation and enemas have the warning about belly pain above the list, and no other group has it', async () => {
   const words = doc({medicines: [['A06AD15', 'makrogoli', 'Macrogol', '', 0, 1, 2]], groups: [{id: 'constipation', fi: 'Ummetuslääkkeet', en: 'Constipation medicines', fi_words: ['ummetus', 'kova vatsa'], en_words: ['constipation'], rows: [0]}, {id: 'other', fi: 'Muut lääkkeet', en: 'Other medicines', fi_words: ['muu'], en_words: ['other'], rows: [0]}]});
   const fi = 'Voimakas tai äkillinen vatsakipu? Älä ota ummetuslääkettä. Ota yhteys terveydenhuoltoon. Hätätilanteessa soita numeroon 112.', en = 'Strong or sudden belly pain? Do not take a laxative. Contact health care. In an emergency, call 112.';
   for (const [lang, text, warning] of [['fi', 'ummetus', fi], ['fi', 'kova vatsa', fi], ['en', 'constipation', en]]) {
@@ -445,6 +445,8 @@ test('the answer for constipation has the warning about belly pain above the lis
     assert.ok(html.includes(warning), text);
     assert.ok(html.indexOf(warning) < html.indexOf('rs-rows'), text);
   }
+  words.groups.push({id: 'enema', fi: 'Peräruiskeet ummetukseen', en: 'Enemas for constipation', fi_words: ['peräruiske'], en_words: ['enema'], rows: [0]});
+  assert.ok((await search('enema', {words, lang: 'en'})).includes(en));
   assert.doesNotMatch(await search('other', {words}), /belly pain/);
 });
 
@@ -514,8 +516,8 @@ test('a word for antidepressants gives no antipsychotics, and the word for depre
 // Hives are not every allergy: a word for hives gives the medicines whose section 4.1 names urticaria, and a word for allergy gives neither omalizumab nor dupilumab.
 const HIVES = {fi: ['nokkosihottuma', 'Nokkosihottumaan', 'nokkosihottuman', 'nokkosihottumalääke', 'lääke nokkosihottumaan', 'nokkosrokko', 'nokkosrokon', 'nokkosrokkoon', 'urtikaria', 'urtikarian', 'Lääkkeet nokkosihottumaan', 'hives', 'urticaria'],
   en: ['hives', 'Hives', 'hives medicine', 'medicine for hives', 'hives tablets', 'nettle rash', 'urticaria', 'Medicines for hives', 'nokkosihottuma']};
-const ALLERGY = {fi: ['allergia', 'allergiaan', 'allergialääke', 'heinänuha', 'heinänuhaan', 'siitepölyallergia', 'allerginen nuha', 'allergiatabletti', 'eläinallergia', 'allergy', 'hay fever'],
-  en: ['allergy', 'allergies', 'allergic', 'allergy tablets', 'medicine for allergy', 'hay fever', 'hayfever', 'pollen allergy', 'allergia', 'heinänuha']};
+const ALLERGY = {fi: ['allergia', 'allergiaan', 'allergialääke', 'heinänuha', 'heinänuhaan', 'siitepölyallergia', 'allerginen nuha', 'eläinallergia', 'allergy', 'hay fever'],
+  en: ['allergy', 'allergies', 'allergic', 'medicine for allergy', 'hay fever', 'hayfever', 'pollen allergy', 'allergia', 'heinänuha']};
 // The longer names of the illness, as the package leaflets and people write them. They are for the medicines for hives in both languages of the page.
 const HIVES_LONG = ['krooninen urtikaria', 'Krooninen Urtikaria', 'kroonisen urtikarian', 'krooniseen urtikariaan', 'kroonista urtikariaa', 'kroonisesta urtikariasta', 'krooninen nokkosihottuma', 'kroonisen nokkosihottuman', 'krooniseen nokkosihottumaan',
   'kroonista nokkosihottumaa', 'kroonisesta nokkosihottumasta', 'krooninen nokkosrokko', 'kroonisen nokkosrokon', 'krooniseen nokkosrokkoon', 'kroonista nokkosrokkoa', 'krooninen spontaani urtikaria', 'kroonisen spontaanin urtikarian', 'krooniseen spontaaniin urtikariaan', 'kroonista spontaania urtikariaa',
@@ -588,7 +590,7 @@ test('the built file answers these words with the right groups', {skip: NOT_BUIL
   for (const [lang, text, ids] of [['fi', 'kilpirauhasen vajaatoiminta', ['underactive-thyroid']], ['fi', 'kilpirauhasen liikatoiminta', ['overactive-thyroid']], ['en', 'thyroid', ['thyroid']], ['fi', 'matala verensokeri', ['low-blood-sugar']],
     ['en', 'high blood sugar', ['high-blood-sugar']], ['fi', 'angiina', ['throat-infection']], ['fi', 'paine', ['blood-pressure', 'glaucoma']], ['fi', 'biologinen lääke', ['biological']], ['fi', 'influenssarokote', ['flu-vaccine']],
     ['fi', 'rokote', ['vaccine']], ['fi', 'rautatabletti', ['iron']], ['en', 'afib', ['arrhythmia', 'atrial-fibrillation']], ['fi', 'beetasalpaajat', ['beta-blocker']], ['fi', 'kortisonivoide', ['steroid-cream']],
-    ['fi', 'kova vatsa', ['constipation']], ['fi', 'kovaan vatsaan', ['constipation']], ['fi', 'oksennustauti', ['nausea']], ['fi', 'oksennustaudin', ['nausea']], ['en', 'nail infection', ['fungus']], ['fi', 'verenpainelääkehoito', ['blood-pressure']],
+    ['fi', 'kova vatsa', ['constipation']], ['fi', 'kovaan vatsaan', ['constipation']], ['fi', 'oksennustauti', ['nausea']], ['fi', 'oksennustaudin', ['nausea']], ['en', 'nail infection', ['nail-fungus']], ['fi', 'verenpainelääkehoito', ['blood-pressure']],
     ['en', 'headache', ['headache', 'migraine']], ['fi', 'päänsärky', ['headache', 'migraine']], ['en', 'toothache', ['toothache']], ['fi', 'hammassärkyyn', ['toothache']], ['en', 'period pains', ['period-pain']], ['fi', 'kuukautiskipuihin', ['period-pain']],
     ['en', 'pain gel', ['pain-gel']], ['fi', 'kylmägeeli', ['pain-gel']], ['fi', 'hammaskipuun', ['toothache']], ['fi', 'kuukautissärky', ['period-pain']], ['fi', 'antikoagulantit', ['anticoagulant']], ['fi', 'kipuvoide', ['pain-gel']], ['en', 'anticoagulants', ['anticoagulant']], ['fi', 'hyytymisenestolääkkeet', ['anticoagulant']], ['en', 'blood thinner', ['blood-thinner']], ['fi', 'särkylääke', ['pain']], ['en', 'back pain', ['back-pain']],
     ['en', 'lower back pain', ['back-pain']], ['fi', 'selkäkipuun', ['back-pain']], ['fi', 'selkäsärky', ['back-pain']], ['fi', 'selkäkipulääke', ['back-pain']], ['fi', 'noidannuoli', ['back-pain']], ['en', 'sore muscles', ['muscle-pain']], ['fi', 'lihassärkyyn', ['muscle-pain']], ['fi', 'lihaskivut', ['muscle-pain']],
@@ -597,7 +599,11 @@ test('the built file answers these words with the right groups', {skip: NOT_BUIL
     ['fi', 'kipulaastareihin', ['pain-patch']], ['en', 'pain relief patches', ['pain-patch']], ['en', 'strong pain patch', ['pain-patch']],
     ['en', 'neck pain', ['neck-pain']], ['fi', 'niskakipuun', ['neck-pain']], ['fi', 'niska-hartiakipu', ['neck-pain']], ['en', 'shoulder pain', ['shoulder-pain']], ['fi', 'olkapääkipu', ['shoulder-pain']], ['fi', 'hartiasärky', ['shoulder-pain']],
     ['en', 'sciatica', ['nerve-pain', 'sciatica']], ['fi', 'iskias', ['nerve-pain', 'sciatica']], ['en', 'pneumonia', ['pneumonia']], ['fi', 'keuhkokuumeeseen', ['pneumonia']], ['en', 'sinus infection', ['sinus-infection']], ['fi', 'poskiontelotulehdus', ['sinus-infection']],
-    ['en', 'ear infection', ['ear', 'ear-infection']], ['fi', 'korvatulehdus', ['ear', 'ear-infection']], ['fi', 'välikorvatulehdus', ['ear-infection']], ['fi', 'korvatipat', ['ear']], ['fi', 'nielutulehdus', ['sore-throat', 'throat-infection']], ['en', 'strep throat', ['throat-infection']],
+    ['en', 'ear infection', ['ear-canal-infection', 'ear-infection']], ['fi', 'korvatulehdus', ['ear-canal-infection', 'ear-infection']], ['fi', 'välikorvatulehdus', ['ear-infection']], ['fi', 'korvatipat', ['ear']], ['fi', 'nielutulehdus', ['sore-throat', 'throat-infection']], ['en', 'strep throat', ['throat-infection']],
+    ['en', 'inhaler', ['inhaler']], ['en', 'inhalers', ['inhaler']], ['fi', 'astmapiippu', ['inhaler']], ['fi', 'inhalaattorit', ['inhaler']], ['en', 'asthma', ['asthma-copd']], ['en', 'nicotine patches', ['nicotine-patch']], ['fi', 'nikotiinilaastari', ['nicotine-patch']], ['en', 'nicotine gum', ['nicotine-gum']], ['fi', 'nikotiinipurkka', ['nicotine-gum']],
+    ['fi', 'nikotiinikorvaushoito', ['nicotine-replacement']], ['en', "athlete's foot", ['foot-fungus']], ['fi', 'jalkasieneen', ['foot-fungus']], ['fi', 'kynsisieni', ['nail-fungus']], ['en', 'fungal infection', ['fungus']], ['en', 'the pill', ['contraceptive-pill']], ['en', 'birth control pills', ['contraceptive-pill']], ['fi', 'e-pillerit', ['contraceptive-pill']], ['en', 'birth control', ['birth-control']],
+    ['fi', 'minipilleri', ['minipill']], ['fi', 'kierukka', ['hormonal-coil']], ['en', 'iud', ['hormonal-coil']], ['fi', 'ehkäisylaastari', ['contraceptive-patch']], ['fi', 'ehkäisyrengas', ['contraceptive-ring']], ['en', 'contraceptive implant', ['contraceptive-implant']], ['fi', 'peräruiske', ['enema']], ['en', 'enemas', ['enema']], ['en', 'hrt patches', ['hormone-patch']], ['fi', 'hormonilaastari', ['hormone-patch']],
+    ['en', 'allergy tablets', ['allergy-tablet']], ['fi', 'allergiatabletit', ['allergy-tablet']], ['fi', 'hyljinnänestolääke', ['anti-rejection']], ['en', 'transplant', ['transplant']], ['en', "swimmer's ear", ['ear-canal-infection']], ['en', 'flu', ['cold-nose', 'cough', 'fever', 'influenza']], ['fi', 'flunssaan', ['cold-nose', 'cough', 'fever']], ['fi', 'nuha', ['blocked-nose']], ['fi', 'malarian estolääke', ['malaria-prevention']], ['en', 'malaria', ['malaria']],
     ['fi', 'borrelioosi', ['lyme-disease']], ['en', 'lyme disease', ['lyme-disease']], ['en', 'antibiotics', ['antibiotic']], ['fi', 'bakteeritulehdus', ['antibiotic']], ['fi', 'märkärupi', ['impetigo']], ['en', 'impetigo', ['impetigo']], ['fi', 'antibioottivoide', ['antibiotic-cream']],
     ['en', 'fluid retention', ['fluid-retention']], ['fi', 'nesteturvotus', ['fluid-retention']], ['en', 'water pills', ['diuretic']], ['en', 'glaucoma', ['glaucoma']], ['fi', 'silmänpainetipat', ['glaucoma-drops']],
     ['fi', 'välikorvantulehdus', ['ear-infection']], ['en', 'otitis media', ['ear-infection']], ['en', 'middle ear infection', ['ear-infection']], ['en', 'neck and shoulder pain', ['neck-pain']], ['fi', 'niska- ja hartiakipu', ['neck-pain']], ['fi', 'tonsilliitti', ['throat-infection']],
