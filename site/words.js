@@ -60,6 +60,10 @@ const careNote = groups => groups.some(g => g.id === 'constipation') ? `<p class
 // Finnish says a pain in many ways and in any order ("rintaan sattuu", "sattuu rintaan", "rinnassa on kova kipu"): a place and a word for pain are enough.
 const ACHES = String.raw`(?:ki[pv]u|kipe|satt|koske|sark|purista|pist|kourist|kramp)[a-z]*`;
 const PAIN_IN = place => String.raw`\b(?:${place})\b.*\b${ACHES}|\b${ACHES}.*\b(?:${place})\b`;
+// Medicines as something that was taken: in Finnish in the forms after "liikaa" and "monta", so not "lääke".
+const DOSES = '(?:pill|tablet|capsule|medic|drug|insulin|paracetamol|ibuprofen|panadol|burana|painkiller)';
+const ANNOKSET = '(?:laakett|laakke|piller|tablet|kapsel|insuliin|paracetamol|parasetamol|ibuprof|panadol|burana)';
+const OTTI = 'otin|otti|ottanut|soin|soi|syonyt|nielin|nieli|niellyt|nielaisin|nielaisi|nielaissut|join|joi|juonut';
 const URGENT = [
   ['call', new RegExp([String.raw`\bchest ?(?:is |feels )?(?:pain|ache|aching|hurt|tight|pressure)|\b(?:sore|tight|painful) chest\b|\b(?:pains?|pressure|tightness) in (?:my |the |left |right )*chest\b`,
     String.raw`\bheart ?(?:attack|pain)s?\b|\b(?:mini ?)?strokes?\b|\bcardiac arrest\b|\bmyocardial infarction\b|\bbrain (?:ha?emorrhage|bleed)`,
@@ -71,12 +75,18 @@ const URGENT = [
     String.raw`^(?!.*\b(?:vats|maha|masu|jala|jalk|pohke|pohje|varpa|reis|reid|lihas|kuukaut)).*(?:\bkouristel|\bkourist.*\b(?:lapse|lapsi|vauva)|\b(?:lapse|lapsi|vauva).*\bkourist)`,
     PAIN_IN('rintaa?n?i?|rinnassa(?:ni)?|rintakeha[a-z]*|rintalasta[a-z]*|sydameen(?:i)?|sydameni|sydamessa(?:ni)?|sydanta(?:ni)?')].join('|')),
     ['chest pain', 'heart attack', 'stroke', 'rintakipu', 'sydankohtaus', 'sydaninfarkti', 'aivoinfarkti', 'aivohalvaus', 'unconscious', 'seizure', 'tajuton', 'kouristuskohtaus']],
-  // Not a venom ("ampiaisen myrkky" is in the names of allergy vaccines), a food poisoning, a blood poisoning, pre-eclampsia ("raskausmyrkytys") or an animal: the Poison Information Centre sends these elsewhere.
-  ['poison', new RegExp(String.raw`^(?!.*(?:\b(?:food|blood|dogs?|cats?|pets?|puppy|kitten|ivy|ruoka|ruuan|ruoan|veren|raskau[a-z]*|koira|kissa|lemmik|elain)))(?:.*(?:` + [String.raw`\boverdos(?:e|es|ed|ing)\b|\bpoison(?:s|ed|ing|ous)?\b|\b(?:took|taken|swallowed|ate|eaten|had) (?:way |far )?too (?:many|much)\b.*\b(?:pill|tablet|medic|drug|paracetamol|ibuprofen|panadol|burana)|\b(?:child|baby|toddler|kid|son|daughter) (?:has |have )?(?:ate|eaten|swallowed|took|taken) .*\b(?:pill|tablet|medic|drug)`,
-    String.raw`myrkyty(?:s|k)|^myrkkya?$|\b(?:soi|joi|syonyt|juonut|nieli|niellyt)\b.*myrkk|\bmyrkylli|yliannos|\bliikaa .*(?:laak|piller|tablet|paracetamol|parasetamol|ibuprof|panadol|burana)|(?:laak|piller|tablet|paracetamol|parasetamol|ibuprof|panadol|burana).* liikaa\b|\b(?:lapsi|lapseni|taapero|vauva)\b.*\b(?:soi|syonyt|nieli|niellyt|otti|ottanut)\b.*(?:laak|piller|tablet)`].join('|') + '))'),
+  // "Poisoning" is not a venom ("ampiaisen myrkky" is in the names of allergy vaccines), a food poisoning, a blood poisoning, pre-eclampsia ("raskausmyrkytys") or a poisoned animal: these need other help.
+  // "Too much" counts right before a medicine or after a word for taking it, because it also describes an illness ("lääke kun hikoilee liikaa").
+  ['poison', new RegExp([String.raw`\boverdos(?:e|es|ed|ing)\b|yliannos`,
+    String.raw`^(?!.*\b(?:dogs?|cats?|pets?|puppy|kitten)\b).*(?<!\b(?:food|blood) )\bpoison(?:s|ed|ing|ous)?\b(?! ivy)`,
+    String.raw`^(?!.*\b(?:koira|kissa|kisso|lemmik|elai)).*(?<!\b(?:ruoka|ruuan|ruoan|veren|raskau[a-z]*) ?)myrkyty[sk]|^myrkkya?$|^(?!.*\b(?:koira|kissa|kisso|lemmik|elai)).*\bmyrkylli`,
+    String.raw`\b(?:take|took|taken|swallowed|ate|eaten|had|drank|drunk|gave|given) (?:way |far )?too (?:many|much)\b.*\b${DOSES}|\btoo (?:many|much) (?:of )?(?:my |the |his |her )?${DOSES}`,
+    String.raw`\b(?:child|baby|toddler|kid|son|daughter|year old) (?:(?!not|never|hasnt|didnt)[a-z]+ ){0,3}(?:ate|eaten|swallowed|drank|drunk)\b.*\b${DOSES}|\baccidentally (?:took|taken|ate|eaten|swallowed|drank) .*\b${DOSES}|\b(?:swallowed|drank|drunk) .*\b(?:bleach|detergent)`,
+    String.raw`\b(?:liikaa|liian paljon) [a-z]*${ANNOKSET}|\bliian (?:monta|monia) (?:[a-z]+ ){0,2}[a-z]*${ANNOKSET}|${ANNOKSET}[a-z]* (?:(?:${OTTI}|otettua) )?(?:liikaa|liian (?:monta|paljon))$|${ANNOKSET}[a-z]* (?:${OTTI}|otettua) (?:liikaa|liian (?:monta|paljon))\b`,
+    String.raw`\b(?:lapsi|lapseni|taapero|vauva|poika|poikani|tytto|tyttareni|vuotias) (?:(?!ei )[a-z]+ ){0,3}(?:soi|syonyt|nieli|niellyt|nielaisi|nielaissut|joi|juonut)\b.*${ANNOKSET}|\b(?:${OTTI})\b.*(?:\bmyrkk|pesuaine)`].join('|')),
     ['poisoning', 'overdose', 'myrkytys', 'yliannostus']],
-  ['allergy', new RegExp([String.raw`\banaphyla|\ballergic (?:reaction|shock|attack)|\ballergy attack|\bthroat (?:is )?closing`,
-    String.raw`\banafyla|\ballergi(?:nen|sen|sta|seen|set|sia) ?(?:reakt|kohtau|s[ho]*kki)|\ballergia ?(?:reakt|kohtau|s[ho]*kki)|\byliherkkyys ?(?:reakt|kohtau|s[ho]*kki)`].join('|')),
+  ['allergy', new RegExp([String.raw`\banaphyla|\ballergic (?:reaction|shock|attack)|\ballergy (?:attack|reaction)|\bthroat (?:is )?(?:closing|swelling)`,
+    String.raw`\banafyla|\ballergi(?:nen|sen|sta|seen|set|sia) ?(?:reakt|kohtau|s[ho]*kki)|\ballergia ?(?:reakt|kohtau|s[ho]*kki)|\byliherkkyys ?(?:reakt|kohtau|s[ho]*kki)|\bkurkku turpoaa`].join('|')),
     ['anaphylaxis', 'allergic reaction', 'anafylaksia', 'allerginen reaktio']],
   ['breath', new RegExp([String.raw`\bshort(?:ness)? (?:of )?breath|\bbreathless|\bout of breath\b|\bdyspno?ea\b|\bgasping\b|\b(?:difficult|hard|trouble|struggl|problem)[a-z]* (?:to |in |with )?breath|\bbreathing (?:is )?(?:difficult|hard|problem|trouble)|\b(?:cant|cannot|can not|couldnt|could not|not able to|unable to) breathe?\b`,
     String.raw`\bhengen ?ahdist|\bhengitys ?(?:on )?vaike|\bhengitysongelm|\bvaike[a-z]* (?:hengitt|saada henk)|\bhengitt[a-z]* ?(?:on )?vaike|\bhenkea(?:ni|nsa)? ahdistaa|\bahdistaa henkea|\bhenki ei kulje|\b(?:en|ei) (?:voi|pysty|kykene) (?:kunnolla )?hengitta|\b(?:en|ei) saa (?:kunnolla |tarpeeksi )?(?:henke|happea|ilmaa)`].join('|')),
