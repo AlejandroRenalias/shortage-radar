@@ -351,6 +351,7 @@ def main():
     known.add_part(parser)
     known.add_options(parser)
     args = parser.parse_args()
+    known.whole(args)
     some = lambda kinds: known.part_of(known.some_of({k: k for k in kinds}, args), args, steady=True)
     of_base = (lambda: findings(args.base.resolve(), some=some)) if args.base else None
     return known.report_data(findings(args.root.resolve(), args.keep, some), ['loading'], of_base, args.add_known, args.forget_fixed)

@@ -103,8 +103,7 @@ class Pages:
         self.day = datetime.fromisoformat(max(source.get('snapshot_date') or '', source.get('last_checked') or '') or datetime.now(timezone.utc).date().isoformat()).replace(hour=12, tzinfo=timezone.utc)
         self.browser, self.site, self.like, self.widths = browser, site, like or site, widths_of(like or site)
         self.script = (Path(__file__).with_name('rendered.js')).read_text(encoding='utf-8')
-        self.axe = (Path(__file__).parent / 'node_modules/axe-core/axe.min.js').read_text(encoding='utf-8')
-        self.found = []
+        self.axe, self.found = '', []
 
     async def look(self, base, address, lang, saved, wide):
         """Every question to one page, on a phone or in a wide window."""
@@ -167,6 +166,7 @@ class Pages:
 
     async def run(self, some=list):
         """`some` picks the kinds of pages from all of them."""
+        self.axe = (Path(__file__).parent / 'node_modules/axe-core/axe.min.js').read_text(encoding='utf-8')
         addresses, saved = like_pages_of(self.site, self.like)
         chosen = some(list(dict.fromkeys(map(kind_of, addresses))))
         server, room = check_pages.serve(self.site), asyncio.Semaphore(PARALLEL)
@@ -214,6 +214,7 @@ def main():
     known.add_part(parser)
     known.add_options(parser)
     args = parser.parse_args()
+    known.whole(args)
     some = lambda kinds: known.part_of(known.some_of({k: k for k in kinds}, args), args, steady=True)
     with tempfile.TemporaryDirectory(prefix='rendered-', ignore_cleanup_errors=True) as folder, ThreadPoolExecutor() as pool:
         head = pool.submit(built, args.root.resolve(), Path(folder) / 'head') if not args.site else None

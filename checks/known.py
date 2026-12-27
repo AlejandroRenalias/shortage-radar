@@ -102,11 +102,16 @@ def part_of(names, args, steady=False):
     one page more than the base has, the two would else be compared on different pages."""
     if not (m := re.fullmatch(r'([1-9]\d*)/([1-9]\d*)', args.part)) or int(m[1]) > int(m[2]):
         raise SystemExit(f'--part {args.part}: write 1/3 for the first of three parts')
-    if args.part != '1/1' and (args.add_known or args.forget_fixed):
-        raise SystemExit('The list of known faults needs the whole check: leave --part out.')
+    whole(args)
     if steady:
         return [n for n in names if zlib.crc32(n.encode()) % int(m[2]) == int(m[1]) - 1]
     return list(names)[int(m[1]) - 1::int(m[2])]
+
+
+def whole(args):
+    """The list of known faults can only be changed by a check that has seen everything. Asked before the long work starts."""
+    if (args.add_known or args.forget_fixed) and (given := [name for name in ('only', 'part') if getattr(args, name, None) not in (None, '', '1/1')]):
+        raise SystemExit(f'The list of known faults needs the whole check: leave --{" and --".join(given)} out.')
 
 
 def some_of(all_, args, always=()):
@@ -114,8 +119,7 @@ def some_of(all_, args, always=()):
     names = [n.strip() for n in (args.only or '').split(',') if n.strip()]
     if wrong := [n for n in names if n not in all_]:
         raise SystemExit(f'no such part: {", ".join(wrong)}. There are: {", ".join(all_)}')
-    if names and (args.add_known or args.forget_fixed):
-        raise SystemExit('The list of known faults needs the whole check: leave --only out.')
+    whole(args)
     return [part for name, part in all_.items() if not names or name in names or name in always]
 
 
