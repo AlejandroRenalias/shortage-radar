@@ -126,7 +126,7 @@ jobs:
           - checks/rendered.py --part 2/2 --base ../base
           - checks/searching.py --base ../base
           - checks/agreeing.py --base ../base
-          - -m pytest -q tests/test_checks_loading.py tests/test_checks_rendered.py tests/test_checks_searching.py
+          - -m pytest -q tests/test_checks_loading.py tests/test_checks_rendered.py tests/test_checks_searching.py tests/test_checks_replay.py
     steps:
       - uses: actions/checkout@v7
         with:

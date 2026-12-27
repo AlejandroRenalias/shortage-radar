@@ -36,6 +36,8 @@ def environment(day, folder, now=None):
 
 
 def main():
+    if len(sys.argv) < 3 or sys.argv[1] in ('-h', '--help'):
+        raise SystemExit(__doc__)
     day, *command = sys.argv[1:]
     with tempfile.TemporaryDirectory() as folder:
         env = os.environ | environment(day, folder)
