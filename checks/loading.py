@@ -82,7 +82,8 @@ FIELD = 'input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([ty
 
 
 def everyday_words(site):
-    """Two words that a visitor types for an illness: one that is also a part of the name of a listed package, so that there is an answer before the words are read, and one that no name has."""
+    """Words that a visitor types for an illness: one that is also a part of the name of a listed package, so that there is an answer before the words are read, one that no name has, and
+    those of the two groups whose listed medicines have the most exceptions (`names`: only some products count), because there the loss of this part shows most often."""
     words, listed = (check_pages.read_json(site / name) or {} for name in ('words.json', 'current.json'))
     if not words:
         # The build leaves the file out when its groups have a fault. When no script asks for it, it has another name now.
@@ -95,7 +96,13 @@ def everyday_words(site):
     of_list = [g for g in words.get('groups', []) if len({words['medicines'][n][0] for n in g['rows']} & codes) > 1]
     typed = [w for g in of_list for w in (*g['fi_words'], *g['en_words']) if len(w) > 3]
     in_name = [w for w in typed if any(w.casefold() in n for n in names)]
-    chosen = [*in_name[:1], *[w for w in typed if w not in in_name][:1]]
+    if 'names' not in words:
+        raise known.Unreadable('words.json has no part `names`: which medicines have exceptions?')
+    exceptions = lambda g: sum(str(n) in words['names'] and words['medicines'][n][0] in codes for n in g['rows'])
+    special = [w for g in sorted(of_list, key=exceptions, reverse=True)[:2] if exceptions(g) for w in [*g['fi_words'], *g['en_words']][:1]]
+    if not special:
+        print('::warning::checks/loading.py finds no group of words.json with an exception: whether a page notices the loss of `names` is not checked')
+    chosen = list(dict.fromkeys([*in_name[:1], *[w for w in typed if w not in in_name][:1], *special]))
     if not chosen:
         raise known.Unreadable('words.json: no word leads to a medicine of the list')
     return chosen
@@ -434,6 +441,8 @@ def main():
         base = pool.submit(both_built, args.base.resolve(), Path(own) / 'base') if args.base else None
         # The words are those of the base: a word that the change adds is not tried on one side only.
         words = everyday_words((base or head).result() / 'now/site')
+        if base:
+            everyday_words(head.result() / 'now/site')  # it stops when the change makes the file unreadable for this check
         of_base = (lambda: findings(args.base, base.result(), some, words)) if base else None
         return known.report_data(findings(args.root, head.result(), some, words), ['loading'], of_base, args.add_known, args.forget_fixed)
 

@@ -80,13 +80,21 @@ def test_the_answer_to_a_search():
 
 
 def test_a_word_for_an_illness_comes_from_the_data(tmp_path, capsys):
-    (tmp_path / 'words.json').write_text(json.dumps({'medicines': [['A1'], ['A2'], ['A3']], 'groups': [{'fi_words': ['suu'], 'en_words': ['mouth'], 'rows': [0, 2]},
-                                                                                                    {'fi_words': ['särky'], 'en_words': ['pain', 'aches'], 'rows': [0, 1, 2]}]}), encoding='utf-8')
+    def words(medicines, *groups, **more):
+        groups = [{'fi_words': fi, 'en_words': en, 'rows': rows} for fi, en, rows in groups]
+        (tmp_path / 'words.json').write_text(json.dumps({'medicines': [[code] for code in medicines], 'groups': groups, 'names': {}, **more}), encoding='utf-8')
+        return loading.everyday_words(tmp_path)
+
     (tmp_path / 'current.json').write_text(json.dumps({'events': [{'name': 'Achesol', 'atc': 'A1'}, {'name': 'Other', 'atc': 'A2'}, {'atc': 'A1'}]}), encoding='utf-8')
-    assert loading.everyday_words(tmp_path) == ['aches', 'särky']
-    (tmp_path / 'words.json').write_text(json.dumps({'medicines': [], 'groups': [{'fi_words': ['särky'], 'en_words': ['pain'], 'rows': []}]}), encoding='utf-8')
-    with pytest.raises(loading.known.Unreadable, match='no word leads'):
+    assert words(['A1', 'A2', 'A3'], (['suu'], ['mouth'], [0, 2]), (['särky'], ['pain', 'aches'], [0, 1, 2])) == ['aches', 'särky'] and '::warning::' in capsys.readouterr().out
+    # The two groups of which most listed medicines have an exception come along (A3 is not listed): there the answer is most likely another one without `names`.
+    groups = [(['särky'], ['aches'], [0, 3, 3, 3]), (['silmä'], ['eye'], [0, 1, 2, 2]), (['suu', 'suun'], ['mouth'], [0, 1, 1, 1]), (['iho'], ['skin'], [0, 1, 1])]
+    assert words(['A1', 'A2', 'A3', 'A2'], *groups, names={'1': [['Other'], []], '2': [['Third'], []]}) == ['aches', 'särky', 'suu', 'iho'] and '::warning::' not in capsys.readouterr().out
+    with pytest.raises(loading.known.Unreadable, match='no part `names`'):
+        (tmp_path / 'words.json').write_text((tmp_path / 'words.json').read_text(encoding='utf-8').replace('"names"', '"products"'), encoding='utf-8')
         loading.everyday_words(tmp_path)
+    with pytest.raises(loading.known.Unreadable, match='no word leads'):
+        words([], (['särky'], ['pain'], []))
     (tmp_path / 'words.json').unlink()
     with pytest.raises(loading.known.Unreadable, match='no script asks for it'):
         loading.everyday_words(tmp_path)
