@@ -611,6 +611,22 @@ APPROVED = [
     ('Ardinex 400 mg / 30 mg', 'pain opioid', 'strong-pain'),
     ('Marevan 3 mg', 'blood-thinner anticoagulant', ''), ('Primaspan 100 mg', 'blood-thinner', 'anticoagulant'), ('Plavix 75 mg', 'blood-thinner', 'anticoagulant'), ('Arixtra 2.5 mg / 0.5 ml', 'blood-thinner anticoagulant', ''),
     ('Heparin Leo 100 IU/ml', '', 'blood-thinner anticoagulant'),
+    # Back, muscle and joint pain: a text that names it, or pain in general. An injection or infusion counts only when its text names the pain, a text for a cold, an operation or a joint disease does not.
+    ('Panadol 500 mg', 'back-pain muscle-pain joint-pain', 'pain-patch'), ('Burana 400 mg', 'back-pain muscle-pain joint-pain', ''), ('Ibumax 800 mg', 'back-pain muscle-pain joint-pain', ''), ('Burana 40 mg/ml', 'back-pain muscle-pain joint-pain', ''), ('Dicuno 50 mg', 'back-pain muscle-pain joint-pain', ''),
+    ('Ketorin 25 mg', 'back-pain muscle-pain joint-pain', ''), ('Ketesse 25 mg', 'back-pain muscle-pain joint-pain', ''), ('Ibumax-C 400 mg / 300 mg', 'back-pain muscle-pain joint-pain', ''), ('Panadol Forte 1000 mg', 'back-pain muscle-pain joint-pain', ''), ('Skudexa 75 mg / 25 mg', 'back-pain muscle-pain joint-pain', ''),
+    ('Celebra 200 mg', 'pain joints', 'back-pain muscle-pain joint-pain'), ('Arcoxia 60 mg', 'pain joints', 'back-pain muscle-pain joint-pain'), ('Mobic 15 mg', 'pain joints', 'back-pain muscle-pain joint-pain'), ('Vimovo 500 mg / 20 mg', 'pain joints', 'back-pain muscle-pain joint-pain'), ('Ibuprofen Sandoz 600 mg', 'pain joints', 'back-pain muscle-pain joint-pain'),
+    ('Voltaren 50 mg', 'pain', 'back-pain muscle-pain joint-pain'), ('Voltaren Rapid 50 mg', 'pain', 'back-pain muscle-pain joint-pain'), ('Keto 100 mg', 'pain', 'back-pain muscle-pain joint-pain'), ('Naprometin 500 mg', 'pain', 'back-pain muscle-pain joint-pain'), ('Napromex 500 mg', 'pain', 'back-pain muscle-pain joint-pain'), ('Burana-C', 'pain', 'back-pain muscle-pain joint-pain'),
+    ('Toradol 30 mg/ml', 'pain', 'back-pain muscle-pain joint-pain'), ('Paracetamol B. Braun 10 mg/ml', 'pain', 'back-pain muscle-pain joint-pain'), ('Ibuprofen B. Braun 400 mg', 'pain', 'back-pain muscle-pain joint-pain'), ('Tramal 50 mg', 'strong-pain', 'back-pain muscle-pain joint-pain'),
+    # Only the self-care text of Pronaxen 250 mg names pain in the muscles and joints.
+    ('Pronaxen 250 mg', 'pain', 'back-pain muscle-pain joint-pain'), ('Panadol Hot 500 mg', 'muscle-pain', 'back-pain joint-pain'),
+    ('Ketesse 50 mg / 2 ml', 'back-pain', 'muscle-pain joint-pain'), ('Celeston Chronodose (3+3) mg/ml', 'back-pain', 'muscle-pain joint-pain'), ('Betapred 4 mg/ml', '', 'back-pain muscle-pain joint-pain'),
+    ('Norflex 100 mg', 'back-pain muscle-pain muscle-spasm', 'joint-pain'), ('Sirdalud 2 mg', 'back-pain muscle-pain muscle-spasm', 'joint-pain'), ('Norgesic 35 mg / 450 mg', 'muscle-pain muscle-spasm', 'back-pain joint-pain'), ('Lioresal 10 mg', 'muscle-spasm', 'back-pain muscle-pain joint-pain'),
+    ('Piroxin 0.5 %', 'back-pain muscle-pain joint-pain pain-gel', ''), ('Voltaren Emulgel 11.6 mg/g', 'muscle-pain joint-pain', 'back-pain'), ('Buranagel 50 mg/g', 'muscle-pain joint-pain', 'back-pain'), ('Giduxa', 'joint-pain', 'back-pain muscle-pain'),
+    # The text for 11.6 mg/g names muscle pain, and the text for 23.2 mg/g sprains, strains and bruises only.
+    ('Diclofenac ratiopharm 23.2 mg/g', 'pain-gel', 'back-pain muscle-pain joint-pain'),
+    # Pain patches: not the tablets of the same substances, and not a patch that numbs the skin.
+    ('Durogesic 25 mikrog/tunti', 'pain-patch strong-pain', 'back-pain muscle-pain joint-pain'), ('Norspan 5 mikrog/tunti', 'pain-patch strong-pain', 'back-pain muscle-pain joint-pain'), ('Qutenza 179 mg', 'pain-patch nerve-pain', ''), ('Lixim 70 mg', 'pain-patch', 'back-pain muscle-pain joint-pain'),
+    ('Fentanyl Sandoz 100 mikrog', 'strong-pain', 'pain-patch'), ('Temgesic 0.2 mg', 'strong-pain', 'pain-patch'), ('Emla 25 mg + 25 mg', '', 'pain-patch'),
 ]
 
 
@@ -622,11 +638,19 @@ def test_a_product_is_in_the_groups_of_its_approved_uses():
 
 
 @built
-def test_a_word_for_eye_drops_a_nasal_spray_or_a_gel_gives_only_those_forms():
+def test_a_word_for_eye_drops_a_nasal_spray_a_gel_or_a_patch_gives_only_those_forms():
     # The whole beginning of the word: "kalvopäällysteinen", a film-coated tablet, ends in "nen".
-    way = {'silmä': re.compile(r'silmatip|eye ?drop'), 'nenä': re.compile(r'nenasu|nenatip|nuhasuihke|(nose|nasal) ?spray'), 'geeli': re.compile(r'geeli|\bgel\b')}
+    way = {'silmä': re.compile(r'silmatip|eye ?drop'), 'nenä': re.compile(r'nenasu|nenatip|nuhasuihke|(nose|nasal) ?spray'), 'geeli': re.compile(r'geeli|\bgel\b'), 'laastari': re.compile(r'(kipu|sarky)laastar|pain .*(patch|plaster)')}
     of = {form: [g['id'] for g in GROUPS if any(word.search(word_groups.key(w)) for lang in ('fi', 'en') for w in g[lang]['words'])] for form, word in way.items()}
     assert all(of.values()) and [(id, p) for form, ids in of.items() for id in ids for p in sorted(products_of(id, forms=True)) if form not in p[1].lower()] == []
+
+
+@built
+def test_every_pain_patch_is_found_or_waits_for_a_check():
+    """The build warns of a product that waits, but not of one that the group leaves out."""
+    group = next(g for g in GROUPS if g['id'] == 'pain-patch')
+    patches = {(code, word_groups.product(p)) for code, page in built_pages().items() if code.startswith(('M02A', 'N01BX', 'N02A')) for p in word_groups.strengths_of(page) if 'laastari' in p['form']}
+    assert patches and [x for x in sorted(patches) if not word_groups.belongs(x[0], group) or word_groups.of_product(x[1], word_groups.left_out(x[0], group, OWN_USE)) or x[0] in group.get('only', {})] == []
 
 
 @built
