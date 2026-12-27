@@ -328,7 +328,8 @@ APPROVED = [
     ('Terolut 10 mg', 'period-pain periods', ''), ('Orgametril 5 mg', 'period-pain periods', ''), ('Mirena 20 mikrog / 24 tuntia', 'period-pain periods hormonal-coil', ''), ('Librax 5 mg / 2.5 mg', 'period-pain', 'incontinence'), ('Kyleena 19.5 mg', 'hormonal-coil', 'period-pain'),
     ('OFTAN STARINE 0.5 mg/ml', 'allergy allergy-eyes', ''), ('Terra-Cortril-P 5 mg/ml + 15 mg/ml + 10 000 IU/ml', 'allergy allergy-eyes ear-canal-infection', ''), ('Glitinum', 'migraine-prevention migraine', ''),
     # The text does not name the illness of the group.
-    ('Cyklokapron 500 mg', '', 'periods'), ('Caprilon 500 mg', 'periods', ''), ('Carbomix', '', 'diarrhoea'), ('Carbo Medicinalis 250 mg', 'diarrhoea', ''), ('Vicks Vaporub', 'blocked-nose cold-nose', 'cough'), ('Mestinon 60 mg', '', 'constipation'),
+    ('Cyklokapron 500 mg', '', 'periods'), ('Caprilon 500 mg', 'periods', ''), ('Carbomix', 'diarrhoea', ''), ('Carbo Medicinalis 250 mg', 'diarrhoea', ''), ('Vicks Vaporub', 'blocked-nose cold-nose', 'cough'), ('Mestinon 60 mg', '', 'constipation'),
+    ('Cisordinol 10 mg', 'mania psychosis', 'bipolar'), ('Cisordinol Depot 200 mg/ml', 'psychosis', 'mania'), ('Lamictal 100 mg', 'bipolar', 'mania'), ('Serenase 1 mg', 'mania', ''), ('Acyclostad 200 mg', 'transplant', ''), ('Acyclostad 800 mg', '', 'transplant'),
     ('Betnovat Scalp 1 mg/ml', 'psoriasis', 'eczema'), ('Dermovat Scalp 0.5 mg/ml', 'psoriasis', 'eczema'), ('Elocon 0.1 % liuos iholle', 'psoriasis', 'eczema'), ('Elocon 0.1 % emulsiovoide', 'eczema', ''), ('Diprosalic 0.5 mg/g + 20 mg/g', 'psoriasis', 'eczema'),
     ('Stesolid 10 mg/annos', 'epilepsy', 'anxiety'), ('Baqsimi 3 mg', 'low-blood-sugar', 'diabetes'),
     # These name the illness for one form or strength only, or as one use of many.
@@ -705,6 +706,14 @@ def test_a_product_is_in_the_groups_of_its_approved_uses():
     groups = {id: products_of(id) for _, right, wrong in APPROVED for id in (*right.split(), *wrong.split())}
     faults = [f'{name}: {"not " * (name not in groups[id])}in {id}' for name, right, wrong in APPROVED for ids, there in ((right, True), (wrong, False)) for id in ids.split() if (name in groups[id]) != there]
     assert faults == []
+
+
+@built
+def test_a_group_for_one_form_has_only_that_form():
+    forms = {'inhaler': r'inhal', 'nicotine-patch': r'laastari', 'nicotine-gum': r'purukumi', 'enema': r'peräruiske|rektaali', 'hormone-patch': r'laastari', 'contraceptive-patch': r'laastari', 'contraceptive-ring': r'emät', 'contraceptive-implant': r'implantaatti|kapseli',
+             'hormonal-coil': r'kohtuun', 'contraceptive-pill': r'tabletti', 'minipill': r'tabletti', 'allergy-tablet': r'tabletti|kapseli|oraali|siirappi|tipat'}
+    assert [(id, p) for id, form in forms.items() for p in sorted(products_of(id, forms=True)) if not re.search(form, p[1].lower())] == [] and all(products_of(id) for id in forms)
+    assert [p for p in products_of('inhaler') if 'sumutinliuos' in p.lower() or 'sumutinsuspensio' in p.lower()] == []
 
 
 @built
