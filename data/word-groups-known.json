@@ -69,7 +69,7 @@
  "C01DX22": ["Verquvo 10 mg", "Verquvo 2.5 mg", "Verquvo 5 mg"],
  "C01EB22": ["Myldrox 500 mg"],
  "C03AA03": ["Hydrex 50 mg", "Hydrex Semi 25 mg"],
- "C03CA01": ["Furesis 20 mg", "Furesis 40 mg", "Furesis 500 mg", "Furosemid hameln 10 mg/ml", "Furosemid Omet Pharma 20 mg", "Furosemid Omet Pharma 40 mg", "Furosemide Accord 10 mg/ml", "Furosemide Fresenius Kabi 10 mg/ml", "Furosemide Kalceks 10 mg/ml", "Furosemide Norameda 10 mg/ml", "Vesix 40 mg", "Vesix Special 500 mg"],
+ "C03CA01": ["Furesis 20 mg", "Furesis 40 mg", "Furesis 500 mg", "Furosemid hameln 10 mg/ml", "Furosemid Omet Pharma 20 mg", "Furosemid Omet Pharma 40 mg", "Furosemide Accord 10 mg/ml", "Furosemide Fresenius Kabi 10 mg/ml", "Furosemide Kalceks 10 mg/ml", "Furosemide Norameda 10 mg/ml", "Vesix 40 mg"],
  "C03DA01": ["Spirix 25 mg", "Spirix 50 mg", "Spironolactone Orion 100 mg", "Spironolactone Orion 25 mg", "Spironolactone Orion 50 mg"],
  "C03DA04": ["Inspra 25 mg", "Inspra 50 mg"],
  "C03DA05": ["Kerendia 10 mg", "Kerendia 20 mg", "Kerendia 40 mg"],
@@ -587,6 +587,7 @@
  "N06AB05": ["Optipar 20 mg", "Optipar 40 mg", "Paroxetin Orion 20 mg", "Seroxat 20 mg"],
  "N06AB06": ["Sertralin Hexal 100 mg", "Sertralin Hexal 50 mg", "Sertralin Orion 100 mg", "Sertralin Orion 50 mg", "Sertralin ratiopharm 100 mg", "Sertralin ratiopharm 50 mg", "Sertraline Accord 100 mg", "Sertraline Accord 50 mg", "Zoloft 50 mg"],
  "N06AB10": ["Cipralex 10 mg", "Cipralex 15 mg", "Cipralex 20 mg", "Cipralex 20 mg/ml", "Cipralex 5 mg", "Escitalopram Actavis 10 mg", "Escitalopram Actavis 15 mg", "Escitalopram Actavis 20 mg", "Escitalopram Actavis 5 mg", "Escitalopram Krka 10 mg", "Escitalopram Krka 15 mg", "Escitalopram Krka 20 mg", "Escitalopram Krka 5 mg", "Escitalopram Orion 10 mg", "Escitalopram Orion 15 mg", "Escitalopram Orion 20 mg", "Escitalopram Orion 5 mg", "Escitalopram Sandoz 10 mg", "Escitalopram Sandoz 20 mg", "Escitalopram Sandoz 5 mg"],
+ "N06AG02": ["Aurorix 150 mg", "Aurorix 300 mg"],
  "N06AX16": ["Efexor Depot 150 mg", "Efexor Depot 37.5 mg", "Efexor Depot 75 mg", "Venlafaxin Krka 150 mg", "Venlafaxin Krka 37.5 mg", "Venlafaxin Krka 75 mg", "Venlafaxin Orion 150 mg", "Venlafaxin Orion 225 mg", "Venlafaxin Orion 37.5 mg", "Venlafaxin Orion 75 mg", "Venlafaxin ratiopharm 150 mg", "Venlafaxin ratiopharm 37.5 mg", "Venlafaxin ratiopharm 75 mg", "Venlafaxin Sandoz 150 mg", "Venlafaxin Sandoz 37.5 mg", "Venlafaxin Sandoz 75 mg"],
  "N06AX21": ["Duloxetin Stada 30 mg", "Duloxetin Stada 60 mg", "Duloxetine Accord 30 mg", "Duloxetine Accord 60 mg", "Duloxetine Krka 30 mg", "Duloxetine Krka 60 mg", "Duloxetine Orion 30 mg", "Duloxetine Orion 60 mg"]
 },
@@ -940,7 +941,8 @@
  "J01FA06": ["Roxithromycin Sandoz 150 mg", "Roxithromycin Sandoz 300 mg"],
  "J01FA10": ["Azithromycin Krka 250 mg", "Azithromycin Krka 500 mg", "Azithromycin Orion 250 mg", "Azithromycin ratiopharm 250 mg", "Azithromycin ratiopharm 500 mg", "Azithromycin Sandoz 250 mg", "Azithromycin Sandoz 40 mg/ml", "Azithromycin Sandoz 500 mg", "Azithromycin STADA 500 mg", "Zithromax 250 mg", "Zithromax 40 mg/ml"],
  "J01FF01": ["Clindamycin MIP 150 mg/ml", "Clindamycin MIP 300 mg", "Clindamycin MIP 600 mg", "Clindamycin Orion 300 mg", "Clindamycin Sanoswiss 150 mg", "Clindamycin Sanoswiss 300 mg", "Dalacin 15 mg/ml", "Dalacin 150 mg", "Dalacin 300 mg"],
- "J01MA02": ["Ciprofloxacin Fresenius Kabi 2 mg/ml", "Ciprofloxacin Krka 250 mg", "Ciprofloxacin Krka 500 mg", "Ciprofloxacin Krka 750 mg", "Ciprofloxacin Navamedic 2 mg/ml", "Ciprofloxacin Orion 250 mg", "Ciprofloxacin Orion 500 mg", "Ciprofloxacin Orion 750 mg", "Ciprofloxacin ratiopharm 250 mg", "Ciprofloxacin ratiopharm 500 mg", "Ciprofloxacin ratiopharm 750 mg", "Ciproxin 500 mg"]
+ "J01MA02": ["Ciprofloxacin Fresenius Kabi 2 mg/ml", "Ciprofloxacin Krka 250 mg", "Ciprofloxacin Krka 500 mg", "Ciprofloxacin Krka 750 mg", "Ciprofloxacin Navamedic 2 mg/ml", "Ciprofloxacin Orion 250 mg", "Ciprofloxacin Orion 500 mg", "Ciprofloxacin Orion 750 mg", "Ciprofloxacin ratiopharm 250 mg", "Ciprofloxacin ratiopharm 500 mg", "Ciprofloxacin ratiopharm 750 mg", "Ciproxin 500 mg"],
+ "S02CA05": ["Cetraxal Comp 3 mg/ml + 0.25 mg/ml"]
 },
 "sinus-infection": {
  "J01AA02": ["Doximed 100 mg", "Doximed 150 mg", "Doximycin 100 mg", "Doximycin 150 mg"],
@@ -1154,7 +1156,9 @@
  "A07EC02": ["Asacol 1 g", "Asacol 1600 mg", "Asacol 400 mg", "Asacol 500 mg", "Asacol 800 mg", "Mesalazin Orion 1 g", "Mesalazin Orion 1000 mg", "Mesalazin Orion 500 mg", "Pentasa 1 g", "Pentasa 1 g / 100 ml", "Pentasa 2 g", "Pentasa 4 g", "Pentasa 500 mg", "Salofalk 1 g", "Salofalk 1 g/painallus", "Salofalk 1500 mg", "Salofalk 3000 mg"],
  "A07EC03": ["Dipentum 250 mg"],
  "A07FA": ["Mutaflor 2.5-25x10exp 9 CFU"],
+ "H02AB04": ["Depo-Medrol 40 mg/ml", "Medrol 16 mg", "Medrol 32 mg", "Medrol 4 mg", "Solomet 16 mg", "Solomet 4 mg", "Solu-Medrol 1 g", "Solu-Medrol 125 mg", "Solu-Medrol 40 mg", "Solu-Medrol 500 mg"],
  "H02AB06": ["Prednisolon 20 mg", "Prednisolon 40 mg", "Prednisolon 5 mg"],
+ "H02AB13": ["Deflazacort XGX Pharma 6 mg"],
  "L01BB02": ["Mercaptopurin Orion 50 mg"],
  "L04AB02": ["Flixabi 100 mg", "Remicade 100 mg", "Remsima 100 mg", "Remsima 120 mg", "Remsima 40 mg/ml", "Zessly 100 mg"],
  "L04AB04": ["AMGEVITA 20 mg", "AMGEVITA 40 mg", "AMGEVITA 80 mg", "Hukyndra 40 mg", "Hukyndra 80 mg", "Hulio 40 mg", "Hyrimoz 20 mg", "Hyrimoz 40 mg", "Hyrimoz 80 mg", "Idacio 40 mg", "Imraldi 40 mg", "Yuflyma 40 mg", "Yuflyma 80 mg"],
@@ -1406,7 +1410,8 @@
  "A10BX16": ["Mounjaro KwikPen 10 mg/annos", "Mounjaro KwikPen 12.5 mg/annos", "Mounjaro KwikPen 15 mg/annos", "Mounjaro KwikPen 2.5 mg/annos", "Mounjaro KwikPen 5 mg/annos", "Mounjaro KwikPen 7.5 mg/annos"]
 },
 "transplant": {
- "H02AB04": ["Solomet 16 mg", "Solomet 4 mg", "Solu-Medrol 1 g", "Solu-Medrol 125 mg", "Solu-Medrol 40 mg", "Solu-Medrol 500 mg"],
+ "H02AB02": ["Oradexon 5 mg/ml", "Pantadexa 5 mg/ml"],
+ "H02AB04": ["Medrol 16 mg", "Medrol 32 mg", "Medrol 4 mg", "Solomet 16 mg", "Solomet 4 mg", "Solu-Medrol 1 g", "Solu-Medrol 125 mg", "Solu-Medrol 40 mg", "Solu-Medrol 500 mg"],
  "J05AX10": ["LIVTENCITY 200 mg"],
  "J05AX18": ["PREVYMIS 120 mg", "PREVYMIS 240 mg", "PREVYMIS 480 mg"],
  "L04AA04": ["Thymoglobuline 5 mg/ml"],

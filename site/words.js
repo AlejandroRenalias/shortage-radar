@@ -39,7 +39,9 @@ function wordGroups(text, doc) {
   for (const k of words) if (own.has(k) || other.has(k)) return own.get(k) || other.get(k);
   for (const k of words) if (k.endsWith('s') && en.has(k.slice(0, -1))) return en.get(k.slice(0, -1));
   for (const k of words) for (const ending of WORD_ENDINGS) { const stem = k.slice(0, -ending.length); if (k.endsWith(ending) && stem.length > 3 && fi.has(stem)) return fi.get(stem); }
-  if (WORD_ANTIBIOTIC.test(typed)) return (en.get(typed.replace(WORD_ANTIBIOTIC, '')) || []).filter(g => WORD_ANTIBIOTIC.test(wordKey(g.en)));
+  // The infection is read like any other text ("antibiotics for ear infections"). The medicines for a urinary infection are antibiotics but for one.
+  const infection = WORD_ANTIBIOTIC.test(typed) ? wordGroups(typed.replace(WORD_ANTIBIOTIC, ''), doc).filter(g => WORD_ANTIBIOTIC.test(wordKey(g.en)) || g.id === 'urinary-infection') : [];
+  if (infection.length) return infection;
   return alarmGroups(doc, urgentOf(text));
 }
 // The groups for "Did you mean": most of a word is typed, or the whole word with one typing mistake after its first letter. A wider guess would answer another word:
