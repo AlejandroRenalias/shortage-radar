@@ -596,6 +596,21 @@ APPROVED = [
     ('Pamol 500 mg', '', 'gout joints'),
     ('Paramax Forte 1000 mg', '', 'gout joints'),
     ('Lixim 70 mg', '', 'gout joints'),
+    # Headache, toothache and period pain: a text that names it, or pain in general. A text for other conditions, a cold, children only (period pain) or an operation does not count.
+    ('Panadol 500 mg', 'pain headache toothache period-pain', 'pain-gel'), ('Dicuno 50 mg', 'headache toothache period-pain', ''), ('Ibumax 600 mg', 'headache toothache period-pain', ''),
+    ('Burana 400 mg', 'headache toothache period-pain', ''), ('Ketesse 25 mg', 'headache toothache period-pain', ''), ('Panacod 500 mg / 30 mg', 'headache toothache period-pain strong-pain', ''),
+    ('Celebra 200 mg', 'pain', 'headache toothache period-pain'), ('Arcoxia 60 mg', 'pain', 'headache toothache period-pain'), ('Mobic 15 mg', 'pain', 'headache toothache period-pain'),
+    ('Vimovo 500 mg / 20 mg', 'pain', 'headache toothache period-pain'), ('Norgesic 35 mg / 450 mg', 'pain', 'headache toothache period-pain'), ('Ibuprofen Sandoz 600 mg', 'pain', 'headache toothache period-pain'),
+    ('Toradol 30 mg/ml', 'pain', 'headache toothache period-pain'), ('Paracetamol B. Braun 10 mg/ml', 'pain', 'headache toothache period-pain'), ('Ketesse 50 mg / 2 ml', 'pain', 'headache toothache period-pain'),
+    ('Voltaren Rapid 50 mg', 'pain period-pain', 'headache toothache'), ('Keto 100 mg', 'pain period-pain', 'headache toothache'), ('Naprometin 500 mg', 'pain period-pain', 'headache toothache'),
+    # The prescription packages of Pronaxen 250 mg do not have headache in their text.
+    ('Pronaxen 250 mg', 'toothache period-pain', 'headache'), ('Panadol Hot 500 mg', 'headache', 'toothache period-pain'), ('Burana-C', 'pain', 'headache toothache period-pain'),
+    ('Panadol 60 mg', 'headache toothache', 'period-pain'), ('Burana 20 mg/ml', 'headache toothache', 'period-pain'),
+    ('Voltaren Emulgel 11.6 mg/g', 'pain pain-gel', 'headache toothache period-pain'), ('Lixim 70 mg', 'pain', 'pain-gel headache'),
+    # Mild to moderate pain.
+    ('Ardinex 400 mg / 30 mg', 'pain opioid', 'strong-pain'),
+    ('Marevan 3 mg', 'blood-thinner anticoagulant', ''), ('Primaspan 100 mg', 'blood-thinner', 'anticoagulant'), ('Plavix 75 mg', 'blood-thinner', 'anticoagulant'), ('Arixtra 2.5 mg / 0.5 ml', 'blood-thinner anticoagulant', ''),
+    ('Heparin Leo 100 IU/ml', '', 'blood-thinner anticoagulant'),
 ]
 
 
@@ -607,9 +622,9 @@ def test_a_product_is_in_the_groups_of_its_approved_uses():
 
 
 @built
-def test_a_word_for_eye_drops_or_a_nasal_spray_gives_only_those_forms():
+def test_a_word_for_eye_drops_a_nasal_spray_or_a_gel_gives_only_those_forms():
     # The whole beginning of the word: "kalvopäällysteinen", a film-coated tablet, ends in "nen".
-    way = {'silmä': re.compile(r'silmatip|eye ?drop'), 'nenä': re.compile(r'nenasu|nenatip|nuhasuihke|(nose|nasal) ?spray')}
+    way = {'silmä': re.compile(r'silmatip|eye ?drop'), 'nenä': re.compile(r'nenasu|nenatip|nuhasuihke|(nose|nasal) ?spray'), 'geeli': re.compile(r'geeli|\bgel\b')}
     of = {form: [g['id'] for g in GROUPS if any(word.search(word_groups.key(w)) for lang in ('fi', 'en') for w in g[lang]['words'])] for form, word in way.items()}
     assert all(of.values()) and [(id, p) for form, ids in of.items() for id in ids for p in sorted(products_of(id, forms=True)) if form not in p[1].lower()] == []
 
