@@ -1,4 +1,4 @@
-"""The quick checks: types and bugs that can be read in the source, without a build or a browser. About 20 seconds.
+"""The quick checks: types, bugs that can be read in the source and rules that are written twice, without a build or a browser. About 20 seconds.
 
     npm ci --prefix checks && python -m pip install -r checks/requirements.txt     (once)
     python checks/lint.py                        all of them
@@ -22,9 +22,9 @@ from known import Finding, add_options, report
 HERE = Path(__file__).resolve().parent
 
 
-def run(args, root, ok=(0,), stdin=None):
+def run(args, root, ok=(0,), stdin=None, env=None):
     """The output of a tool. A tool that stops for another reason than findings must not look like a check without findings."""
-    done = subprocess.run([str(a) for a in args], cwd=root, input=stdin, capture_output=True, text=True, encoding='utf-8', check=False)
+    done = subprocess.run([str(a) for a in args], cwd=root, input=stdin, capture_output=True, text=True, encoding='utf-8', check=False, env=os.environ | (env or {}))
     if done.returncode not in ok or (done.returncode and not done.stdout.strip()):
         raise SystemExit(f'{" ".join(str(a) for a in args[:4])} failed ({done.returncode}):\n{done.stdout[-3000:]}\n{done.stderr[-3000:]}')
     return done.stdout
@@ -92,7 +92,13 @@ def source(root):
     return source_rules.check(root)
 
 
-CHECKS = {f.__name__: f for f in (types, scripts, css, ruff, mypy, workflows, source)}
+def parity(root):
+    """Rules that are written in Python and in JavaScript give the same answer (parity.py)."""
+    out = run([sys.executable, HERE / 'parity.py'], root, env={'CHECKED_ROOT': str(root)})
+    return [Finding('parity', **f) for f in json.loads(out)]
+
+
+CHECKS = {f.__name__: f for f in (types, scripts, css, ruff, mypy, workflows, source, parity)}
 
 
 def main():

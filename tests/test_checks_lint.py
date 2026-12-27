@@ -52,7 +52,7 @@ def findings(tmp_path, check, **changed):
 
 
 @tools
-@pytest.mark.parametrize('check', lint.CHECKS)
+@pytest.mark.parametrize('check', [c for c in lint.CHECKS if c != 'parity'])  # parity runs the rules of the real site: tests/test_checks_parity.py
 def test_a_site_without_faults_has_no_findings(tmp_path, check):
     assert findings(tmp_path, check, files={}) == []
 

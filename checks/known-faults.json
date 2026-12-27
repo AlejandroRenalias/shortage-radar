@@ -23,6 +23,8 @@
 {"check": "mypy", "file": "scripts/research.py", "rule": "func-returns-value", "message": "\"unlink\" of \"Path\" does not return a value (it only ever returns None)", "count": 1},
 {"check": "mypy", "file": "scripts/research.py", "rule": "operator", "message": "No overload variant of \"__mul__\" of \"Fraction\" matches argument type \"object\"", "count": 1},
 {"check": "mypy", "file": "scripts/sweep_row_identity.py", "rule": "union-attr", "message": "Item \"TextIO\" of \"TextIO | Any\" has no attribute \"reconfigure\"", "count": 1},
+{"check": "parity", "file": "scripts/", "rule": "name_with_strength", "message": "does not give the same answer as nameWithStrength in site/ for a Finnish strength with a decimal that the name has too", "count": 1},
+{"check": "parity", "file": "scripts/", "rule": "standing_notice", "message": "does not give the same answer as lookup in site/ for two notices that differ only in the number", "count": 1},
 {"check": "ruff", "file": "scripts/check_date.py", "rule": "PLW1510", "message": "`subprocess.run` without explicit `check` argument", "count": 1},
 {"check": "ruff", "file": "scripts/critical.py", "rule": "DTZ007", "message": "Naive datetime constructed using `datetime.datetime.strptime()` without %z", "count": 1},
 {"check": "ruff", "file": "scripts/critical_pages.py", "rule": "B031", "message": "Using the generator returned from `itertools.groupby()` more than once will do nothing on the second usage", "count": 2},
