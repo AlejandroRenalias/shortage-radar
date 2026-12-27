@@ -1429,7 +1429,21 @@ test('the shortage list answers an emergency with 112, and stomach pain with a l
   // "Strome" begins the name of a medicine that this page does not know.
   for (const q of ['?q=buranagel', '?q=strome', '?q=other', '']) { const page = await listPage(q, {words}); assert.equal(page.get('urgent').innerHTML, '', q); assert.equal(page.root.dataset.urgent, undefined, q); }
   // The style sheet hides everything else under the search.
-  assert.ok(read('style.css').includes('html[data-urgent] .results>:not(#urgent){display:none}'));
+  assert.ok(read('style.css').includes('html[data-urgent] .results>:not(#urgent),html[data-urgent] #load-error{display:none}'));
+});
+
+test('the shortage list has 112 above the medicines for asthma and COPD when the text says shortness of breath', async () => {
+  const words = {v:2, not_names:[], names:{}, medicines:[['M02AA13', 'ibuprofeeni', 'Ibuprofen', '', 0, 1, 1]], groups:[{id:'asthma-copd', fi:'Astmalääkkeet', en:'Asthma medicines', fi_words:['astma'], en_words:['asthma'], rows:[0]}]};
+  const page = await listPage('?q=shortness of breath', {words});
+  assert.match(page.get('urgent').innerHTML, /^<p class="care-note"><b>Sudden or severe shortness of breath\? Call 112 now\..*only medicines for asthma and COPD/);
+  assert.match(page.list, /Buranagel/); assert.equal(page.root.dataset.urgent, undefined);
+  assert.equal((await listPage('?q=asthma', {words})).get('urgent').innerHTML, '');
+});
+
+test('a search on the shortage list has its short head before the data is there, so a message is not under the screen of a phone', async () => {
+  const down = await listPage('?q=chest pain', {gate:Promise.reject(Error('current.json'))});
+  assert.equal(down.root.dataset.searching, 'true');
+  assert.equal((await listPage('', {gate:Promise.reject(Error('current.json'))})).root.dataset.searching, undefined);
 });
 
 test('the message for an emergency on the shortage list needs no data and goes with the next search', async () => {
