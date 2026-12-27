@@ -198,6 +198,13 @@ test('a word inside the name of a substance offers that substance, and Add asks'
   assert.deepEqual(page.saved(), ['H03AA01|Thyroxin|']);
 });
 
+test('a comma in the English name does not make a substance a combination', async () => {
+  const page = await home({files: withPages({A12AA04: ['kalsiumkarbonaatti', 'calcium carbonate', '', 0, {}, [['Yksi', 1, '500 mg', '0'], ['Toinen', 1, '500 mg', '0']], []], A12AX: ['Kalsiumin yhdistelmävalmisteet', 'Calcium, combinations with vitamin D', '', 0, {}, [['Kolmas', 1, '500 mg', '0'], ['Neljäs', 1, '500 mg', '0']], []],
+    A12AA20: ['kalsium ja sinkki', 'calcium and zinc', '', 0, {}, [['Viides', 1, '500 mg', '0'], ['Kuudes', 1, '500 mg', '0']], []]})});
+  await page.add('kalsium');
+  assert.deepEqual(shown(page.get('pt-results').innerHTML).map(x => x[0].split(' Tablet')[0].split(',')[0]).sort(), ['Calcium', 'Calcium carbonate']);
+});
+
 test('an everyday word is not a medicine: Add says to type a name', async () => {
   const page = await home({files: {'words.json': {v: 2, not_names: [], ...meta, medicines: [['B01AA03', 'varfariini', 'warfarin', '', 0, 0, 3]], names: {}, groups: [{id: 'blood', fi: 'Verenohennuslääkkeet', en: 'Blood thinners', fi_words: ['verenohennus'], en_words: ['blood thinner'], rows: [0]}]}}});
   await page.add('blood thinner');
