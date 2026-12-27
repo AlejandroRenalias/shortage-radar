@@ -16,7 +16,7 @@ GOOD = ['Shortages', 'Burana 400 mg', 'Not a stock check.', '768 packages on 26 
 
 
 def visit(lines, **more):
-    return {'lines': lines, 'typed': [], 'expected': [], 'errors': [], 'saved': {}, **more}
+    return {'lines': lines, 'typed': [], 'expected': [], 'errors': [], 'saved': {}, 'soon': [], 'again': [], 'asked': False, 'medicines': {}, **more}
 
 
 def rules(lines, kind='missing', file='current.json', good=GOOD, **more):
@@ -61,6 +61,38 @@ def test_the_other_rules_of_a_visit():
     assert rules(GOOD, errors=['x is not defined']) == {'script-error'} and not rules(GOOD, file='assets/a.0123456789.js', errors=['x is not defined'])
     assert rules(GOOD, expected=['Burana 400'], typed=['']) == {'typed-text'} and not rules(GOOD, expected=['Burana 400'], typed=['Burana 400', ''])
     assert rules(GOOD[:-1], kind='slow') == {'slow-differs'}
+    assert rules(GOOD[:-1], kind='slow', file='assets/a.0123456789.js', errors=['x is not defined']) == {'slow-differs', 'script-error'}
+
+
+def test_the_answer_to_a_search():
+    def answer(kind, medicines=(), lines=GOOD, asked=True, of_all=('medicine.html?vnr=1', 'medicine.html?vnr=2'), name='Ibumax', **more):
+        good = visit([*GOOD, 'Panadol Extra'], asked=asked, medicines=dict.fromkeys(of_all, 'Panadol Extra'))
+        return {rule for rule, *_ in loading.judge(good, visit([*lines, 'Panadol Extra'], asked=asked, medicines=dict.fromkeys(medicines, name), **more), loading.Fault(kind, 'words.json'))}
+    more = ['medicine.html?vnr=1', 'medicine.html?vnr=3']
+    assert answer('without names', more) == {'adds-a-medicine'} and not answer('without names', more[:1]) and not answer('without names', more, asked=False) and not answer('older', more)
+    assert not answer('missing', more, lines=['Shortages', 'The list did not load.', 'About'])
+    # Another form of answer: it links the packages, and the whole one only names the medicine.
+    assert not answer('missing', ['medicine.html?vnr=3'], of_all=(), name='Panadol Extra 500 mg') and answer('missing', ['medicine.html?vnr=3'], of_all=()) == {'adds-a-medicine'}
+    # An answer that changes when the file comes, with and without a word about loading. A word about loading that stays belongs to something else.
+    assert answer('slow', lines=[*GOOD, 'Loading the news'], soon=['14 packages', 'Loading the news']) >= {'answers-too-soon'}
+    assert answer('slow', soon=['14 packages', 'Shortages']) == {'answers-too-soon'} and not answer('slow', soon=['14 packages', 'Loading more']) and not answer('slow', soon=GOOD[:2])
+    assert answer('slow', again=['768 packages']) == {'announced-again'} and not answer('missing', again=['768 packages'])
+
+
+def test_a_word_for_an_illness_comes_from_the_data(tmp_path, capsys):
+    (tmp_path / 'words.json').write_text(json.dumps({'medicines': [['A1'], ['A2'], ['A3']], 'groups': [{'fi_words': ['suu'], 'en_words': ['mouth'], 'rows': [0, 2]},
+                                                                                                    {'fi_words': ['särky'], 'en_words': ['pain', 'aches'], 'rows': [0, 1, 2]}]}), encoding='utf-8')
+    (tmp_path / 'current.json').write_text(json.dumps({'events': [{'name': 'Achesol', 'atc': 'A1'}, {'name': 'Other', 'atc': 'A2'}, {'atc': 'A1'}]}), encoding='utf-8')
+    assert loading.everyday_words(tmp_path) == ['aches', 'särky']
+    (tmp_path / 'words.json').write_text(json.dumps({'medicines': [], 'groups': [{'fi_words': ['särky'], 'en_words': ['pain'], 'rows': []}]}), encoding='utf-8')
+    with pytest.raises(loading.known.Unreadable, match='no word leads'):
+        loading.everyday_words(tmp_path)
+    (tmp_path / 'words.json').unlink()
+    with pytest.raises(loading.known.Unreadable, match='no script asks for it'):
+        loading.everyday_words(tmp_path)
+    (tmp_path / 'assets').mkdir()
+    (tmp_path / 'assets/words.0123456789.js').write_text("fetch('words.json')", encoding='utf-8')
+    assert loading.everyday_words(tmp_path) == [] and '::warning::' in capsys.readouterr().out
 
 
 @pytest.mark.parametrize('kind, path, applies', [('missing', 'a.json', True), ('missing', 'b.json', False), ('dropped', 'a.json', False), ('dropped', 'p/01.json', True), ('dropped', 'assets/a.js', False)])
@@ -120,6 +152,60 @@ def test_a_page_in_a_browser(tmp_path, right, wrong, found):
                 server.shutdown()
                 await browser.close()
     assert asyncio.run(run()) == found
+
+
+LATE = '''<!doctype html><html lang="en"><head><title>A page</title></head><body><main><input id="q"><p id="a" aria-live="polite"></p></main><footer>About</footer><script src="a.js"></script></body></html>'''
+
+
+@pytest.mark.parametrize('script, found', [
+    ("a.textContent = '3 packages';", []),
+    ("a.textContent = '3 packages'; q.value = '';", ['typed-text']),
+    ("a.textContent = '3 packages'; q.oninput = () => { a.textContent = '3 packages with ' + q.value; };", ['slow-differs']),  # what was typed before is never answered
+])
+def test_a_script_that_comes_late(tmp_path, script, found):
+    if os.environ.get('REQUIRE_BROWSER'):
+        from playwright import async_api
+    else:
+        async_api = pytest.importorskip('playwright.async_api')
+    (tmp_path / 'index.html').write_text(LATE, encoding='utf-8')
+    (tmp_path / 'a.js').write_text(f"{script} document.documentElement.dataset.appReady = 'true';", encoding='utf-8')
+
+    async def run():
+        async with async_api.async_playwright() as playwright:
+            browser, server, fault = await playwright.chromium.launch(), loading.check_pages.serve(tmp_path), loading.Fault('slow', 'a.js')
+            try:
+                visitor = loading.Browser(browser, f'http://127.0.0.1:{server.server_port}/', datetime(2026, 12, 27, 12, tzinfo=timezone.utc))
+                good, late = await visitor.visit('index.html', 'en', {}), await visitor.visit('index.html', 'en', {}, [fault])
+                assert late['expected'] == [loading.PROBE] and '3 packages' in late['lines']
+                return [rule for rule, *_ in loading.judge(good, late, fault)]
+            finally:
+                server.shutdown()
+                await browser.close()
+    assert asyncio.run(run()) == found
+
+
+@pytest.mark.parametrize('made_by_the_script', [False, True])
+def test_the_words_that_are_read_out_again(tmp_path, made_by_the_script):
+    if os.environ.get('REQUIRE_BROWSER'):
+        from playwright import async_api
+    else:
+        async_api = pytest.importorskip('playwright.async_api')
+    page = PAGE.replace('<p id="b"></p>', '<div id="at"></div>' if made_by_the_script else '<p id="b" role="status">Burana. Panadol.</p>').replace('RIGHT', SHOWS).replace('WRONG', '')
+    if made_by_the_script:
+        page = page.replace('const show', "addEventListener('load', () => { at.innerHTML = '<div><p id=b role=status>Burana. Panadol.</p></div>'; }); const show")
+    (tmp_path / 'index.html').write_text(page, encoding='utf-8')
+    (tmp_path / 'current.json').write_text(json.dumps({'events': [1], 'names': ['Burana', 'Panadol']}), encoding='utf-8')
+
+    async def run():
+        async with async_api.async_playwright() as playwright:
+            browser, server = await playwright.chromium.launch(), loading.check_pages.serve(tmp_path)
+            try:
+                visitor = loading.Browser(browser, f'http://127.0.0.1:{server.server_port}/', datetime(2026, 12, 27, 12, tzinfo=timezone.utc))
+                return (await visitor.visit('index.html', 'en', {}, [loading.Fault('slow', 'current.json')]))['again']
+            finally:
+                server.shutdown()
+                await browser.close()
+    assert asyncio.run(run()) == ['Burana. Panadol.']
 
 
 def test_the_known_faults_need_the_whole_check(monkeypatch):

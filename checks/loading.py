@@ -6,7 +6,7 @@ The files are the ones that the page asks for, so a new page, file or part of a 
 - `empty`: `{}`, and `without KEY`: the file without one of its parts,
 - `older`: the file of another build,
 - `slow`: it comes after the visitor has typed,
-and each script is `missing` or `html`.
+and each script is `missing`, `html` or `slow`: then the visitor types before it is there.
 
 Whatever happens, a page
 - has no script error and shows no "undefined",
@@ -14,7 +14,9 @@ Whatever happens, a page
 - says that something did not load when much of it is not there,
 - never says that something does not exist or is not on the list when it could not look,
 - does not show the files of two builds as one, and saves nothing from an older one,
-- keeps what the visitor typed, and in the end shows the same as when nothing was slow.
+- keeps what the visitor typed, and in the end shows the same as when nothing was slow,
+- gives no answer to a search that it changes later, unless it says that it is loading, and no medicine that the whole file keeps out of the answer,
+- does not write the same words again into a line that a screen reader reads out.
 """
 import argparse
 import asyncio
@@ -56,12 +58,50 @@ READ = """() => {
     lines: document.body.innerText.split('\\n').map(s => s.replace(/\\s+/g, ' ').trim()).filter(Boolean),
     typed: [...document.querySelectorAll('input')].filter(e => seen(e) && !['checkbox', 'radio', 'range', 'date', 'hidden'].includes(e.type)).map(e => e.value),
     saved: Object.fromEntries(Object.entries(localStorage)),
+    // {address: the name that it stands with}: a link can have the text "Open medicine page".
+    medicines: Object.fromEntries([...document.querySelectorAll('main a[href]')].filter(e => /[?&](vnr|atc|g|id)=/.test(e.getAttribute('href'))).map(e => [e.getAttribute('href'), ((e.closest('tr, li, article') || e).innerText.split('\\n').find(s => s.trim()) || '').replace(/\\s+/g, ' ').trim()])),
   };
+}"""
+# What a screen reader reads out again although it has not changed: a line that is announced (a live region) and that is written once more with the same words.
+AGAIN = """{
+  const LIVE = '[aria-live]:not([aria-live=off]), [role=status], [role=alert], output', last = new WeakMap(), text = e => e.textContent.replace(/\\s+/g, ' ').trim();
+  const added = new Set();
+  window.saidAgain = [];
+  document.addEventListener('DOMContentLoaded', () => { for (const e of document.querySelectorAll(LIVE)) last.set(e, text(e)); });
+  new MutationObserver(list => {
+    for (const e of list.flatMap(m => [...m.addedNodes]).filter(n => n.querySelectorAll).flatMap(n => [n, ...n.querySelectorAll(LIVE)])) if (e.matches(LIVE) && !last.has(e)) { last.set(e, text(e)); added.add(e); }
+    for (const e of new Set(list.map(m => (m.target.closest ? m.target : m.target.parentElement)?.closest(LIVE)).filter(Boolean))) {
+      const now = text(e);
+      if (now && last.get(e) === now && !added.has(e)) saidAgain.push(now);
+      last.set(e, now);
+    }
+    added.clear();
+  }).observe(document, {subtree: true, childList: true, characterData: true});
 }"""
 FIELD = 'input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=date]):not([type=range])'
 
 
-def situations(site, older):
+def everyday_words(site):
+    """Two words that a visitor types for an illness: one that is also a part of the name of a listed package, so that there is an answer before the words are read, and one that no name has."""
+    words, listed = (check_pages.read_json(site / name) or {} for name in ('words.json', 'current.json'))
+    if not words:
+        # The build leaves the file out when its groups have a fault. When no script asks for it, it has another name now.
+        if not any('words.json' in p.read_text(encoding='utf-8') for p in site.glob('assets/*.js')):
+            raise known.Unreadable('no words.json, and no script asks for it: where are the words for an illness?')
+        print('::warning::checks/loading.py finds no words.json: a search for an illness is not checked')
+        return []
+    names = {e['name'].casefold() for e in listed.get('events', []) if e.get('name')}
+    codes = {e.get('atc') for e in listed.get('events', [])}
+    of_list = [g for g in words.get('groups', []) if len({words['medicines'][n][0] for n in g['rows']} & codes) > 1]
+    typed = [w for g in of_list for w in (*g['fi_words'], *g['en_words']) if len(w) > 3]
+    in_name = [w for w in typed if any(w.casefold() in n for n in names)]
+    chosen = [*in_name[:1], *[w for w in typed if w not in in_name][:1]]
+    if not chosen:
+        raise known.Unreadable('words.json: no word leads to a medicine of the list')
+    return chosen
+
+
+def situations(site, older, words=None):
     """[address]: each kind of page, and the sample addresses of the page check with searches for numbers."""
     built = sorted(p.relative_to(site).as_posix() for p in [*site.glob('*.html'), *site.glob('laake/*.html')])
     one_of = lambda start: [a for a in built if a.startswith(start)][:1]
@@ -80,7 +120,7 @@ def situations(site, older):
     changed = [v for kind in differ for v in kind[:2] if v not in {i['vnr'] for i in follow['items']}]
     follow['items'] += [{**follow['items'][0], 'vnr': v, 'listed': v in ends[0], 'end': ends[0].get(v)} for v in changed]
     saved = {**saved, check_pages.FOLLOW_KEY: json.dumps(follow)}
-    return [*pages, *extra, *(f'{page}?q={quote(q)}' for page in ('index.html', 'shortages.html') for q in numbers)], saved
+    return [*pages, *extra, *(f'{page}?q={quote(q)}' for page in ('index.html', 'shortages.html') for q in [*numbers, *(everyday_words(site) if words is None else words)])], saved
 
 
 def pattern(name):
@@ -133,6 +173,7 @@ def data_faults(site, older, file):
 
 
 def script_faults(file):
+    yield Fault('slow', file)
     yield Fault('missing', file, (404, 'text/html', ERROR_PAGE))
     yield Fault('html', file, (200, 'text/html', ERROR_PAGE))
 
@@ -162,7 +203,9 @@ class Browser:
         context = await self.browser.new_context(reduced_motion='reduce', viewport={'width': 1000, 'height': 900}, service_workers='block')
         try:
             await context.add_init_script(f"try {{ for (const [key, text] of Object.entries({json.dumps({'language': lang, **saved})})) localStorage.setItem(key, text) }} catch (_) {{}}")
-            script = any(f.file.endswith('.js') for f in faults)
+            await context.add_init_script(AGAIN)
+            late = any(f.file.endswith('.js') and f.kind == 'slow' for f in faults)  # the visitor types before the script is there
+            script = any(f.file.endswith('.js') for f in faults) and not late
             await (context.clock.install(time=self.day) if script else context.clock.set_fixed_time(self.day))
             for fault in faults:
                 await context.route(lambda url, fault=fault: fault.applies(self.base, url), fault.handle)
@@ -172,8 +215,18 @@ class Browser:
             page.on('requestfailed', lambda r: pending.discard(r))
             page.on('pageerror', lambda error: errors.append(str(error)))
             slow = [f for f in faults if f.kind == 'slow']
-            waits = pending if not slow else set()
-            await page.goto(self.base + address, wait_until='load')
+            waits = pending if not slow or late else set()
+            await page.goto(self.base + address, wait_until='commit' if late else 'load')
+            if late:
+                from playwright.async_api import TimeoutError as TooLate
+                try:
+                    await page.wait_for_selector('footer', state='attached', timeout=3000)
+                    typed = [] if 'q=' in address else await self.type(page)
+                except TooLate:  # the page waits for a script in its head: there is no field yet, and the visitor types when it is there
+                    late = False
+                for fault in slow:
+                    fault.released.set()
+                await page.wait_for_load_state('load')
             for _ in range(6 if script else 0):  # site/repair.js asks again for a missing script, with waits: they are over at once here
                 await page.wait_for_timeout(60)
                 try:
@@ -182,15 +235,18 @@ class Browser:
                     if 'Clock.run_for: ' not in str(error):
                         raise
                     errors.append(str(error).removeprefix('Clock.run_for: ').splitlines()[0])
-            await settle(page, waits, 0.1 if script or slow else 8)  # a page is not ready before its files are there
+            await settle(page, waits, 0.1 if script or slow and waits is not pending else 8)  # a page is not ready before its files are there
             # The field of an address with a search gets its text from the page.
-            typed = [] if 'q=' in address else await self.type(page)
+            if not late:
+                typed = [] if 'q=' in address else await self.type(page)
+            soon = (await page.evaluate(READ))['lines'] if slow and 'q=' in address else []
+            await page.evaluate('saidAgain.length = 0')
             for fault in slow:
                 fault.released.set()
             await settle(page, pending, 0.1)
             await page.evaluate(check_pages.OPEN_FOLDS)
             await settle(page, pending, 0.1)
-            return {**await page.evaluate(READ), 'expected': typed, 'errors': errors, 'files': list(dict.fromkeys(files))}
+            return {**await page.evaluate(READ), 'asked': 'q=' in address, 'expected': typed, 'soon': soon, 'again': await page.evaluate('saidAgain') if slow else [], 'errors': errors, 'files': list(dict.fromkeys(files))}
         finally:
             for fault in faults:
                 fault.released.set()
@@ -220,7 +276,8 @@ def judge(good, bad, fault):
     before, after = sentences(good['lines']), sentences(bad['lines'])
     new, gone = [s for s in after if s not in before], [s for s in before if s not in after]
     lost, tells = len(gone) / max(1, len(before)), any(FAILED.search(s) for s in new)
-    if bad['errors'] and not script:
+    late = script and fault.kind == 'slow'  # the script comes, only later: the page is judged like any other in the end
+    if bad['errors'] and (late or not script):
         yield 'script-error', 'has a script error', bad['errors'][0]
     for s in new:
         if NOT_A_VALUE.search(s):
@@ -232,11 +289,23 @@ def judge(good, bad, fault):
         if (claims := [s for s in new if pattern_of.search(s)]) and not any(pattern_of.search(s) for s in before) and not (tells and (fault.kind, kind) != ('dropped', 'found')):
             yield 'false-absence', f'says that something is not {kind}, and not that it could not look', claims[0]
     if fault.kind == 'slow':
+        if bad['again'] and not script:
+            yield 'announced-again', 'writes the same words again into a line that a screen reader reads out, when the file is there', bad['again'][0]
         if new or gone:
             yield 'slow-differs', 'ends with another text than when the file is quick', f'new: {new[:2]}, gone: {gone[:2]}'
-    elif lost > 0.2 and not tells:
+        # What the answer to a search said while the file was on its way and does not say in the end. It may do that only when it also said that this file was loading.
+        if not script and (taken := [s for s in bad['soon'] if s not in bad['lines']]) and not any(LOADING.search(s) or FAILED.search(s) for s in taken):
+            yield 'answers-too-soon', 'answers a search before the file is there and changes the answer later, without a word about loading', f'{taken[:3]}'
+    elif fault.kind != 'slow' and lost > 0.2 and not tells:
         yield 'silent', 'has lost a part and does not say that something did not load', f'{lost:.0%} of the sentences are gone, for example {gone[0]!r}'
-    if not script and Counter(bad['expected']) - Counter(bad['typed']):
+    # Fewer answers are a loss, more of them are a mistake: a medicine that the whole file keeps out of the answer. An answer that keeps few of its links is one of another form: it
+    # links the packages, for example, where the other one names the medicine. Then only a name that the other one does not have is more.
+    kept = sum(x in bad['medicines'] for x in good['medicines']) * 2 >= max(1, len(good['medicines']))
+    named = lambda name: any(name.startswith(s) or s.startswith(name) for s in good['lines'] if len(s) > 3)
+    more = [x for x, name in bad['medicines'].items() if x not in good['medicines'] and (kept or not named(name))]
+    if good['asked'] and more and not script and fault.kind not in ('slow', 'older') and not tells:
+        yield 'adds-a-medicine', 'answers a search with a medicine that is not in the answer when the file is whole, and does not say that something did not load', f'{len(more)}: {more[:3]}'
+    if (late or not script) and Counter(bad['expected']) - Counter(bad['typed']):
         yield 'typed-text', 'loses what the visitor typed', f"{bad['expected']} became {bad['typed']}"
 
 
@@ -254,13 +323,14 @@ def judge_older(good, again, bad, missing, data):
             yield 'older-is-saved', f'changes what the device has saved ({key})', f"{again['saved'].get(key)} became {bad['saved'].get(key)}"
 
 
-async def look(playwright, site, older, some=list):
-    """[Finding]: one for each page, broken file and rule. `some` picks the kinds of pages from all of them."""
+async def look(playwright, site, older, some=list, words=None):
+    """[Finding]: one for each page, broken file and rule. `some` picks the kinds of pages from all of them, `words` are the searches for an illness."""
+    words = everyday_words(site) if words is None else words
     source = check_pages.read_json(site / 'source.json')
     day = datetime.fromisoformat(max(source.get('snapshot_date') or '', source.get('last_checked') or '')).replace(hour=12, tzinfo=timezone.utc)
-    addresses, saved = situations(site, older)
+    addresses, saved = situations(site, older, words)
     chosen = some(list(dict.fromkeys(map(page_of, addresses))))
-    addresses = [a for a in addresses if page_of(a) in chosen]
+    addresses, for_a_word = [a for a in addresses if page_of(a) in chosen], {f'{page}?q={quote(w)}' for page in ('index.html', 'shortages.html') for w in words}
     server, browser = check_pages.serve(site), await playwright.chromium.launch()
     visitor, room = Browser(browser, f'http://127.0.0.1:{server.server_port}/', day), asyncio.Semaphore(PARALLEL)
 
@@ -287,13 +357,14 @@ async def look(playwright, site, older, some=list):
             add(address, lang, 'every-file older', judge_older(good, again, whole, None, data))
 
     def faults_of(address, lang, good):
-        """A script, a file without a part or in another shape is tried on the first address of each kind of page. The other faults are, on every address."""
+        """A script, a file without a part or in another shape is tried on the first address of each kind of page, the file with the everyday words on each search for such a word. The other
+        faults are tried on every address."""
         files = [f for f in good['files'] if (site / f).is_file()]
         faults = [f for file in files for f in (data_faults(site, older, file) if file.endswith('.json') else script_faults(file) if file.endswith('.js') else ())]
         data = [f for f in files if f.endswith('.json')]
         faults += [Fault('dropped', data[0])] if len(data) > 1 else []
         for fault in faults:
-            key = (page_of(address), str(fault))
+            key = (address if fault.file == 'words.json' and address in for_a_word else page_of(address), str(fault))
             if lang == 'fi' and fault.kind not in ('missing', 'dropped') or lang == 'fi' and fault.file.endswith('.js'):
                 continue
             if fault.kind in ('missing', 'older', 'slow', 'dropped') and fault.file.endswith('.json') or key not in done:
@@ -326,20 +397,25 @@ def built(source, folder, earlier=False):
             path.write_text(path.read_text(encoding='utf-8').replace('T12:00:00', 'T06:00:00'), encoding='utf-8')
 
 
-async def run(site, older, some=list):
+async def run(site, older, some=list, words=None):
     from playwright.async_api import async_playwright
     async with async_playwright() as playwright:
-        return await look(playwright, site, older, some)
+        return await look(playwright, site, older, some, words)
 
 
-def findings(source, folder=None, some=list):
-    """The findings for the code of the checkout `source` with the data of ROOT. `folder` has the two built copies already, or gets them."""
+def both_built(source, folder):
+    """`folder` with the two built copies: it has them already, or gets them."""
+    if not (folder / 'now').exists():
+        with ThreadPoolExecutor() as pool:
+            list(pool.map(lambda x: built(source, folder / x, earlier=x == 'older'), ('now', 'older')))
+    return folder
+
+
+def findings(source, folder=None, some=list, words=None):
+    """The findings for the code of the checkout `source` with the data of ROOT. `words`: the searches for an illness, when the result will be compared with that of another checkout."""
     with tempfile.TemporaryDirectory(prefix='loading-', ignore_cleanup_errors=True) as own:
-        folder = Path(folder or own)
-        if not (folder / 'now').exists():
-            with ThreadPoolExecutor() as pool:
-                list(pool.map(lambda x: built(source, folder / x, earlier=x == 'older'), ('now', 'older')))
-        return asyncio.run(run(folder / 'now/site', folder / 'older/site', some))
+        folder = both_built(source, Path(folder or own))
+        return asyncio.run(run(folder / 'now/site', folder / 'older/site', some, words))
 
 
 def main():
@@ -353,8 +429,13 @@ def main():
     args = parser.parse_args()
     known.whole(args)
     some = lambda kinds: known.part_of(known.some_of({k: k for k in kinds}, args), args, steady=True)
-    of_base = (lambda: findings(args.base.resolve(), some=some)) if args.base else None
-    return known.report_data(findings(args.root.resolve(), args.keep, some), ['loading'], of_base, args.add_known, args.forget_fixed)
+    with tempfile.TemporaryDirectory(prefix='loading-', ignore_cleanup_errors=True) as own, ThreadPoolExecutor() as pool:
+        head = pool.submit(both_built, args.root.resolve(), args.keep or Path(own) / 'head')
+        base = pool.submit(both_built, args.base.resolve(), Path(own) / 'base') if args.base else None
+        # The words are those of the base: a word that the change adds is not tried on one side only.
+        words = everyday_words((base or head).result() / 'now/site')
+        of_base = (lambda: findings(args.base, base.result(), some, words)) if base else None
+        return known.report_data(findings(args.root, head.result(), some, words), ['loading'], of_base, args.add_known, args.forget_fixed)
 
 
 if __name__ == '__main__':
