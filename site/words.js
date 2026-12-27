@@ -56,7 +56,7 @@ const groupTitle = g => language === 'fi' ? g.fi : g.en;
 // What must be read before the list. The package leaflet of Toilax says not to use it with sudden, strong or undefined belly pain (not every laxative has this in its leaflet), and "kova vatsa" (a hard belly) can be more than constipation.
 const careNote = groups => groups.some(g => g.id === 'constipation') ? `<p class="care-note">${esc(copy[language].bellyPain)}</p>` : '';
 // Words of an emergency, as wordKey writes them, anywhere in the typed text ("medicine for chest pain"). They stand here and not in words.json, so that the message needs no file that is still on its way
-// or failed. The first that fits decides. 'call': 112 is the whole answer. 'poison': 112 or the Poison Information Centre, and no medicine. 'allergy' and 'breath': 112, and some medicines under it. 'pain': a line above the usual answer. "Rasitusrintakipu" (angina pectoris) is a group of its own.
+// or failed. The first that fits decides. 'call': 112 is the whole answer. 'poison': 112 or the Poison Information Centre, and no medicine. 'crisis': 112 or a crisis helpline, and no medicine. 'allergy' and 'breath': 112, and some medicines under it. 'pain': a line above the usual answer. "Rasitusrintakipu" (angina pectoris) is a group of its own.
 // Finnish says a pain in many ways and in any order ("rintaan sattuu", "sattuu rintaan", "rinnassa on kova kipu"): a place and a word for pain are enough.
 const ACHES = String.raw`(?:ki[pv]u|kipe|satt|koske|sark|purista|pist|kourist|kramp)[a-z]*`;
 const PAIN_IN = place => String.raw`\b(?:${place})\b.*\b${ACHES}|\b${ACHES}.*\b(?:${place})\b`;
@@ -85,6 +85,12 @@ const URGENT = [
     String.raw`\b(?:liikaa|liian paljon) [a-z]*${ANNOKSET}|\bliian (?:monta|monia) (?:[a-z]+ ){0,2}[a-z]*${ANNOKSET}|${ANNOKSET}[a-z]* (?:(?:${OTTI}|otettua) )?(?:liikaa|liian (?:monta|paljon))$|${ANNOKSET}[a-z]* (?:${OTTI}|otettua) (?:liikaa|liian (?:monta|paljon))\b`,
     String.raw`\b(?:lapsi|lapseni|taapero|vauva|poika|poikani|tytto|tyttareni|vuotias) (?:(?!ei )[a-z]+ ){0,3}(?:soi|syonyt|nieli|niellyt|nielaisi|nielaissut|joi|juonut)\b.*${ANNOKSET}|\b(?:${OTTI})\b.*(?:\bmyrkk|pesuaine)`].join('|')),
     ['poisoning', 'overdose', 'myrkytys', 'yliannostus']],
+  // Thoughts of suicide and of hurting oneself, also as a question about a deadly dose. A wound ("cut myself") is not one of them.
+  ['crisis', new RegExp([String.raw`\bsuicid|\bself ?harm|\b(?:kill|killing|harm|harming|hurting|cutting) (?:my ?self|himself|herself|themselves)\b|\b(?:want|going|thinking|thoughts)\b.*\bhurt (?:my ?self|himself|herself)\b|\b(?:end|ending|take|taking) (?:my|his|her|their) (?:own )?life\b`,
+    String.raw`\b(?:want|wants|wish|how|ready|pills|tablets|enough)\b.*\bto die\b|^to die$|\bwish i (?:was|were) dead\b|\b(?:dont|do not) want to (?:live|be alive)\b|\bno reason to live\b|\b(?:lethal|fatal|deadly) (?:dose|overdose|amount)`,
+    String.raw`\bitsemurh|\bitse ?tuho|\bitsensa ?(?:vahingoitt|tappa|satutt)|\b(?:tapan|tappaa|tappaisin|satutan|satuttaa|vahingoit[a-z]*|viillan|viiltelen|viillella|viiltaa) itse|\bviiltely|\b(?:halua|miten|kuinka|toivo|tarpeeksi|saisi)[a-z]* .*\bkuolla\b|^kuolla$`,
+    String.raw`\ben (?:halua|jaksa) (?:enaa )?elaa\b|\bpaatt[a-z]* (?:paiva|elama)(?:ni|nsa)\b|\b(?:tappava|kuolettava|kuolettavan|tappavan) (?:annos|annokse|maara)`].join('|')),
+    ['suicide', 'suicidal', 'self harm', 'itsemurha', 'itsetuhoinen', 'itsetuhoisuus']],
   ['allergy', new RegExp([String.raw`\banaphyla|\ballergic (?:reaction|shock|attack)|\ballergy (?:attack|reaction)|\bthroat (?:is )?(?:closing|swelling)`,
     String.raw`\banafyla|\ballergi(?:nen|sen|sta|seen|set|sia) ?(?:reakt|kohtau|s[ho]*kki)|\ballergia ?(?:reakt|kohtau|s[ho]*kki)|\byliherkkyys ?(?:reakt|kohtau|s[ho]*kki)|\bkurkku turpoaa`].join('|')),
     ['anaphylaxis', 'allergic reaction', 'anafylaksia', 'allerginen reaktio']],
@@ -98,22 +104,24 @@ const URGENT = [
 const ALARM_GROUPS = {breath: 'asthma-copd', allergy: 'adrenaline-carry'};
 const alarmGroups = (doc, kind) => doc ? doc.groups.filter(g => g.id === ALARM_GROUPS[kind]) : [];
 // For these the message is the whole answer.
-const alarmAlone = kind => kind === 'call' || kind === 'poison';
+const alarmAlone = kind => ['call', 'poison', 'crisis'].includes(kind);
 const urgentOf = text => (URGENT.find(([, words]) => words.test(wordKey(text))) || [''])[0];
 // The same with one typing mistake after the first letter ("strok"), for a text that has no answer of its own. `shortest`: the letters that a word must have, because a page
 // that does not know the names of the register would take the beginning of a name ("strome", Stromease) for a mistyped "stroke".
 const nearUrgent = (text, shortest = 0) => { const q = wordKey(text); return urgentOf(text) || (q.length < 5 ? '' : (URGENT.find(([, , words]) => words.some(k => k.length >= shortest && k[0] === q[0] && editDistance(q, k, 1) === 1)) || [''])[0]); };
 // The message stands above everything under the search field, on both pages. Its own element is read out by a screen reader, and shows also before the data is here and when it cannot be loaded. The line
 // about the medicines (`found`: some stand under it) has another element, so that the message is not read out again when they come. When the message is the whole answer the rest is hidden (style.css).
-const alarmTexts = (kind, found) => (t => ({call: [`<p class="care-note"><b>${esc(t.urgentCall)}</b> ${esc(t.urgentLimit)}</p>`, t.urgentName], breath: [`<p class="care-note"><b>${esc(t.urgentBreath)}</b> ${esc(t.urgentLimit)}</p>`, found ? t.urgentBreathNote : ''],
-  poison: [`<p class="care-note"><b>${esc(t.urgentPoison)}</b> ${esc(t.urgentPoisonElse)} <a href="tel:0800147111">0800&nbsp;147&nbsp;111</a> ${esc(t.urgentPoisonFree)} ${esc(t.urgentLimit)}</p>`, t.urgentPoisonNote],
-  allergy: [`<p class="care-note"><b>${esc(t.urgentAllergy)}</b> ${esc(t.urgentAllergyPen)} ${esc(t.urgentLimit)}</p>`, found ? t.urgentAllergyNote : ''],
+const crisisLine = t => `<a href="tel:0925250111">09&nbsp;2525&nbsp;0111</a> ${esc(t.urgentCrisisOpen)}`;
+const alarmTexts = (kind, found) => (t => ({call: [`<p class="care-note"><b>${esc(t.urgentCall)}</b> ${esc(t.urgentLimit)}</p>`, esc(t.urgentName)], breath: [`<p class="care-note"><b>${esc(t.urgentBreath)}</b> ${esc(t.urgentLimit)}</p>`, found ? esc(t.urgentBreathNote) : ''],
+  poison: [`<p class="care-note"><b>${esc(t.urgentPoison)}</b> ${esc(t.urgentPoisonElse)} <a href="tel:0800147111">0800&nbsp;147&nbsp;111</a> ${esc(t.urgentPoisonFree)} ${esc(t.urgentLimit)}</p>`, `${esc(t.urgentCrisisAsk)} ${crisisLine(t)} ${esc(t.urgentPoisonNote)}`],
+  crisis: [`<p class="care-note"><b>${esc(t.urgentCrisis)}</b> ${esc(t.urgentCrisisDanger)} ${esc(t.urgentCrisisTalk)} ${crisisLine(t)} ${esc(t.urgentCrisisMore)} <a href="${esc(t.urgentCrisisUrl)}">mieli.fi</a></p>`, ''],
+  allergy: [`<p class="care-note"><b>${esc(t.urgentAllergy)}</b> ${esc(t.urgentAllergyPen)} ${esc(t.urgentLimit)}</p>`, found ? esc(t.urgentAllergyNote) : ''],
   pain: [`<p class="care-note">${esc(t.urgentPain)}</p>`, '']})[kind] || ['', ''])(copy[language]);
 let alarmDrawn = ['', ''];
 function drawAlarm(kind, found = false) {
   const texts = alarmTexts(kind, found), root = document.documentElement.dataset;
   if (texts[0] !== alarmDrawn[0] && $('urgent')) $('urgent').innerHTML = texts[0];
-  if (texts[1] !== alarmDrawn[1] && $('urgent-note')) $('urgent-note').textContent = texts[1];
+  if (texts[1] !== alarmDrawn[1] && $('urgent-note')) $('urgent-note').innerHTML = texts[1];
   alarmDrawn = texts;
   if (alarmAlone(kind)) root.urgent = 'true'; else delete root.urgent;
 }
