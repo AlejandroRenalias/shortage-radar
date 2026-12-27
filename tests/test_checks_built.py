@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -78,6 +79,9 @@ def change_of(rule):
     def last(d):
         code, page = first((x for _, s in site.shards('a') for x in s['pages'].items()), lambda x: sum(not p.get('leaves') for p in built_rules.packs_of(x[1])) > 1)
         d['leaving']['ahead'].insert(0, {'vnr': '000000', 'exit': d['snapshot_date'], 'last': True, 'atc': code})
+    def spelled(d):
+        forms = first(page['forms'] for page in d['pages'].values() if page.get('forms'))
+        forms.append({**forms[0], 'fi': forms[0]['fi'] + ', toisin'})
     def market(d):
         d['market'][free] = 'no'
     return {
@@ -95,6 +99,8 @@ def change_of(rule):
         'a_disputed_package_is_never_a_sure_one': {f'p/{free[-2:]}.json': lambda d: None},
         'the_names_and_the_words_lead_to_pages': {'names.json': lambda d: d['codes'].append('Z99ZZ99')},
         'the_other_files_repeat_the_lists': {'critical-feed.json': lambda d: d['items'][0].update(date_published='2026-10-01T00:00:00Z')},
+        'one_thing_has_one_name_in_each_language': {shard_of[listed]: spelled},
+        'every_file_gives_a_package_the_same_form': {'current.json': lambda d: current(d, lambda e: e.get('form')).update(form='')},
         'the_address_of_a_script_names_its_content': {'index.html': lambda text: re.sub(r'(src="assets/[a-z]+)\.([0-9a-f]{10})\.js', r'\1.js?v=\2', text, count=1)},
         'every_data_file_is_checked': {'new-file.json': lambda d: d.update(a=1)},
     }[rule], free
@@ -116,6 +122,20 @@ def test_each_rule_finds_a_broken_site(rule, tmp_path, as_built, monkeypatch):
     more = [f for f in found if f['rule'] == rule]
     before = [f for f in built_rules.findings(BUILT) if f['rule'] == rule] if any(r == rule for r, _ in as_built) else []
     assert len(more) > len(before)
+
+
+@built
+@pytest.mark.parametrize('key', ['form', 'strengths'])
+def test_the_forms_are_compared_only_when_both_kinds_of_file_have_them(tmp_path, key):
+    def without(x):
+        return {k: without(v) for k, v in x.items() if k != key} if isinstance(x, dict) else [without(v) for v in x] if isinstance(x, list) else x
+
+    site = tmp_path / 'site'
+    for path in (BUILT / 'site').rglob('*.json'):
+        (site / path.relative_to(BUILT / 'site')).parent.mkdir(parents=True, exist_ok=True)
+        (site / path.relative_to(BUILT / 'site')).write_text(json.dumps(without(json.loads(path.read_text(encoding='utf-8')))), encoding='utf-8')
+    found = list(built_rules.every_file_gives_a_package_the_same_form(types.SimpleNamespace(site=site, events=built_rules.Site(BUILT).events)))
+    assert [message for _, message, _ in found] == ['the forms of the packages cannot be compared']
 
 
 @built

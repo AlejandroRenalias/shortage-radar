@@ -3,7 +3,7 @@
 - `plain`: the data as it is.
 - `shuffled`: the rows of the lists and of the register in another order. The site must stay the same as `plain`.
 - `hard`: a second notice for a package, an edited start date, an upcoming shortage whose start has passed, a notice under an old package number, register records
-  that disagree with each other or with themselves, an old record beside the one of today, an empty flag, a package that leaves the market before its estimated end, a package
+  that disagree with each other or with themselves, an old record beside the one of today, two packages that only their form tells apart, an empty flag, a package that leaves the market before its estimated end, a package
   that the price list of Kanta does not have.
 - `gap`: no saved lists for some weeks before the newest ones.
 - `no_prices`: no saved price list of Kanta covers the day, as between two price periods.
@@ -41,6 +41,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import check_pages
 
 EACH = 12       # packages for each kind of difficulty
+FORM = 'injektioneste, voide'  # a form in Finnish words of the register that the site has no English name for
 LONG_GAP = 20   # days without a list in `gap`
 
 
@@ -67,6 +68,11 @@ class Register:
 
 def with_value(record, tag, new):
     return re.sub(f'<{tag}>[^<]*</{tag}>|<{tag}/>', f'<{tag}>{new}</{tag}>', record, count=1)
+
+
+def with_form(product, new):
+    """A copy of a product with the identifier `new` and the form FORM."""
+    return re.sub(r'(<Laakemuoto [^>]*id=")[^"]*("[^>]*value=")[^"]*', r'\g<1>99999\g<2>' + FORM, re.sub(r'id="[^"]+"', f'id="{new}"', product, count=1), count=1)
 
 
 def with_market(record, flag, entry, left):
@@ -205,9 +211,10 @@ def hard(folder, register):
         if neighbours[number] not in twins:
             twin(neighbours[number], lambda r: with_market(r, 0, value(r, 'Kauppaantulopaiva') or '2020-01-01', ''))
 
-    # A second record of a listed package that left the market long ago, with another pack size.
-    for number in take('old record beside the one of today', [n for n in listed if value(register.packages[records[n][0]], 'Kaupan') == '1']):
-        twin(number, lambda r: with_market(with_value(r, 'Pakkauskokoteksti', '7'), 0, '1999-01-04', '2001-01-01'))
+    # A second record of a listed package that left the market long ago, with another pack size and form.
+    for i, number in enumerate(take('old record beside the one of today', [n for n in listed if value(register.packages[records[n][0]], 'Kaupan') == '1'])):
+        register.products.append(with_form(products[re.search(r'Laakevalmiste-ref="([^"]+)"', register.packages[records[number][0]])[1]], f'OLD{i}'))
+        twin(number, lambda r, i=i: with_market(with_value(re.sub(r'Laakevalmiste-ref="[^"]+"', f'Laakevalmiste-ref="OLD{i}"', r, count=1), 'Pakkauskokoteksti', '7'), 0, '1999-01-04', '2001-01-01'))
 
     # One substance with its words in two orders, under two codes that no other package has: one package leaves the market next week, the other one stays.
     substance = {re.search(r'id="([^"]+)"', r)[1]: r for r in register.substances}
@@ -228,6 +235,17 @@ def hard(folder, register):
             copy = with_value(pack.replace(f'Laakevalmiste-ref="{product}"', f'Laakevalmiste-ref="{new}"').replace(f'Laakeaine-ref="{ref}"', f'Laakeaine-ref="{new}"'), 'VNR-numero', next(free))
             copy = re.sub(r'<VanhaVNR>\d*</VanhaVNR>', '', copy)
             register.packages.append(copy if j else with_market(copy, 1, '2020-01-01', (day + timedelta(6)).isoformat()))
+
+    # A package with the name, strength and size of a listed one and another form, for which the site has no English name: the form alone tells the two apart. It is in no group.
+    second_form = {}
+    for i, number in enumerate(take('the same name, strength and size in another form', [n for n in listed if n not in twins])):
+        pack, product = register.packages[records[number][0]], product_of(number)
+        register.products.append(with_value(with_form(product, f'FORM{i}'), 'Substituutioryhma', ''))
+        second_form[number] = next(free)
+        copy = with_value(re.sub(r'Laakevalmiste-ref="[^"]+"', f'Laakevalmiste-ref="FORM{i}"', pack, count=1), 'VNR-numero', second_form[number])
+        register.packages.append(re.sub(r'<VanhaVNR>\d*</VanhaVNR>', '', copy))
+    for path in paths[-3:]:
+        edit_list(path, lambda rows: rows + [[second_form[r[0]], *r[1:]] for r in rows if r[0] in second_form])
 
     # The register does not say whether a package is sold.
     for number in take('no market flag', [n for n in others if n not in twins]):

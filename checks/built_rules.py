@@ -512,6 +512,61 @@ def every_package_of_the_register_has_its_name(s):
 
 
 @rule
+def every_file_gives_a_package_the_same_form(s):
+    """Two spellings of one form differ in spaces and hyphens only."""
+    forms, bare, in_rows, in_sections = defaultdict(lambda: defaultdict(set)), lambda text: re.sub(r'\W+', '', text.casefold()), set(), set()
+
+    def read(x, file):
+        if isinstance(x, dict):
+            number = x.get('NordicArticleNumber') or x.get('vnr')
+            if isinstance(number, str) and isinstance(x.get('form'), str):
+                forms[number][bare(x['form'])].add(file)
+                in_rows.add(number)
+            for section in x.get('forms') or ():  # a page of a substance: a section for each form
+                for p in packs_of({'forms': [section]}) if isinstance(section, dict) and 'strengths' in section else ():
+                    forms[p['vnr']][bare(section['fi'])].add(file)
+                    in_sections.add(p['vnr'])
+        for y in x.values() if isinstance(x, dict) else x if isinstance(x, list) else ():
+            read(y, file)
+
+    for path in sorted(s.site.rglob('*.json')):
+        read(json.loads(path.read_text(encoding='utf-8')), re.sub(r'/[^/]+$', '/*.json', path.relative_to(s.site).as_posix()))
+    if len(both := in_rows & in_sections) * 2 < len(s.events):
+        yield 'current.json', 'the forms of the packages cannot be compared', f'{len(both)} packages have one in a row and in a section of a page'
+    for number, of in forms.items():
+        if len(of) > 1:
+            fewest = min(of, key=lambda form: (len(of[form]), form))
+            yield min(of[fewest]), 'gives a package another form than the other files', f'{number}: {({form: sorted(files) for form, files in of.items()})}'
+
+
+@rule
+def one_thing_has_one_name_in_each_language(s):
+    """Two sections of one list with the same name in one language have the same name in the other one too. Else a page has two headings that say the same: two spellings of one form,
+    for example, are two headings in Finnish and twice the same heading in English."""
+    def name_of(x):
+        return (x['fi'].casefold(), x['en'].casefold()) if isinstance(x, dict) and all(isinstance(x.get(lang), str) and x[lang] for lang in ('fi', 'en')) else None
+
+    def lists_in(x):
+        if isinstance(x, list):
+            yield x
+        for y in x.values() if isinstance(x, dict) else x if isinstance(x, list) else ():
+            yield from lists_in(y)
+
+    seen = 0
+    for path in sorted(s.site.rglob('*.json')):
+        file = re.sub(r'/[^/]+$', '/*.json', path.relative_to(s.site).as_posix())
+        for items in lists_in(json.loads(path.read_text(encoding='utf-8'))):
+            names = {name for item in items if (name := name_of(item))}
+            seen += len(names)
+            for i, lang in enumerate(('Finnish', 'English')):
+                for same, n in Counter(name[i] for name in names).items():
+                    if n > 1:
+                        yield file, f'two items of a list have one {lang} name and two names in the other language', f'{same!r}: {sorted(name for name in names if name[i] == same)[:4]}'
+    if not seen:
+        yield 'a/*.json', 'no list has names in two languages: the names cannot be read', ''
+
+
+@rule
 def the_address_of_a_script_names_its_content(s):
     """A host ignores what follows a `?`, and a browser may keep a page or a script for a while. When the name of a script, a style sheet or a font has the hash of
     its content, a page can never run a script of another build."""
