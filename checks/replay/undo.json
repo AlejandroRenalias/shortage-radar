@@ -787,7 +787,7 @@
 },
 {
   "id": "open-stale-allowance",
-  "missed": "The fault is still there. An entry of the list of allowed losses is right for one pull request and too old for the next one. No check knows which pull request an entry is for."
+  "missed": "This is no fault: the page check counts only the entries that the base does not have (`new_entries` in `scripts/check_elements.py`), so an old entry lets nothing through. It stays here as missed, so that the figures can still be compared."
 },
 {
   "id": "open-substance-finnish",
