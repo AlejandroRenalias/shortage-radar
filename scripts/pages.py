@@ -218,7 +218,7 @@ def patient_home():
 <p class="hint" id="pt-hint" data-i18n="ptHint">E.g. Burana, or a word like blood pressure</p>
 </form>
 <div id="urgent" aria-live="polite"></div>
-<p class="urgent-name" id="urgent-note"></p>
+<p class="urgent-name" id="urgent-note" aria-live="polite"></p>
 <p class="state" id="loading" hidden data-i18n="ptLoading">Loading the list…</p>
 {load_error()}
 <div class="pt-results" id="pt-results" aria-live="polite"></div>
@@ -352,7 +352,7 @@ def shortages():
 </div>
 <div class="wrap results needs-js">
 <div id="urgent" aria-live="polite"></div>
-<p class="urgent-name" id="urgent-note"></p>
+<p class="urgent-name" id="urgent-note" aria-live="polite"></p>
 <div class="list-panel">
 <p class="crit-callout" id="crit-callout" hidden><span id="crit-callout-text"></span> <a href="shortages.html?impact=no_alternative" id="crit-show" data-i18n="critShow">Show them by medicine</a></p>
 <p class="crit-intro" id="crit-intro" data-i18n="critIntro" hidden>One row for each medicine and form. Open a row to see its packages.</p>
