@@ -1389,7 +1389,7 @@ const REMOVED = [
 ];
 const CURRENT = [{NordicArticleNumber:'100001', name:'Buranagel', strength:'50 mg/g', substances:'Ibuprofen', atc:'M02AA13', form:'geeli', Company:'Orion', UnavailableFrom:'2026-02-02', EndingDate:'2027-02-01', removed_on:null}];
 // Everyday words that loaded, without a group: "nothing found" is an answer only once they are read.
-const NO_WORDS = {v: 2, not_names: [], medicines: [], groups: []};
+const NO_WORDS = {v: 2, not_names: [], names: {}, medicines: [], groups: []};
 // Runs shortages.js against a fake page with the given search; fetch serves current.json, removed.json and words.json and records what was asked for.
 async function listPage(search, {failRemoved = false, lang = 'en', gate = null, after = null, words = NO_WORDS} = {}) {
   const elements = {}, requested = [];
@@ -1407,7 +1407,7 @@ async function listPage(search, {failRemoved = false, lang = 'en', gate = null, 
 }
 
 test('the shortage list has the warning about belly pain above the packages for constipation only', async () => {
-  const words = {v:2, not_names:[], medicines:[['M02AA13', 'ibuprofeeni', 'Ibuprofen', '', 0, 1, 1]], groups:[{id:'constipation', fi:'Ummetuslääkkeet', en:'Constipation medicines', fi_words:['ummetus'], en_words:['constipation'], rows:[0]}, {id:'other', fi:'Muut', en:'Other medicines', fi_words:['muu'], en_words:['other'], rows:[0]}]};
+  const words = {v:2, not_names:[], names: {}, medicines:[['M02AA13', 'ibuprofeeni', 'Ibuprofen', '', 0, 1, 1]], groups:[{id:'constipation', fi:'Ummetuslääkkeet', en:'Constipation medicines', fi_words:['ummetus'], en_words:['constipation'], rows:[0]}, {id:'other', fi:'Muut', en:'Other medicines', fi_words:['muu'], en_words:['other'], rows:[0]}]};
   for (const [search, lang, warning] of [['?q=constipation', 'en', /^<p class="care-note">Strong or sudden belly pain\?/], ['?q=ummetus', 'fi', /^<p class="care-note">Voimakas tai äkillinen vatsakipu\?/]]) {
     const page = await listPage(search, {words, lang});
     assert.match(page.list, warning);

@@ -351,8 +351,8 @@ function fill(box, html, top = '') {
 }
 // ---- The boxes of this device: the names that were added here, and the packages followed on their own pages, which open My medicines; those with a change first.
 let followViews = new Map(), adding = false, addNote = '', answeredFor = '', focusOn = '', opening = false, answerItems = new Map();   // adding: the visitor pressed Add and the answer is not here yet; addNote: the key of the text that says why nothing was added; focusOn: the id of the element that gets the focus after drawing; opening: it is a box that was opened just now
-function packageBox(item, changed) {
-  const t = copy[language], v = followViews.has(item.vnr) ? fwFresh(item, followViews.get(item.vnr)) : undefined, [color, words, date] = followBand(v);
+function packageBox(item, changed, pending) {
+  const t = copy[language], v = followViews.has(item.vnr) ? fwFresh(item, followViews.get(item.vnr), pending) : undefined, [color, words, date] = followBand(v);
   const e = v && v.found ? v.event || {name: v.pack.name, strength: v.pack.strength, pack_label: v.pack.label} : null, small = e ? [strengthShown(e), formBroken(v.form), packText(e), v.twin ? t.mdVnr(item.vnr) : ''] : [], foreign = e && formLang(v.form);
   return `<li><a class="my-box bx-box my-${color}" href="my.html"><span class="my-what">${changed ? `<span class="my-new">${esc(t.myNew)}</span>` : ''}<b>${esc(e ? e.name : t.myPackage(item.vnr))}</b>${small.map((x, i) => x && `<span${i === 1 && foreign ? ` lang="${foreign}"` : ''}>${esc(x)}</span>`).join('')}</span>`
     + `<span class="my-band"><span>${esc(words)}</span>${date ? `<strong>${esc(parsedDate(date) ? nearDate(date) : date)}</strong>` : ''}</span></a></li>`;
@@ -361,10 +361,10 @@ const whyNot = () => addNote ? `<p class="pt-note pt-why" role="status">${esc(co
 function renderBoxes() {
   const box = $('pt-boxes'), t = copy[language];
   if (!box) return;
-  const names = bxRead().items, saved = readFollow(), changed = new Set((unsavedChanges || saved.pending).map(p => p.vnr));
+  const names = bxRead().items, saved = readFollow(), pending = unsavedChanges || saved.pending, changed = new Set(pending.map(p => p.vnr));
   box.hidden = !names.length && !saved.items.length;
   if (names.length && bxState === 'idle') bxLoad(loadCurrent(), render);
-  const packages = fresh => saved.items.filter(item => changed.has(item.vnr) === fresh).map(item => packageBox(item, fresh)).join('');
+  const packages = fresh => saved.items.filter(item => changed.has(item.vnr) === fresh).map(item => packageBox(item, fresh, pending)).join('');
   fill(box, box.hidden ? '' : `<h2 class="sr-only">${esc(t.myTitle)}</h2>${query ? '' : whyNot()}<ul class="my-boxes" role="list">${packages(true)}${query ? '' : bxBoxes(names, 'pt-mine', () => true)}${packages(false)}</ul>`
     + `<p class="pt-note">${esc(t.sbNote)}</p><p class="pt-note">${esc(t.bxSaved)}</p>`);
 }

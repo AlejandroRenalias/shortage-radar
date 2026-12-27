@@ -1069,8 +1069,9 @@ function loadFollowViews(vnrs, cache = new Map()) {
   });
 }
 // An answer older than what the visitor already saw (the saved `seen` date), or of an older build than the last one compared, is not compared and not written: it counts as "could not
-// check". A page that has been open since an earlier build of the same day would otherwise turn a newer change back.
-const fwFresh = (item, view) => view && view.date >= item.seen && !(item.at && view.at && Date.parse(view.at) < Date.parse(item.at)) ? view : null;
+// check". A page that has been open since an earlier build of the same day would otherwise turn a newer change back. A change of a later day that waits to be read (`pending`) makes an answer old
+// too: "not on the list" of yesterday never stands beside "now on the list" of today.
+const fwFresh = (item, view, pending) => view && view.date >= item.seen && !(item.at && view.at && Date.parse(view.at) < Date.parse(item.at)) && !pending.some(p => p.vnr === item.vnr && p.date > view.date) ? view : null;
 // Whether an answer says anything about the part of a change that waits to be read. A change that it does not know about stays: `alone` of a listed package, and the date of leaving.
 const fwKnows = (view, part) => part === 'market' ? view.leaves !== undefined : part === 'others' ? !view.listed || view.alone !== null : true;
 // Stores what the comparison found, as the pending changes of each package that could be checked. A package that could not be checked keeps its pending change.
@@ -1082,7 +1083,7 @@ function storeChanges(views) {
   const one = p => [p.vnr, p.kind, p.date, p.from, p.to].join('|');
   const result = updateFollow(({items, pending}) => {
     disk = pending;
-    const fresh = item => { const v = fwFresh(item, views.get(item.vnr)); return v && pending.some(p => p.vnr === item.vnr && p.date > v.date) ? null : v; };
+    const fresh = item => fwFresh(item, views.get(item.vnr), pending);
     const next = pending.filter(p => { const item = items.find(i => i.vnr === p.vnr), v = item && fresh(item); return item && p.date >= item.seen && !(v && v.found && fwKnows(v, fwPart(p.kind))); });
     for (const item of items) next.push(...followChanges(item, fresh(item)));
     intended = next;
