@@ -462,12 +462,19 @@ function render() {
   if (opening) bxShow(target);
   opening = false;
 }
+// The message for an emergency is drawn last and once: the answer can find that a text without an answer is a mistyped word of an emergency.
+let alarmNow = ['', false];
 function draw() {
+  alarmNow = [urgentOf(query), false];
+  drawAnswer();
+  drawAlarm(...alarmNow);
+}
+function drawAnswer() {
   const section = $('pt-page');
   if (section && section.classList) section.classList.toggle('pt-searching', Boolean(query));
-  // An emergency is answered first, without the data of the page.
-  const urgent = urgentOf(query), callFirst = () => { adding = false; $('loading').hidden = true; $('pt-more-row').hidden = true; fill($('pt-results'), urgentMarkup()); };
-  if (urgent === 'call') { callFirst(); return; }
+  // An emergency is answered without the data of the page.
+  const urgent = urgentOf(query), callOnly = () => { alarmNow = ['call', false]; adding = false; $('loading').hidden = true; $('pt-more-row').hidden = true; fill($('pt-results'), ''); };
+  if (urgent === 'call') { callOnly(); return; }
   const box = $('pt-results'), ready = Boolean(currentRows && pastRows && (registerNames || namesFailed));
   $('loading').hidden = !query || ready || !$('load-error').hidden;
   if (!query || !ready) { fill(box, ''); $('pt-more-row').hidden = true; return; }
@@ -478,7 +485,8 @@ function draw() {
     $('pt-more-row').hidden = true;
     return;
   }
-  const words = wordDoc && sameBuild(currentBuild, wordDoc) ? wordDoc : null, groups = wordGroups(query, words);
+  const words = wordDoc && sameBuild(currentBuild, wordDoc) ? wordDoc : null;
+  let groups = wordGroups(query, words);
   let items = answerFor(query, currentRows, pastRows, registerNames, pastFailed);
   if (items.length === 1 && items[0].state === 'vnrnotfound') {
     const vnr = typedNumber(query), pack = numberPacks.get(vnr);
@@ -494,7 +502,9 @@ function draw() {
   const asked = groups.length || items.some(item => item.e) || splitAnswer(items).boxes.length ? null : formAnswer(words), text = asked ? asked.text : query;
   if (asked) items = asked.items;
   const alarm = urgent || (groups.length || items.some(item => item.e || item.state === 'nameuncertain') || splitAnswer(items).boxes.length ? '' : nearUrgent(query));
-  if (alarm === 'call') { callFirst(); return; }
+  if (alarm === 'call') { callOnly(); return; }
+  if (alarm === 'breath' && !groups.length) groups = breathGroups(words);
+  alarmNow = [alarm, groups.length > 0];
   const note = namesFailed && !registerNames ? `<p class="pt-note">${esc(copy[language].ptNamesLimited)}</p>` : '';
   // A name that was never on the list has the page behind its own row.
   // The typed name of a substance has its page above the results, by its name, unless its own row already links there.
@@ -527,7 +537,7 @@ function draw() {
   // screen reader tells it too. An older i18n.js that a browser kept has only the longer text of the note.
   const onList = items.some(item => item.state === 'shortage') || boxes.some(({item}) => bxFacts(item).on), line = text => `<p class="pt-note">${esc(text)}</p>`;
   const top = waiting ? (onList ? '' : line(copy[language].ptLoading)) : !words && (wordsFailed || !wordsLoading) ? line(copy[language].wordsDown || copy[language].ptWordsDown) : '';
-  const why = whyNot() + (alarm ? painMarkup() : '');
+  const why = whyNot();
   if (boxes.length) {
     const t = copy[language], limit = Math.ceil(shown / SHOWN) * SHOWN_BOXES, saved = new Set(bxRead().items.map(bxKey)), typed = fold(text.trim());
     if (answeredFor !== query) { answeredFor = query; bxOpen = boxes.length === 1 ? bxKey(boxes[0].item) : ''; }

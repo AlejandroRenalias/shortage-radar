@@ -37,7 +37,7 @@ function wordGroups(text, doc) {
   for (const k of words) if (own.has(k) || other.has(k)) return own.get(k) || other.get(k);
   for (const k of words) if (k.endsWith('s') && en.has(k.slice(0, -1))) return en.get(k.slice(0, -1));
   for (const k of words) for (const ending of WORD_ENDINGS) { const stem = k.slice(0, -ending.length); if (k.endsWith(ending) && stem.length > 3 && fi.has(stem)) return fi.get(stem); }
-  return [];
+  return urgentOf(text) === 'breath' ? breathGroups(doc) : [];
 }
 // The groups for "Did you mean": most of a word is typed, or the whole word with one typing mistake after its first letter. A wider guess would answer another word:
 // "bleeding" is near "sleeping", and "haava" (a wound) begins the Finnish name of ulcerative colitis.
@@ -65,17 +65,36 @@ const URGENT = [
     String.raw`\bheart ?(?:attack|pain)s?\b|\b(?:mini ?)?strokes?\b|\bcardiac arrest\b|\bmyocardial infarction\b|\bbrain (?:ha?emorrhage|bleed)`,
     String.raw`(?<!\brasitu(?:s|ksen) )\brinta ?(?:kehan? ?|lastan? ?)?ki[pv]u|\bsydan ?(?:kohtau|infarkt|ki[pv]u|pysahdy|veritulp)|\bsydamen ?(?:kohtau|pysahdy)|\binfarkt`,
     String.raw`\baivo ?(?:infarkt|halvau|verenvuo|tuko|veritulp|verenkiertohairio)|\baivoverenkierron hairio|\bhalvauskohtau|\btia ?kohtau`,
+    // Not awake, not breathing, choking and a seizure. "Kouristus" alone or of a child is a seizure, but it can also be a cramp in the stomach or a leg.
+    String.raw`\bunconscious|\b(?:lost|los(?:s of|es|ing)) consciousness|\bunresponsive\b|\b(?:passed|blacked) out\b|\b(?:not|stopped|isnt|doesnt|wont|cant) (?:breathing|breathes|wake|waking)\b|\b(?:doesnt|does not|isnt|will not) breathe?\b|\bdoes not wake|\bchok(?:ing|ed)\b|(?<!\banti )\bseizures?\b|\bconvuls(?:ion|ing)|\b(?:epileptic|having a) fits?\b`,
+    String.raw`\btajuton|\btajuttom|\btajunnan ?(?:menet|hair)|\bmenet[a-z]* tajun|\btaju(?:nta(?:ni|nsa)?)? (?:on )?(?:pois|meni|lahti|menny|menetet)|\b(?:en|ei) (?:heraa|hengita)\b|\btukeh(?:tu|du)|\b(?:kouristus|epilep[a-z]*) ?kohtau|\bkuumekouristu|^kouristu(?:s|sta|kset|ksia|ksen)$`,
+    String.raw`^(?!.*\b(?:vats|maha|masu|jala|jalk|pohke|pohje|varpa|reis|reid|lihas|kuukaut)).*(?:\bkouristel|\bkourist.*\b(?:lapse|lapsi|vauva)|\b(?:lapse|lapsi|vauva).*\bkourist)`,
     PAIN_IN('rintaa?n?i?|rinnassa(?:ni)?|rintakeha[a-z]*|rintalasta[a-z]*|sydameen(?:i)?|sydameni|sydamessa(?:ni)?|sydanta(?:ni)?')].join('|')),
-    ['chest pain', 'heart attack', 'stroke', 'rintakipu', 'sydankohtaus', 'sydaninfarkti', 'aivoinfarkti', 'aivohalvaus']],
+    ['chest pain', 'heart attack', 'stroke', 'rintakipu', 'sydankohtaus', 'sydaninfarkti', 'aivoinfarkti', 'aivohalvaus', 'unconscious', 'seizure', 'tajuton', 'kouristuskohtaus']],
+  ['breath', new RegExp([String.raw`\bshort(?:ness)? (?:of )?breath|\bbreathless|\bout of breath\b|\bdyspno?ea\b|\bgasping\b|\b(?:difficult|hard|trouble|struggl|problem)[a-z]* (?:to |in |with )?breath|\bbreathing (?:is )?(?:difficult|hard|problem|trouble)|\b(?:cant|cannot|can not|couldnt|could not|not able to|unable to) breathe?\b`,
+    String.raw`\bhengen ?ahdist|\bhengitys ?(?:on )?vaike|\bhengitysongelm|\bvaike[a-z]* (?:hengitt|saada henk)|\bhengitt[a-z]* ?(?:on )?vaike|\bhenkea(?:ni|nsa)? ahdistaa|\bahdistaa henkea|\bhenki ei kulje|\b(?:en|ei) (?:voi|pysty|kykene) (?:kunnolla )?hengitta|\b(?:en|ei) saa (?:kunnolla |tarpeeksi )?(?:henke|happea|ilmaa)`].join('|')),
+    ['shortness of breath', 'breathless', 'hengenahdistus', 'hengitysvaikeus']],
   ['pain', new RegExp([String.raw`\b(?:stomach|belly|tummy|abdomen|abdominal) ?(?:is |feels )?(?:ache|aching|pain|cramp|hurt|sore)|\b(?:sore|painful) (?:stomach|belly|tummy)\b|\bpains? in (?:my |the |lower |upper )*(?:stomach|belly|tummy|abdomen)\b`,
     String.raw`\b(?:ala|yla|keski)?(?:vatsa|maha|masu)n? ?(?:puru|vaant|${ACHES})`, PAIN_IN('(?:ala|yla|keski)?(?:vatsa|maha|masu)(?:a|an|ani|ni|ssa|ssani)?')].join('|')),
     ['stomach ache', 'stomach pain', 'belly pain', 'vatsakipu', 'mahakipu']]];
+// Someone who is short of breath can be looking for an inhaler, so this one word of an emergency has medicines under its message.
+const breathGroups = doc => doc ? doc.groups.filter(g => g.id === 'asthma-copd') : [];
 const urgentOf = text => (URGENT.find(([, words]) => words.test(wordKey(text))) || [''])[0];
 // The same with one typing mistake after the first letter ("strok"), for a text that has no answer of its own. `shortest`: the letters that a word must have, because a page
 // that does not know the names of the register would take the beginning of a name ("strome", Stromease) for a mistyped "stroke".
 const nearUrgent = (text, shortest = 0) => { const q = wordKey(text); return urgentOf(text) || (q.length < 5 ? '' : (URGENT.find(([, , words]) => words.some(k => k.length >= shortest && k[0] === q[0] && editDistance(q, k, 1) === 1)) || [''])[0]); };
-const urgentMarkup = () => (t => `<p class="care-note"><b>${esc(t.urgentCall)}</b> ${esc(t.urgentLimit)}</p><p class="urgent-name">${esc(t.urgentName)}</p>`)(copy[language]);
-const painMarkup = () => `<p class="care-note">${esc(copy[language].urgentPain)}</p>`;
+// The message stands above everything under the search field, on both pages. Its own element is read out by a screen reader, and shows also before the data is here and when it cannot be loaded. The line
+// about the medicines (`found`: those for asthma and COPD stand under it) has another element, so that the message is not read out again when they come. For 'call' the rest is hidden (style.css).
+const alarmTexts = (kind, found) => (t => ({call: [`<p class="care-note"><b>${esc(t.urgentCall)}</b> ${esc(t.urgentLimit)}</p>`, t.urgentName], breath: [`<p class="care-note"><b>${esc(t.urgentBreath)}</b> ${esc(t.urgentLimit)}</p>`, found ? t.urgentBreathNote : ''],
+  pain: [`<p class="care-note">${esc(t.urgentPain)}</p>`, '']})[kind] || ['', ''])(copy[language]);
+let alarmDrawn = ['', ''];
+function drawAlarm(kind, found = false) {
+  const texts = alarmTexts(kind, found), root = document.documentElement.dataset;
+  if (texts[0] !== alarmDrawn[0] && $('urgent')) $('urgent').innerHTML = texts[0];
+  if (texts[1] !== alarmDrawn[1] && $('urgent-note')) $('urgent-note').textContent = texts[1];
+  alarmDrawn = texts;
+  if (kind === 'call') root.urgent = 'true'; else delete root.urgent;
+}
 // Whether a listed package is one of the medicines of a group. `names` limits a code with several uses to some of its products, written as a name, a name and strength (and form), or a
 // strength alone; a product ends at a space, so "Xeljanz 1 mg" is not "Xeljanz 1 mg/ml". The same rule as of_product in scripts/word_groups.py.
 // `waiting` has the numbers of the packages that are left out because nobody has checked what they are approved for.

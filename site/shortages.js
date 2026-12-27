@@ -106,17 +106,12 @@ function drawSizeFilter() {
   });
 }
 let listHtml = null;   // what the list shows: the same list is not drawn again, so a row that is open stays open when only the line above it changes
-// The message for an emergency stands above everything under the search. Its own element is read out by a screen reader, and shows also before the packages are here and when they cannot be loaded.
-// For 'call' the rest is hidden (style.css).
-let urgentHtml = '';
-function drawUrgent(kind) {
-  const html = kind === 'call' ? urgentMarkup() : kind ? painMarkup() : '';
-  if (html !== urgentHtml) $('urgent').innerHTML = urgentHtml = html;
-  if (kind === 'call') document.documentElement.dataset.urgent = 'true'; else delete document.documentElement.dataset.urgent;
-}
 function draw() {
   // Nothing else is answered before current.json is here: a miss now could be a package that is still loading.
-  if (!loaded) { drawUrgent(urgentOf(filters.q || '')); return; }
+  // The short head of a search is there from the first letter, so nothing moves up when the data comes, and a message is on the first screen of a phone.
+  const root = document.documentElement.dataset;
+  if (filters.q) root.searching = 'true'; else delete root.searching;
+  if (!loaded) { drawAlarm(urgentOf(filters.q || '')); return; }
   // Without the data a shared size filter is dropped: an empty or unfiltered-looking answer would be wrong.
   if (!sizes) delete filters.size;
   const t = copy[language], now = listNow(filters), grouped = filters.impact === 'no_alternative';
@@ -124,8 +119,11 @@ function draw() {
   $('tile-note').hidden = !filters.asof;
   $('tile-note').textContent = filters.asof ? [savedAsof ? t.tileNoteChanged(dateText(savedAsof), dateText(filters.asof)) : '', t.tileNote(dateText(filters.asof), Number(filters.within) || 0)].filter(Boolean).join(' ') : '';
   if (filters.q && wordsState === 'idle') loadWords();
-  const groups = filters.q ? wordGroups(filters.q, words) : [];
-  const found = sortPackages(filterPackages(wordRowsOf(rows, groups), groups.length ? {...filters, q: ''} : filters, now), filters.sort, now);
+  const find = groups => sortPackages(filterPackages(wordRowsOf(rows, groups), groups.length ? {...filters, q: ''} : filters, now), filters.sort, now);
+  let groups = filters.q ? wordGroups(filters.q, words) : [], found = find(groups);
+  // A text that finds nothing can be a mistyped word of an emergency. Shortness of breath then has the same medicines as without the mistake.
+  const alarm = filters.q && !found.length && !groups.length && (words || wordsFailed) ? nearUrgent(filters.q, 9) : urgentOf(filters.q || '');
+  if (alarm === 'breath' && !groups.length) { groups = breathGroups(words); if (groups.length) found = find(groups); }
   // Before the everyday words are read, a search that finds no package by name has no answer yet: the text can be a word like "migraine", with packages on the list.
   // The count line then says that they are loading. When they failed it says that beside the count, or what was not found, also above earlier packages with the letters of the word in their names.
   const missed = Boolean(filters.q) && !found.length, waiting = missed && !words && !wordsFailed, down = Boolean(filters.q) && !words && wordsFailed;
@@ -133,8 +131,6 @@ function draw() {
   if (fallback) loadPast();
   const earlier = fallback && past.state === 'ready' ? pastMatches(past.rows, filters.q) : [];
   const items = earlier.length ? earlier : grouped ? groupByMedicine(found, language, filters.sort, now) : found;
-  const root = document.documentElement.dataset;
-  if (filters.q) root.searching = 'true'; else delete root.searching;
   // With a filter on, the search may match packages the filter hides: say so and offer to clear the filters, keeping the query.
   const limited = Boolean(filters.q) && activeFilters() > 0;
   // Without the words, a filter that hides packages found by name is told with their number (an older i18n.js has none of these texts).
@@ -146,7 +142,7 @@ function draw() {
   const clearButton = limited ? ` <button type="button" class="btn-quiet" id="clear-inline">${esc(t.clearFilters)}</button>` : '';
   const none = waiting ? '' : hidden ? `<p class="state">${t.withoutFilters ? esc(t.withoutFilters(hidden)) : ''}${clearButton}</p>` : down ? (t.noNameNote ? `<p class="state">${esc(t.noNameNote)}</p>` : '') + status : limited ? `<p class="state">${esc(t.emptyFilteredSearch)}${clearButton}</p>`
     : `<p class="state">${esc(filters.q ? t.empty : t.emptyFiltered)}</p>` + status;
-  drawUrgent(missed && !waiting && !groups.length ? nearUrgent(filters.q, 9) : urgentOf(filters.q || ''));
+  drawAlarm(alarm, groups.length > 0);
   const html = careNote(groups) + (earlier.length ? `<p class="state past-note">${esc(t.pastNote)}</p><p class="state past-note">${esc(t.mdLeftNote)}</p>` + earlier.slice(0, visible).map(e => pastRow(e, 2)).join('')
     : !items.length ? none : grouped ? items.slice(0, visible).map(x => critRow(x, now)).join('') : listTable(items.slice(0, visible), now, filters.sort ? null : statusTotals(items, now), true, sizes));
   if (html !== listHtml) $('list').innerHTML = listHtml = html;
