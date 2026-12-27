@@ -124,10 +124,12 @@ function draw() {
   // A text that finds nothing can be a mistyped word of an emergency. It then has the same medicines as without the mistake.
   const alarm = filters.q && !found.length && !groups.length && (words || wordsFailed) ? nearUrgent(filters.q, 9) : urgentOf(filters.q || '');
   if (!groups.length) { groups = alarmGroups(words, alarm); if (groups.length) found = find(groups); }
+  // "Insuliinisokki" begins like insulin, which must not stand under advice for low blood sugar: only the medicines of the group, no package found by the text.
+  if (alarm === 'sugar' && !groups.length) found = [];
   // Before the everyday words are read, a search that finds no package by name has no answer yet: the text can be a word like "migraine", with packages on the list.
   // The count line then says that they are loading. When they failed it says that beside the count, or what was not found, also above earlier packages with the letters of the word in their names.
   const missed = Boolean(filters.q) && !found.length, waiting = missed && !words && !wordsFailed, down = Boolean(filters.q) && !words && wordsFailed;
-  const fallback = missed && !activeFilters();
+  const fallback = missed && !activeFilters() && alarm !== 'sugar';
   if (fallback) loadPast();
   const earlier = fallback && past.state === 'ready' ? pastMatches(past.rows, filters.q) : [];
   const items = earlier.length ? earlier : grouped ? groupByMedicine(found, language, filters.sort, now) : found;

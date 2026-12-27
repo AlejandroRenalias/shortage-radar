@@ -494,6 +494,8 @@ function drawAnswer() {
     if (pack === undefined) { $('loading').hidden = false; fill(box, ''); $('pt-more-row').hidden = true; return; }
     if (pack) items = [numberRow(vnr, pack)];
   }
+  // "Insuliinisokki" begins like insulin, which must not stand under advice for low blood sugar.
+  if (urgent === 'sugar') items = [{state: 'notfound'}];
   // The boxes are waited for: the same names first as cards and then as boxes would move under a finger. A package number has its card at once, but adding it also needs them.
   if (bxState === 'loading' && (adding || !typedNumber(query))) { $('loading').hidden = false; fill(box, ''); $('pt-more-row').hidden = true; return; }
   // Cards never wait for the everyday words, nor does an answer without the name index. Another answer without a card does, because the text can be such a word; a number cannot.
