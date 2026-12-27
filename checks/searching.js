@@ -23,7 +23,9 @@ window.searching = (() => {
   const field = () => document.querySelector('main input[type=search], main input[type=text], main input:not([type])');
   const offers = box => [...box.querySelectorAll('button')].filter(b => b.checkVisibility() && b.closest('li, p, article') && !b.closest('.my-boxes') && b.dataset.ptQuery);
   const links = box => [...box.querySelectorAll('a[href]')].map(a => a.getAttribute('href'));
-  const answer = box => ({text: text(box), links: links(box), offers: offers(box).map(b => b.dataset.ptQuery), claims: rendered.claims()});
+  // checks/agreeing.py, which asks fewer texts, gives the Finnish words: then these questions are asked too.
+  const found = () => [...rendered.claims(), ...(window.finnishWords ? [...rendered.words(), ...rendered.labels()] : [])];
+  const answer = box => ({text: text(box), links: links(box), offers: offers(box).map(b => b.dataset.ptQuery), claims: found()});
 
   // The home page: the answer to each text.
   async function home(texts, box = '#pt-results') {
@@ -70,7 +72,7 @@ window.searching = (() => {
     for (const what of texts) {
       await type(field(), box, what);
       while (all && more && more.checkVisibility()) { more.click(); await settled(box); }
-      out[what] = {rows: rows(box), text: text(box), claims: rendered.claims()};
+      out[what] = {rows: rows(box), text: text(box), claims: found()};
     }
     return out;
   }
@@ -93,6 +95,6 @@ window.searching = (() => {
     return bare.findIndex((n, i) => i && bare[i - 1].localeCompare(n, lang) > 0);
   };
   // What a page says of its package, for the comparison with the other pages.
-  const page = () => ({text: text(document.querySelector('main')), found: [...rendered.counts(), ...rendered.claims()]});
+  const page = () => ({text: text(document.querySelector('main')), found: [...found(), ...rendered.counts(), ...rendered.twins()]});
   return {home, follow, list, orders, inOrder, page};
 })();

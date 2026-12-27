@@ -2,13 +2,15 @@
 
 scripts/check_pages.py compares every page with the base branch at five widths. This check asks other questions, of one page of each kind and of the pages with the most
 and the least on them, in Finnish and English:
-- on a phone and on a wide window: axe, words and values (`undefined`, a sentence in the other language, the decimal separator), a package that is not on the list or that left it
+- on a phone and on a wide window: axe, words and values (`undefined`, a sentence in the other language, a Finnish word of the data on an English page, the decimal separator), the
+  label of a control without the text that it shows, two items of a list that say the same, a package that is not on the list or that left it
   without the sentence on what that does not mean, broken words and dates, text under text,
   marks of a drawing under each other, a large empty area, the chosen control beside the others, a control that shrinks while it moves
 - at 320 px and at each side of every width at which the style sheet changes something: no page is wider than the window
 - with text of twice the size, and with the text spacing of WCAG 1.4.12: nothing is cut off or wider than the window
 - with forced colours: the chosen control can still be told from the others
-- with the keyboard, and with each link to a place on the page: the control or the place is not under a bar, and the focus can be seen
+- with the keyboard, and with each link to a place on the page: the control or the place is not under a bar, the focus can be seen, and after Enter
+  in a field it is still somewhere on the page
 
 The questions are in checks/rendered.js. A finding names the kind of page and the rule, never a class or a text of the site. With `--base DIRECTORY`, a checkout of the base,
 only what its code does not have with the same data is a failure.
@@ -31,6 +33,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import check_layout
 import check_pages
+from substances import form_key
 
 PHONE, WIDE = 390, 1280
 HEIGHT = 844
@@ -58,6 +61,49 @@ def heading_of(path):
     return re.sub(r'<[^>]*>|&\w+;', '', found[1]) if found else ''
 
 
+LEAST_WORDS = 100  # the data files have thousands of Finnish words: with fewer they are not read as they should
+
+
+def finnish_words(site):
+    """The words that only the Finnish texts of the data have. The files say most things twice, in `fi` and in `en`: a word that is never on the English side, or once in a
+    hundred times, is Finnish. Two texts that are the same say nothing: it can be a name, or a text that nobody has translated. The name of a medicine, a substance of the register or a company is the same in
+    both languages, so its words do not count. The register writes a strength in Finnish: its long words in small letters come along ("tuntia", not "mg" or "Speywood")."""
+    letters, fi, en, names, strengths = re.compile(r'(?<!\w)[^\W\d_]{3,}'), Counter(), Counter(), set(), set()
+    tokens = lambda value: letters.findall(json.dumps(value, ensure_ascii=False).casefold())
+    def read(value):
+        if isinstance(value, list):
+            for v in value:
+                read(v)
+        elif isinstance(value, dict):
+            for key, v in value.items():
+                other = 'en' if key == 'fi' else re.sub(r'^fi_|_fi$', lambda m: m[0].replace('fi', 'en'), key)
+                if other != key and other in value:
+                    if v != value[other]:
+                        fi.update(tokens(v))
+                        en.update(tokens(value[other]))
+                elif key in ('name', 'names', 'Company', 'company', 'holder') and '{' not in json.dumps(v) or key == 'substances' and isinstance(v, str):  # a list of substances has both languages
+                    names.update(tokens(v))
+                if key == 'strength' and isinstance(v, str):
+                    strengths.update(w for w in letters.findall(v) if len(w) > 4 and w.islower())
+                if other == key:
+                    read(v)
+    for path in [*site.glob('*.json'), *site.glob('*/*.json')]:
+        read(check_pages.read_json(path))
+    found = sorted({w for w, n in fi.items() if en[w] * 100 <= n and w not in names} | strengths)
+    if len(found) < LEAST_WORDS:
+        raise known.Unreadable(f'the data files: only {len(found)} Finnish words can be read')
+    return found
+
+
+def look_alikes(events, pairs=2):
+    """Pairs of packages with one name, strength and pack size and two forms (`form_key` of scripts/substances.py), for example a cartridge and a pen: where the page leaves the form out, nobody can tell them apart."""
+    alike = defaultdict(dict)
+    for e in events:
+        if e.get('name') and e.get('form'):
+            alike[e['name'], (e.get('strength') or '').casefold(), json.dumps(e.get('pack_label') or e.get('pack'))].setdefault(form_key(e['form']), e['NordicArticleNumber'])
+    return [number for forms in [f for f in alike.values() if len(f) > 1][:pairs] for number in list(forms.values())[:2]]
+
+
 def pages_of(site):
     """The addresses to open: every page of its own kind, EACH of a kind of which there are many, and the samples of scripts/check_pages.py with an address of their own. Of the
     pages with a name, the ones with the longest word come along."""
@@ -78,6 +124,11 @@ def pages_of(site):
     if listed:
         long = max(listed, key=lambda e: (longest_word(e.get('name') or ''), e['NordicArticleNumber']))
         samples.append(f"medicine.html?vnr={long['NordicArticleNumber']}")
+        # The device also follows packages that are easily taken for one another.
+        follow = json.loads(saved[check_pages.FOLLOW_KEY])
+        followed = {i['vnr'] for i in follow['items']}
+        follow['items'] += [{**follow['items'][0], 'vnr': n} for n in look_alikes(listed) if n not in followed]
+        saved = {**saved, check_pages.FOLLOW_KEY: json.dumps(follow)}
     return [p.relative_to(site).as_posix() for p in out] + samples + [f'shortages.html?q={quote(w)}' for w in words] + [f'index.html?q={w}' for w in words[1:2]], saved
 
 
@@ -97,13 +148,30 @@ def widths_of(site):
 
 
 class Pages:
-    def __init__(self, browser, site, like=None):
-        """`like`: the build that this one is compared with. Both are opened at the same addresses and widths, or an old fault that a new width shows would be a new one."""
+    def __init__(self, browser, site, like=None, words=None):
+        """`like`: the build that this one is compared with. Both are opened at the same addresses and widths, or an old fault that a new width shows would be a new one. `words`: the
+        Finnish words to look for, those of the site when none are given."""
         source = check_pages.read_json(site / 'source.json') or {}
         self.day = datetime.fromisoformat(max(source.get('snapshot_date') or '', source.get('last_checked') or '') or datetime.now(timezone.utc).date().isoformat()).replace(hour=12, tzinfo=timezone.utc)
         self.browser, self.site, self.like, self.widths = browser, site, like or site, widths_of(like or site)
         self.script = (Path(__file__).with_name('rendered.js')).read_text(encoding='utf-8')
-        self.axe, self.found = '', []
+        self.axe, self.found, self.finnish = '', [], words or finnish_words(site)
+
+    async def enter(self, page):
+        """After Enter in a search field the keyboard must be somewhere on the page: in the field, or at the answer. Without a place it starts again at the top."""
+        found, fields = [], page.locator('input[type=search], input[type=text], input:not([type])')
+        for i in range(await fields.count()):
+            field = fields.nth(i)
+            if not await field.is_visible() or not await field.is_enabled():
+                continue
+            if not await field.input_value():
+                await field.fill('Burana 400')
+            await page.evaluate('window.stillHere = true')
+            await field.press('Enter')
+            await page.wait_for_timeout(100)
+            if await page.evaluate('window.stillHere === true && document.activeElement === document.body'):  # another page has its own beginning
+                found.append({'rule': 'the-keyboard-has-a-place', 'message': 'after Enter in a field the keyboard is at the top of the page', 'where': await field.evaluate('e => e.id || e.name')})
+        return found
 
     async def look(self, base, address, lang, saved, wide):
         """Every question to one page, on a phone or in a wide window."""
@@ -125,13 +193,14 @@ class Pages:
             add({'rule': 'no-script-error', 'message': re.sub(r'\d+', '#', e)[:120], 'where': e} for e in errors)
             await page.evaluate(f'() => {{ {check_layout.SEEN}\nObject.assign(window, {{boxOf, seenPart, readable}}); }}')
             await page.evaluate(self.script)
+            await page.evaluate('words => { window.finnishWords = new Set(words) }', self.finnish)
             await page.evaluate(self.axe)
             add(await ask('moving'))
             await page.emulate_media(reduced_motion='reduce')
             add(await ask('empty'))
             await page.evaluate(check_pages.OPEN_FOLDS)
             await page.wait_for_timeout(50)
-            for question in ('words', 'claims', 'counts', 'breaks', 'covered', 'chosen'):
+            for question in ('words', 'claims', 'counts', 'twins', 'labels', 'breaks', 'covered', 'chosen'):
                 add(await ask(question))
             add(await page.evaluate(AXE, AXE_TAGS))
             await page.emulate_media(forced_colors='active')
@@ -161,6 +230,7 @@ class Pages:
             await page.evaluate('rendered.enlarge(2)')
             for question in ('sideways', 'cut'):
                 add(await ask(question), ' with text of twice the size')
+            add(await self.enter(page))  # last: Enter can open another page
         finally:
             await context.close()
 
@@ -183,12 +253,12 @@ class Pages:
         return self.found
 
 
-async def run(site, some=list, like=None):
+async def run(site, some=list, like=None, words=None):
     from playwright.async_api import async_playwright
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch()
         try:
-            return await Pages(browser, site, like).run(some)
+            return await Pages(browser, site, like, words).run(some)
         finally:
             await browser.close()
 
@@ -200,9 +270,9 @@ def built(source, folder):
 
 
 def findings(source, some=list, like=None):
-    """The findings for the code of the checkout `source` with the data of ROOT. `like`: a built site that the result will be compared with."""
+    """The findings for the code of the checkout `source` with the data of ROOT. `like`: a built site that the result will be compared with, and whose Finnish words are looked for."""
     with tempfile.TemporaryDirectory(prefix='rendered-', ignore_cleanup_errors=True) as folder:
-        return asyncio.run(run(built(source, Path(folder) / 'copy'), some, like))
+        return asyncio.run(run(built(source, Path(folder) / 'copy'), some, like, like and finnish_words(like)))
 
 
 def main():
@@ -220,8 +290,10 @@ def main():
         head = pool.submit(built, args.root.resolve(), Path(folder) / 'head') if not args.site else None
         base = pool.submit(built, args.base.resolve(), Path(folder) / 'base') if args.base else None
         site, base_site = head.result() if head else args.site.resolve(), base and base.result()
-        of_base = (lambda: asyncio.run(run(base_site, some, site))) if args.base else None
-        return known.report_data(asyncio.run(run(site, some)), ['rendered'], of_base, args.add_known, args.forget_fixed)
+        # The words are those of the base: a name whose English text the change loses would leave the list of words together with it.
+        words = finnish_words(base_site or site)
+        of_base = (lambda: asyncio.run(run(base_site, some, site, words))) if args.base else None
+        return known.report_data(asyncio.run(run(site, some, words=words)), ['rendered'], of_base, args.add_known, args.forget_fixed)
 
 
 if __name__ == '__main__':

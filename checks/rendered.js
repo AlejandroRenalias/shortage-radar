@@ -30,15 +30,18 @@ const NOT_A_VALUE = /\bundefined\b|\bNaN\b|\bnull\b|\[object \w+\]|\bInvalid Dat
 const COMMON = {en: /(?:^|[\s(])(the|of|and|this|that|with|from|does|was|were|have|which|when|your)(?=[\s,.;:)?]|$)/gi, fi: /(?:^|[\s(])(ja|ei|tai|että|kun|jos|ovat|ole|tämä|joka|joita|voi|myös|mutta|sekä)(?=[\s,.;:)?]|$)/gi};
 const words = () => {
   const found = [], attributes = ['aria-label', 'title', 'alt', 'placeholder', 'aria-description'];
-  const pieces = [...texts()].filter(n => shown(n.parentElement)).map(n => [n.parentElement, n.data]);
-  for (const e of document.body.querySelectorAll('*')) for (const a of attributes) if (e.getAttribute(a) && shown(e)) pieces.push([e, e.getAttribute(a)]);
+  const pieces = [...texts()].filter(n => shown(n.parentElement)).map(n => [n.parentElement, n.data, false]);
+  for (const e of document.body.querySelectorAll('*')) for (const a of attributes) if (e.getAttribute(a) && shown(e)) pieces.push([e, e.getAttribute(a), true]);
   pieces.push([document.documentElement, document.title]);
-  for (const [e, text] of pieces) {
+  for (const [e, text, label] of pieces) {
     const lang = (e.closest('[lang]')?.lang || '').slice(0, 2);
     if (NOT_A_VALUE.test(text) && !explains(e)) found.push(out('no-value-is-code', `the page shows ${text.match(NOT_A_VALUE)[0]}`, `${describe(e)}: ${text}`));
     const other = lang === 'en' ? 'fi' : lang === 'fi' ? 'en' : null;
     if (other && new Set((text.match(COMMON[other]) || []).map(w => w.trim().toLowerCase())).size > 1)
       found.push(out('marked-language', `a sentence in ${other} has no lang="${other}"`, `${describe(e)}: ${text}`));
+    // A single word: a form, a unit or the name of a substance that has no English text. A label is plain text and cannot mark a part of itself.
+    const finnish = lang === 'en' && (text.toLowerCase().replaceAll('\u00ad', '').match(/(?<![\p{L}\d])\p{L}{3,}/gu) || []).filter(w => window.finnishWords?.has(w));
+    if (finnish?.length) found.push(out('marked-language', label ? 'a label on an English page has a Finnish word' : 'a Finnish word on an English page has no lang="fi"', `${finnish.join(', ')} in ${describe(e)}: ${text}`));
     // A date is 1.12.2026, a time 12.30; a number of a law or a version has more points.
     const number = lang === 'fi' ? /(?<![\d.,/-])\d+\.\d+(?![\d.]|\s?(?:asti|mennessä))(?=\s?(?:mg|g|ml|mikrog|µg|%|kg|l|mm|cm|milj|€))/ : lang === 'en' ? /(?<![\d.,])(?!\d{1,3}(?:,\d{3})+(?!\d))\d+,\d+(?=\s?(?:mg|g|ml|microg|µg|%|kg|l|mm|cm|million)\b)/ : null;
     if (number?.test(text)) found.push(out('decimal-separator', `a number has the decimal separator of the other language (${lang})`, `${describe(e)}: ${text}`));
@@ -295,5 +298,30 @@ const moving = () => {
   still();
   return found;
 };
-return {words, claims, counts, breaks, covered, empty, sideways, cut, enlarge, chosen, focus, places, moving};
+// ---- Two items of a list that say the same: nobody can choose between them, whether they lead to two things or to one.
+const twins = () => {
+  const found = [], said = e => (e.innerText || '').replace(/\s+/g, ' ').trim();
+  for (const list of document.body.querySelectorAll('ul, ol, tbody, div, section, dl')) {
+    const before = new Set();
+    for (const e of list.children) {
+      const text = shown(e) && (e.matches('a[href], button') || e.querySelector('a[href], button')) ? said(e) : '';
+      if (text.length < 8) continue;
+      if (before.has(text)) { found.push(out('two-items-can-be-told-apart', 'two items of a list say the same', describe(e))); break; }
+      before.add(text);
+    }
+  }
+  return found;
+};
+// ---- A control is called by what it shows: who says "click Follow" to the browser needs a label with that word in it. (The rule of axe for this is switched off by default, and it
+// reads two words of two boxes as one.)
+const labels = () => {
+  const found = [], plain = text => text.toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}]+/gu, '');
+  for (const e of document.querySelectorAll('a[href][aria-label], button[aria-label], summary[aria-label], [role=button][aria-label], [role=link][aria-label], [role=tab][aria-label]')) {
+    if (!shown(e)) continue;
+    const said = [...texts(e)].filter(n => shown(n.parentElement) && !n.parentElement.closest('[aria-hidden=true]') && seen(n).length).map(n => n.data).join(' ');
+    if (plain(said) && !plain(e.getAttribute('aria-label')).includes(plain(said))) found.push(out('a-label-has-the-visible-text', 'the label of a control does not have the text that the control shows', `${name(e)} shows "${said}", its label is "${e.getAttribute('aria-label')}"`));
+  }
+  return found;
+};
+return {labels, twins, words, claims, counts, breaks, covered, empty, sideways, cut, enlarge, chosen, focus, places, moving};
 })();

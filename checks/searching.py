@@ -6,7 +6,7 @@ What is typed comes from the pages themselves, so new medicines, pages and order
 - each medicine page is found by its own title, and a medicine with a package on the list is not said to be missing from it
 - each name that the page offers ("Did you mean") has an answer
 - a search for "5 mg" shows no row where 5 is only a part of a longer number
-- two packages of the list with different strengths can be told apart by what their rows say
+- two packages of the list with different strengths or forms can be told apart by what their rows say
 - each order that the list offers can be seen in it, in both views
 - an answer that says that something is not on the list, or that it left, says what that does not mean (checks/rendered.js)
 
@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import check_layout
 import check_pages
+from substances import form_key
 
 PAGES = 4  # pages that search at the same time
 # Before the page: a list of what is on its way, and no waiting for a pause between two letters.
@@ -92,7 +93,7 @@ class Search:
     def __init__(self, browser, site, address):
         self.browser, self.site, self.address = browser, site, address
         self.scripts = [f'() => {{ {check_layout.SEEN}\nObject.assign(window, {{boxOf, seenPart, readable}}); }}', *(Path(__file__).with_name(name).read_text(encoding='utf-8') for name in ('rendered.js', 'searching.js'))]
-        self.found, self.asked = [], 0
+        self.found, self.asked, self.finnish = [], 0, None
         self.titles = {}
         for path in sorted((site / 'a').glob('*.json')):
             self.titles.update((check_pages.read_json(path) or {}).get('pages') or {})
@@ -108,6 +109,8 @@ class Search:
         await check_pages.settle(page, set(), [])
         for script in self.scripts:
             await page.evaluate(script)
+        if self.finnish:
+            await page.evaluate('words => { window.finnishWords = new Set(words) }', self.finnish)
         return page
 
     async def ask(self, address, lang, question, texts, *args):
@@ -162,21 +165,25 @@ class Search:
         for row in everything:
             number = next((m[1] for link in row['links'] if (m := PACKAGE.search(link))), None)
             if number:
-                packages.append({'vnr': number, 'name': row['name'], 'atc': events[number].get('atc') or '', 'strength': row['spec'][0] if events[number].get('strength') and row['spec'] else '', 'spec': row['spec'], 'form': row['form'], 'text': row['text']})
-        if len(packages) < 0.9 * len(everything) or not any(p['strength'] for p in packages) or not any(p['form'] for p in packages):
+                packages.append({'vnr': number, 'name': row['name'], 'atc': events[number].get('atc') or '', 'strength': row['spec'][0] if events[number].get('strength') and row['spec'] else '', 'spec': row['spec'], 'pack': row['spec'][-1] if len(row['spec']) > bool(events[number].get('strength')) else '', 'form': row['form'], 'text': row['text']})
+        if len(packages) < 0.9 * len(everything) or not any(p['strength'] for p in packages):
             raise known.Unreadable(f'shortages.html: only {len(packages)} of {len(everything)} rows can be read')
+        if not any(p['form'] for p in packages):
+            self.add('shortages.html', 'two-packages-can-be-told-apart', 'no row of the list shows the form of its package', f'{len(packages)} rows ({lang})')
         human = [p for p in packages if not p['atc'].startswith('Q')]
         alike = defaultdict(dict)
         for p in packages:
-            alike[p['name'], *p['spec'], p['form']].setdefault((events[p['vnr']].get('strength') or '').casefold(), p['vnr'])
-        for what, strengths in alike.items():
-            if len(strengths) > 1:
-                self.add('shortages.html', 'two-packages-can-be-told-apart', 'the rows of two packages with different strengths say the same', f'{" ".join(what)} ({lang}): {strengths}')
+            e = events[p['vnr']]
+            alike[p['name'], *p['spec'], p['form']].setdefault(((e.get('strength') or '').casefold(), form_key(e.get('form') or '')), p['vnr'])
+        for what, different in alike.items():
+            if len(different) > 1:
+                self.add('shortages.html', 'two-packages-can-be-told-apart', 'the rows of two packages with different strengths or forms say the same', f'{" ".join(what)} ({lang}): {different}')
         # Each package of the list, by what its own row says of it.
         texts = {
             'its name': lambda p: p['name'],
             'its name and strength': lambda p: f"{p['name']} {p['strength']}",
             'its name and strength without a space': lambda p: f"{p['name']}{p['strength'].replace(' ', '')}" if p['strength'] and not p['name'][-1].isdigit() else p['name'],
+            'its name and pack size': lambda p: f"{p['name']} {p['pack']}",
             'its name, strength and form': lambda p: f"{p['name']} {p['strength']} {re.split(r'[,/(]', p['form'])[0]}",
         }
         typed = {kind: {p['vnr']: re.sub(r'\s+', ' ', make(p)).strip()[:100] for p in human} for kind, make in texts.items()}

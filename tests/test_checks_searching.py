@@ -39,17 +39,18 @@ def test_the_order_that_the_rows_are_in():
     assert searching.seen_order(rows[:1] * 3, -1) == {'name'}  # a column with one date for all of them shows no order
 
 
-# ---- In a browser: a small site of three packages
-MEDICINES = [{'NordicArticleNumber': '012345', 'name': 'Buranaxin', 'strength': '25 mg', 'atc': 'M01AE01', 'start': '3.12.2026', 'end': '9.1.2027'},
-             {'NordicArticleNumber': '543210', 'name': 'Aspirexin', 'strength': '5 mg', 'atc': 'N02BA01', 'start': '2.12.2026', 'end': '3.2.2027'},
-             {'NordicArticleNumber': '222222', 'name': 'Codexiline', 'strength': '40 mg', 'atc': 'R05DA04', 'start': '1.12.2026', 'end': '1.2.2027'}]
+# ---- In a browser: a small site of four packages. Only their form tells the last two apart.
+MEDICINES = [{'NordicArticleNumber': '012345', 'name': 'Buranaxin', 'strength': '25 mg', 'atc': 'M01AE01', 'start': '3.12.2026', 'end': '9.1.2027', 'form': 'tabletti', 'pack_label': {'fi': '30 kpl', 'en': '30 pcs'}},
+             {'NordicArticleNumber': '543210', 'name': 'Aspirexin', 'strength': '5 mg', 'atc': 'N02BA01', 'start': '2.12.2026', 'end': '3.2.2027', 'form': 'tabletti', 'pack_label': {'fi': '98 kpl', 'en': '98 pcs'}},
+             {'NordicArticleNumber': '222222', 'name': 'Codexiline', 'strength': '40 mg', 'atc': 'R05DA04', 'start': '1.12.2026', 'end': '1.2.2027', 'form': 'tabletti', 'pack_label': {'fi': '28 kpl', 'en': '28 pcs'}},
+             {'NordicArticleNumber': '333333', 'name': 'Codexiline', 'strength': '40 mg', 'atc': 'R05DA04', 'start': '4.12.2026', 'end': '4.2.2027', 'form': 'liuos', 'pack_label': {'fi': '28 kpl', 'en': '28 pcs'}}]
 SCRIPT = """
 const lang = localStorage.getItem('language'), fi = lang === 'fi', $ = id => document.getElementById(id), rows = ROWS, plain = x => x.toLowerCase().replace(/vnr|[\\s:.]/g, '');
 document.documentElement.lang = lang;
 const status = r => r.vnr === '012345' ? (fi ? 'Listalla' : 'On the list') : fi ? 'Häiriö tulossa' : 'Shortage coming', about = fi ? 'Ei kerro apteekin varastosta.' : 'This is not a stock check.';
 const date = x => { const [d, m, y] = x.split('.'); return fi ? x : `${d} ${'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[m - 1]} ${y}`; };
 const day = x => x.split('.').reverse().map(n => n.padStart(2, '0')).join('-');
-const matches = (r, q) => q.split(/\\s+/).every(w => (r.name + ' ' + r.strength + ' ' + r.form).toLowerCase().split(/\\s+/).some(x => x.startsWith(w))) || plain(r.name + r.strength).startsWith(plain(q)) || q.replace(/\\D/g, '') === r.vnr || q.toLowerCase() === r.title.toLowerCase();
+const matches = (r, q) => q.split(/\\s+/).every(w => (r.name + ' ' + r.strength + ' ' + r.form + ' ' + r.pack).toLowerCase().split(/\\s+/).some(x => x.startsWith(w))) || plain(r.name + r.strength).startsWith(plain(q)) || q.replace(/\\D/g, '') === r.vnr || q.toLowerCase() === r.title.toLowerCase();
 const home = q => {
   const hit = rows.find(r => matches(r, q.toLowerCase()));
   if (hit) return `<article><h2>${hit.name}</h2><p>${status(hit)}</p><p>${date(hit.start)}</p><p>${date(hit.end)}</p><p>${about}</p></article>`;
@@ -57,29 +58,31 @@ const home = q => {
   return near ? `<p>Did you mean</p><ul><li><button data-pt-query="${near.name}">${near.name}</button></li></ul>` : `<p>${fi ? 'Emme löytäneet nimeä.' : 'We did not find this name.'}</p>`;
 };
 const list = (q, sort) => '<table><tr><th>Name</th><th>Status</th><th>Start</th><th>End</th></tr>' + rows.filter(r => !q || matches(r, q.toLowerCase())).sort((a, b) => sort === 'name' ? a.name.localeCompare(b.name) : day(a[sort]).localeCompare(day(b[sort]))).map(r =>
-  `<tr><td><a href="medicine.html?vnr=${r.vnr}">${r.name}</a><p class="row-spec"><span>${r.strength}</span></p><p class="row-form">${r.form}</p></td><td>${status(r)}</td><td>${date(r.start)}</td><td>${date(r.end)}</td></tr>`).join('') + '</table>';
+  `<tr><td><a href="medicine.html?vnr=${r.vnr}">${r.name}</a><p class="row-spec"><span>${r.strength}</span> <span>${r.pack}</span></p><p class="row-form">${r.form}</p></td><td>${status(r)}</td><td>${date(r.start)}</td><td>${date(r.end)}</td></tr>`).join('') + '</table>';
 const page = document.documentElement.dataset.page;
 if (page === 'index') { $('q').oninput = () => { $('pt-results').innerHTML = home($('q').value.trim()); }; $('pt-results').onclick = e => { if (e.target.dataset.ptQuery) $('pt-results').innerHTML = home($('q').value = e.target.dataset.ptQuery); }; }
 if (page === 'shortages') { const show = () => { $('list').innerHTML = list($('q').value.trim(), $('sort').value); }; $('q').oninput = $('sort').onchange = show; show(); }
 if (page === 'medicine') { const r = rows.find(x => location.search.endsWith(x.vnr)); $('at').innerHTML = `<h1>${r.name}</h1><p>${status(r)}</p><p>${date(r.start)}</p><p>${date(r.end)}</p><p>${about}</p>`; }
+if (page === 'my') $('mine').innerHTML = JSON.parse(localStorage.getItem('FOLLOW_KEY') || '{"items": []}').items.map(i => rows.find(r => r.vnr === i.vnr)).map(r => `<li><a href="medicine.html?vnr=${r.vnr}">Followed: ${r.name}</a> ${r.form}</li>`).join('');
 document.documentElement.dataset.appReady = 'true';
 """
-BODIES = {'index': '<input id="q"><div id="pt-results"></div>', 'medicine': '<div id="at"></div>', 'about': '<p>About</p>',
+BODIES = {'index': '<input id="q"><div id="pt-results"></div>', 'medicine': '<div id="at"></div>', 'about': '<p>About</p>', 'my': '<ul id="mine"></ul>',
           'shortages': '<input id="q"><select id="sort"><option value="start">Start</option><option value="end">End</option><option value="name">Name</option></select><div id="list"></div>'}
 
 
 def make(folder, mistakes):
     (folder / 'a').mkdir()
-    (folder / 'current.json').write_text(json.dumps({'events': MEDICINES}), encoding='utf-8')
+    (folder / 'current.json').write_text(json.dumps({'snapshot_date': '2026-12-26', 'events': MEDICINES}), encoding='utf-8')
     (folder / 'removed.json').write_text('{"events": []}', encoding='utf-8')
+    (folder / 'words.json').write_text(json.dumps({'fi': 'tabletti', 'en': 'tablet'}), encoding='utf-8')
     titles = {'M01AE01': {'fi': 'ibuprofeeni', 'en': 'Ibuprofen'}, 'N02BA01': {'fi': 'asetyylisalisyylihappo', 'en': 'Acetylsalicylic acid'}, 'R05DA04': {'fi': 'kodeiini', 'en': 'Codeine'}}
     (folder / 'a/01.json').write_text(json.dumps({'pages': titles}), encoding='utf-8')
-    rows = "[" + ', '.join(f"{{vnr: '{e['NordicArticleNumber']}', name: '{e['name']}', strength: '{e['strength']}', form: fi ? 'Tabletti' : 'Tablet', start: '{e['start']}', end: '{e['end']}', title: fi ? '{titles[e['atc']]['fi']}' : '{titles[e['atc']]['en']}'}}" for e in MEDICINES) + ']'
+    rows = "[" + ', '.join(f"{{vnr: '{e['NordicArticleNumber']}', name: '{e['name']}', strength: '{e['strength']}', form: '{e['form']}' === 'liuos' ? (fi ? 'Liuos' : 'Solution') : fi ? 'Tabletti' : 'Tablet', pack: '{e['pack_label']['en']}', start: '{e['start']}', end: '{e['end']}', title: fi ? '{titles[e['atc']]['fi']}' : '{titles[e['atc']]['en']}'}}" for e in MEDICINES) + ']'
     script = SCRIPT
     for right, wrong in mistakes:
         assert right in script
         script = script.replace(right, wrong)
-    script = script.replace('ROWS', rows)
+    script = script.replace('ROWS', rows).replace('FOLLOW_KEY', searching.check_pages.FOLLOW_KEY)
     for name, body in BODIES.items():
         (folder / f'{name}.html').write_text(f'<!doctype html><html lang="en" data-page="{name}"><head><meta charset="utf-8"><title>A page</title></head><body><main>{body}</main><script>{script}</script></body></html>', encoding='utf-8')
 
@@ -93,10 +96,16 @@ SEARCHING = {
     'a part of a number': ([('x.startsWith(w)', 'x.includes(w)')], 'shortages.html a-number-is-not-part-of-a-longer-one'),
     'a strength that nothing has': ([("r.name + ' ' + r.strength + ' ' + r.form", "r.name + ' ' + r.form")], 'shortages.html a-number-is-found'),
     'an order': ([("sort === 'name' ?", 'true ?')], 'shortages.html a-chosen-order-is-seen'),
-    'two rows that say the same': ([('${r.name}</a>', 'Buranaxin</a>'), ('<span>${r.strength}</span>', '<span>10 tablets</span>')], 'shortages.html two-packages-can-be-told-apart'),
+    'a pack size in the list': ([(" + ' ' + r.pack", '')], 'shortages.html a-listed-package-is-found'),
+    'two rows that leave the form out': ([('<p class="row-form">${r.form}</p>', '<p class="row-form">Medicine</p>')], 'shortages.html two-packages-can-be-told-apart'),
+    'rows whose form cannot be read': ([('row-form', 'row-other')], 'shortages.html two-packages-can-be-told-apart'),
+    'two rows that say the same': ([('${r.name}</a>', 'Buranaxin</a>'), ('<span>${r.strength}</span>', '<span>10 mg</span>'), (' <span>${r.pack}</span>', ' <span>28 pcs</span>')], 'shortages.html two-packages-can-be-told-apart'),
     'the safety wording': ([("'We did not find this name.'", "'Not on the list.'")], 'index.html not-listed-is-not-available'),
 }
 AGREEING = {
+    'a Finnish word in an answer': ([('<p>${about}</p></article>', '<p>${about}</p><p>tabletti</p></article>')], 'index.html marked-language'),
+    'a Finnish word in the list': ([('<p class="row-form">${r.form}</p>', '<p class="row-form">tabletti</p>')], 'shortages.html marked-language'),
+    'two followed packages that say the same': ([('</a> ${r.form}</li>', '</a></li>')], 'my.html two-items-can-be-told-apart'),
     'another status': ([('<h1>${r.name}</h1><p>${status(r)}</p>', '<h1>${r.name}</h1><p>${status(rows[0])}</p>')], 'medicine.html the-status-is-the-same-everywhere'),
     'no status': ([('<h2>${hit.name}</h2><p>${status(hit)}</p>', '<h2>${hit.name}</h2>')], 'index.html the-status-is-the-same-everywhere'),
     'another date': ([('<p>${date(r.end)}</p>', '')], 'medicine.html the-dates-are-the-same-everywhere'),
@@ -107,7 +116,8 @@ AGREEING = {
 @pytest.mark.parametrize('check, mistakes, found', [
     (searching, [], None), *((searching, *case) for case in SEARCHING.values()), (agreeing, [], None), *((agreeing, *case) for case in AGREEING.values()),
 ], ids=['a right site', *SEARCHING, 'pages that agree', *AGREEING])
-def test_a_small_site(tmp_path, check, mistakes, found):
+def test_a_small_site(tmp_path, monkeypatch, check, mistakes, found):
+    monkeypatch.setattr(agreeing.rendered, 'LEAST_WORDS', 1)
     if os.environ.get('REQUIRE_BROWSER'):
         import playwright  # noqa: F401
     else:

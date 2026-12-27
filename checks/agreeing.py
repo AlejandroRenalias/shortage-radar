@@ -5,12 +5,14 @@ Each package of the list is opened on its own page, on the home page and in the 
 fourth one in Finnish too:
 - a package has the same status and the same dates on each of them
 - a number in a sentence is the number of rows under it that say the same ("5 packages have no reported shortage")
+- the English page has no Finnish word that is not marked, a label has the text that its control shows, and two items of a list do not say the same (checks/rendered.js)
 - a page that says that a package is not on the list, or that it left, says what that does not mean (checks/rendered.js)
 
 With `--base DIRECTORY`, a checkout of the base, only what its code does not have with the same data is a failure.
 """
 import argparse
 import asyncio
+import json
 import re
 import sys
 import tempfile
@@ -19,6 +21,7 @@ from pathlib import Path
 
 import altered
 import known
+import rendered
 from searching import PACKAGE, Search
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,6 +37,7 @@ class Agree(Search):
         """{address: what the page says}"""
         async def part(some):
             page = await self.open('about.html', lang)
+            await page.evaluate('([key, text]) => localStorage.setItem(key, text)', [check_pages.FOLLOW_KEY, self.followed])
             out = {}
             try:
                 for address in some:
@@ -42,14 +46,24 @@ class Agree(Search):
                     await page.evaluate(check_pages.OPEN_FOLDS)
                     for script in self.scripts:
                         await page.evaluate(script)
+                    await page.evaluate('words => { window.finnishWords = new Set(words) }', self.finnish)
                     out[address] = await page.evaluate('searching.page()')
             finally:
                 await page.context.close()
             return out
         return {k: v for some in await asyncio.gather(*(part(addresses[i::PAGES]) for i in range(PAGES) if addresses[i::PAGES])) for k, v in some.items()}
 
+    def alike(self):
+        """What the device follows: packages that only their form tells apart."""
+        data = check_pages.read_json(self.site / 'current.json')
+        numbers = rendered.look_alikes(data['events'], 6)
+        if not numbers:
+            print('::warning::checks/agreeing.py finds no two packages that only their form tells apart: whether a followed package can be told from another is not checked')
+        return json.dumps({'v': 1, 'items': [{'vnr': n, 'listed': True, 'end': None, 'seen': data['snapshot_date'], 'since': data['snapshot_date']} for n in numbers], 'pending': []})
+
     async def language(self, lang):
-        rows = (await self.ask('shortages.html', lang, 'list', [''], True))['']['rows']
+        everything = (await self.ask('shortages.html', lang, 'list', [''], True))['']
+        rows = everything['rows']
         listed = {}
         for row in rows:
             number = next((m[1] for link in row['links'] if (m := PACKAGE.search(link))), None)
@@ -61,9 +75,10 @@ class Agree(Search):
         groups = sorted({link for row in rows for link in row['links'] if link.startswith('group.html?g=')})
         if lang != 'en':
             listed, groups = dict(sorted(listed.items())[::4]), groups[::4]
-        home, pages = await asyncio.gather(self.ask('index.html', lang, 'home', list(listed)), self.read(lang, [*(f'medicine.html?vnr={n}' for n in listed), *groups]))
-        for address, page in pages.items():
-            for f in page['found']:
+        home, pages = await asyncio.gather(self.ask('index.html', lang, 'home', list(listed)), self.read(lang, [*(f'medicine.html?vnr={n}' for n in listed), *groups, 'my.html', 'index.html']))
+        found = {**{address: page['found'] for address, page in pages.items()}, **{f'index.html?q={number}': answer['claims'] for number, answer in home.items()}, 'shortages.html': everything['claims']}
+        for address, faults in found.items():
+            for f in faults:
                 self.add(address.split('?')[0], f['rule'], f['message'], f"{address} ({lang}): {f['where']}")
         for number, package in listed.items():
             for file, text in (('medicine.html', pages[f'medicine.html?vnr={number}']['text']), ('index.html', home[number]['text'])):
@@ -77,18 +92,22 @@ class Agree(Search):
                         self.add(file, 'the-dates-are-the-same-everywhere', f'does not have the {name} date that the list gives', f'{number} ({lang}): {date}')
 
     async def run(self):
+        self.finnish, self.followed = self.finnish or rendered.finnish_words(self.site), self.alike()
         await asyncio.gather(*(self.language(lang) for lang in check_pages.LANGS))
         print(f'{self.asked} searches')
         return self.found
 
 
-async def run(site):
+async def run(site, words=None):
+    """`words`: the Finnish words to look for, those of the site when none are given."""
     from playwright.async_api import async_playwright
     server = check_pages.serve(site)
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch()
         try:
-            return [f._replace(check='agreeing') for f in await Agree(browser, site, f'http://127.0.0.1:{server.server_port}/').run()]
+            check = Agree(browser, site, f'http://127.0.0.1:{server.server_port}/')
+            check.finnish = words
+            return [f._replace(check='agreeing') for f in await check.run()]
         finally:
             await browser.close()
             server.shutdown()
@@ -100,10 +119,10 @@ def built(source, folder):
     return folder / 'site'
 
 
-def findings(source):
+def findings(source, words=None):
     """The findings for the code of the checkout `source` with the data of ROOT."""
     with tempfile.TemporaryDirectory(prefix='agreeing-', ignore_cleanup_errors=True) as folder:
-        return asyncio.run(run(built(source, Path(folder) / 'copy')))
+        return asyncio.run(run(built(source, Path(folder) / 'copy'), words))
 
 
 def main():
@@ -117,8 +136,9 @@ def main():
         head = pool.submit(built, args.root.resolve(), Path(folder) / 'head') if not args.site else None
         base = pool.submit(built, args.base.resolve(), Path(folder) / 'base') if args.base else None
         site, base_site = head.result() if head else args.site.resolve(), base and base.result()
-        of_base = (lambda: asyncio.run(run(base_site))) if args.base else None
-        return known.report_data(asyncio.run(run(site)), ['agreeing'], of_base, args.add_known, args.forget_fixed)
+        words = rendered.finnish_words(base_site or site)  # see main of rendered.py
+        of_base = (lambda: asyncio.run(run(base_site, words))) if args.base else None
+        return known.report_data(asyncio.run(run(site, words)), ['agreeing'], of_base, args.add_known, args.forget_fixed)
 
 
 if __name__ == '__main__':
