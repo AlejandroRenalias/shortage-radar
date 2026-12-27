@@ -9,6 +9,7 @@ servers that first get a port that browsers refuse: a test that cannot do with t
 import os
 import random
 import socket
+import sys
 import tempfile
 from itertools import count
 from pathlib import Path
@@ -16,6 +17,7 @@ from pathlib import Path
 import pytest
 
 LOOPBACK = ('127.', '::1', 'localhost')
+NO_PROXY_THERE = 9  # a port that is never in use
 
 
 # Some of the ports that browsers refuse (ERR_UNSAFE_PORT) and that a system can hand out.
@@ -28,16 +30,17 @@ class NoNetwork(Exception):
 
 def pytest_configure(config):
     # Playwright looks for its browsers under the real home folder.
-    os.environ.setdefault('PLAYWRIGHT_BROWSERS_PATH', str(Path.home() / '.cache/ms-playwright'))
+    cache = {'darwin': 'Library/Caches', 'win32': 'AppData/Local'}.get(sys.platform, '.cache')
+    os.environ.setdefault('PLAYWRIGHT_BROWSERS_PATH', str(Path.home() / cache / 'ms-playwright'))
     home = tempfile.mkdtemp(prefix='home-')
     for name in [n for n in os.environ if n.startswith(('GIT_AUTHOR_', 'GIT_COMMITTER_'))] + ['EMAIL', 'XDG_CONFIG_HOME']:
         os.environ.pop(name, None)
     # useConfigOnly: git must not make up an identity from the name of the machine, which it does on some and not on others.
     os.environ |= {'HOME': home, 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1',
                    'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_0': 'user.useConfigOnly', 'GIT_CONFIG_VALUE_0': 'true'}
-    # Programs that a test starts: a proxy that is not there. Port 9 is never in use.
+    # Programs that a test starts: a proxy that is not there.
     for name in ('http_proxy', 'https_proxy', 'all_proxy'):
-        os.environ[name] = os.environ[name.upper()] = 'http://127.0.0.1:9'
+        os.environ[name] = os.environ[name.upper()] = f'http://127.0.0.1:{NO_PROXY_THERE}'
     os.environ['no_proxy'] = os.environ['NO_PROXY'] = '127.0.0.1,localhost,::1'
 
 
@@ -62,7 +65,8 @@ def no_network(monkeypatch):
     connect = socket.socket.connect
 
     def local_only(self, address):
-        if isinstance(address, tuple) and not str(address[0]).startswith(LOOPBACK):
+        # In this process a download goes to the proxy of pytest_configure. Its "connection refused" would be an OSError.
+        if isinstance(address, tuple) and (not str(address[0]).startswith(LOOPBACK) or address[1] == NO_PROXY_THERE):
             raise NoNetwork(f'This test opens {address[0]}:{address[1]}. A test must not need the network.')
         return connect(self, address)
     monkeypatch.setattr(socket.socket, 'connect', local_only)

@@ -29,11 +29,12 @@ def outcome(folder, text, *options):
 @pytest.mark.parametrize('body, reason', [
     ('subprocess.run(["git", "init", "-q"], check=True); subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "a"], check=True)', 'returned non-zero'),
     ('socket.create_connection(("192.0.2.1", 80), timeout=1)', 'must not need the network'),
-    ('urllib.request.urlopen("http://192.0.2.1/", timeout=1)', 'refused'),
+    ('try: urllib.request.urlopen("http://192.0.2.1/", timeout=1)\n    except OSError: pass', 'must not need the network'),
+    ('subprocess.run([sys.executable, "-c", "import urllib.request; urllib.request.urlopen(\\"http://192.0.2.1/\\", timeout=1)"], check=True)', 'refused'),
     ('assert ThreadingHTTPServer(("127.0.0.1", 0), None).server_port > 10080', 'AssertionError'),
 ])
 def test_a_test_that_depends_on_the_machine_fails(tmp_path, body, reason):
-    code, out = outcome(tmp_path, f'import socket, subprocess, urllib.request\nfrom http.server import ThreadingHTTPServer\n\ndef test_a(tmp_path):\n    {body}\n')
+    code, out = outcome(tmp_path, f'import socket, subprocess, sys, urllib.request\nfrom http.server import ThreadingHTTPServer\n\ndef test_a(tmp_path):\n    {body}\n')
     assert code == 1 and reason in out, out
 
 

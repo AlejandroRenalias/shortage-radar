@@ -28,10 +28,11 @@ def moment(name, now):
 def environment(day, folder, now=None):
     """The environment variables that move the clock of a program to `day`. The library is compiled into `folder`."""
     now = now or datetime.now(timezone.utc)
+    already = int(os.environ.get('CLOCK_SHIFT') or 0)  # this program can run on another day itself; the library counts from the real time
     library = Path(folder) / 'clock.so'
     if not library.exists():
         subprocess.run(['cc', '-shared', '-fPIC', '-O1', '-o', library, Path(__file__).with_name('clock.c'), '-ldl'], check=True)
-    return {'LD_PRELOAD': str(library), 'CLOCK_SHIFT': str(round((moment(day, now) - now).total_seconds()))}
+    return {'LD_PRELOAD': str(library), 'CLOCK_SHIFT': str(already + round((moment(day, now) - now).total_seconds()))}
 
 
 def main():
