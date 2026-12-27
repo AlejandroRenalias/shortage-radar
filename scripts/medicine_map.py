@@ -72,6 +72,16 @@ def register_names(lists, most=MAX_NAMED_SUBSTANCES):
     return {medicine_name([s if len(s) < LONG_NAME else before_comma(s) for s in x], most=most) for x in lists}
 
 
+# {code: [Finnish name, English name]}, for codes whose packages share no English name. Written by hand after the ATC classification.
+ENGLISH = json.loads((Path(__file__).resolve().parents[1] / 'data/english-names.json').read_text(encoding='utf-8'))
+
+
+def code_english(code, finnish):
+    """The English name of a code from ENGLISH, as long as its Finnish name is the one there; else ''."""
+    own, english = ENGLISH.get(code, ('', ''))
+    return english if own.casefold() == finnish.casefold() else ''
+
+
 def substance_names(packs):
     """[ATC code, Finnish name, English name, words for the search] of each ATC code of `packs`, (code, the register's products of the pack), in the
     order in which the codes come."""
@@ -85,8 +95,8 @@ def substance_names(packs):
         names = register_names(substances[code])
         fi = finnish[code].most_common(1)[0][0] or code
         en = '' if '' in names else english_name(names)
-        # Without one English name the Finnish name of the code is shown, and the substances only help the search.
-        out.append([code, fi, en or fi, '' if en else ' '.join(sorted({w for s in substances[code] for w in ' '.join(s).replace(',', ' ').split()}))])
+        # Without one English name the name of the code is shown, and the substances only help the search.
+        out.append([code, fi, en or code_english(code, fi) or fi, '' if en else ' '.join(sorted({w for s in substances[code] for w in ' '.join(s).replace(',', ' ').split()}))])
     return out
 
 

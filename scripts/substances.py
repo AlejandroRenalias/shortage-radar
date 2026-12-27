@@ -29,7 +29,7 @@ from pathlib import Path
 
 from form_names import english_form
 from leaving import NAME_WORDS, by_substance, codes_of, exit_state, names_of, one_name, others_stay, remains, same_names
-from medicine_map import META_KEYS, STATUS, before_comma, english_name, one, owners, register_names, runs, states_by_pack, substance_names
+from medicine_map import META_KEYS, STATUS, before_comma, code_english, english_name, one, owners, register_names, runs, states_by_pack, substance_names
 from research import recent_run, strength_signature
 from triage import exit_date, market_state, one_per_vnr
 
@@ -223,7 +223,7 @@ def build_pages(snapshots, register_packs, notices, known, since, day):
             return out
 
         groups = groups_of[code] = medicine_groups({vnr: packs[vnr] for vnr in here})
-        page = dict(heading(words[code][0], packs, names), forms=[])
+        page = dict(heading(words[code][0], packs, names, code), forms=[])
         # "Hydrokortisoni" can be the Finnish name of a code whose packages have a second substance.
         shown = len(groups) > 1 or ' + ' in page['en'] and not any(x in page['fi'].casefold() for x in (' ja ', ' + ', ',', 'yhdistelm', 'sekä'))
         for group, text in zip(groups, group_names(groups, packs, names)):
@@ -264,8 +264,8 @@ def build_pages(snapshots, register_packs, notices, known, since, day):
     return [d for d, _ in captures], pages
 
 
-def heading(finnish, packs, names):
-    """The names of a page. `finnish` is 1 when the packages share no English name: the Finnish name of the code then stands in both languages. `english` is 1 when the register has
+def heading(finnish, packs, names, code=''):
+    """The names of a page. A code whose packages share no English name has its name from `code_english`. `finnish` is 1 without that: the Finnish name of the code then stands in both languages. `english` is 1 when the register has
     no Finnish name. A code that names no medicine ("yhdistelmävalmisteet") gets the English name, or the first trade names."""
     english = short_names(packs.values())
     en = '' if '' in english else english_name(english)
@@ -273,6 +273,7 @@ def heading(finnish, packs, names):
     named = en
     if fi.casefold() in CLASS_NAMES:
         fi = en = en or trade_names(names.values())
+    en = en or code_english(code, fi)
     return {'fi': fi, 'en': en or fi, 'finnish': int(not en), 'english': int(fi == named and fi[:1].isupper()), 'brand': brand({names[v] for v in packs}, (fi, *(part for name in english | {en} for part in name.split(' + '))))}
 
 

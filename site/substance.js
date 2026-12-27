@@ -111,8 +111,9 @@ function sbGroups(page) {
   const first = (list, test) => [...list.filter(test), ...list.filter(x => !test(x))];
   return first(groups.map(g => ({of: g[0].of, forms: first(g, has)})), g => g.forms.some(has));
 }
-function sbGroup(g, page, days, open) {
-  const named = g.of !== undefined && (language === 'fi' || g.of !== page.en), h = named ? 'h3' : 'h2', form = sbBoxForm(page);
+// The first group needs no heading when the page has its name. A later one does: without it, its packages would read as those of the medicine above.
+function sbGroup(g, page, days, open, first) {
+  const named = g.of !== undefined && (language === 'fi' || !first || g.of !== page.en), h = named ? 'h3' : 'h2', form = sbBoxForm(page);
   return (named ? `<h2 class="sp-of"><span${language === 'fi' ? ' lang="en"' : ''}>${esc(g.of)}</span></h2>` : '')
     + g.forms.map(f => `<section class="sp-form"><${h}>${sbForm(f)}</${h}>${f.strengths.map(s => sbStrength(s, days, open || sbCame(s, f, form), [f.fi, f.en])).join('')}</section>`).join('');
 }
@@ -125,7 +126,7 @@ function sbMarkup(d, page) {
   const foreign = language !== 'fi' && page.finnish ? ' lang="fi"' : language === 'fi' && page.english ? ' lang="en"' : '', small = text => `<p class="sp-key">${esc(text)}</p>`;
   return `<div class="wrap pg-head"><h1${/[^\s/-]{17}/.test(sbName(page)) ? ' class="sp-long"' : ''}><span${foreign}>${esc(sbName(page))}</span>${page.brand ? ` (${esc(page.brand)})` : ''}</h1><p class="pg-lead sp-lead${on ? '' : ' sp-none'}">${packs.length ? `<b>${esc(t.sbCount(on, packs.length, !page.also && !page.unclear))}</b> ${esc(t.sbCountText(on, packs.length))}` : esc(page.ends ? t.sbEndedText : t.sbNoPack)}</p>${sbNamed(packs)}${packs.length || page.unclear ? `<p class="note">${esc(packs.length ? t.sbNote : t.sbUnclear(page.unclear))}</p>` : ''}</div>`
     + `<div class="wrap sp-body">${sbEnds(page)}`
-    + sbGroups(page).map(g => sbGroup(g, page, d.days, only)).join('')
+    + sbGroups(page).map((g, i) => sbGroup(g, page, d.days, only, !i)).join('')
     + (page.gone ? sbGone(page, d, packs.length > 0) : '')
     + (packs.length ? small([t.sbKey, packs.some(p => p.on === 2) ? t.sbKeySoon : '', t.sbKeyDays(sbShort(d.days[0]))].filter(Boolean).join(' ')) + small(t.sbNotSame) + (page.unclear ? small(t.sbUnclear(page.unclear)) : '') : '')
     + (page.unnumbered ? small(t.sbUnnumbered(page.unnumbered)) : '') + `${sbAlso(page)}${sbFoot(d)}</div>`;

@@ -77,6 +77,26 @@ test('no similar names are offered for a word that the site has no answer for', 
   for (const text of ['syöpä', 'Syöpä ', 'syöpään', 'syöpälääkkeet']) { const html = await type(text); assert.match(html, /We did not find this name/, text); assert.doesNotMatch(html, /Syöpex|Did you mean/, text); }
 });
 
+test('a name in the register that only has the word for an illness in it is no answer, and a name on the list is', async () => {
+  const like = {names: [], substances: ['Feline leukemia virus, inactivated']}, words = doc({not_names: ['leukemia', 'leukaemia']});
+  const type = async (text, current) => {
+    const [env, get] = page({'names.json': like, 'words.json': words});
+    env.given = {generated_at: BUILD, rows: current};
+    vm.runInContext("currentBuild = given; currentRows = relevant(given.rows); pastRows = []; snapshotDate = '2026-12-23';", env);
+    // The files are loaded with the first text.
+    for (env.text of ['coldrex', text]) { vm.runInContext('readQuery(text, true)', env); for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve)); }
+    return get('pt-results').innerHTML;
+  };
+  assert.match(await type('leukemia', [listed]), /We did not find this name/);
+  assert.doesNotMatch(await type('leukemia', [listed]), /Feline/);
+  // The whole name still finds it.
+  assert.match(await type('feline leukemia', [listed]), /Feline leukemia virus/);
+  const notice = {...listed, name: 'Leukemia Test', NordicArticleNumber: '100003'};
+  const html = await type('leukemia', [notice]);
+  assert.match(html, /Leukemia Test/);
+  assert.doesNotMatch(html, /Feline/);
+});
+
 test('a medicine that is called just what was typed is in view, and so is a name that a notice may be about', async () => {
   const words = doc();
   words.groups[1].fi_words.push('kihomato');
@@ -933,4 +953,9 @@ test('no word of a group and no name in the register is a word of an emergency',
   assert.deepEqual(starts.filter(x => { env.text = x; return vm.runInContext('nearUrgent(text, 9)', env); }), []);
   // With one typing mistake too, but for the names that then have an answer of their own.
   assert.deepEqual(words.groups.flatMap(g => [...g.fi_words, ...g.en_words]).filter(x => other(x) && urgent(x, 'nearUrgent')), []);
+});
+
+test('"prep" gives the medicines that prevent HIV, with the names that begin with it under them', {skip: NOT_BUILT}, () => {
+  const words = JSON.parse(fs.readFileSync('site/words.json', 'utf8'));
+  for (const lang of ['en', 'fi']) for (const text of ['prep', 'PrEP', 'prep medicine', 'prep-lääke']) assert.deepEqual(foundIn(lang, text, words), ['hiv-prevention'], `${lang} ${text}`);
 });
