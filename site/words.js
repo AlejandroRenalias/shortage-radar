@@ -59,7 +59,7 @@ function nearGroups(text, doc) {
 const wordAlone = (text, doc) => Boolean(doc) && (index => [wordKey(text), wordKey(text).replace(WORD_LAAKE, 'laake')].some(k => index.has(k) || WORD_ENDINGS.some(ending => k.endsWith(ending) && index.has(k.slice(0, -ending.length)))))(new Set(doc.not_names.map(wordKey)));
 const groupTitle = g => language === 'fi' ? g.fi : g.en;
 // What must be read before the list. The package leaflet of Toilax says not to use it with sudden, strong or undefined belly pain (not every laxative has this in its leaflet), and "kova vatsa" (a hard belly) can be more than constipation.
-const careNote = groups => groups.some(g => g.id === 'constipation') ? `<p class="care-note">${esc(copy[language].bellyPain)}</p>` : '';
+const careNote = groups => groups.some(g => g.id === 'constipation' || g.id === 'enema') ? `<p class="care-note">${esc(copy[language].bellyPain)}</p>` : '';
 // Words of an emergency, as wordKey writes them, anywhere in the typed text ("medicine for chest pain"). They stand here and not in words.json, so that the message needs no file that is still on its way
 // or failed. The first that fits decides. 'call': 112 is the whole answer. 'poison': 112 or the Poison Information Centre, and no medicine. 'crisis': 112 or a crisis helpline, and no medicine. 'tia': 112, also when it is over. 'battery': 112 or the Poison Information Centre. 'sepsis': emergency care or 112. 'allergy', 'breath' and 'sugar': 112, and some medicines under it. 'pain': a line above the usual answer. "Rasitusrintakipu" (angina pectoris) is a group of its own.
 // Finnish says a pain in many ways and in any order ("rintaan sattuu", "sattuu rintaan", "rinnassa on kova kipu"): a place and a word for pain are enough.

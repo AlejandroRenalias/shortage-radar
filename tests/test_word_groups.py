@@ -323,6 +323,25 @@ APPROVED = [
     ('Azarga 10 mg/ml + 5 mg/ml', 'glaucoma glaucoma-drops', ''), ('Catiolanze 50 mikrog/ml', 'glaucoma glaucoma-drops', ''), ('Bimatoprost Sandoz 0.3 mg/ml', 'glaucoma glaucoma-drops', ''),
     ('Izba 30 mikrog/ml', 'glaucoma glaucoma-drops', ''), ('Taflotan 15 mikrog/ml', 'glaucoma glaucoma-drops', ''), ('Roclanda 50 mikrog/ml + 200 mikrog/ml', 'glaucoma glaucoma-drops', ''),
     # The main use of these is another one, and section 4.1 names the illness as a use of its own.
+    ('Serenase 1 mg', 'bipolar psychosis', ''), ('Serenase 2 mg/ml', 'bipolar', ''), ('Serenase 5 mg/ml', '', 'bipolar'), ('Serenase Depot 50 mg/ml', 'psychosis', 'bipolar'), ('Azona 50 mg', 'sleep depression', ''), ('Tolvon 30 mg', 'depression', 'sleep'),
+    ('Antrex 15 mg', 'anaemia', ''), ('Betadine 10 mg/ml', 'sore-throat', 'fungus'), ('Ovestin 2 mg', 'infertility menopause', ''), ('Ovestin 0.5 mg', 'menopause', 'infertility'), ('Deca-Durabolin 50 mg/ml', 'osteoporosis', ''),
+    ('Terolut 10 mg', 'period-pain periods', ''), ('Orgametril 5 mg', 'period-pain periods', ''), ('Mirena 20 mikrog / 24 tuntia', 'period-pain periods hormonal-coil', ''), ('Librax 5 mg / 2.5 mg', 'period-pain', 'incontinence'), ('Kyleena 19.5 mg', 'hormonal-coil', 'period-pain'),
+    ('OFTAN STARINE 0.5 mg/ml', 'allergy allergy-eyes', ''), ('Terra-Cortril-P 5 mg/ml + 15 mg/ml + 10 000 IU/ml', 'allergy allergy-eyes ear-canal-infection', ''), ('Glitinum', 'migraine-prevention migraine', ''),
+    # The text does not name the illness of the group.
+    ('Cyklokapron 500 mg', '', 'periods'), ('Caprilon 500 mg', 'periods', ''), ('Carbomix', 'diarrhoea', ''), ('Carbo Medicinalis 250 mg', 'diarrhoea', ''), ('Vicks Vaporub', 'blocked-nose cold-nose', 'cough'), ('Mestinon 60 mg', '', 'constipation'),
+    ('Cisordinol 10 mg', 'mania psychosis', 'bipolar'), ('Cisordinol Depot 200 mg/ml', 'psychosis', 'mania'), ('Lamictal 100 mg', 'bipolar', 'mania'), ('Serenase 1 mg', 'mania', ''), ('Acyclostad 200 mg', 'transplant', ''), ('Acyclostad 800 mg', '', 'transplant'),
+    ('Betnovat Scalp 1 mg/ml', 'psoriasis', 'eczema'), ('Dermovat Scalp 0.5 mg/ml', 'psoriasis', 'eczema'), ('Elocon 0.1 % liuos iholle', 'psoriasis', 'eczema'), ('Elocon 0.1 % emulsiovoide', 'eczema', ''), ('Diprosalic 0.5 mg/g + 20 mg/g', 'psoriasis', 'eczema'),
+    ('Stesolid 10 mg/annos', 'epilepsy', 'anxiety'), ('Baqsimi 3 mg', 'low-blood-sugar', 'diabetes'),
+    # These name the illness for one form or strength only, or as one use of many.
+    ('Locoid 0.1 % liuos iholle', 'ear-canal-infection', ''), ('Locoid 0.1 % voide', 'eczema', 'ear-canal-infection'), ('Pimafucort', 'ear-canal-infection foot-fungus', ''), ('Fucidin 2 %', 'ear-canal-infection', ''), ('Pronaxen 500 mg', 'periods', ''), ('Pronaxen 250 mg', '', 'periods'), ('Naprometin 500 mg', '', 'periods'),
+    ('Questran Loc 4 g', 'diarrhoea cholesterol', ''), ('Rinivent 21 mikrog/annos', 'allergy blocked-nose', ''), ('Ibuprofen Farmalider 40 mg/ml', 'sore-throat', ''), ('Burana 400 mg', '', 'sore-throat'),
+    ('Valtrex 500 mg', 'transplant', 'anti-rejection'), ('Valcyte 50 mg/ml', 'transplant', ''), ('Cymevene 500 mg', '', 'transplant'), ('Sporanox 100 mg', 'foot-fungus nail-fungus', ''), ('Zyprexa 10 mg injektiokuiva-aine, liuosta varten', 'psychosis', 'bipolar'), ('Zyprexa 10 mg tabletti, päällystetty', 'bipolar', ''), ('Abilify 7.5 mg/ml', 'bipolar', ''),
+    # A word for one form or one place gives no other.
+    ('Ventoline 1 mg/ml', 'asthma-copd', 'inhaler'), ('Pulmicort 0.5 mg/ml', 'asthma-copd', 'inhaler'), ('Pulmicort Turbuhaler 200 mikrog/annos', 'inhaler asthma-copd', ''), ('Singulair 10 mg', 'asthma-copd', 'inhaler'),
+    ('Nicotinell 21 mg / 24 tuntia', 'nicotine-patch nicotine-replacement', 'nicotine-gum'), ('Nicotinell Mint 2 mg lääkepurukumi', 'nicotine-gum nicotine-replacement', 'nicotine-patch'), ('Nicotinell Mint 2 mg imeskelytabletti', 'nicotine-replacement', 'nicotine-gum nicotine-patch'), ('Champix 1 mg', '', 'nicotine-replacement'),
+    ('Loceryl 5 %', 'nail-fungus', 'foot-fungus'), ('Canespor 10 mg/g', 'nail-fungus foot-fungus', ''), ('Pevisone 1 mg/g + 10 mg/g', '', 'foot-fungus nail-fungus'), ('Fluconazol Fresenius Kabi 2 mg/ml', '', 'foot-fungus nail-fungus'),
+    ('Estradot 50 mikrog / 24 tuntia', 'hormone-patch menopause', ''), ('Evorel Conti', 'hormone-patch menopause', ''), ('Progynova 1 mg', 'menopause', 'hormone-patch'), ('PREVYMIS 480 mg', 'transplant', 'anti-rejection'), ('LIVTENCITY 200 mg', 'transplant', 'anti-rejection'), ('Prograf 1 mg', 'transplant anti-rejection', ''),
+    ('Otiborin', 'ear-canal-infection', ''), ('Avamys 27.5 mikrog/suihke', 'blocked-nose', 'cold-nose'), ('Lariam 250 mg', 'malaria-prevention malaria', ''), ('Artesunate Amivas 110 mg', 'malaria', 'malaria-prevention'),
     ('Trimopan 160 mg', 'antibiotic', 'pneumonia sinus-infection ear-infection throat-infection lyme-disease'), ('Cayston 75 mg', '', 'pneumonia'), ('Oxybutynin Viatris 5 mg', 'night-urination incontinence', ''),
     ('Mannitol Braun 150 mg/ml', 'glaucoma', 'glaucoma-drops'), ('Celeston Chronodose (3+3) mg/ml', 'psoriasis', ''), ('Mitoxantron Ebewe 2 mg/ml', 'ms-disease', ''), ('Opamox 15 mg', 'sleep anxiety', ''),
     ('Oxamin 15 mg', 'sleep', ''), ('Diapam 5 mg', 'sleep anxiety', ''), ('Medipam 5 mg', 'sleep', ''), ('Stesolid 10 mg/annos', '', 'sleep'), ('Diazepam Macure 5 mg/ml', '', 'sleep'), ('Tenox 10 mg', 'sleep anxiety', ''),
@@ -687,6 +706,14 @@ def test_a_product_is_in_the_groups_of_its_approved_uses():
     groups = {id: products_of(id) for _, right, wrong in APPROVED for id in (*right.split(), *wrong.split())}
     faults = [f'{name}: {"not " * (name not in groups[id])}in {id}' for name, right, wrong in APPROVED for ids, there in ((right, True), (wrong, False)) for id in ids.split() if (name in groups[id]) != there]
     assert faults == []
+
+
+@built
+def test_a_group_for_one_form_has_only_that_form():
+    forms = {'inhaler': r'inhal', 'nicotine-patch': r'laastari', 'nicotine-gum': r'purukumi', 'enema': r'peräruiske|rektaali', 'hormone-patch': r'laastari', 'contraceptive-patch': r'laastari', 'contraceptive-ring': r'emät', 'contraceptive-implant': r'implantaatti|kapseli',
+             'hormonal-coil': r'kohtuun', 'contraceptive-pill': r'tabletti', 'minipill': r'tabletti', 'allergy-tablet': r'tabletti|kapseli|oraali|siirappi|tipat'}
+    assert [(id, p) for id, form in forms.items() for p in sorted(products_of(id, forms=True)) if not re.search(form, p[1].lower())] == [] and all(products_of(id) for id in forms)
+    assert [p for p in products_of('inhaler') if 'sumutinliuos' in p.lower() or 'sumutinsuspensio' in p.lower()] == []
 
 
 @built
