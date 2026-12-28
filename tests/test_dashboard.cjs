@@ -1965,16 +1965,16 @@ test('the EU critical medicines search finds a row by its verified Finnish subst
 });
 
 test('each home tile count equals the number of rows its link shows, on the real 24 Nov capture, even when the browser date is later', () => {
-  // Real capture rows (data/snapshots/2026-11-24.txt) plus notices on day 14, day 15 and day 40 after the data date.
+  // Real capture rows (data/snapshots/2026-11-24.txt) plus notices that have not started: on day 14, day 15 and day 40 after the data date, and one whose reported start has passed.
   const script = `
 import csv, json, sys
 sys.path.insert(0, 'scripts')
 from pages import render_pages
 from slices import summary
 rows = list(csv.DictReader(open('data/snapshots/2026-11-24.txt', encoding='utf-8'), delimiter=';'))
-current = [{'NordicArticleNumber': r['NordicArticleNumber'], 'UnavailableFrom': r['UnavailableFrom'], 'Company': r['Company'], 'impact': 'substitute' if i % 3 == 0 else 'nogroup'} for i, r in enumerate(rows)]
-for vnr, start in (('900014', '2026-12-08'), ('900015', '2026-12-09'), ('900040', '2027-01-03')):
-    current.append({'NordicArticleNumber': vnr, 'UnavailableFrom': start, 'Company': 'X', 'impact': 'substitute'})
+current = [{'NordicArticleNumber': r['NordicArticleNumber'], 'UnavailableFrom': r['UnavailableFrom'], 'Valid': r['Valid'], 'Company': r['Company'], 'impact': 'substitute' if i % 3 == 0 else 'nogroup'} for i, r in enumerate(rows)]
+for vnr, start in (('900014', '2026-12-08'), ('900015', '2026-12-09'), ('900040', '2027-01-03'), ('900020', '2026-11-20')):
+    current.append({'NordicArticleNumber': vnr, 'UnavailableFrom': start, 'Valid': 'E', 'Company': 'X', 'impact': 'substitute'})
 meta = {'archive_start': '2026-11-21', 'snapshot_date': '2026-11-24', 'source_metadata': {}, 'generated_at': 'x', 'last_checked': None}
 s = summary(current, meta)
 html = render_pages(s['short_now'], s['impact'], None, s['expected_soon'], s['snapshot_date'])['professionals.html']
@@ -1984,8 +1984,8 @@ print(json.dumps({'rows': current, 'summary': {k: s[k] for k in ('total', 'short
   assert.ok(s.expected_soon > 0 && s.short_now > 100);
   assert.ok(s.expected_later >= 2); // the day-15 and day-40 notices, and any real one that far out
   assert.equal(s.short_now + s.expected_soon + s.expected_later, s.total);
-  // Day 14 is in the two-week count, day 15 is not.
-  const inWindow = out.rows.filter(r => r.UnavailableFrom > '2026-11-24' && r.UnavailableFrom <= '2026-12-08').length;
+  // Day 14 is in the two-week count, day 15 is not. A notice that has not started stays in it after its reported start.
+  const inWindow = out.rows.filter(r => (r.UnavailableFrom > '2026-11-24' || r.Valid === 'E') && r.UnavailableFrom <= '2026-12-08').length;
   assert.equal(s.expected_soon, inWindow);
   assert.ok(out.rows.some(r => r.NordicArticleNumber === '900014') && inWindow > 0);
   // The browser clock is two days after the data date.
@@ -2069,7 +2069,7 @@ test('a saved tile link uses the loaded capture date, explains it, and a generic
       assert.doesNotMatch(note, /newer|uudemp/i);
     }
     assert.match(t.tileNoteChanged(vm.runInContext(`dateText('2026-11-24')`, context), vm.runInContext(`dateText('2026-11-26')`, context)), saved);
-    assert.match(t.tileNote('X', 14), lang === 'en' ? /within 2 weeks after that date/ : /2 viikon kuluessa/);
+    assert.match(t.tileNote('X', 14), lang === 'en' ? /had not started, with a reported start up to 2 weeks after that date/ : /ei ollut alkanut ja joiden ilmoitettu alkamispäivä on enintään 2 viikkoa/);
     assert.equal(t.tileNote('X', 0), lang === 'en' ? 'Counted as of X.' : 'Laskettu tilanteessa X.');
   }
   setLanguage(context, 'en');

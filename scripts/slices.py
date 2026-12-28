@@ -12,12 +12,12 @@ It also holds, for the substitution groups of its current packages, the other pa
 from collections import Counter
 from datetime import date, timedelta
 
-from triage import counts, one_per_vnr, with_aliases
+from triage import counts, not_started, one_per_vnr, with_aliases
 
 META_KEYS = ('archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked')
 LONGEST = 8
 NEWEST = 8
-SOON_DAYS = 14  # 'starting within 2 weeks': start date after the data date and up to 14 days after it (day 14 in, day 15 out). site/lib.js SOON_DAYS is the same.
+SOON_DAYS = 14  # 'starting within 2 weeks': not started (triage.not_started) and a start date up to 14 days after the data date (day 14 in, day 15 out). site/lib.js SOON_DAYS is the same.
 
 
 def shard_name(vnr):
@@ -64,11 +64,13 @@ def summary(current, meta):
     """Counts by raw form, by ATC prefix (3 letters) and by company, the longest running and the newest current packages.
     A package is a VNR: of several notices of one VNR only the representative is counted and listed here (triage.one_per_vnr)."""
     current = one_per_vnr(current)
-    started = sorted((e for e in current if e['UnavailableFrom'] <= meta['snapshot_date']), key=lambda e: e['UnavailableFrom'])
+    upcoming = [e for e in current if not_started(e, meta['snapshot_date'])]
+    started = sorted((e for e in current if not not_started(e, meta['snapshot_date'])), key=lambda e: e['UnavailableFrom'])
     # Every count and every list link on the home page uses the data date (snapshot_date), never the date of the visitor's clock.
     cutoff = (date.fromisoformat(meta['snapshot_date']) + timedelta(days=SOON_DAYS)).isoformat()
-    soon = sum(meta['snapshot_date'] < e['UnavailableFrom'] <= cutoff for e in current)
-    later = sum(e['UnavailableFrom'] > cutoff for e in current)
+    # The list behind the link `within=14` has the same packages (filterPackages in site/lib.js), also those not started whose reported start has passed.
+    later = sum(e['UnavailableFrom'] > cutoff for e in upcoming)
+    soon = len(upcoming) - later
     return dict(meta, total=len(current), short_now=len(current) - soon - later, expected_soon=soon, expected_later=later, company_count=len({e['Company'] for e in current}),
                 forms=dict(Counter(e.get('form', '') for e in current)),
                 atc=dict(Counter((e.get('atc') or '')[:3] for e in current)),

@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from triage import counts, with_aliases, is_available_alternative, level, medicine_name, newly_critical, none_left_since, on_market, shown_exit
+from triage import counts, with_aliases, is_available_alternative, level, medicine_name, newly_critical, none_left_since, not_started, on_market, shown_exit
 
 
 def test_levels_for_group_with_others_with_none_without_group_and_veterinary():
@@ -178,3 +178,16 @@ def test_the_history_never_reports_a_loss_that_is_only_a_disagreement_in_the_reg
     # When it is listed as well, there is none left.
     captures = [(day, rows + [{'NordicArticleNumber': '100002'}] if day > '2026-11-22' else rows) for day, rows in captures]
     assert [e['date'] for e in newly_critical(captures, members, '2026-11-25')] == ['2026-11-23']
+
+
+def test_not_started_is_the_rule_of_the_page_scripts():
+    """The same answers as statusOf in site/lib.js gives, for each mark and each start around the day."""
+    import subprocess
+    root = Path(__file__).resolve().parents[1]
+    day, starts = '2026-11-24', ('', '2026-11-23', '2026-11-24', '2026-11-25')
+    notices = [{'Valid': valid, 'UnavailableFrom': start} for valid in ('K', 'E', '') for start in starts]
+    script = ("const vm = require('vm'), fs = require('fs'), env = vm.createContext({Intl, URLSearchParams, document: {documentElement: {dataset: {}}}});"
+              "for (const f of ['site/i18n.js', 'site/lib.js']) vm.runInContext(fs.readFileSync(f, 'utf8'), env);"
+              "console.log(JSON.stringify(JSON.parse(process.argv[1]).map(e => env.statusOf(e, Date.UTC(2026, 10, 24)) === 'soon')))")
+    out = subprocess.run(['node', '-e', script, json.dumps(notices)], cwd=root, capture_output=True, text=True, check=True).stdout
+    assert [not_started(e, day) for e in notices] == json.loads(out) and any(json.loads(out)) and not all(json.loads(out))

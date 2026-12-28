@@ -435,7 +435,7 @@ function stockLink(p, action = '') {
 }
 // ---- Status, sorting and filters
 const DAY = 86400000;
-// 'Starting within 2 weeks': the start is after the data date and at most 14 days after it. scripts/slices.py SOON_DAYS is the same.
+// 'Starting within 2 weeks': not started (statusOf 'soon') and a start at most 14 days after the data date. scripts/slices.py SOON_DAYS is the same.
 const SOON_DAYS = 14;
 // A notice that the capture marks as not started (Valid E) stays 'soon' after its reported start passes: no later capture says that it began.
 function statusOf(e, now = todayUTC()) {

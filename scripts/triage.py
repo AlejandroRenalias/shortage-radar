@@ -57,6 +57,13 @@ def one_per_vnr(notices, number=lambda e: e['NordicArticleNumber']):
     return [e for _, e in chosen.values()]
 
 
+def not_started(e, day):
+    """Is the shortage of this notice still ahead on `day` (YYYY-MM-DD): it starts later, or the capture marks it as not started (`Valid` E)? The mark holds after the reported start
+    passes: no later capture says that it began. A notice without a start date is not one of these. site/lib.js statusOf ('soon') is the same rule."""
+    start = e.get('UnavailableFrom') or ''
+    return bool(start) and (start > day or e.get('Valid') == 'E')
+
+
 def package_number(e):
     """The number of the package that a notice is about: the current one when the notice has an older number that build.register has checked (`package_vnr`),
     else its own. site/lib.js packageNumber is the same rule."""
