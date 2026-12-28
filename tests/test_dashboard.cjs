@@ -1870,6 +1870,25 @@ test('Home and Trends read the old count key in files saved before the rename, a
   assert.match(table, /<td>23 Nov 2026<\/td><td>1<\/td><td>0<\/td><td>2<\/td><td>3<\/td>/);
 });
 
+test('Trends says that the history could not be loaded, never "none" or 0, when the newly critical groups are missing', () => {
+  const [env, get] = pageEnv(['trends.js']), history = [{date: '2026-11-23', gap_days: 1}, {date: '2026-11-24', gap_days: 1}];
+  for (const [lang, error, none] of [['en', 'History could not be loaded.', /No changes found|\b0\b/], ['fi', 'Historiaa ei voitu ladata.', /ei löytynyt muutoksia|\b0\b/]]) {
+    vm.runInContext(`language='${lang}'`, env);
+    for (const newly_critical of [undefined, null, {}]) {
+      env.drawCritical({history, max_gap_days: 14, newly_critical});
+      const said = get('new-crit-list').innerHTML + get('new-crit-method').textContent;
+      assert.equal(said, error); assert.doesNotMatch(said, none);
+    }
+    // An empty list is known: there were none.
+    env.drawCritical({history, max_gap_days: 14, newly_critical: []});
+    assert.ok(get('new-crit-list').innerHTML.includes(vm.runInContext(`copy.${lang}.newCritNone`, env))); assert.match(get('new-crit-method').textContent, /0/);
+    // The whole file missing.
+    get('new-crit-method').textContent = '';
+    vm.runInContext("historyData = undefined; historyFailed = true; drawDates({snapshot_date: '2026-11-24', source_metadata: {}})", env);
+    assert.equal(get('new-crit-method').textContent, error);
+  }
+});
+
 test('the About page explains every impact label that the list can show', () => {
   // The link "What the impact label means" stands beside the label.
   const copy = vm.runInContext('copy', context), key = level => 'aboutImpact_' + (level === 'no_alternative' ? 'critical' : level);

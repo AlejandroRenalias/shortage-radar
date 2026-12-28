@@ -100,13 +100,14 @@ function drawEndChanges(c) {
 }
 // Groups that newly have no interchangeable product, and the counts recorded each day with that day's register.
 function drawCritical(h) {
-  const t = copy[language], list = h.newly_critical || [], gaps = h.history.filter(x => x.gap_days > h.max_gap_days);
+  const t = copy[language], known = Array.isArray(h.newly_critical), list = known ? h.newly_critical : [], gaps = h.history.filter(x => x.gap_days > h.max_gap_days);
   const from = (gaps.length ? gaps[gaps.length - 1] : h.history[0]).date;
   $('new-crit-list').innerHTML = list.slice(0, 12).map(c => {
     const names = [...new Set((c.packages || []).map(p => p.name).filter(Boolean))].join(', ');
     return `<tr><td><a href="medicine.html?vnr=${esc(c.vnrs[0])}">${esc([c.medicine || names, strengthText(c)].filter(Boolean).join(' '))}</a></td><td>${esc(names)}</td><td>${esc(t.newCritItem(dateText(c.date), dateText(c.after)))}</td></tr>`;
-  }).join('') || `<tr><td colspan="3">${esc(t.newCritNone)}</td></tr>`;
-  $('new-crit-method').textContent = t.newCritMethod(numberText(list.length), dateText(from));
+  }).join('') || (known ? `<tr><td colspan="3">${esc(t.newCritNone)}</td></tr>` : '');
+  // Without the list nothing is known about such changes: no "none" and no 0.
+  $('new-crit-method').textContent = known ? t.newCritMethod(numberText(list.length), dateText(from)) : t.historyError;
   const rec = h.triage_counts || [];
   const levels = rec.some(r => r.unknown) ? [...IMPACT_LEVELS, 'unknown'] : IMPACT_LEVELS;
   $('triage-record').innerHTML = rec.length ? `<p class="note">${esc(t.triageRecNote(dateText(rec[0].date)))}</p><h3>${esc(t.triageRecTitle)}</h3><div class="tr-scroll" tabindex="0"><table class="tr-table tr-record"><thead><tr><th scope="col">${esc(t.thDate)}</th>${levels.map(k => `<th scope="col">${esc(t['impact_' + k])}</th>`).join('')}</tr></thead><tbody>${rec.slice().reverse().map(r => `<tr><td>${esc(dateText(r.date))}</td>${levels.map(k => `<td>${numberText(impactCount(r, k))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '';
@@ -114,7 +115,7 @@ function drawCritical(h) {
 function drawDates(d) {
   $('data-date').textContent = copy[language].dataDate(dateText(d.snapshot_date));
   renderCitation(d);
-  if (!historyData) { if (historyFailed) { $('history-note').textContent = copy[language].historyError; $('end-changes-note').textContent = copy[language].historyError; } return; }
+  if (!historyData) { if (historyFailed) for (const id of ['history-note', 'end-changes-note', 'new-crit-method']) $(id).textContent = copy[language].historyError; return; }
   // History from another build than the page's counts: the chart and the lists made from it stay empty.
   if (!sameBuild(d, historyData)) { for (const id of ['history-note', 'end-changes-note', 'new-crit-method']) $(id).textContent = copy[language].mixedBuild; return; }
   const h = historyData, t = copy[language], own = h.history.filter(x => !x.imported).length, imported = h.history.length - own;
