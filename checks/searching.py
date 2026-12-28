@@ -73,7 +73,8 @@ def as_written(number, i):
 def old_strengths(names, pages):
     """The texts "name strength" of the register index whose name has a package on the list and whose strength no package of the name, or of a longer one, has on its medicine page. An old product can have the strength of a
     package of today in other words, so an answer about the old one alone would hide a listed package."""
-    plain = lambda text: re.sub(r'\s+', '', text.casefold().replace(',', '.'))
+    # Only the decimal mark, spaces and last zeros ("2.10 mg") are read alike. A "0.5 g" beside "500 mg" stays a text to ask, because the search does not read them as one.
+    plain = lambda text: re.sub(r'(?<![\d.])(\d+)\.(\d{1,2})(?![\d.])', lambda m: f'{m[1]}.{m[2]}'.rstrip('0').rstrip('.'), re.sub(r'\s+', '', text.casefold().replace(',', '.')))
     now, listed = defaultdict(set), set()
     for page in pages:
         for form in page.get('forms', []):

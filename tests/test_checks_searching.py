@@ -36,7 +36,7 @@ def test_the_ways_to_write_a_number():
 def test_the_strengths_that_only_old_products_have():
     form = lambda *rows: {'forms': [{'strengths': [{'strength': strength, 'packs': [{'name': name, 'on': on}]} for name, strength, on in rows]}]}
     pages = [form(('Botox', '100 Allergan-yksikköä', 1), ('Botox', '2.5 mg', 0)), form(('Imigran', '20 mg', 0))]
-    assert searching.old_strengths(['BOTOX|100 Allergan-yksikköä|100 U|2,5mg', 'Imigran|25 mg', 'Oldmed|5 mg'], pages) == ['BOTOX 100 U']
+    assert searching.old_strengths(['BOTOX|100 Allergan-yksikköä|100 U|2,5mg|2.50 mg|0.0025 g', 'Imigran|25 mg', 'Oldmed|5 mg'], pages) == ['BOTOX 100 U', 'BOTOX 0.0025 g']
 
 
 def test_the_order_that_the_rows_are_in():
