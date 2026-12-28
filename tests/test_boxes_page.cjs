@@ -562,6 +562,14 @@ for (const lang of ['en', 'fi']) {
       'names.json': {...meta, names: ['NovoRapid|100 U/ml', 'NovoRapid FlexPen|100 U/ml', 'NovoRapid Penfill|100 U/ml'], substances: ['Insulin aspart'], codes: ['A10AB05'], name_pages: [0, 0, 0], substance_pages: [0]}, 'current.json': {...meta, events: [], source_metadata: {}}};
     const i = lang === 'fi' ? 0 : 1, big = x => x[0].toUpperCase() + x.slice(1);
     // "Pen" also begins "Penfill", which is a cartridge: the pens come first, and nothing is added without a choice.
+    // The strength as it stands on the box, and with the form.
+    assert.match(shown(softless(await (await home({files, lang})).type('NovoRapid 100 yksikköä/ml')))[0][0], /^NovoRapid 100 U\/ml/);
+    assert.deepEqual(shown(softless(await (await home({files, lang})).type('NovoRapid 100 yksikköä/ml kynä'))).map(x => x[0]), [`NovoRapid 100 U/ml, ${big(pen[i])}`, `NovoRapid 100 U/ml, ${big(cartridge[i])}`]);
+    // The unit that was typed comes before another one.
+    const toxin = {...KETIPINOR, 'boxes.json': boxes({forms: [pen], pages: {M03AX01: ['botuliinitoksiini', 'Botulinum toxin', '', 0, {}, [['Botox', 0, '100 Allergan-yksikköä', '1', ['010101']], ['Xeomin', 0, '100 yksikköä', '0']], []]}}),
+      'names.json': {...meta, names: ['Botox|100 Allergan-yksikköä', 'Xeomin|100 yksikköä'], substances: ['Botulinum toxin', 'botuliinitoksiini'], codes: ['M03AX01'], name_pages: [0, 0], substance_pages: [0, 0]}};
+    const units = shown(softless(await (await home({files: toxin, lang})).type('botuliinitoksiini 100 yksikköä'))).map(x => x[0]);
+    assert.equal(units.length, 2); assert.doesNotMatch(units[0], /Allergan/); assert.match(units[1], /Allergan/);
     for (const typed of ['NovoRapid kynä', 'NovoRapid pen']) {
       const page = await home({files, lang});
       assert.deepEqual(shown(softless(await page.type(typed))).map(x => x[0]), [`NovoRapid ${big(pen[i])}`, `NovoRapid ${big(cartridge[i])}`], typed);
