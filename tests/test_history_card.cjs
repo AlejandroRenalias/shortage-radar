@@ -318,19 +318,19 @@ test('an end date that moved over a gap is told with both dates, never as "No ch
     return visible(get('history-slot').innerHTML).match(/<dl class="hist-facts hist-est">.*?<\/dl>/)[0].replace(/<dt.*?<\/dt>/, '').replace(/<\/dd>/g, '\n').replace(/<[^>]*>/g, '').trim().split('\n');
   };
   const none = {changes: 0, later: 0, earlier: 0, max_later: 0};
-  const en = 'The estimate was 30 Dec 2024 on 18 Nov 2024 and 12 Jan 2027 on 15 Sep 2026. We have no data in between, so we do not know when or how often it moved.';
+  const en = 'On 18 Nov 2024 the estimate was 30 Dec 2024, and on 15 Sep 2026 it was 12 Jan 2027. We have no data in between, so we do not know when or how often it moved.';
   assert.deepEqual(await card({...none, over_gap: [MOVE]}), ['Estimate now: 12 Jan 2027', en]);
-  assert.deepEqual(await card({...none, over_gap: [MOVE]}, 'fi'), ['Arvio nyt: 12.1.2027', 'Arvio oli 30.12.2024 tilannekuvassa 18.11.2024 ja 12.1.2027 tilannekuvassa 15.9.2026. Väliltä ei ole tietoa, joten emme tiedä, milloin tai kuinka monta kertaa se siirtyi.']);
+  assert.deepEqual(await card({...none, over_gap: [MOVE]}, 'fi'), ['Arvio nyt: 12.1.2027', 'Tilannekuvassa 18.11.2024 arvio oli 30.12.2024, ja tilannekuvassa 15.9.2026 se oli 12.1.2027. Väliltä ei ole tietoa, joten emme tiedä, milloin tai kuinka monta kertaa se siirtyi.']);
   // With counted changes as well: they came after the gap when a single capture lies before it. With more captures there, that is not certain and not said.
   assert.deepEqual(await card({over_gap: [MOVE]}), ['Estimate now: 12 Jan 2027', 'Changed 3 times since 15 Sep 2026 (2 later, 1 earlier)', en]);
-  assert.deepEqual(await card({over_gap: [MOVE]}, 'fi'), ['Arvio nyt: 12.1.2027', 'Muuttui 3 kertaa 15.9.2026 jälkeen (2 myöhemmäksi, 1 aikaisemmaksi)', 'Arvio oli 30.12.2024 tilannekuvassa 18.11.2024 ja 12.1.2027 tilannekuvassa 15.9.2026. Väliltä ei ole tietoa, joten emme tiedä, milloin tai kuinka monta kertaa se siirtyi.']);
+  assert.deepEqual(await card({over_gap: [MOVE]}, 'fi'), ['Arvio nyt: 12.1.2027', 'Muuttui 3 kertaa 15.9.2026 jälkeen (2 myöhemmäksi, 1 aikaisemmaksi)', 'Tilannekuvassa 18.11.2024 arvio oli 30.12.2024, ja tilannekuvassa 15.9.2026 se oli 12.1.2027. Väliltä ei ole tietoa, joten emme tiedä, milloin tai kuinka monta kertaa se siirtyi.']);
   assert.equal((await card({over_gap: [MOVE]}, 'en', {earlier: {captures: 2, first: '2024-11-18', last: '2024-11-25'}}))[1], 'Changed 3 times (2 later, 1 earlier)');
   // A move of a notice that is not the one of the estimate above it says so.
   const other = (notice, lang) => card({...none, over_gap: [{...MOVE, new: '2026-12-31', notice}]}, lang).then(lines => lines[1]);
-  assert.match(await other('earlier'), /^In an earlier notice, the estimate was 30 Dec 2024 on 18 Nov 2024 and 31 Dec 2026 on 15 Sep 2026\./);
-  assert.match(await other('other'), /^In another notice, the estimate was 30 Dec 2024/);
-  assert.match(await other('earlier', 'fi'), /^Aiemmassa ilmoituksessa arvio oli 30\.12\.2024 tilannekuvassa 18\.11\.2024 ja 31\.12\.2026 tilannekuvassa 15\.9\.2026\./);
-  assert.match(await other('other', 'fi'), /^Toisessa ilmoituksessa arvio oli 30\.12\.2024/);
+  assert.match(await other('earlier'), /^In an earlier notice: on 18 Nov 2024 the estimate was 30 Dec 2024, and on 15 Sep 2026 it was 31 Dec 2026\./);
+  assert.match(await other('other'), /^In another notice: on 18 Nov 2024 the estimate was 30 Dec 2024/);
+  assert.match(await other('earlier', 'fi'), /^Aiemmassa ilmoituksessa: tilannekuvassa 18\.11\.2024 arvio oli 30\.12\.2024, ja tilannekuvassa 15\.9\.2026 se oli 31\.12\.2026\./);
+  assert.match(await other('other', 'fi'), /^Toisessa ilmoituksessa: tilannekuvassa 18\.11\.2024 arvio oli 30\.12\.2024/);
   // Without a move over a gap there are two notices, which can have end dates of their own: the words say that they are about one notice.
   assert.deepEqual(await card(none), ['Estimate now: 12 Jan 2027', 'No change seen in the same notice']);
   assert.deepEqual(await card(none, 'fi'), ['Arvio nyt: 12.1.2027', 'Samassa ilmoituksessa ei havaittu muutosta']);
