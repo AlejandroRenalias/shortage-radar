@@ -510,6 +510,17 @@ def test_timeline_strip_keeps_years_inside_the_plot_at_fixed_text_size():
     assert 'viewBox' not in svg.split('class="eu-strip-svg"')[0].rsplit('<svg', 1)[1]
 
 
+def test_the_history_says_in_the_open_that_leaving_the_list_is_not_supply():
+    """The page counts the notices that are no longer listed. The sentence stands next to that count, not in a text that opens with a click."""
+    from critical_pages import history_block
+    events, products, details = fixture()
+    h = C.history(events, matches_of(events, products, details), [])['A02BC05']
+    for measured in (0, 1):
+        html = history_block('A02BC05', dict(h, measured=measured, days_min=1, days_median=1, days_max=1), '2026-09-15', '2026-11-23')
+        for text in ('Leaving the list does not show that supply returned.', 'Listalta poistuminen ei osoita, että saatavuus on palautunut.'):
+            assert html.count(text) == 1 and html.index(text) < html.index('<details'), text
+
+
 def test_strip_numbers_match_the_visible_and_folded_notices_in_order():
     from critical_pages import history_block
     events, products, details = fixture()
