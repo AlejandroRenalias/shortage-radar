@@ -372,6 +372,16 @@ test('built data: for every listed package the table rows under each pack size a
   assert.ok(compared > 400, `${compared} packages`);
 });
 
+// ---- the form in the details and in the view for the pharmacy: that of the top of the page
+for (const lang of ['en', 'fi']) test(`the details say the exact form (${lang})`, () => {
+  const rows = (form, row) => [...page(lang, {...EVENT, form}, GROUPS, {forms: {'011111': row}}).replace(/\u00ad/g, '').match(/<dl class="details">([\s\S]*?)<\/dl>/)[1].matchAll(/<dt>([^<]*)<\/dt><dd>([\s\S]*?)<\/dd>/g)].filter(m => /^(?:Form|Lääkemuoto)/.test(m[1])).map(m => m[2]);
+  const film = ['tabletti, kalvopäällysteinen', 'Film-coated tablet'];
+  assert.deepEqual(rows(film[0], film), lang === 'fi' ? ['Tabletti, kalvopäällysteinen'] : ['Film-coated tablet', `<span lang="fi">${film[0]}</span>`]);
+  // A notice can end in a space: the same words do not stand twice.
+  assert.equal(rows(`${film[0]} `, film).length, lang === 'fi' ? 1 : 2);
+  assert.deepEqual(rows('uusi muoto', ['uusi muoto', '']), lang === 'fi' ? ['Uusi muoto'] : ['<span lang="fi">Uusi muoto</span>']);
+});
+
 // ---- the form at the top of the page: the words of the follow button
 for (const lang of ['en', 'fi']) test(`the top of the page says the same form as the follow button (${lang})`, () => {
   const film = ['tabletti, kalvopäällysteinen', 'Film-coated tablet'], other = lang === 'fi' ? 'Lääkemuoto ei tiedossa' : 'Form not known', soft = html => html.replace(/\u00ad/g, '');

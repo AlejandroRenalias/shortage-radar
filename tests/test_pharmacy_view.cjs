@@ -52,6 +52,13 @@ test('the view has the fields the page has, in order, and the VNR', () => {
     substance: ['Amoxicillin'], vnr: ['437717'], company: ['Oy Yritys Ab']});
 });
 
+test('the form is the exact one in English too, and Fimea’s Finnish words stay alone when it has no English name', () => {
+  const form = (own, row) => { const p = env(); p.run(`shard = ${JSON.stringify(shardOf({forms: {'437717': row}}))}; vnr = '437717'`); return model(p, {...NOTICE, form: own}).fields.find(f => f.id === 'form').value.map(x => x.text); };
+  assert.deepEqual(form('tabletti, kalvopäällysteinen', ['tabletti, kalvopäällysteinen', 'Film-coated tablet']), ['tabletti, kalvopäällysteinen', 'Film-coated tablet']);
+  assert.deepEqual(form('depotlääkevalmiste, kohtuun', ['depotlääkevalmiste, kohtuun', 'Intrauterine delivery system']), ['depotlääkevalmiste, kohtuun', 'Intrauterine delivery system']);
+  assert.deepEqual(form('paikallisantiseptiliuos', ['paikallisantiseptiliuos', '']), ['paikallisantiseptiliuos']);
+});
+
 test('a second line is shown when more than the decimal mark differs', () => {
   const values = strength => model(env(), {...NOTICE, strength}).fields.find(f => f.id === 'strength').value.map(x => x.text.replace(/ /g, ' '));
   assert.deepEqual(values('10 mg / 12.5 mg'), ['10 mg / 12,5 mg']);

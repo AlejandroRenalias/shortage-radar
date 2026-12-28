@@ -144,9 +144,10 @@ function fillHistory() {
 }
 // The register's full view of the package, folded at the end of the page.
 function detailsMarkup(e) {
-  const t = copy[language];
-  const rows = [[t.substance, e.substances], [t.strength, strengthText(e)], [t.pack, packText(e)], [t.form, formText(e.form)], [t.formRaw, e.form], [t.group, groupName(e.atc)], ['ATC', e.atc], [t.company, e.Company], [t.vnr, e.NordicArticleNumber], [t.reported, e.DateOfTheNotification ? dateText(e.DateOfTheNotification) : '']];
-  return `<section class="panel det"><details class="hist-fold"><summary><h2>${esc(t.detailsTitle)}</h2>${uiIcon('chevron', 20)}</summary><dl class="details">${rows.filter(([, v]) => v).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>${language === 'fi' && e.substances ? `<p class="note">${esc(t.substanceNote)}</p>` : ''}</details></section>`;
+  // The form is that of the top of the page (followForm). The words of the notice have a line of their own when they are others.
+  const t = copy[language], form = followForm(shard, vnr, e).form;
+  const rows = [[t.substance, e.substances], [t.strength, strengthText(e)], [t.pack, packText(e)], [t.form, formName(form), formHtml(form)], [t.formRaw, fold(e.form).trim() === fold(formName(form)).trim() ? '' : e.form, e.form && language !== 'fi' ? `<span lang="fi">${esc(e.form)}</span>` : ''], [t.group, groupName(e.atc)], ['ATC', e.atc], [t.company, e.Company], [t.vnr, e.NordicArticleNumber], [t.reported, e.DateOfTheNotification ? dateText(e.DateOfTheNotification) : '']];
+  return `<section class="panel det"><details class="hist-fold"><summary><h2>${esc(t.detailsTitle)}</h2>${uiIcon('chevron', 20)}</summary><dl class="details">${rows.filter(([, v]) => v).map(([k, v, html]) => `<div><dt>${esc(k)}</dt><dd>${html || esc(v)}</dd></div>`).join('')}</dl>${language === 'fi' && e.substances ? `<p class="note">${esc(t.substanceNote)}</p>` : ''}</details></section>`;
 }
 // The one wording of a package's status: the label on the page and the pharmacy view show the same sentence.
 function statusText(e, status) {
@@ -248,8 +249,8 @@ function pharmacyModel(e, status, snapshotDate) {
       field('name', 'pharmName', e.name, () => e.name),
       field('vnr', 'pharmVnr', packageNumber(e), () => packageNumber(e)),
       field('strength', 'strength', e.strength, () => strengthText(e)),
-      // Fimea's own Finnish form wording; in another language the page's name of the form.
-      field('form', 'form', e.form, () => language === 'fi' ? e.form : formText(e.form)),
+      // Fimea's own Finnish form wording; in English the exact name of the form, else the kind of form, and nothing more when the kind is not known either.
+      field('form', 'form', e.form, () => { const kind = formText(e.form); return language === 'fi' ? e.form : followForm(shard, vnr, e).form[1] || (kind === copy[language].otherForm ? e.form : kind); }),
       field('pack', 'pack', packText(e), () => packText(e)),
       field('substance', 'substance', e.substances, () => e.substances),
       field('company', 'company', e.Company, () => e.Company)
