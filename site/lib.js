@@ -229,11 +229,12 @@ const WORD_SPELLINGS = new Map([['mikrol', 'microl'], ['mikrolitra', 'microlitre
 const WORD = [...WORD_SPELLINGS.keys()].sort((a, b) => b.length - a.length).map(w => w.replace('.', '\\.')).join('|'), ONE_WORD = new RegExp(WORD, 'g'), WORD_RUN = new RegExp(`(?<![a-z])(?:${WORD})+(?![a-z])`, 'g');
 const canonWords = s => s.replace(WORD_RUN, run => run.replace(ONE_WORD, w => WORD_SPELLINGS.get(w)));
 const canonUnits = s => UNIT_SPELLINGS.reduce((text, [from, to]) => text.replace(from, to), s);
+// "2.10 mg" is the number 2.1 and "1.0 mg" is 1, as `strength_signature` of scripts/research.py reads it. Three decimals stay: "10,000" can be ten thousand.
 // Kept like fold: the name index has the same strengths thousands of times.
 const strengthCache = new Map();
 const normalizeStrength = s => {
   let key = strengthCache.get(s);
-  if (key === undefined) { key = foldNumbers(canonWords(canonUnits(fold(s)).replace(/\s+/g, ''))); if (strengthCache.size < 100000) strengthCache.set(s, key); }
+  if (key === undefined) { key = foldNumbers(canonWords(canonUnits(fold(s)).replace(/\s+/g, ''))).replace(/(?<![\d.])(\d+)\.(\d{1,2})(?![\d.])/g, (_, whole, part) => { const rest = part.replace(/0+$/, ''); return rest ? `${whole}.${rest}` : whole; }); if (strengthCache.size < 100000) strengthCache.set(s, key); }
   return key;
 };
 // A typed text is split into the words of a name and a strength at every word: the first k words are the name and the rest is the strength (the strength of a homeopathic product

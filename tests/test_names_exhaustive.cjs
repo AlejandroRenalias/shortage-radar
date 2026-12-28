@@ -41,7 +41,7 @@ test('every name + strength of names.json, in three formats, resolves to itself'
       env.q = q;
       const items = vm.runInContext('answerFor(q, [], [], index).map(i => ({state: i.state, base: i.e && i.e.base, matched: i.e && i.e.matched}))', env);
       const states = items.map(i => i.state);
-      const ok = !states.includes('notfound') && !states.includes('unchecked') && items.some(i => i.state === 'registered' && i.base !== undefined && i.base.toLowerCase().normalize('NFD') === name.toLowerCase().normalize('NFD') && (!strength || canon(i.matched || '') === canon(strength)));
+      const ok = !states.includes('notfound') && !states.includes('unchecked') && items.some(i => ['registered', 'oldstrength'].includes(i.state) && i.base !== undefined && i.base.toLowerCase().normalize('NFD') === name.toLowerCase().normalize('NFD') && (!strength || canon(i.matched || '') === canon(strength)));
       if (!ok) bad.push(`${JSON.stringify(q)} -> ${states.join(',')}`);
     }
   }
@@ -62,7 +62,7 @@ test('every package on the shortage list shows its shortage card when searched b
       const items = vm.runInContext('answerFor(q, rows, [], index).map(i => ({state: i.state, vnr: i.e && i.e.NordicArticleNumber, base: i.e && i.e.base}))', env);
       const shortage = items.some(i => i.state === 'shortage' && i.vnr === e.NordicArticleNumber);
       // The same label never also reads as "not on the list" (a register card for this name) or as unknown.
-      const wrong = items.some(i => i.state === 'notfound' || i.state === 'unchecked' || i.state === 'suggest' || (i.state === 'registered' && i.base && i.base.toLowerCase() === e.name.toLowerCase()));
+      const wrong = items.some(i => i.state === 'notfound' || i.state === 'unchecked' || i.state === 'suggest' || (['registered', 'oldstrength'].includes(i.state) && i.base && i.base.toLowerCase() === e.name.toLowerCase()));
       if (!shortage || wrong) bad.push(`${JSON.stringify(q)} (${e.NordicArticleNumber}) -> ${items.map(i => i.state).join(',')}`);
     }
   }

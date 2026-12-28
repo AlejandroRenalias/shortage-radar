@@ -2,6 +2,7 @@
 
 What is typed comes from the pages themselves, so new medicines, pages and orders are covered without a change here. In Finnish and English, on the home page and on the shortage list:
 - a package of the list is found by its name, with its strength and its form, also without the space between name and strength
+- a strength that the register has for a name, and that no package of its medicine page has, does not hide that a package of the name is on the list
 - a package number means the same with and without spaces, and with "Vnr" before it
 - each medicine page is found by its own title, and a medicine with a package on the list is not said to be missing from it
 - each name that the page offers ("Did you mean") has an answer
@@ -67,6 +68,23 @@ def whole(number):
 def as_written(number, i):
     """A package number as a box or a receipt has it: each number in one of these ways."""
     return (f'{number[:2]} {number[2:4]} {number[4:]}', f'{number[:3]} {number[3:]}', f'Vnr {number}', f'VNR: {number}')[i % 4]
+
+
+def old_strengths(names, pages):
+    """The texts "name strength" of the register index whose name has a package on the list and whose strength no package of the name, or of a longer one, has on its medicine page. An old product can have the strength of a
+    package of today in other words, so an answer about the old one alone would hide a listed package."""
+    plain = lambda text: re.sub(r'\s+', '', text.casefold().replace(',', '.'))
+    now, listed = defaultdict(set), set()
+    for page in pages:
+        for form in page.get('forms', []):
+            for strength in form['strengths']:
+                for pack in strength['packs']:
+                    name = pack['name'].casefold()
+                    now[name].add(plain(strength['strength']))
+                    if pack.get('on'):
+                        listed.add(name)
+    rows = [row.split('|') for row in names]
+    return [f'{name} {strength}'[:100] for name, *strengths in rows if name.casefold() in listed for strength in strengths if not any(plain(strength) in found for other, found in now.items() if other == name.casefold() or other.startswith((f'{name.casefold()} ', f'{name.casefold()}-')))]
 
 
 def shown_in(answer):
@@ -189,6 +207,7 @@ class Search:
         typed = {kind: {p['vnr']: re.sub(r'\s+', ' ', make(p)).strip()[:100] for p in human} for kind, make in texts.items()}
         titles = {code: (page['fi'] if lang == 'fi' else page['en']) for code, page in self.titles.items()}
         titles = {code: title[:1].upper() + title[1:] for code, title in titles.items() if title}
+        old = old_strengths((check_pages.read_json(self.site / 'names.json') or {}).get('names', []), self.titles.values())
         written = {p['vnr']: as_written(p['vnr'], i) for i, p in enumerate(human)}
         on_the_list = lambda kind: [t for k, some in typed.items() if k in kind for t in some.values()]
         # Packages that left the list: with the older lists the page can say so, and must say what it does not mean.
@@ -197,7 +216,7 @@ class Search:
         # The list has no answer for a name that is written together with its strength; the home page has.
         in_list = [kind for kind in typed if 'without' not in kind]
         home, listed, _ = await asyncio.gather(
-            self.ask('index.html', lang, 'home', [*on_the_list(typed), *titles.values(), *written, *written.values(), *left, NO_NAME]),
+            self.ask('index.html', lang, 'home', [*on_the_list(typed), *titles.values(), *written, *written.values(), *left, *old, NO_NAME]),
             self.ask('shortages.html', lang, 'list', [*on_the_list(in_list), *(titles[c] for c in {p['atc'] for p in human} & titles.keys()), *left], True),
             self.orders(lang))
         if (read := sum(bool(LISTED.search(home[n]['text'])) for n in written)) < 0.9 * len(written):
@@ -231,6 +250,9 @@ class Search:
         for number, text in written.items():
             if home[text] != home[number]:
                 self.add('index.html', 'a-number-is-read-as-it-is-written', 'a package number with spaces or with "Vnr" has another answer than without', f'"{text}" ({lang}): {home[text]["text"][:160]!r}')
+        for text in old:
+            if not LISTED.search(home[text]['text']):
+                self.add('index.html', 'an-old-strength-hides-no-package', 'the answer to a strength that no package has now does not say that a package of the name is on the list', f'"{text}" ({lang}): {home[text]["text"][:160]!r}')
         shown = defaultdict(list)
         for p in human:
             shown[p['atc']].append(p['vnr'])
