@@ -68,7 +68,7 @@
   "id": "unconfirmed-alternative-counted",
   "check": "agreeing",
   "edits": [
-    ["site/medicine.js", "  const checked = rows.filter(row => !row.short).length;\n", "  const checked = rows.filter(row => !row.short).length;\n  e = {...e, other_packages_count: (e.other_packages_count || 0) + all.length - rows.length};\n"]
+    ["site/medicine.js", "  const checked = rows.filter(row => !row.short).length;\n", "  const checked = rows.filter(row => !row.short).length;\n  e = {...e, other_packages_count: (e.other_packages_count || 0) + Object.values(classes).filter(c => c === 'unconfirmed').length};\n"]
   ]
 },
 {
