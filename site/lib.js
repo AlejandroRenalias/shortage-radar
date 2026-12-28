@@ -167,8 +167,21 @@ const numberTyped = text => /^(?:vnr[\s.:-]*)?\d(?:[\s-]?\d){5}$/i.test(text) ? 
 // A pack size is read only when the whole text finds nothing, and then the package must have it.
 function searchMatches(e, query) {
   if (textMatches(e, query)) return true;
-  const pack = typedPack(query);
-  return Boolean(pack) && [e.pack_label?.fi, e.pack_label?.en, e.pack].some(text => text && packKey(text) === pack.key) && textMatches(e, pack.text);
+  const pack = typedPack(query), labels = [e.pack_label?.fi, e.pack_label?.en, e.pack].filter(Boolean);
+  if (pack && labels.some(text => packKey(text) === pack.key) && textMatches(e, pack.text)) return true;
+  const keys = labels.map(plainPack);
+  return typedEnds(query).some(([head, end]) => keys.includes(end) && textMatches(e, head));
+}
+// A pack text that is not a number of tablets or millilitres ("500 IU + 2,5 ml", "100 U"), typed after the name just as the row shows it: every beginning of the text with the rest of it. The rest has to be the whole pack
+// text of the package, so nothing is read as another size. Only spaces and the decimal mark can differ.
+const plainPack = text => searchText(text).replace(/\s+/g, '');
+let endsTyped = [null, []];
+function typedEnds(query) {
+  if (endsTyped[0] !== query) {
+    const words = String(query).trim().split(/\s+/).slice(0, 40);
+    endsTyped = [query, words.slice(1).map((_, i) => [words.slice(0, i + 1).join(' '), plainPack(words.slice(i + 1).join(' '))]).filter(([, end]) => /\d/.test(end))];
+  }
+  return endsTyped[1];
 }
 function textMatches(e, query) {
   const number = numberTyped(query.trim());
