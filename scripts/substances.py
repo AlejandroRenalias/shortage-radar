@@ -34,7 +34,7 @@ from leaving import NAME_WORDS, by_substance, codes_of, exit_state, names_of, on
 from medicine_map import META_KEYS, STATUS, before_comma, code_english, english_name, one, owners, register_names, runs, states_by_pack, substance_names
 from research import recent_run, strength_signature
 from splitting import splitting
-from triage import exit_date, market_state, one_per_vnr
+from triage import counting, exit_date, market_state, one_per_vnr
 
 V = 1
 GONE_DAYS = 365
@@ -199,11 +199,11 @@ def build_pages(snapshots, register_packs, notices, known, since, day):
     for code in sorted(found.keys() | gone.keys()):
         here, left = found.get(code, []), gone.get(code, [])
         packs = {vnr: register_packs[vnr] for vnr in here + left}
-        names = {vnr: ' / '.join(sorted({clean(p['name']) for p in register_packs[vnr]['products']})) for vnr in here + left}
+        names = {vnr: words_of(register_packs[vnr], day)[0] for vnr in here + left}
 
         def row(vnr):
             pack, notice = register_packs[vnr], now.get(vnr)
-            label = one((p['label']['en'], p['label']['fi']) for p in pack['products']) or ('', '')
+            label = words_of(pack, day)[2]
             out = {'vnr': vnr, 'name': names[vnr], 'label': list(label), 'runs': runs(states.get(vnr, []))}
             split = splitting(pack, day)
             if split is not None and vnr not in left:
@@ -289,25 +289,41 @@ def form_key(form):
 
 
 def form_of(pack, day, notices=()):
-    """The form of a package as the register writes it, '' when it is missing or not settled. When its records differ, those that are not on the market on `day` do not count beside one that
-    is, and the others have to agree. With none on the market the form is that of its `notices`, which have the record whose market dates apply (`register` of build.py)."""
+    """The form of a package as the register writes it, '' when it is missing or not settled. When its records differ, those that count (triage.counting)
+    have to agree. With none on the market the form is that of its `notices`, which have the record whose market dates apply (`register` of build.py)."""
     settled = lambda forms: min(forms) if len({form_key(f) for f in forms}) == 1 else ''
     products, told = pack.get('products', []), {clean(e.get('form') or '') for e in notices}
     written = {clean(p['form']) for p in products} or told
     if len(written) == 1:
         return min(written)
-    states = [market_state([record], day) for record in pack.get('records', [])]
-    if 'yes' in states:
-        return settled({clean(p['form']) for p, state in zip(products, states) if state != 'no'})
+    if any(market_state([record], day) == 'yes' for record in pack.get('records', [])):
+        return settled({clean(p['form']) for p in counting(pack, day)})
     return settled(told & written) or settled(written)
+
+
+def words_of(pack, day):
+    """(trade name, strength, (pack size in English, in Finnish)) of a package, by the records that count (triage.counting). A strength or a size on which they differ is ''."""
+    products = counting(pack, day)
+    return (' / '.join(sorted({clean(p['name']) for p in products})), one(clean(p['strength']) for p in products), one((p['label']['en'], p['label']['fi']) for p in products) or ('', ''))
+
+
+def look_of(name, strength, size, form):
+    """What a row or a card shows of a package without its number: two with the same look need the number. `size`: {'fi': the pack size}, `form`: [Finnish, English]."""
+    return clean(name or '').casefold(), strength_signature(strength or ''), (size or {}).get('fi', ''), (form[1] or form[0]).casefold()
+
+
+def tell_apart(rows):
+    """The rows of removed.json (with `form_names`), with the number asked for on those that look the same. For follow_forms a package and its earlier numbers are one, but here each number has a row."""
+    look = lambda e: look_of(e.get('name'), e.get('strength'), e.get('pack_label'), e['form_names'])
+    seen = Counter(look(e) for e in rows if 'form_names' in e)
+    return [dict(e, form_names=[*e['form_names'][:2], 1]) if 'form_names' in e and seen[look(e)] > 1 else e for e in rows]
 
 
 def forms_of(vnrs, register_packs, now, names, row, day):
     """The sections of some packages: one for each form, the largest first, with a row for each strength."""
     forms = {}
     for vnr in vnrs:
-        products = register_packs[vnr]['products']
-        form, strength = form_of(register_packs[vnr], day, [now[vnr]] if vnr in now else []), one(clean(p['strength']) for p in products)
+        form, strength = form_of(register_packs[vnr], day, [now[vnr]] if vnr in now else []), words_of(register_packs[vnr], day)[1]
         forms.setdefault(form_key(form), {}).setdefault(strength_signature(strength), []).append((form, strength, vnr))
     spelling = lambda values: min(Counter(values).items(), key=lambda x: (-x[1], x[0]))[0]
     out = []
@@ -444,8 +460,8 @@ def follow_rows(pages, register_packs, day):
         if state == 'left' and on < FOLLOWED_FROM and not any(p['vnr'] == vnr for p in packs_of(page) + page.get('gone', [])):
             continue
         settled = state or not any(r['exit'] for r in pack['records']) and one(r['market'] for r in pack['records']) == '1'
-        label = one((p['label']['en'], p['label']['fi']) for p in pack['products']) or ('', '')
-        rows[vnr] = [' / '.join(sorted({clean(p['name']) for p in pack['products']})), one(clean(p['strength']) for p in pack['products']), *label, code, on if state else '',
+        name, strength, label = words_of(pack, day)
+        rows[vnr] = [name, strength, *label, code, on if state else '',
                      None if not settled else 0 if state != 'left' else 2 if code in ended else 1, '' if code in ended else page.get('ends', '')]
     rows.update({number: rows[vnr] for number, vnr in owners(register_packs).items() if vnr in rows})
     return rows
@@ -469,9 +485,9 @@ def follow_forms(register_packs, events, day, followed=None):
         # A card shows the words of the notice, or without one those of the register.
         shown = [(e.get('name') or '', e.get('strength') or '', e.get('pack_label') or {}) for e in notices]
         if products:
-            label = one((p['label']['en'], p['label']['fi']) for p in products) or ('', '')
-            shown.append((' / '.join(sorted({clean(p['name']) for p in products})), one(clean(p['strength']) for p in products), {'en': label[0], 'fi': label[1]}))
-        looks[vnr] = {(clean(name).casefold(), strength_signature(strength), size.get('fi', ''), (forms[vnr][1] or fi).casefold()) for name, strength, size in shown}
+            name, strength, label = words_of(register_packs[vnr], day)
+            shown.append((name, strength, {'en': label[0], 'fi': label[1]}))
+        looks[vnr] = {look_of(name, strength, size, forms[vnr]) for name, strength, size in shown}
         for look in looks[vnr]:
             alike.setdefault(look, set()).add(vnr)
     for vnr, row in forms.items():

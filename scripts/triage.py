@@ -184,6 +184,13 @@ def market_state(records, day):
     return states.pop() if len(states) == 1 else None
 
 
+def counting(pack, day):
+    """The products of a package whose words count: when one of its records is on the market on `day`, those that are not do not count beside it. Else all of them. What the counting ones do not
+    agree on is not known (medicine_map.one, substances.form_of)."""
+    products, states = pack.get('products', []), [market_state([record], day) for record in pack.get('records', [])]
+    return [p for p, state in zip(products, states) if state != 'no'] if 'yes' in states else products
+
+
 def exit_date(records):
     """The date of leaving the market that all register records of a package give, '' when they give none, do not agree, or give no real day."""
     dates = {p.get('exit') or '' for p in records}

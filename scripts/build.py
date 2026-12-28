@@ -641,7 +641,7 @@ def build():
         (ROOT / 'site' / name).write_text(json.dumps(value, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     meta = {k: output[k] for k in ('archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked')}
     # The medicine pages (substance.html?atc=<code>) (substances.py): checked against current.json just written; whatever happens there, the build goes on.
-    from substances import left_dates, publish_pages
+    from substances import left_dates, publish_pages, tell_apart
     pages = publish_pages(ROOT / 'site', snapshots, meta, register_packs, current, {e['NordicArticleNumber'] for e in es}, none_left_since(snapshots, members, register_day), day,
                           {name for name, all_of_them in names.get('withdrawn', {}).items() if all_of_them}, es)
     # The form of each package, and whether its number has to be shown too, for the rows of the list and the cards of the search: the rule of the followed packages (`forms` of p/NN.json).
@@ -712,7 +712,7 @@ def build():
         print(f'::warning::Calendars not built: {type(error).__name__}: {ascii(str(error))}')
     # A package that left the list and has left the market, or leaves it: the search says when, as it does for a name.
     left_market, leaves_market = left_dates(register_packs, day)
-    (ROOT / 'site/removed.json').write_text(json.dumps(dict(meta, events=[dict(with_form(r), **{k: v for k, v in (('substance_fi', search_words.get(r['NordicArticleNumber'])), ('left_market', left_market.get(r['NordicArticleNumber'])), ('leaves', leaves_market.get(r['NordicArticleNumber']))) if v}) for r in removed_index(es)]), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    (ROOT / 'site/removed.json').write_text(json.dumps(dict(meta, events=tell_apart([dict(with_form(r), **{k: v for k, v in (('substance_fi', search_words.get(r['NordicArticleNumber'])), ('left_market', left_market.get(r['NordicArticleNumber'])), ('leaves', leaves_market.get(r['NordicArticleNumber']))) if v}) for r in removed_index(es)])), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     home = summary(current, meta)
     home['newest'] = [with_form(e) for e in home['newest']]
     (ROOT / 'site/summary.json').write_text(json.dumps(home, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
