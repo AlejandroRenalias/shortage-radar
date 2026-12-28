@@ -256,12 +256,10 @@ def unsettled_numbers(register_packs):
 
 def size_classes(release, listed, products, members, group_key, unsettled=()):
     """For the medicine page: {listed vnr: {vnr of another package of its group: 'same' | 'other' | 'unconfirmed'}}, by the codes that `fields_for` counts.
-    A package that is not named has no known class: a missing code is never read as another pack size. Without the listed package's own code,
-    or with a disputed listed package (_own_number), no 'same' or 'other' is named, but a number of `unsettled` is still named `unconfirmed`,
-    so the page does not list it."""
+    A package that is not named has no known class: a missing code is never read as another pack size. Without a usable release, without the
+    listed package's own code, or with a disputed listed package (_own_number), no 'same' or 'other' is named, but a number of `unsettled` is
+    still named `unconfirmed`, so the page does not list it: that comes from the register, not from Kanta."""
     out = {}
-    if not release.ok:
-        return out
     try:
         for vnr in listed:
             product = products.get(vnr)
