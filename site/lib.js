@@ -151,7 +151,7 @@ const formSaid = (form, word) => { const row = FORM_WORDS.find(([said]) => said.
 // always a number of tablets, "400 tabletti" is a strength (false), and "100 tablets" can be either (null).
 const PACK_COUNT = /(?<![\p{L}\d.,/+])(?<![/+]\s*)((?:\d+\s*[x×]\s*)*\d{1,4})\s*(?:(kpl|kappaletta|pcs?|pieces?|annosta|annos|doses?|suihketta|sprays?)|((?:depot|entero|puru|pore)?tabl\p{L}*|tabs?|pills?|piller\p{L}+|pens?|kyn(?:ä|ää|iä)|(?:depot|entero)?kaps\p{L}*|caps\p{L}*|(?:depot)?laastari\p{L}*|patch(?:es)?|annospuss\p{L}*|sachets?|peräpuikkoa?|suppositor\p{L}*|(?:lääke)?purukum\p{L}*|purkka\p{L}*|gums?))(?![\p{L}\d/])\.?/iu;
 const PACK_VOLUME = /(?<![\p{L}\d.,/+])(?<![/+]\s*)((?:\d+\s*[x×]\s*)*\d+(?:[.,]\d+)?\s*(?:ml|l|gr?))(?![\p{L}\d])(?!\s*\/)/giu;
-const PACK_ALONE = /(?<=(?:\d\s*(?:mg|g|mikrog|mcg|µg|ml|iu|ky|u|mmol)|\/\s*(?:ml|g|h|dose|annos)|%)\s+)((?:\d+\s*[x×]\s*)*\d{1,4})$/iu;
+const PACK_ALONE = /(?<=(?:\d\s*(?:mg|g|mikrog|mcg|µg|ml|iu|ky|u|yksikköä|yksikkö|yks\.?|units?|mmol)|\/\s*(?:ml|g|h|dose|annos)|%)\s+)((?:\d+\s*[x×]\s*)*\d{1,4})$/iu;
 const packKey = text => fold(text).replace(/\s+/g, '').replace(/×/g, 'x').replace(/,/g, '.').replace(/(?<=\d)\p{L}+$/u, unit => /^(?:ml|l|gr?)$/.test(unit) ? unit.replace('gr', 'g') : '');
 let packTyped = [null, null];
 function typedPack(query) {
@@ -181,12 +181,13 @@ function textMatches(e, query) {
   if (fiStem(q) || fields.some(x=>termsFor(q).some(term=>textHas(x,term)))) return true;
   // Several words match across fields, so "apixaban 5 mg" finds the 5 mg packs of Apixaban Sandoz.
   const words=formTokens(q).map(word=>word.replace(/^(\d+),$/,'$1.'));
-  if (words.length < 2) return false;
+  const unitIn=word=>unitReadings(normalizeStrength(e.strength), normalizeStrength(word)).some(([have, typed])=>textHas(have,typed));
+  if (words.length < 2) return unitIn(q);
   // The first group of a spaced thousands number stays a number of its own too, so "Nystatin 100" still finds "100 000 IU/ml" while it is typed.
   const heads=foldNumbers(fold(e.strength)).match(/(?<![\d.]|\d\s)\d{1,3}(?=\s\d{3}(?!\d))/g) || [];
   const text=[...fields, ...heads].join('\n');
   // A number matches whole numbers only, so "5" does not match "2.5" or "50"; a trailing point allows "2," while typing.
-  const own=word=>NUMBER.test(word) ? new RegExp(String.raw`(?<![\d.])` + word.replace('.', String.raw`\.`) + (word.endsWith('.') ? '' : String.raw`(?!\d|\.\d)`)).test(text) : fiStem(word) || termsFor(word).some(term=>textHas(text,term)) || unitReadings(normalizeStrength(e.strength), normalizeStrength(word)).some(([have, typed])=>textHas(have,typed));
+  const own=word=>NUMBER.test(word) ? new RegExp(String.raw`(?<![\d.])` + word.replace('.', String.raw`\.`) + (word.endsWith('.') ? '' : String.raw`(?!\d|\.\d)`)).test(text) : fiStem(word) || termsFor(word).some(term=>textHas(text,term)) || unitIn(word);
   // A word for the form ("ketiapiini 25 mg tabletit", "quetiapine capsules") matches the form or the pack text the row shows by its first six letters, so the ending does not matter.
   // It counts only beside a word or a number of the medicine itself, and the package must have that form. A short word ("kova", "in") counts beside a longer one of the form, or as its whole name ("Gel").
   const names=noticeForm(e).form, form=[e.form, e.form && formText(e.form), ...names, e.pack_label?.fi, e.pack_label?.en].join(' '), long=words.some(word=>formHas(form, word));
@@ -216,7 +217,7 @@ function editDistance(a, b, max) {
 // ---- Labels: a typed name with an optional strength ("Panadol 500 mg"), and tolerant matching on names.
 // ONE function writes strength text in a single form: normalizeStrength. The register's strengths (the name index and the packages of the lists) and the typed text all pass through it, so
 // "50 mg/g", "50mg/g" and "50 MG / G" are one strength, and so are "0.03 mg / 3 mg" and "0,03mg/3mg" and "0.3 mg/annos" and "0.3MG/ANNOS": case, spaces, decimal comma or point and the spelling of a unit (UNIT_SPELLINGS and WORD_SPELLINGS: the micro sign, and the English words the page shows) are the only differences it removes.
-// A strength matches exactly (same numbers, same units) or not at all; a number without a unit ("400") matches the first number of a strength ("400 mg") and nothing longer ("4" does not match "400 mg" or "2.5 mg").
+// A strength matches exactly (same numbers, same units, but see unitReadings for the typed word "yksikköä") or not at all; a number without a unit ("400") matches the first number of a strength ("400 mg") and nothing longer ("4" does not match "400 mg" or "2.5 mg").
 // One spelling for the units a strength can be written with: Fimea's words, the English words strengthText shows and the micro sign. Takes folded text.
 const UNIT_SPELLINGS = [[/[µμ]g/g, 'mikrog'], [/(?<![a-z])(?:mcg|microg|mikrogrammaa)(?![a-z])/g, 'mikrog'], [/(?<![a-z])(?:tuntia|tunti|hours|hour)(?![a-z])/g, 'h'], [/(?<![a-z])(?:annosta|annos|dose)(?![a-z])/g, 'annos'], [/(?<![a-z])(?:yksikkoa|yksikko|units|unit)(?![a-z])/g, 'yksikko'], [/(?<![a-z])(?:vuorokautta|vuorokausi|day)(?![a-z])/g, 'vrk']];
 // The other words of strengthWords, folded: the English one, or a second Finnish one, reads as the first. One pattern for all, because the name index has thousands of strengths.
@@ -250,10 +251,12 @@ function parseLabel(query) {
 // The units of a typed strength. The register writes "100 U/ml" and a box "100 yksikköä/ml". The word "yksikköä" says no kind of unit, so it also finds "100 IU/ml" and "100 Allergan-yksikköä", and the page
 // shows the strength as the register has it. "U" finds only "U" and "yksikköä", and "IU" only itself. This is not in normalizeStrength, which tells the boxes apart: the units of two botulinum toxins are
 // not the same. Gives [[the strength, the typed one]] with one word for the units, or [] when the typed text has no such unit.
+const UNIT_TYPED = /(?<![a-z-])(milj)?(?:anti-xa|elisa)?(?:yksikko|yks\.?)(?:anti-xa(?![a-z])|(?=fviii|vwf|fxa|[^a-z]|$))/g, UNIT_OWN = /(?<![a-z])(milj)?(?:anti-xa|elisa|[a-z]+-)?(?:yksikko|iu|u)(?:anti-xa(?![a-z])|(?=fviii|vwf|fxa|[^a-z]|$))/g, UNIT_SHORT = /(?<![a-z-])u(?![a-z])/g;
 const unitReadings = (own, key) => {
-  const word = /(?<![a-z-])(?:yksikko|yks\.?)(?![a-z])/g, short = /(?<![a-z-])u(?![a-z])/g;
-  if (/^\d.*(?<![a-z-])(?:yksikko|yks)(?![a-z])/.test(key)) return [[own.replace(/(?<![a-z])(?:anti-xa|elisa|[a-z]+-)?(?:yksikko|iu|u)(?:anti-xa)?(?![a-z])/g, 'yksikko'), key.replace(word, 'yksikko')]];
-  return /^\d.*(?<![a-z-])u(?![a-z])/.test(key) ? [[own.replace(short, 'yksikko'), key.replace(short, 'yksikko')]] : [];
+  if (!/^\(?\d/.test(key)) return [];
+  const read = (text, unit) => text.replace(unit, (_, million) => (million === 'milj' ? million : '') + 'yksikko');
+  if (key.search(UNIT_TYPED) > 0) return [[read(own, UNIT_OWN), read(key, UNIT_TYPED)]];
+  return key.search(UNIT_SHORT) > 0 ? [[own.replace(UNIT_SHORT, 'yksikko'), key.replace(UNIT_SHORT, 'yksikko')]] : [];
 };
 function strengthMatches(have, key) {
   if (!key) return true;
@@ -261,7 +264,7 @@ function strengthMatches(have, key) {
   return !!own && (own === key || unitReadings(own, key).some(([a, b]) => a === b) || (/^[\d.]+$/.test(key) && new RegExp('^' + key.replace(/\./g, String.raw`\.`) + String.raw`(?![\d.])`).test(own)));
 }
 // The strength text of the entry that matches the typed strength ('' when none does); an entry has `strength` (a package) or `strengths` (a register name).
-const matchedStrength = (e, key) => [e.strength, ...(e.strengths || [])].find(x => x && strengthMatches(x, key)) || '';
+const matchedStrength = (e, key) => { const own = [e.strength, ...(e.strengths || [])].filter(x => x && strengthMatches(x, key)); return own.find(x => normalizeStrength(x) === key) || own[0] || ''; };
 // Does the text have a word that starts with the term? ("yamin" is not the start of "hyoscyamine".)
 function startsWord(hay, term) {
   for (let i = hay.indexOf(term); i >= 0; i = hay.indexOf(term, i + 1)) if (i === 0 || !/[\p{L}\p{N}]/u.test(hay[i - 1])) return true;
