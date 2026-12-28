@@ -116,6 +116,12 @@ def test_the_changes_are_told_by_notice_the_latest_first(tmp_path):
     # A notice that is listed at the same time as the latest one is no earlier one. The order of the notices in the files does not matter.
     es, history = events(parsed(tmp_path, [('2026-01-01', [row(ending='2026-02-01', **old), row(ending='2026-06-01', **second)]), ('2026-01-05', [row(ending='2026-03-01', **old), row(ending='2026-06-01', **second)])]))
     assert H.changes_by_notice(es, history, end_date_changes) == H.changes_by_notice(es[::-1], history, end_date_changes) == [changed('other', 1, 0)]
+    # Both are listed at the same time and both changed: the one whose estimate the card shows comes first, also when the other one began later.
+    first, late = dict(start='2026-01-01', notified='2026-01-01'), dict(start='2025-12-20', notified='2025-12-20')
+    both = [('2026-01-01', [row(ending='2026-05-01', **first)]), ('2026-01-05', [row(ending='2026-06-01', **first), row(ending='2026-02-01', **late)]), ('2026-01-09', [row(ending='2026-06-01', **first), row(ending='2026-03-01', **late)])]
+    es, history = events(parsed(tmp_path, both))
+    assert H.representative(es)['first_seen'] == '2026-01-01'
+    assert [n['notice'] for n in H.changes_by_notice(es, history, end_date_changes)] == ['latest', 'other']
     # No change, no entry.
     assert cards_of(tmp_path, captures[:1])[0]['end']['by_notice'] == []
 

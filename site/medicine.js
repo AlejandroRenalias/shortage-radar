@@ -123,9 +123,11 @@ function historyMarkup(c, d, notice) {
   const estimate = e.estimate ? (e.current ? t.histEndNow : t.histEndLast)(dt(e.estimate)) : '';
   // A move over a gap is not counted, so the card gives both dates. One capture cannot show a move: with a single one before the gap, every counted change came after it.
   const since = e.over_gap.length && cv.earlier && cv.earlier.captures === 1 ? dt(cv.first) : '';
-  // The estimate above is that of the latest notice, so a change of another notice says whose it is.
+  // The estimate above is that of the latest notice, so a change of another notice says whose it is. Two earlier notices share a line: two equal lines would read as a mistake.
+  const changed = ['latest', 'earlier', 'other'].map(notice => e.by_notice.filter(x => x.notice === notice)).filter(list => list.length)
+    .map(list => t.histEndShort(...['changes', 'later', 'earlier'].map(k => list.reduce((sum, x) => sum + x[k], 0)), since, list[0].notice, list.length));
   // Notices can have end dates of their own: with more than one, "No change seen" alone would read as one date all along.
-  const moves = (e.changes ? e.by_notice.map(x => t.histEndShort(x.changes, x.later, x.earlier, since, x.notice)) : e.over_gap.length ? [] : [t.histEndNoneShort(c.notices > 1)]).concat(e.over_gap.map(m => t.histEndOverGap(dt(m.old), dt(m.from), dt(m.new), dt(m.to), m.notice)));
+  const moves = (e.changes ? changed : e.over_gap.length ? [] : [t.histEndNoneShort(c.notices > 1)]).concat(e.over_gap.map(m => t.histEndOverGap(dt(m.old), dt(m.from), dt(m.new), dt(m.to), m.notice)));
   const estimateRow = estimate || e.changes || e.over_gap.length ? `<dl class="hist-facts hist-est">${fact(t.histLEnd, estimate || t.tlNoEnd, moves)}</dl>` : '';
   // The range of the archive, short: the year of the first date is left out when both dates share it.
   const short = (iso) => iso.slice(0, 4) === cv.last.slice(0, 4) ? dt(iso).replace(language === 'fi' ? /\.\d{4}$/ : / \d{4}$/, language === 'fi' ? '.' : '') : dt(iso);

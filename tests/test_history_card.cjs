@@ -47,7 +47,7 @@ function histTexts(ctx, lang) {
   const t = run(ctx, `copy.${lang}`), out = [];
   run(ctx, `language='${lang}'`);
   const args = {histTimes: [[1], [2], [14]], histEndNow: [['12 Jan 2027']], histEndLast: [['12 Jan 2027']], histEndNone: [['14'], ['14', true]], histEndNoneShort: [[false], [true]],
-    histEndChanged: [...[[1, 1, 0, 1, '14'], [3, 2, 1, 31, '14'], [2, 0, 2, 0, '14'], [1, 1, 0, 28, '14', true], [1, 1, 0, 28, '14', true, '15 Sep 2026']].map(a => [...a, ...Array(7 - a.length).fill(''), 1, 'latest']), ...[[1, 'earlier'], [1, 'other'], [2, 'latest']].map(n => [3, 2, 1, 31, '14', false, '', ...n])], histLeftLatest: [['3 Oct 2026']], histEndShort: ['latest', 'earlier', 'other'].flatMap(n => [[3, 2, 1, '', n], [1, 1, 0, '', n], [1, 1, 0, '15 Sep 2026', n]]), histEndOverGap: ['latest', 'earlier', 'other'].map(n => ['31 Aug 2025', '18 Nov 2024', '31 Aug 2027', '15 Sep 2026', n]), histCoverShort: [[1, '15 Sep', '15 Sep 2026'], [32, '15 Sep', '30 Nov 2026']],
+    histEndChanged: [...[[1, 1, 0, 1, '14'], [3, 2, 1, 31, '14'], [2, 0, 2, 0, '14'], [1, 1, 0, 28, '14', true], [1, 1, 0, 28, '14', true, '15 Sep 2026']].map(a => [...a, ...Array(7 - a.length).fill(''), 1, 'latest']), ...[[1, 'earlier'], [1, 'other'], [2, 'latest']].map(n => [3, 2, 1, 31, '14', false, '', ...n])], histLeftLatest: [['3 Oct 2026']], histEndShort: ['latest', 'earlier', 'other'].flatMap(n => [[3, 2, 1, '', n], [1, 1, 0, '', n], [1, 1, 0, '15 Sep 2026', n], [3, 2, 1, '', n, 2]]), histEndOverGap: ['latest', 'earlier', 'other'].map(n => ['31 Aug 2025', '18 Nov 2024', '31 Aug 2027', '15 Sep 2026', n]), histCoverShort: [[1, '15 Sep', '15 Sep 2026'], [32, '15 Sep', '30 Nov 2026']],
     histCover: [[1, '15 Sep 2026', '15 Sep 2026'], [32, '15 Sep 2026', '30 Nov 2026']], histSeen: [['18 Nov 2024 and 15 Sep–4 Dec 2026']], histNoData: [['18 Nov 2024', '15 Sep 2026']], histEarlier1: [['18 Nov 2024']], histEarlierN: [[3, '18 Nov 2024', '2 Dec 2024']]};
   for (const key of Object.keys(t).filter(k => /^hist[A-Z]/.test(k))) {
     if (typeof t[key] === 'string') { out.push([key, t[key]]); continue; }
@@ -155,6 +155,10 @@ test('anything but a whole, consistent answer is refused', () => {
     'two latest notices': (d, c) => { c.end.by_notice = [{notice: 'latest', changes: 2, later: 1, earlier: 1}, {notice: 'latest', changes: 1, later: 1, earlier: 0}]; },
     'a notice without a change': (d, c) => { c.end.by_notice.push({notice: 'earlier', changes: 0, later: 0, earlier: 0}); },
     'more notices with changes than notices': (d, c) => { c.end.by_notice = [{notice: 'latest', changes: 1, later: 1, earlier: 0}, {notice: 'earlier', changes: 1, later: 1, earlier: 0}, {notice: 'earlier', changes: 1, later: 0, earlier: 1}]; },
+    'later changes without a largest move': (d, c) => { c.end.max_later = 0; },
+    'largest move as text': (d, c) => { c.end.max_later = '31'; },
+    'changes of two notices that add up only together': (d, c) => { c.end.by_notice = [{notice: 'latest', changes: 2, later: 2, earlier: 1}, {notice: 'earlier', changes: 1, later: 0, earlier: 0}]; },
+    'move of the latest notice, which has no counted change, does not end at its estimate': (d, c) => { c.end.by_notice[0].notice = 'earlier'; c.end.over_gap = [{...MOVE, new: '2027-01-13'}]; },
     'changes of a notice that do not add up': (d, c) => { c.end.by_notice[0] = {notice: 'latest', changes: 3, later: 2, earlier: 0}; },
     'moves over a gap missing': (d, c) => { delete c.end.over_gap; },
     'moves over a gap not a list': (d, c) => { c.end.over_gap = {}; },
@@ -377,6 +381,11 @@ test('a change of a notice that is not the one of the estimate above says whose 
   assert.deepEqual(card(by(['other', 2, 1]), 'fi'), [['Toisessa ilmoituksessa: muuttui 3 kertaa (2 myöhemmäksi, 1 aikaisemmaksi)'], 'Yrityksen arvio muuttui 3 kertaa toisessa ilmoituksessa: 2 myöhemmäksi, 1 aikaisemmaksi']);
   // Both changed: a line for each, so that the first number is about the estimate above it.
   assert.deepEqual(card(by(['latest', 1, 0], ['earlier', 1, 1]), 'en'), [['Changed 1 time (1 later, 0 earlier)', 'In an earlier notice: changed 2 times (1 later, 1 earlier)'], 'The company’s estimate changed 3 times in 2 notices: 2 later, 1 earlier']);
+  // Two earlier notices have one line together, not two that say the same.
+  const several = {...CARD, notices: 2, end: {...CARD.end, ...by(['earlier', 1, 0], ['earlier', 1, 1])}};
+  const lines = lang => [...visible(run(ctx, `language='${lang}'; historyMarkup(${JSON.stringify(several)}, ${JSON.stringify(shardOf(several))}, null)`)).matchAll(/<dd class="hist-n">([^<]*(?:changed|muuttui)[^<]*)<\/dd>/g)].map(m => m[1]);
+  assert.deepEqual(lines('en'), ['In 2 earlier notices: changed 3 times (2 later, 1 earlier)']);
+  assert.deepEqual(lines('fi'), ['2 aiemmassa ilmoituksessa: muuttui 3 kertaa (2 myöhemmäksi, 1 aikaisemmaksi)']);
   assert.deepEqual(card(by(['latest', 1, 0], ['earlier', 1, 1]), 'fi'), [['Muuttui 1 kerran (1 myöhemmäksi, 0 aikaisemmaksi)', 'Aiemmassa ilmoituksessa: muuttui 2 kertaa (1 myöhemmäksi, 1 aikaisemmaksi)'], 'Yrityksen arvio muuttui 3 kertaa 2 ilmoituksessa: 2 myöhemmäksi, 1 aikaisemmaksi']);
 });
 
