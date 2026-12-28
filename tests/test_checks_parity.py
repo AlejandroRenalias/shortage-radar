@@ -24,6 +24,8 @@ def rules():
     ('one_per_vnr', 'lib.js', r"'K' \? '1' : '0'", "'E' ? '1' : '0'"),
     ('valid_code', 'group.js', r'\{4\}', '{3,4}'),
     ('detectLanguage', 'language.js', "'en';", "'fi';"),
+    ('summary', 'lib.js', r'<= now \+ Number\(f\.within\)', '< now + Number(f.within)'),
+    ('summary', 'lib.js', r"\(f\.status === 'now' && statusOf\(e, now\) === 'unknown'\)", 'false'),
 ])
 def test_a_change_of_one_side_is_found(rules, tmp_path, rule, file, old, new):
     site = tmp_path / 'site'
