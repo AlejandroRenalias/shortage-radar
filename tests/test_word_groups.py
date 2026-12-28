@@ -264,7 +264,7 @@ APPROVED = [
     ('Dabigatran etexilate Sandoz 110 mg', 'blood-thinner atrial-fibrillation', ''), ('Apixaban Orion 2.5 mg', 'blood-thinner atrial-fibrillation', ''),
     ('Tenoprin 25 mg', 'migraine migraine-prevention overactive-thyroid', 'heart-failure underactive-thyroid'), ('Atenblock 50 mg', 'migraine migraine-prevention overactive-thyroid', 'heart-failure underactive-thyroid'),
     ('Propral 10 mg', 'overactive-thyroid migraine-prevention angina', 'underactive-thyroid blood-pressure'), ('Propral 40 mg', 'overactive-thyroid migraine-prevention angina blood-pressure', ''), ('Ranoprin 40 mg', 'overactive-thyroid', 'underactive-thyroid'), ('Metoprolin 100 mg', 'overactive-thyroid', 'underactive-thyroid'),
-    ('Seloken Zoc 95 mg', 'migraine-prevention', 'overactive-thyroid'), ('RINVOQ 30 mg', 'hair-loss', ''), ('Napromex 500 mg', 'rheumatism joints', ''), ('Pronaxen 25 mg/ml', 'rheumatism joints', ''),
+    ('Seloken Zoc 95 mg', 'migraine-prevention', 'overactive-thyroid'), ('RINVOQ 30 mg', 'patchy-hair-loss', 'hair-loss'), ('Napromex 500 mg', 'rheumatism joints', ''), ('Pronaxen 25 mg/ml', 'rheumatism joints', ''),
     ('Glucos B. Braun 100 mg/ml', 'low-blood-sugar', 'high-blood-sugar'), ('Glucosteril 100 mg/ml', 'low-blood-sugar', 'high-blood-sugar'), ('Glucos B. Braun 50 mg/ml', '', 'low-blood-sugar'), ('Glucos B. Braun 300 mg/ml', '', 'low-blood-sugar'),
     ('Xeljanz 5 mg', 'rheumatism bowel-disease', ''), ('Xeljanz 10 mg', 'rheumatism bowel-disease', ''), ('Xeljanz 11 mg', 'rheumatism', 'bowel-disease'), ('Xeljanz 1 mg/ml', 'rheumatism', 'bowel-disease'),
     ('RINVOQ 45 mg', 'rheumatism eczema bowel-disease', ''), ('RINVOQ 15 mg', 'rheumatism eczema bowel-disease', ''),
@@ -428,11 +428,15 @@ APPROVED = [
     ('Ketipinor 300 mg depottabletti', 'depression psychosis', ''),
     ('Ketipinor 200 mg tabletti, kalvopäällysteinen', 'psychosis', 'depression'),
     ('Ketipinor 300 mg tabletti, kalvopäällysteinen', 'psychosis', 'depression'),
-    ('Celeston Chronodose (3+3) mg/ml', 'hair-loss', ''),
-    ('Depo-Medrol 40 mg/ml', 'hair-loss', ''),
-    ('Betapred 4 mg/ml', '', 'hair-loss'),
-    ('Solu-Medrol 40 mg', '', 'hair-loss'),
-    ('Medrol 4 mg', '', 'hair-loss'),
+    ('Celeston Chronodose (3+3) mg/ml', 'patchy-hair-loss', 'hair-loss'),
+    ('Depo-Medrol 40 mg/ml', 'patchy-hair-loss', 'hair-loss'),
+    ('Rogaine 50 mg/ml', 'hair-loss', 'patchy-hair-loss'),
+    ('Propecia 1 mg', 'hair-loss', 'patchy-hair-loss'),
+    ('Litfulo 50 mg', 'patchy-hair-loss', 'hair-loss'),
+    ('Librax 5 mg / 2.5 mg', 'benzodiazepine', ''),
+    ('Betapred 4 mg/ml', '', 'hair-loss patchy-hair-loss'),
+    ('Solu-Medrol 40 mg', '', 'hair-loss patchy-hair-loss'),
+    ('Medrol 4 mg', '', 'hair-loss patchy-hair-loss'),
     ('Albetol 100 mg', 'angina blood-pressure', ''),
     ('Albetol 200 mg', 'angina blood-pressure', ''),
     ('Albetol 10 mg/ml', 'blood-pressure', 'angina'),
@@ -712,7 +716,8 @@ def test_a_product_is_in_the_groups_of_its_approved_uses():
 @built
 def test_a_group_for_one_form_has_only_that_form():
     forms = {'inhaler': r'inhal', 'nicotine-patch': r'laastari', 'nicotine-gum': r'purukumi', 'enema': r'peräruiske|rektaali', 'hormone-patch': r'laastari', 'contraceptive-patch': r'laastari', 'contraceptive-ring': r'emät', 'contraceptive-implant': r'implantaatti|kapseli',
-             'hormonal-coil': r'kohtuun', 'contraceptive-pill': r'tabletti', 'minipill': r'tabletti', 'allergy-tablet': r'tabletti|kapseli|oraali|siirappi|tipat'}
+             'hormonal-coil': r'kohtuun', 'contraceptive-pill': r'tabletti', 'minipill': r'tabletti', 'allergy-tablet': r'tabletti|kapseli|oraali|siirappi|tipat',
+             **{id: r'voide|iholle|geeli|vaahto|shampoo|puuteri' for id in ('eczema-cream', 'psoriasis-cream', 'fungus-cream')}}
     assert [(id, p) for id, form in forms.items() for p in sorted(products_of(id, forms=True)) if not re.search(form, p[1].lower())] == [] and all(products_of(id) for id in forms)
     assert [p for p in products_of('inhaler') if 'sumutinliuos' in p.lower() or 'sumutinsuspensio' in p.lower()] == []
 
@@ -723,6 +728,17 @@ def test_a_word_for_eye_drops_a_nasal_spray_a_gel_or_a_patch_gives_only_those_fo
     way = {'silmä': re.compile(r'silmatip|eye ?drop'), 'nenä': re.compile(r'nenasu|nenatip|nuhasuihke|(nose|nasal) ?spray'), 'geeli': re.compile(r'geeli|\bgel\b'), 'laastari': re.compile(r'(kipu|sarky)laastar|pain .*(patch|plaster)')}
     of = {form: [g['id'] for g in GROUPS if any(word.search(word_groups.key(w)) for lang in ('fi', 'en') for w in g[lang]['words'])] for form, word in way.items()}
     assert all(of.values()) and [(id, p) for form, ids in of.items() for id in ids for p in sorted(products_of(id, forms=True)) if form not in p[1].lower()] == []
+
+
+@built
+def test_a_word_for_eye_drops_or_a_nasal_spray_finds_every_one_on_the_market():
+    """Beside those that wait for a check. EURneffy is for a severe allergic reaction, and a spray for a blocked nose is no answer to that."""
+    waits = {number for i in read('words.json')['names'].values() for number in (i[2] if len(i) > 2 else ())}
+    for form, word in (('silmätipat', 'silmatipat'), ('nenäsumute', 'nenasumute')):
+        ids = [g['id'] for g in GROUPS if word in {word_groups.key(w) for w in g['fi']['words']}]
+        found = {p for id in ids for p in products_of(id, forms=True)}
+        every = {(word_groups.product(p), p['form']) for page in built_pages().values() for p in word_groups.strengths_of(page) if form in p['form'] and p['vnr'] not in waits}
+        assert len(every) > 10 and sorted(every - found) == ([] if form == 'silmätipat' else [('EURneffy 2 mg', 'nenäsumute, liuos, kerta-annospakkaus')])
 
 
 @built
