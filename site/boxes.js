@@ -244,7 +244,9 @@ function bxFind(text, substance, listed) {
   // The shorter name first, so that "Marevan" also holds "Marevan Forte" and there is one box for both.
   names.sort((x, y) => x.name.length - y.name.length).forEach(item => add(item, fold(item.name) === typed));
   const rank = x => x.exact ? 0 : !x.item.name ? 1 : bxFacts(x.item).on ? 2 : 3;
-  return found.map(x => [rank(x), x]).sort((x, y) => x[0] - y[0] || (x[0] > 1 ? x[1].item.name.localeCompare(y[1].item.name, language) : 0)).map(x => x[1]);
+  // "100 yksikköä" fits "100 Allergan-yksikköä" too: the strength that is just what was typed comes first.
+  const other = x => normalizeStrength(x.item.strength) === parsed.strength ? 0 : 1;
+  return found.map(x => [rank(x), x]).sort((x, y) => x[0] - y[0] || other(x[1]) - other(y[1]) || (x[0] > 1 ? x[1].item.name.localeCompare(y[1].item.name, language) : 0)).map(x => x[1]);
 }
 // The boxes of bxFind for the forms that a text also asks for (`fits`: whether a form is one of them): one box for each form, so that each opens its own packages. A box with one form needs no `form`.
 function bxOfForms(found, fits) {

@@ -129,7 +129,7 @@ function suggestionsForText(text, rows, entries) {
   return [];
 }
 // What to show for a typed name: the packages on the list now, then the packages that left it, then the register names that were never on the list.
-// A typed label is exact when each word starts a word of a name or substance and the strength, if typed, is exactly one the entry has (normalizeStrength in lib.js).
+// A typed label is exact when each word starts a word of a name or substance and the strength, if typed, is one the entry has (strengthMatches in lib.js).
 // When it is not (a typing mistake, a word from the middle of another name, a strength that does not exist), the answer is "Did you mean" with near names, and no statement about the typed text.
 // A typed package number (VNR) with no card gets its own answer; `pastFailed` (removed.json did not load) makes it "could not check".
 // Without `near` no near names are looked for.
