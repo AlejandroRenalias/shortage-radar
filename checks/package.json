@@ -1,0 +1,12 @@
+{
+  "name": "shortage-radar-checks",
+  "description": "Tools of the checks. They are not part of the site and not in the top folder, so that a host does not install them for a build.",
+  "private": true,
+  "license": "MIT",
+  "dependencies": {
+    "axe-core": "4.12.1",
+    "css-tree": "3.2.1",
+    "eslint": "10.16.0",
+    "typescript": "6.0.3"
+  }
+}

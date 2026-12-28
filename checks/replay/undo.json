@@ -1,0 +1,816 @@
+[
+{
+  "id": "gap-as-presence",
+  "check": "altered",
+  "only": ["hard"],
+  "edits": [
+    ["scripts/gaps.py", "if spans and previous_day is not None and not is_gap(previous_day, day):", "if spans and previous_day is not None:"]
+  ]
+},
+{
+  "id": "two-notices-counted-twice",
+  "check": "altered",
+  "only": ["hard"],
+  "edits": [
+    ["scripts/slices.py", "    current = one_per_vnr(current)\n", ""]
+  ]
+},
+{
+  "id": "feed-dates-across-gap",
+  "check": "altered",
+  "only": ["gap"],
+  "edits": [
+    ["scripts/changes.py", "    new = [e for e in new if not is_gap(e['first_seen_after'], e['first_seen'])]\n    left = [e for e in left if not e['removed_after_gap']]\n", ""]
+  ]
+},
+{
+  "id": "start-edit-splits-period",
+  "check": "altered",
+  "only": ["hard"],
+  "edits": [
+    ["scripts/periods.py", "        if len(new) == 1 and len(old) == 1:", "        if False:"],
+    ["scripts/changes.py", " and not listed(e['NordicArticleNumber'], e['first_seen_after'])", ""]
+  ]
+},
+{
+  "id": "old-number-unmatched",
+  "check": "altered",
+  "only": ["hard"],
+  "edits": [
+    ["scripts/build.py", "                if old in wanted and old not in exact:", "                if False:"]
+  ]
+},
+{
+  "id": "current-number-not-found",
+  "check": "altered",
+  "only": ["hard"],
+  "edits": [
+    ["scripts/slices.py", "linked = {shard_name(v) for v in (e.get('package_vnr', vnr), *e.get('package_aliases', []))} - {own}", "linked = set()"]
+  ]
+},
+{
+  "id": "duplicate-register-rows",
+  "check": "altered",
+  "only": ["hard"],
+  "edits": [
+    ["scripts/build.py", "            applicable = [(package, dates) for package, dates in rows if market_dates_apply(dates, day)] or rows", "            applicable = rows[-1:]"]
+  ]
+},
+{
+  "id": "unconfirmed-alternative-classed",
+  "check": "altered",
+  "only": ["hard"],
+  "edits": [
+    ["scripts/pack_size.py", "                if v in unsettled:\n                    return 'unconfirmed'\n                return", "                if v in unsettled and own_code:\n                    return 'unconfirmed'\n                return"]
+  ]
+},
+{
+  "id": "unconfirmed-alternative-counted",
+  "check": "agreeing",
+  "edits": [
+    ["site/medicine.js", "  const checked = rows.filter(row => !row.short).length;\n", "  const checked = rows.filter(row => !row.short).length;\n  e = {...e, other_packages_count: (e.other_packages_count || 0) + Object.values(classes).filter(c => c === 'unconfirmed').length};\n"]
+  ]
+},
+{
+  "id": "disputed-pack-size",
+  "check": "altered",
+  "only": ["hard"],
+  "edits": [
+    ["scripts/pack_size.py", "    return number if number and not {vnr, number} & set(unsettled) else None", "    return number or vnr"]
+  ]
+},
+{
+  "id": "stress-unsettled-lost",
+  "check": "altered",
+  "only": ["hard"],
+  "edits": [
+    ["scripts/stress.py", "        elif vnr not in unsettled and any(p['free'] for p in products):\n            out[vnr] = LEFT\n        elif could_be_free(vnr, listed, register_packs):\n            out[vnr] = OPEN", "        elif any(p['free'] for p in products):\n            out[vnr] = LEFT"]
+  ]
+},
+{
+  "id": "stress-listed-when-not",
+  "check": "altered",
+  "only": ["hard"],
+  "edits": [
+    ["scripts/stress.py", "        elif could_be_free(vnr, listed, register_packs):\n            out[vnr] = OPEN", "        elif could_be_free(vnr, listed, register_packs):\n            out[vnr] = SHORT"]
+  ]
+},
+{
+  "id": "end-after-leaving-market",
+  "check": "altered",
+  "only": ["hard"],
+  "edits": [
+    ["scripts/build.py", "            e.update(market_exit=gone, market_left=state == 'left')", "            pass"]
+  ]
+},
+{
+  "id": "market-state-disagrees",
+  "check": "altered",
+  "only": ["hard"],
+  "edits": [
+    ["scripts/triage.py", "        return 'yes' if on_market(p, day) or p.get('exit') == day >= (p.get('entry') or '') else None", "        return 'yes' if on_market(p, day) else 'no'"],
+    ["scripts/leaving.py", "    if leaves_on(pack['records'], day):", "    if gone and gone >= day and {r['market'] for r in pack['records']} == {'1'}:"]
+  ]
+},
+{
+  "id": "last-package-other-spelling",
+  "check": "altered",
+  "only": ["hard"],
+  "edits": [
+    ["scripts/leaving.py", "    return [other for other in names if other == name or min(len(name), len(other)) >= SHORTEST_START\n            and (other.startswith(name) or name.startswith(other) or words <= (theirs := set(other.split())) or theirs <= words)]", "    return [other for other in names if other == name or min(len(name), len(other)) >= SHORTEST_START and (other.startswith(name) or name.startswith(other))]"],
+    ["scripts/leaving.py", "    for other, usual in SYNONYMS.items():\n        name = name.replace(other, usual)\n", ""]
+  ]
+},
+{
+  "id": "packages-look-the-same",
+  "check": "searching",
+  "edits": [
+    ["site/lib.js", "  const spec = [strengthShown(e), packText(e)].filter(Boolean), group = groupName(e.atc);", "  const spec = [packText(e)].filter(Boolean), group = groupName(e.atc);"]
+  ]
+},
+{
+  "id": "unchecked-number-denied",
+  "check": "loading",
+  "only": ["index.html"],
+  "edits": [
+    ["site/patient.js", "pastFailed ? 'vnrunchecked' : 'vnrnotfound'", "'vnrnotfound'"]
+  ]
+},
+{
+  "id": "mixed-builds",
+  "check": "loading",
+  "only": ["shortages.html", "index.html", "trends.html"],
+  "edits": [
+    ["site/lib.js", "const sameBuild = (a, b) => (a && a.generated_at) === (b && b.generated_at);", "const sameBuild = () => true;"]
+  ]
+},
+{
+  "id": "cached-script-loading",
+  "check": "loading",
+  "only": ["shortages.html", "my.html"],
+  "edits": [
+    ["site/lib.js", "function markReady() { document.documentElement.dataset.appReady = 'true'; }", "function markReady() { document.documentElement.dataset.appReady = 'true'; }\nmarkReady();"]
+  ]
+},
+{
+  "id": "no-load-error-box",
+  "check": "loading",
+  "only": ["my.html", "research.html"],
+  "edits": [
+    ["scripts/pages.py", "<div class=\"wrap\">''' + load_error() + '</div>'", "'''"],
+    ["scripts/pages.py", "<div class=\"wrap\">''' + load_error(link=False) + '</div>'", "'''"]
+  ]
+},
+{
+  "id": "query-version-ignored",
+  "check": "altered",
+  "only": ["plain"],
+  "edits": [
+    ["scripts/assets.py", "    return f'{FOLDER}/{hashed_name(name)}'", "    return f'{name}?v={digest(content(name))}'"]
+  ]
+},
+{
+  "id": "older-build-reverts-change",
+  "check": "loading",
+  "only": ["my.html"],
+  "edits": [
+    ["site/lib.js", " && !(item.at && view.at && Date.parse(view.at) < Date.parse(item.at))", ""]
+  ]
+},
+{
+  "id": "header-overflow",
+  "check": "rendered",
+  "only": ["index.html"],
+  "edits": [
+    ["site/style.css", ".nav{grid-column:1 / -1;grid-row:2;display:flex;gap:22px;margin-inline:-16px;padding-inline:16px;overflow-x:auto;", ".nav{grid-column:1 / -1;grid-row:2;display:flex;gap:22px;margin-inline:-16px;padding-inline:16px;"]
+  ]
+},
+{
+  "id": "anchor-under-header",
+  "check": "rendered",
+  "only": ["about.html"],
+  "edits": [
+    ["site/style.css", "scroll-padding-top:calc(var(--header-stick) + 12px);", "scroll-padding-top:12px;"],
+    ["site/style.css", "re:scroll-margin-top:calc\\(var\\(--header-stick\\) [+-] (\\d+)px\\)", "scroll-margin-top:0px"]
+  ]
+},
+{
+  "id": "tap-target-shrinks",
+  "check": "rendered",
+  "only": ["index.html"],
+  "edits": [
+    ["site/style.css", ".nav a[aria-current=\"page\"]{", "@keyframes dock-in{from{transform:scale(.9)}to{transform:none}}\n.nav a[aria-current=\"page\"]{animation:dock-in .3s ease both;"]
+  ]
+},
+{
+  "id": "group-link-on-text",
+  "check": "rendered",
+  "only": ["shortages.html"],
+  "edits": [
+    ["site/style.css", ".pkg-list>.pkg{grid-template-rows:subgrid;grid-row:span 5;", ".pkg-list>.pkg{grid-template-rows:subgrid;grid-row:span 4;"],
+    ["site/shortages.js", "listTable(items.slice(0, visible), now, filters.sort ? null : statusTotals(items, now), true, sizes)", "items.slice(0, visible).map(e => pkgCard(e, now, 2, false, true)).join(\"\")"]
+  ]
+},
+{
+  "id": "empty-first-screen",
+  "check": "rendered",
+  "only": ["index.html"],
+  "edits": [
+    ["site/style.css", ".pt-first{display:flex;flex-direction:column;gap:var(--gap-3)}", ".pt-first{min-height:calc(100svh - var(--header-h) - 24px);display:flex;flex-direction:column;gap:var(--gap-3)}"]
+  ]
+},
+{
+  "id": "forced-colours",
+  "check": "rendered",
+  "only": ["shortages.html", "index.html"],
+  "edits": [
+    ["site/style.css", ".size-filter a[aria-current]{font-weight:700;text-decoration-thickness:3px}", ".size-filter a[aria-current]{background:var(--mint)}"],
+    ["site/style.css", ".lang button[aria-pressed=\"true\"]{color:var(--ink);font-weight:700;text-decoration:none}", ".lang button[aria-pressed=\"true\"]{background:var(--mint);color:var(--ink)}"]
+  ]
+},
+{
+  "id": "heading-level-skipped",
+  "check": "rendered",
+  "only": ["index.html"],
+  "edits": [
+    ["site/patient.js", "<h2 class=\"pt-name\"", "<h3 class=\"pt-name\""],
+    ["site/patient.js", "</h2>` + (pack ?", "</h3>` + (pack ?"]
+  ]
+},
+{
+  "id": "small-text",
+  "command": ["python", "scripts/check_pages.py", "--build", "--base", "{root}"],
+  "edits": [
+    ["site/style.css", ".tl-item small,.tl-earlier small{display:block;color:var(--muted);font-size:16px;", ".tl-item small,.tl-earlier small{display:block;color:var(--muted);font-size:.8rem;"],
+    ["site/style.css", "[data-page=\"medicine\"] .tl-item strong,[data-page=\"medicine\"] .tl-item small,[data-page=\"medicine\"] .tl-earlier small{font-size:16px;", "[data-page=\"medicine\"] .tl-item strong,[data-page=\"medicine\"] .tl-item small,[data-page=\"medicine\"] .tl-earlier small{font-size:.85rem;"]
+  ]
+},
+{
+  "id": "long-words-overflow",
+  "command": ["python", "scripts/check_pages.py", "--build", "--base", "{root}"],
+  "edits": [
+    ["site/style.css", "min-height:100svh;overflow-wrap:break-word}", "min-height:100svh}"],
+    ["site/style.css", ".med-head h1{font-size:2.35rem;line-height:1.15;margin:0 0 var(--gap-1);overflow-wrap:anywhere}", ".med-head h1{font-size:2.35rem;line-height:1.15;margin:0 0 var(--gap-1)}"],
+    ["site/style.css", ".page-head h1{margin-bottom:10px;overflow-wrap:anywhere}", ".page-head h1{margin-bottom:10px}"]
+  ]
+},
+{
+  "id": "css-braces",
+  "command": ["python", "checks/lint.py", "--only", "css"],
+  "edits": [
+    ["site/style.css", ".size-filter a[aria-current]{font-weight:700;text-decoration-thickness:3px}", ".size-filter a[aria-current]{font-weight:700;text-decoration-thickness:3px}}"]
+  ]
+},
+{
+  "id": "about-sideways",
+  "check": "rendered",
+  "only": ["about.html"],
+  "edits": [
+    ["site/style.css", "min-height:44px;font-weight:400;overflow-wrap:anywhere}", "min-height:44px;font-weight:400}"],
+    ["site/style.css", "min-height:100svh;overflow-wrap:break-word}", "min-height:100svh}"],
+    ["site/style.css", ".ab .toc ul{columns:2;column-gap:18px}", ".ab .toc ul{columns:2;column-gap:18px}.toc a{hyphens:manual}"]
+  ]
+},
+{
+  "id": "chart-value-on-line",
+  "check": "rendered",
+  "only": ["trends.html"],
+  "edits": [
+    ["site/trends.js", "labelY=Math.max(16,Math.min(...near.map(p=>p.y))-12)", "labelY=points[points.length-1].y+5"]
+  ]
+},
+{
+  "id": "date-broken",
+  "check": "rendered",
+  "only": ["trends.html"],
+  "edits": [
+    ["site/style.css", "#chart-table td:first-child{white-space:nowrap}", ""]
+  ]
+},
+{
+  "id": "row-number-clipped",
+  "check": "rendered",
+  "only": ["critical-*.html"],
+  "note": "No page has 100 notices in the data of today, so the numbers of the rows start at 101.",
+  "edits": [
+    ["scripts/critical_charts.py", "{i + 1}</text>", "{i + 101}</text>"]
+  ]
+},
+{
+  "id": "name-broken-in-word",
+  "check": "rendered",
+  "only": ["medicine.html", "laake/*.html"],
+  "edits": [
+    ["site/style.css", "@media (max-width:640px){.sb{display:inline}}", ""],
+    ["site/style.css", "@media (max-width:640px){.med-head h1{font-size:clamp(1.4rem,7vw,2.35rem)}}", ""]
+  ]
+},
+{
+  "id": "chart-marks-covered",
+  "check": "rendered",
+  "only": ["trends.html"],
+  "edits": [
+    ["site/trends.js", "DAY_WIDTH = 9,", "DAY_WIDTH = 1.4,"]
+  ]
+},
+{
+  "id": "table-no-keyboard",
+  "check": "rendered",
+  "only": ["trends.html"],
+  "edits": [
+    ["site/trends.js", "<div class=\"tr-scroll\" tabindex=\"0\">", "<div class=\"tr-scroll\">"]
+  ]
+},
+{
+  "id": "text-200-percent",
+  "check": "rendered",
+  "edits": [
+    ["site/style.css", "min-height:100svh;overflow-wrap:break-word}", "min-height:100svh}"],
+    ["site/style.css", "border:2px solid var(--link);overflow-wrap:anywhere}", "border:2px solid var(--link)}"]
+  ]
+},
+{
+  "id": "lone-question-mark",
+  "check": "rendered",
+  "only": ["index.html"],
+  "edits": [
+    ["site/style.css", ".pt h1{font-size:min(37px,8.8vw)", ".pt h1{font-size:37px"],
+    ["site/i18n.js", "Onko lääkkeesi häiriölistalla?", "Onko lääkkeesi saatavuushäiriössä?"]
+  ]
+},
+{
+  "id": "ledger-not-atomic",
+  "check": "daily",
+  "only": ["stopped writes"],
+  "edits": [
+    ["scripts/ledger.py", "        before = path.read_bytes()\n", "        before = path.read_bytes()\n    with path.open('ab') as f:\n        f.write(added)\n    return\n"]
+  ]
+},
+{
+  "id": "ledger-two-days",
+  "check": "daily",
+  "only": ["midnight"],
+  "edits": [
+    [".github/workflows/archive.yml", "          LEDGER_DAY: ${{ steps.check.outputs.date }}\n", ""]
+  ]
+},
+{
+  "id": "vnr-not-strict",
+  "check": "daily",
+  "only": ["bad lists"],
+  "edits": [
+    ["scripts/snapshots.py", " or not re.fullmatch(r'[0-9]{6}', row['NordicArticleNumber'])", " or not re.fullmatch(r'\\d{6}', row['NordicArticleNumber'])"]
+  ]
+},
+{
+  "id": "date-lookup-stops-deploy",
+  "check": "daily",
+  "only": ["both hosts"],
+  "edits": [
+    [".github/workflows/pages.yml", "            if ! CHECKED=$(python scripts/latest_check.py); then\n              echo \"::warning::The date of the last successful source check could not be read; it is published as unknown\"\n              CHECKED=''\n            fi\n", "            CHECKED=$(python scripts/latest_check.py)\n"]
+  ]
+},
+{
+  "id": "check-date-missing",
+  "check": "daily",
+  "only": ["both hosts"],
+  "edits": [
+    ["scripts/build.py", "    return check_date.read(ROOT) if value is None else value or None", "    return value or None"]
+  ]
+},
+{
+  "id": "wrong-canonical",
+  "check": "daily",
+  "only": ["both hosts"],
+  "edits": [
+    ["scripts/site_url.py", "SITE_URL = 'https://shortage-radar.pages.dev/'", "SITE_URL = 'https://alejandrorenalias.github.io/shortage-radar/'"]
+  ]
+},
+{
+  "id": "404-broken",
+  "check": "daily",
+  "only": ["both hosts"],
+  "edits": [
+    ["scripts/pages.py", "    prefix = os.environ.get('SITE_PATH') or '/'\n", "    prefix = '/shortage-radar/'\n"]
+  ]
+},
+{
+  "id": "bad-download-accepted",
+  "check": "daily",
+  "only": ["bad lists"],
+  "edits": [
+    ["scripts/archive.py", "                try:\n                    content = response.read()\n                except http.client.IncompleteRead as error:\n                    save_rejected(error.partial)\n                    raise\n                length = response.headers.get('Content-Length')\n                if length is not None and len(content) != int(length):\n                    save_rejected(content)\n                    raise ValueError('Content-Length mismatch')\n                digest = response.headers.get('Content-MD5')\n                if digest and base64.b64encode(hashlib.md5(content).digest()).decode('ascii') != digest.strip():\n                    save_rejected(content)\n                    raise ValueError('Content-MD5 mismatch')\n                return content", "                try:\n                    content = response.read()\n                except http.client.IncompleteRead as error:\n                    content = error.partial\n                return content"],
+    ["scripts/archive.py", "found * 100 < expected * 85", "len(rows) * 2 < len(earlier)"],
+    ["scripts/snapshots.py", "        if key in seen:\n            raise ValueError(f'{path}: duplicate event identity {key}')\n", ""],
+    ["scripts/snapshots.py", "    if not path.read_bytes().endswith(b'\\n'):\n        raise ValueError(f'{path}: missing final newline')\n", ""],
+    ["scripts/snapshots.py", "        if any(not row[k].strip() for k in HEADER):\n            raise ValueError(f'{path}: empty required field')\n", ""]
+  ]
+},
+{
+  "id": "same-day-refetch",
+  "check": "daily",
+  "only": ["coming days"],
+  "edits": [
+    ["scripts/archive.py", "        if changed and target.exists():\n", "        if changed and target.exists():\n            raise ValueError(f'{target} already exists with different content')\n"]
+  ]
+},
+{
+  "id": "check-date-from-build",
+  "check": "daily",
+  "only": ["both hosts"],
+  "edits": [
+    ["scripts/build.py", "    return check_date.read(ROOT) if value is None else value or None", "    return (check_date.read(ROOT) if value is None else value) or date.today().isoformat()"]
+  ]
+},
+{
+  "id": "next-year-register",
+  "check": "daily",
+  "only": ["new year"],
+  "edits": [
+    ["scripts/fetch_register.py", "        data, modified, facts = fetch(name, today, baseline, shortages)\n", "        if exists(BASE + name_for(int(NAME.fullmatch(name)[1] or today.year) + 1)):\n            raise SystemExit('NEXT_YEAR_EXISTS')\n        data, modified, facts = fetch(name, today, baseline, shortages)\n"]
+  ]
+},
+{
+  "id": "unknown-status-accepted",
+  "check": "daily",
+  "only": ["bad lists"],
+  "edits": [
+    ["scripts/snapshots.py", "        if row['Valid'] not in ('K', 'E'):\n", "        if False:\n"]
+  ]
+},
+{
+  "id": "docs-skip-hides-break",
+  "check": "altered",
+  "only": ["docs"],
+  "edits": [
+    ["scripts/docs_only.py", "BUILT_FOLDERS = ('site/',)", "BUILT_FOLDERS = ()"]
+  ]
+},
+{
+  "id": "kanta-save-fails-run",
+  "check": "daily",
+  "only": ["Kanta does not answer"],
+  "edits": [
+    [".github/workflows/archive.yml", "        id: save\n        continue-on-error: true\n", "        id: save\n"]
+  ]
+},
+{
+  "id": "kanta-no-fallback",
+  "check": "daily",
+  "only": ["a new Kanta release has half of its packages"],
+  "edits": [
+    ["scripts/pack_size.py", "    for entry in entries:\n        release = verify(", "    for entry in entries[:1]:\n        release = verify("]
+  ]
+},
+{
+  "id": "month-end-drop-refused",
+  "check": "daily",
+  "only": ["coming days"],
+  "edits": [
+    ["scripts/archive.py", "found * 100 < expected * 85", "len(rows) * 100 < len(earlier) * 85"]
+  ]
+},
+{
+  "id": "archive-imports-pages",
+  "check": "daily",
+  "only": ["broken page module"],
+  "edits": [
+    ["scripts/archive.py", "from snapshots import ROOT, read_snapshot", "from build import ROOT, read_snapshot"]
+  ]
+},
+{
+  "id": "number-inside-number",
+  "check": "searching",
+  "edits": [
+    ["site/lib.js", "  if (!/^\\d/.test(term)) return text.includes(term);\n", "  return text.includes(term);\n"]
+  ]
+},
+{
+  "id": "translated-unit-not-read",
+  "check": "searching",
+  "edits": [
+    ["site/lib.js", "(?:tuntia|tunti|hours|hour)", "(?:tuntia|tunti)"],
+    ["site/lib.js", "(?:annosta|annos|dose)", "(?:annosta|annos)"],
+    ["site/lib.js", "(?:mcg|microg|mikrogrammaa)", "(?:mcg|mikrogrammaa)"]
+  ]
+},
+{
+  "id": "grouped-sort",
+  "check": "searching",
+  "edits": [
+    ["site/shortages.js", "groupByMedicine(found, language, filters.sort, now)", "groupByMedicine(found, language)"]
+  ]
+},
+{
+  "id": "listed-by-finnish-name",
+  "check": "searching",
+  "edits": [
+    ["scripts/build.py", "        if n >= AGREE * names.total() and _spells_like(name, key):", "        if len(names) == 1 and n >= 2 and len(_old_sound(name)) >= 5 and _old_sound(name) in {_old_sound(w) for w in key.split()}:"],
+    ["scripts/build.py", "def finnish_pairs(single):\n", "def _old_sound(word):\n    w = re.sub(r'yyli', 'yl', word.lower())\n    for a, b in (('ph', 'f'), ('th', 't'), ('y', 'i'), ('x', 'ks'), ('z', 's'), ('c', 's'), ('k', 's')):\n        w = w.replace(a, b)\n    return re.sub(r'(.)\\1+', r'\\1', w).rstrip('aeiou')\n\n\ndef finnish_pairs(single):\n"]
+  ]
+},
+{
+  "id": "extra-words",
+  "check": "searching",
+  "edits": [
+    ["site/patient.js", "function suggestionsForText(text, rows, entries) {\n", "function suggestionsForText(text, rows, entries) {\n  return suggestionsFor(parseLabel(text), rows, [...entries.trade.all, ...entries.substances.all]);\n"]
+  ]
+},
+{
+  "id": "own-title-not-found",
+  "check": "searching",
+  "edits": [
+    ["scripts/build.py", "    for title in (pages or {}).get('titles', ()):\n", "    for title in ():\n"]
+  ]
+},
+{
+  "id": "spaced-number",
+  "check": "searching",
+  "edits": [
+    ["site/lib.js", "const numberTyped = text => /^(?:vnr[\\s.:-]*)?\\d(?:[\\s-]?\\d){5}$/i.test(text) ? text.replace(/\\D/g, '') : '';", "const numberTyped = text => /^\\d{6}$/.test(text) ? text : '';"]
+  ]
+},
+{
+  "id": "timing-test",
+  "command": ["python", "checks/lint.py", "--only", "scripts"],
+  "edits": [
+    ["tests/test_dashboard.cjs", "  const big = {names: Array.from({length: 14000}, (_, i) => 'Name' + i + ' Pharma'), substances: Array.from({length: 6000}, (_, i) => 'Substance' + i)};\n", "  const big = {names: Array.from({length: 14000}, (_, i) => 'Name' + i + ' Pharma'), substances: Array.from({length: 6000}, (_, i) => 'Substance' + i)};\n  const began = Date.now(); answer(env, 'Lantus', big); answer(env, 'nonexistium', big);\n  assert.ok(Date.now() - began < 1500, 'two searches over 20 000 names took ' + (Date.now() - began) + ' ms');\n"]
+  ]
+},
+{
+  "id": "test-of-the-day",
+  "command": ["python", "checks/clock.py", "later", "node", "--test", "tests/test_medicine_page.cjs"],
+  "edits": [
+    ["tests/test_medicine_page.cjs", "const gone = {...EVENT, last_seen: day(-1), removed_on: day(0)};", "const gone = {...EVENT, removed_on: '2026-12-01'};"]
+  ]
+},
+{
+  "id": "test-needs-git-identity",
+  "command": ["python", "-m", "pytest", "-q", "tests/test_fetch_register.py"],
+  "edits": [
+    ["tests/test_fetch_register.py", "'-c', 'user.name=test', '-c', 'user.email=test@example.invalid', ", ""]
+  ]
+},
+{
+  "id": "blocked-port",
+  "command": ["python", "-m", "pytest", "-q", "-x", "tests/test_check_pages.py"],
+  "edits": [
+    ["scripts/check_pages.py", "        while not wanted[1] and self.server_address[1] <= 10080:\n            self.socket.close()\n            self.socket, self.server_address = socket.socket(self.address_family, self.socket_type), wanted\n            super().server_bind()\n\n\n", "\n\n"]
+  ]
+},
+{
+  "id": "test-needs-build",
+  "command": ["python", "-m", "pytest", "-q", "tests/test_built_assets.py"],
+  "edits": [
+    ["tests/test_built_assets.py", "@pytest.mark.skipif(not (SITE / 'index.html').exists(), reason='needs a build (python scripts/build.py); the pages-build job runs it')\n", ""]
+  ]
+},
+{
+  "id": "audit-false-alarm",
+  "check": "altered",
+  "only": ["no_prices"],
+  "edits": [
+    ["scripts/audit_medicine_pages.py", "    # Between two price periods no saved release may cover the day.", "    if not release.ok:\n        raise ValueError(release.reason)\n    #"],
+    ["scripts/audit_medicine_pages.py", "*map(substances, (product.get('substances'), entry['substance'])), 'source')", "product.get('substances'), entry['substance'], 'source')"]
+  ]
+},
+{
+  "id": "check-misses-questions",
+  "missed": "The fault was in the page check itself: it did not open a part of a page behind a button that was new. No check looks at which parts the page check opens."
+},
+{
+  "id": "research-start-flake",
+  "missed": "The fault is still there: once in a while the research page does not start. It cannot be put back, and no check has made it happen."
+},
+{
+  "id": "upcoming-shown-as-started",
+  "command": ["python", "checks/lint.py", "--only", "parity"],
+  "edits": [
+    ["site/lib.js", "return !start ? 'unknown' : start.valueOf() > now || e.Valid === 'E' ? 'soon' : 'now';", "return !start ? 'unknown' : start.valueOf() > now ? 'soon' : 'now';"]
+  ]
+},
+{
+  "id": "left-without-warning",
+  "check": "searching",
+  "edits": [
+    ["site/i18n.js", "    mdLeftNote: \"Leaving the list does not show that supply returned.\",", "    mdLeftNote: \"\","],
+    ["site/i18n.js", "    mdLeftNote: \"Listalta poistuminen ei osoita, että saatavuus on palautunut.\",", "    mdLeftNote: \"\","]
+  ]
+},
+{
+  "id": "list-words-not-loaded",
+  "check": "loading",
+  "only": ["shortages.html"],
+  "edits": [
+    ["site/shortages.js", "words = d; wordsState = 'ready'; }).catch(() => { wordsState = 'failed'; wordsFailed = true; }).then(() => { clearTimeout(timer); wordsSlow = false; draw(); });", "words = d; wordsState = 'ready'; draw(); }).catch(() => { wordsState = 'failed'; wordsFailed = true; }).then(() => clearTimeout(timer));"],
+    ["site/shortages.js", "  const line = waiting ? t.ptLoading : part ? `${counted}. ${t.ptLoading}` : !down ? counted : !missed ? [counted, t.wordsDown].filter(Boolean).join('. ') : hidden || !t.noNameOnList ? t.ptWordsDown : `${t.noNameOnList} ${t.wordsDown}`", "  const line = counted"],
+    ["site/shortages.js", "  const none = waiting ? '' : hidden ? `<p class=\"state\" role=\"status\">${t.withoutFilters ? esc(t.withoutFilters(hidden)) : ''}${clearButton}</p>` : down ? (t.noNameNote ? `<p class=\"state\">${esc(t.noNameNote)}</p>` : '') + status : ", "  const none = "],
+    ["site/shortages.js", "  const were = down && earlier.length && t.earlierMatches ? `<p class=\"state past-note\" role=\"status\">${esc(t.earlierMatches(earlier.length))}</p>` : '';", "  const were = '';"]
+  ]
+},
+{
+  "id": "home-words-not-loaded",
+  "check": "loading",
+  "only": ["index.html"],
+  "edits": [
+    ["site/patient.js", "  const top = waiting ? (answered ? '' : line(copy[language].ptLoading)) : !words && (wordsFailed || wordsSlow || !wordsLoading) ? line(copy[language].wordsDown || copy[language].ptWordsDown) : '';", "  const top = '', down = !words && items.length === 1 && ['suggest', 'notfound'].includes(items[0].state) ? `<p class=\"pt-note\">${esc(copy[language].ptWordsDown)}</p>` : '';"],
+    ["site/patient.js", "  fill(box, why + note + all + resultsMarkup(items.slice(0, shown)), top);", "  fill(box, why + note + down + all + resultsMarkup(items.slice(0, shown)));"]
+  ]
+},
+{
+  "id": "new-file-not-there",
+  "check": "loading",
+  "only": ["briefing.html"],
+  "edits": [
+    ["site/repair.js", "() => hold(el), {once: true}); else hold(el);\n  }, true);", "() => hold(el), {once: true}); else hold(el);\n  });"]
+  ]
+},
+{
+  "id": "words-without-part",
+  "check": "loading",
+  "only": ["shortages.html"],
+  "edits": [
+    ["site/words.js", "// `names` says which products of a medicine count ([only these, not these, package numbers that wait for a check]). A file without it, or with a part that cannot be read, would show medicines\n// that are not approved for the illness, so it is not used.\nconst wordNames = (names, medicines) => Boolean(names) && typeof names === 'object' && !Array.isArray(names) && Object.entries(names).every(([i, parts]) => /^\\d+$/.test(i) && medicines[i]\n  && Array.isArray(parts) && [2, 3].includes(parts.length) && parts.every(part => Array.isArray(part) && part.every(x => typeof x === 'string' && x)) && parts.some(part => part.length));\n", ""],
+    ["site/words.js", "wordNames(d.names, d.medicines) && Array.isArray(d.not_names)", "Array.isArray(d.not_names)"],
+    ["site/words.js", "= doc.names[i] || [[], []];", "= (doc.names || {})[i] || [[], []];"]
+  ]
+},
+{
+  "id": "old-status-newer-news",
+  "missed": "It shows only with data that an older version of the site saved on the device. The checks start with a device of today."
+},
+{
+  "id": "typed-text-erased",
+  "check": "loading",
+  "only": ["index.html"],
+  "edits": [
+    ["site/repair.js", "    if (root.dataset.appReady && !('repair' in root.dataset)) restore();\n", ""]
+  ]
+},
+{
+  "id": "early-choice-drops-filters",
+  "check": "loading",
+  "only": ["shortages.html"],
+  "edits": [
+    ["site/shortages.js", "// `el`: the control that was changed. Before the data is here the other controls do not show the filters of the address yet, so only this one is read and the others stay.\nfunction readControls(el) {\n  if (!loaded) {\n    const key = el === $('search') ? 'q' : {'f-group': 'group', 'f-form': 'form', 'f-company': 'company'}[el.id] || el.id || el.name;\n    if (key in filters) filters[key] = el.value.trim().slice(0, 100);\n    return;\n  }\n", "function readControls() {\n"],
+    ["site/shortages.js", "function changed(el, resetPage = true) {", "function changed(resetPage = true) {"],
+    ["site/shortages.js", "readControls(el); if (resetPage)", "readControls(); if (resetPage)"],
+    ["site/shortages.js", "() => changed($('search')));", "() => changed());"],
+    ["site/shortages.js", "changed(e.target); } });", "changed(); } });"]
+  ]
+},
+{
+  "id": "cards-look-the-same",
+  "check": "agreeing",
+  "edits": [
+    ["site/my.js", "// The name, what the name does not say yet of the strength (nameWithStrength), the form, the pack size, and the package number when another package has all of them (followForm in lib.js).\nfunction nameParts(vnr) {\n  const e = factsOf(vnr), v = viewOf(vnr), all = nameOf(vnr), name = (e && e.name) || all;\n  return [name, all.startsWith(name) ? all.slice(name.length).trim() : '', ...(e ? [formNode(v.form), packText(e), v.twin ? copy[language].mdVnr(vnr) : ''] : [])];\n}\n// Long Finnish form names can break between syllables. A form without an English name is marked as Finnish.\nfunction formNode(form) { const n = node('span', '', formBroken(form)); if (formLang(form)) n.setAttribute('lang', formLang(form)); return n; }\n", "// The name, what the name does not say yet of the strength (nameWithStrength), and the pack size.\nfunction nameParts(vnr) { const e = factsOf(vnr), all = nameOf(vnr), name = (e && e.name) || all; return [name, all.startsWith(name) ? all.slice(name.length).trim() : '', e ? packText(e) : '']; }\n"],
+    ["site/my.js", "small.filter(Boolean).map(x => typeof x === 'string' ? node('span', '', x) : x)", "small.filter(Boolean).map(x => node('span', '', x))"],
+    ["site/patient.js", "small = e ? [strengthShown(e), formBroken(v.form), packText(e), v.twin ? t.mdVnr(item.vnr) : ''] : [], foreign = e && formLang(v.form);", "small = e ? [strengthShown(e), packText(e)].filter(Boolean) : [];"],
+    ["site/patient.js", "${small.map((x, i) => x && `<span${i === 1 && foreign ? ` lang=\"${foreign}\"` : ''}>${esc(x)}</span>`).join('')}", "${small.map(x => `<span>${esc(x)}</span>`).join('')}"]
+  ]
+},
+{
+  "id": "rows-look-the-same",
+  "check": "searching",
+  "edits": [
+    ["site/lib.js", "spec = [strengthShown(e), packText(e)].filter(Boolean), group = groupName(e.atc);\n", "spec = [strengthShown(e), packText(e)].filter(Boolean), kind = [formText(e.form), groupName(e.atc)].filter(Boolean);\n"],
+    ["site/lib.js", " + `<span class=\"row-form\">${formLine(noticeForm(e), e.NordicArticleNumber)}</span>` + (group ? `<span class=\"row-kind\">${esc(group)}</span>` : '')", " + (kind.length ? `<span class=\"row-kind\">${parts(kind)}</span>` : '')"],
+    ["site/lib.js", " + `<p class=\"row-form\">${formLine(noticeForm(e), e.NordicArticleNumber)}</p>`", ""],
+    ["site/style.css", "html:is([data-page=\"shortages\"],[data-page=\"professionals\"]) .row-spec>span:not(:last-child)::after{content:\",\"}\n", "html:is([data-page=\"shortages\"],[data-page=\"professionals\"]) .row-spec>span:not(:last-child)::after{content:\",\"}\nhtml:is([data-page=\"shortages\"],[data-page=\"professionals\"]) .row-kind>span:not(:last-child)::after{content:\".\"}\n"]
+  ]
+},
+{
+  "id": "old-record-hides-form",
+  "check": "altered",
+  "only": ["hard"],
+  "edits": [
+    ["scripts/substances.py", "from triage import exit_date, market_state, one_per_vnr", "from triage import exit_date, one_per_vnr"],
+    ["scripts/substances.py", "def form_of(pack, day, notices=()):", "def form_of(pack, _day, notices=()):"],
+    ["scripts/substances.py", "    states = [market_state([record], day) for record in pack.get('records', [])]\n    if 'yes' in states:\n        return settled({clean(p['form']) for p, state in zip(products, states) if state != 'no'})\n", ""],
+    ["scripts/substances.py", "form_of(register_packs[vnr], day, [now[vnr]] if vnr in now else [])", "form_of(register_packs[vnr], day)"]
+  ]
+},
+{
+  "id": "two-equal-headings",
+  "command": ["python", "checks/lint.py", "--only", "parity"],
+  "edits": [
+    ["scripts/substances.py", "    return (english_form(form) or form).casefold()\n", "    return form.casefold()\n"]
+  ]
+},
+{
+  "id": "top-names-kind-only",
+  "missed": "It shows only for a package whose register records disagree about its form, and no check compares the form at the top of a page with the form on its button."
+},
+{
+  "id": "finnish-form-unmarked",
+  "check": "agreeing",
+  "edits": [
+    ["site/boxes.js", "map(([text, form]) => form && formLang(form) ? esc(text).replace(esc(formName(form)), () => formHtml(form)) : esc(", "map(([text]) => esc("],
+    ["site/boxes.js", "${other ? ', ' : ''}${formHtml(form)}</span>`", "${other ? ', ' : ''}${esc(formName(form))}</span>`"],
+    ["site/boxes.js", "${formHtml(form, formName(form))}", "${esc(formName(form))}"]
+  ]
+},
+{
+  "id": "label-without-text",
+  "check": "agreeing",
+  "edits": [
+    ["site/lib.js", "// The words of a follow button for a screen reader: all that the button shows, in one piece (WCAG 2.5.3, Label in Name), and then what else tells the package from the others.\nconst followLabel = (word, shown, rest) => `${word} ${shown.replace(/\\u00ad/g, '')}${rest ? `: ${rest}` : ''}`;\nconst followRest = (e, vnr = '') => [nameWithStrength(e) || e.name, packText(e), vnr ? copy[language].mdVnr(vnr) : ''].filter(Boolean).join(', ');\n", ""],
+    ["site/medicine.js", "data-name=\"${esc(followRest(e))}\"", "data-name=\"${esc(packageSpec(e, own, vnr))}\""],
+    ["site/medicine.js", "followLabel($('follow-word').textContent, $('follow-form').textContent, button.dataset.name)", "`${$('follow-word').textContent}: ${button.dataset.name}`"],
+    ["site/substance.js", "what = followRest({name: p.name, strength, pack_label}, twin ? p.vnr : '')", "what = packageSpec({name: p.name, strength, pack_label}, {form, twin}, p.vnr)"],
+    ["site/substance.js", "followLabel(word, b.lastElementChild.textContent, b.dataset.name)", "`${word}: ${b.dataset.name}`"]
+  ]
+},
+{
+  "id": "row-text-not-found",
+  "check": "searching",
+  "edits": [
+    ["site/lib.js", "  const number = numberTyped(query.trim());\n  if (number && packageMatches(e, number)) return true;\n", "  const number = query.trim();\n  if (/^\\d{6}$/.test(number) && packageMatches(e, number)) return true;\n"],
+    ["site/lib.js", "  const names=noticeForm(e).form, form=[e.form, e.form && formText(e.form), ...names, e.pack_label?.fi, e.pack_label?.en].join(' '), long=words.some(word=>formHas(form, word));\n  const bare=word=>word.replace(/[,.;]+$/, ''), isForm=word=>formHas(form, word) || formSaid(fold(names[0] || e.form), word) > 0 || (long ? fold(names.join(' ')).split(/[^\\p{L}]+/u) : names.map(fold)).includes(bare(word));\n", "  const form=[e.form, e.form && formText(e.form), e.pack_label?.fi, e.pack_label?.en].join(' '), isForm=word=>formHas(form, word);\n"]
+  ]
+},
+{
+  "id": "finnish-strength-words",
+  "check": "agreeing",
+  "edits": [
+    ["site/lib.js", "vuorokautta:'day', vuorokausi:'day',\n  mikrogrammaa:'microg', mikrol:'microl', mikrolitra:'microlitre', mikromol:'micromol', milj:'million', miljoona:'million', miljoonaa:'million', ky:'IU', ja:'and',\n  suihke:'spray', inhalaatio:'inhalation', painallus:'actuation', 'käyttökerta':'actuation', pumpun:'pump', tippa:'drop', vapautunut:'delivered',\n  solua:'cells', soluja:'cells', 'elinkykyisiä':'viable', solupalloa:'spheroids', mikropalloa:'microspheres', viruspartikkelia:'viral particles', vektorigenomia:'vector genomes', genomikopiota:'genome copies',\n  hepariini:'heparin', glukoosi:'glucose', kalsium:'calcium', kalium:'potassium', fosfaatti:'phosphate'};\n", "vuorokautta:'day', vuorokausi:'day'};\n"],
+    ["site/lib.js", "(?:milj\\\\.\\\\s*|(?:${Object.keys(strengthWords).sort((a, b) => b.length - a.length).join('|')})(?![\\\\p{L}]))`, 'giu')", "(?:${Object.keys(strengthWords).join('|')})(?![\\\\p{L}])`, 'giu')"],
+    ["site/lib.js", "strengthWords[w.toLowerCase()] || (/^milj\\./i.test(w) ? 'million ' : w));", "strengthWords[w.toLowerCase()]);"],
+    ["scripts/packs.py", "'vuorokautta': 'day', 'vuorokausi': 'day',\n                  'mikrogrammaa': 'microg', 'mikrol': 'microl', 'mikrolitra': 'microlitre', 'mikromol': 'micromol', 'milj': 'million', 'miljoona': 'million', 'miljoonaa': 'million', 'ky': 'IU', 'ja': 'and',\n                  'suihke': 'spray', 'inhalaatio': 'inhalation', 'painallus': 'actuation', 'käyttökerta': 'actuation', 'pumpun': 'pump', 'tippa': 'drop', 'vapautunut': 'delivered',\n                  'solua': 'cells', 'soluja': 'cells', 'elinkykyisiä': 'viable', 'solupalloa': 'spheroids', 'mikropalloa': 'microspheres', 'viruspartikkelia': 'viral particles', 'vektorigenomia': 'vector genomes', 'genomikopiota': 'genome copies',\n                  'hepariini': 'heparin', 'glukoosi': 'glucose', 'kalsium': 'calcium', 'kalium': 'potassium', 'fosfaatti': 'phosphate'}\n", "'vuorokautta': 'day', 'vuorokausi': 'day'}\n"],
+    ["scripts/packs.py", "STRENGTH_WORD = re.compile(r'(?<![^\\W\\d_])(?:milj\\.\\s*|(?:' + '|'.join(sorted(STRENGTH_WORDS, key=len, reverse=True)) + r')(?![^\\W\\d_]))', re.IGNORECASE)\n", "STRENGTH_WORD = re.compile(r'(?<![^\\W\\d_])(' + '|'.join(STRENGTH_WORDS) + r')(?![^\\W\\d_])', re.IGNORECASE)\n"],
+    ["scripts/critical_charts.py", "from packs import strength_label\n", ""],
+    ["scripts/critical_charts.py", "    \"\"\"The name and strength of a package as (English, Finnish).\"\"\"\n    strengths = [strength_label(r.get('strength'), language) for language in ('en', 'fi')]\n    return tuple(' '.join(x for x in (r.get('name'), s) if x) or f\"VNR {r.get('vnr', '')}\" for s in strengths)\n", "    \"\"\"The name and strength of a package, the same text for both languages.\"\"\"\n    name = ' '.join(x for x in (r.get('name'), r.get('strength')) if x) or f\"VNR {r.get('vnr', '')}\"\n    return name, name\n"],
+    ["scripts/critical.py", "from packs import strength_label\n", ""],
+    ["scripts/critical.py", "(m['name'], strength_label(m['strength'], 'en'))", "(m['name'], m['strength'])"],
+    ["site/stress.js", "[sxSubstance(row.atc), strengthText(row)]", "[sxSubstance(row.atc), row.strength]"]
+  ]
+},
+{
+  "id": "open-list-part-loading",
+  "check": "loading",
+  "only": ["shortages.html"],
+  "edits": [
+    ["site/shortages.js", "part = loading && !missed && !namedAsTyped(found, filters.q.trim());", "part = false;"]
+  ]
+},
+{
+  "id": "open-home-part-loading",
+  "still_there": {"check": "loading", "file": "index.html", "rule": "answers-too-soon", "message": "words.json slow: answers a search before the file is there and changes the answer later, without a word about loading"}
+},
+{
+  "id": "open-count-line-repeats",
+  "check": "loading",
+  "only": ["shortages.html"],
+  "edits": [
+    ["site/shortages.js", "  if (key !== countKey) { countKey = key; $('result-count').textContent = line; }", "  $('result-count').textContent = line;"]
+  ]
+},
+{
+  "id": "open-add-before-words",
+  "missed": "The fault is still there. No check presses a button while a file is on its way."
+},
+{
+  "id": "open-earlier-rows-same",
+  "missed": "The fault is still there. The two rows differ in their dates, and the check takes that for a difference."
+},
+{
+  "id": "open-label-finnish",
+  "still_there": {"check": "agreeing", "file": "medicine.html", "rule": "marked-language", "message": "a label on an English page has a Finnish word"}
+},
+{
+  "id": "open-pack-size-search",
+  "still_there": {"check": "searching", "file": "shortages.html", "rule": "a-listed-package-is-found", "message": "a search for its name and pack size does not show the package"}
+},
+{
+  "id": "open-pack-unit-finnish",
+  "check": "rendered",
+  "only": ["index.html"],
+  "edits": [
+    ["scripts/packs.py", "        english = STRENGTH_WORD.sub(lambda m: m.group(0) if m.group(0).lower() == 'ja' else _english(m), MILLION.sub(' ', english))\n", ""]
+  ]
+},
+{
+  "id": "open-decimal-point",
+  "check": "rendered",
+  "only": ["critical-*.html"],
+  "edits": [
+    ["scripts/critical_charts.py", "strengths = [strength_label(r.get('strength'), language) for language in ('en', 'fi')]", "strengths = strength_label(r.get('strength'), 'en'), r.get('strength')"]
+  ]
+},
+{
+  "id": "open-stale-allowance",
+  "missed": "This is no fault: the page check counts only the entries that the base does not have (`new_entries` in `scripts/check_elements.py`), so an old entry lets nothing through. It stays here as missed, so that the figures can still be compared."
+},
+{
+  "id": "open-substance-finnish",
+  "check": "rendered",
+  "only": ["substance.html"],
+  "edits": [
+    ["scripts/medicine_map.py", "    return english if own.casefold() == finnish.casefold() else ''\n", "    return ''\n"]
+  ]
+},
+{
+  "id": "open-focus-lost",
+  "still_there": {"check": "rendered", "file": "index.html", "rule": "the-keyboard-has-a-place", "message": "after Enter in a field the keyboard is at the top of the page"}
+}
+]

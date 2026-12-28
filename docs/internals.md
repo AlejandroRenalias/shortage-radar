@@ -233,6 +233,13 @@ The same `site/` folder is published twice. Canonical addresses, feeds, the site
 - **GitHub Pages** is built by `.github/workflows/pages.yml`, which passes the check date (`LAST_CHECKED`) from the Actions run history and `SITE_PATH=/shortage-radar/` for the 404 page.
 - **Cloudflare Pages** builds from the repository when `main` gets a push. It has no Actions data, so `build.py` reads `data/source/last-check.json`. The archive job writes that file (`scripts/check_date.py`) only when the check succeeded and the daily validation passed, and commits it. It normally goes in the daily data commit, because the ledger gets new rows every day, also when Fimea's file did not change; when nothing else changed it is committed alone (`Record Fimea check date`). So a failed validation holds the Cloudflare date back, while GitHub Pages shows the date of the successful check. A missing, damaged or future date is shown as unknown. The archive job starts from the tip of its branch; if its push still finds another stored date, the later date is kept with the data commit, and any other conflict fails the job. Cloudflare has no scheduled build of its own: it rebuilds only on a push.
 
+## Checks
+
+`docs/guardrails.md` describes the general checks of a pull request (`checks/`): what each one stops, how to run it and what to do when it fails. Two of them concern a change of the build:
+
+- **A new data file** fails the `data` job until a rule in `checks/built_rules.py` reads it or `UNCHECKED` there says why none does.
+- **A rule that is needed in Python and in JavaScript** gets a row in `checks/parity.py`, which asks both the same questions. A comment such as "the same rule as in lib.js" without a row fails the `lint` job.
+
 ## Search
 
 **Numbers in the list search** (`searchMatches` in `site/lib.js`). The list uses the general text search over name, strength, substances, ATC, company and VNR. Spacing differences are ignored on both sides: a number and its unit ("5 mg", "5mg"), spaced thousands ("100 000", "100000") and the decimal comma ("2,5", "2.5"). A number in the query never starts inside a longer number: "5 mg" does not find "25 mg" or "2.5 mg". A number with a unit finds that unit only ("1 g" is not "1 mg"), including a number that shares it ("5 / 160 mg"); "4500 IU" also finds "4500 anti-Xa IU". Nothing else is exact: "100 mg" also finds "100 mg/ml", and "5 mikrog" finds "5 mikrog/tunti".

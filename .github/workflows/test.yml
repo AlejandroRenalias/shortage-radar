@@ -23,9 +23,47 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      - run: python -m pip install pytest
+      - run: python -m pip install pytest==9.1.0
       - run: python -m pytest -q
       - run: node --test tests/*.cjs
+  # The same tests on other days and in another order (checks/clock.py): a test that passes only today fails here, and not on that day on main.
+  days:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        day: [later, new-year, leap-day]
+    steps:
+      - uses: actions/checkout@v7
+      - run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pytest==9.1.0
+      - run: python checks/clock.py ${{ matrix.day }} python -m pytest -q --shuffle=${{ matrix.day }}
+      - if: ${{ !cancelled() }}
+        run: python checks/clock.py ${{ matrix.day }} node --test tests/*.cjs
+  # Types and bug patterns that can be read in the source (docs/guardrails.md). Its tools are pinned in checks/.
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: npm ci --prefix checks --no-fund --no-audit && python -m pip install -r checks/requirements.txt
+      - run: python checks/lint.py
+      # The list of known faults only gets shorter. The first parent of the pull request's merge commit is the tip of the base branch.
+      - if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: python checks/known.py --base HEAD^1
+      - if: ${{ !cancelled() }}
+        run: python -m pytest -q tests/test_checks_lint.py
+        env:
+          REQUIRE_CHECKS: '1'
   # Tells the heavy page jobs below whether the pull request changes only documentation (scripts/docs_only.py). It compares the tip of the base (the first parent) with the
   # merge commit that this job checks out (github.sha): that tree is what the page jobs build, and git has carried every edit into its place there.
   changes:
@@ -49,6 +87,80 @@ jobs:
       # Whether the design job runs the tests of the page check (scripts/page_tests.py), on the same two commits.
       - id: page_tests
         run: python scripts/page_tests.py ${{ github.sha }}^1 ${{ github.sha }}
+  # The site built from altered data: rows in another order, records that disagree, days without a list or without prices (checks/altered.py). Counts, lists and names must still agree.
+  # The data of the day changes every night, so what the code of the base also gets wrong with it is not a failure.
+  data:
+    needs: changes
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && (needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/3, 2/3, 3/3]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      # The first parent of the pull request's merge commit is the tip of the base branch.
+      - run: git worktree add ../base HEAD^1
+      - run: python checks/altered.py --part ${{ matrix.part }} --base ../base --keep "$RUNNER_TEMP/altered"
+      - if: ${{ !cancelled() && matrix.part == '1/3' }}
+        run: python -m pip install pytest==9.1.0 && BUILT_SITE="$RUNNER_TEMP/altered/plain" python -m pytest -q tests/test_checks_built.py
+  # What a visitor meets that nobody tries by hand each time: a file that does not load, large text, the keyboard, each search. In a real browser, compared with the code of the base.
+  visitor:
+    needs: changes
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && (needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        run:
+          - checks/loading.py --part 1/2 --base ../base
+          - checks/loading.py --part 2/2 --base ../base
+          - checks/rendered.py --part 1/2 --base ../base
+          - checks/rendered.py --part 2/2 --base ../base
+          - checks/searching.py --base ../base
+          - checks/agreeing.py --base ../base
+          - -m pytest -q tests/test_checks_loading.py tests/test_checks_rendered.py tests/test_checks_searching.py tests/test_checks_replay.py
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: npm ci --prefix checks --no-fund --no-audit && python -m pip install -r checks/requirements.txt && python -m playwright install --with-deps chromium
+      - run: git worktree add ../base HEAD^1
+      - run: python ${{ matrix.run }}
+        env:
+          REQUIRE_BROWSER: '1'
+  # The daily job and the deploy to both hosts, run here step by step from their own files, on other days and with sources that fail (checks/daily.py).
+  daily:
+    needs: changes
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && (needs.changes.result != 'success' || needs.changes.outputs.docs_only != 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/2, 2/2]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r checks/requirements.txt
+      - run: git worktree add ../base HEAD^1
+      - run: python checks/daily.py --part ${{ matrix.part }} --base ../base
+      - if: ${{ !cancelled() && matrix.part == '1/2' }}
+        run: python -m pytest -q tests/test_checks_daily.py
   # The heavy jobs wait for the quick `test` job and do not start when it fails: its failure shows within minutes and keeps the pull request red.
   # Skipped as docs-only only when the classifier succeeded and printed docs_only=true: if it fails (an unknown base, a git error), the heavy jobs run.
   pages-build:
@@ -66,7 +178,7 @@ jobs:
       # Every fact of the built medicine pages against the build's own data (captures, register, Kanta); exits 1 on a mismatch.
       - run: python scripts/audit_medicine_pages.py
       - run: node --test tests/test_names_exhaustive.cjs tests/test_service_links.cjs
-      - run: python -m pip install pytest && python -m pytest -q tests/test_group_pages.py tests/test_history_cards.py tests/test_built_assets.py tests/test_data_dictionary.py tests/test_critical_snippets.py tests/test_word_groups.py tests/test_boxes.py && node --test tests/test_word_search.cjs tests/test_boxes_page.cjs
+      - run: python -m pip install pytest==9.1.0 && python -m pytest -q tests/test_group_pages.py tests/test_history_cards.py tests/test_built_assets.py tests/test_data_dictionary.py tests/test_critical_snippets.py tests/test_word_groups.py tests/test_boxes.py && node --test tests/test_word_search.cjs tests/test_boxes_page.cjs
         env:
           REQUIRE_BUILD: "1"
       # A kept page and a new page across a deploy, in a real browser.
@@ -92,7 +204,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      - run: python -m pip install pytest playwright==1.65.2 && python -m playwright install --with-deps chromium
+      - run: python -m pip install pytest==9.1.0 playwright==1.65.2 && python -m playwright install --with-deps chromium
       # The tests of the page check, in 4 parts (tests/conftest.py --shard): every test runs in exactly one part.
       # Skipped only when the classifier succeeded and printed page_tests=false: no file that these tests read or run changed.
       - name: python -m pytest -q tests/test_check_pages.py

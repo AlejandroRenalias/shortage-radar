@@ -11,7 +11,7 @@ import shutil
 import sys
 import threading
 import time
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import SimpleHTTPRequestHandler
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlsplit
@@ -24,6 +24,7 @@ sys.path.insert(0, str(ROOT / 'tests'))
 import assets
 import build
 import research
+from check_pages import Server
 from test_build import row
 from test_check_pages import RESEARCH_SUMMARY
 
@@ -104,7 +105,7 @@ def browser():
 
 @pytest.fixture
 def host():
-    server = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Host))
+    server = Server(('127.0.0.1', 0), functools.partial(Host))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     yield f'http://127.0.0.1:{server.server_port}/'
@@ -215,7 +216,7 @@ class Late(Host):
 def late(sites):
     """late(names, seconds) serves the new site with those assets missing at first, and gives its address."""
     serve(sites['new'], sites['new'])
-    server = ThreadingHTTPServer(('127.0.0.1', 0), Late)
+    server = Server(('127.0.0.1', 0), Late)
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     def run(names, seconds, kept=False, held=(), hold=0, rest=0):

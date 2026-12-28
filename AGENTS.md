@@ -20,6 +20,8 @@ Shortage Radar is a static site and archive of reported medicine shortages in Fi
 - Build first: `python scripts/fetch_register.py`, then `python scripts/build.py`. Tests that read `site/` output skip without a build.
 - CSS, font size or check-threshold changes: run both locally before the first push.
 - Never weaken a check, threshold or allow-list to make CI pass.
+- Checks for kinds of faults (`checks/`): `python checks/lint.py` takes seconds. The others, and what to do when one fails: `docs/guardrails.md`.
+- Never add an entry to `checks/known-faults.json` for a fault of your own change: fix the fault.
 
 ## Sessions and skills
 
@@ -30,7 +32,7 @@ Shortage Radar is a static site and archive of reported medicine shortages in Fi
 
 ## Design and data rules
 
-- Page design and wording: `docs/DESIGN.md`. Data, build and matching: `docs/internals.md`.
+- Page design and wording: `docs/DESIGN.md`. Data, build and matching: `docs/internals.md`. General checks: `docs/guardrails.md`.
 
 ## Pull requests and commits
 

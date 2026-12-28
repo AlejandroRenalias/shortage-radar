@@ -1,0 +1,24 @@
+# Rules that find bugs, none about style. A line that needs an exception says why with "# noqa: RULE".
+target-version = "py312"
+
+[lint]
+select = [
+  "E9",    # a file that does not parse
+  "F",     # names that do not exist, a test or function that hides another of the same name, a format that does not fit its values
+  "PLE",   # errors that only show when the line runs
+  "B002", "B005", "B006", "B008", "B009", "B012", "B015", "B016", "B017", "B018", "B020", "B021", "B022", "B025", "B029", "B030", "B031", "B032", "B035", "B039",
+  "DTZ",   # a day or time without its time zone: the server is in UTC and the lists are in Helsinki time
+  "PLW0127", "PLW0128", "PLW0129", "PLW0131", "PLW0245", "PLW0406", "PLW0711", "PLW1501", "PLW1507", "PLW1508", "PLW1509", "PLW1510", "PLW2101",
+  "PLR0124", "PLR1704",
+  "RUF016", "RUF018", "RUF024", "RUF026", "RUF028", "RUF032", "RUF033", "RUF040", "RUF053", "RUF060", "RUF064",
+]
+ignore = [
+  "F401",  # an unused import does nothing
+  "F541",  # an f-string without a value does nothing
+]
+
+[lint.per-file-ignores]
+"tests/*" = [
+  "PLW1510",  # tests read the exit code themselves
+  "F811",     # an imported fixture and the argument that uses it have one name; source_rules.py finds two tests of one name
+]

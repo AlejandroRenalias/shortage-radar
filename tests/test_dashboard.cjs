@@ -769,7 +769,8 @@ test('daily captures keep every point apart at any width, and the latest count s
 
 test('a long history scrolls sideways beside a fixed value axis, from the latest capture, with the Mondays named', () => {
   const [env, get] = pageEnv();
-  const start = Date.parse('2026-09-15');
+  // The last capture is today's: the page writes the year behind a day that is more than half a year away, and then fewer days fit.
+  const start = Math.floor(Date.now() / 86400000) * 86400000 - 99 * 86400000;
   const history = [{date:'2024-11-18',count:670,imported:true}]
     .concat(Array.from({length:100}, (_, i) => ({date:new Date(start + i * 86400000).toISOString().slice(0, 10), count:740 + (i % 5), imported:false})));
   const plotWidth = () => Number(get('chart').innerHTML.match(/<svg width="([\d.]+)" height="\d+" role="img"/)[1]);
