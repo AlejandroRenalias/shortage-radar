@@ -539,6 +539,22 @@ for (const lang of ['en', 'fi']) {
     assert.deepEqual(shown(await (await ket({lang})).type('Ketipinor 5 ml')), []);
   });
 
+  test(`a number that can be a strength or a pack size gives both, and nothing is added without a choice (${lang})`, async () => {
+    const files = {...KETIPINOR, 'boxes.json': boxes({forms: [['depottabletti', 'Prolonged-release tablet'], ['tabletti, kalvopäällysteinen', 'Film-coated tablet']], pages: {N05AH04: ['ketiapiini', 'Quetiapine', '', 0, {}, [['Ketipinor', 0, '200 mg', '1', ['386574']], ['Ketipinor', 1, '100 mg', '0'], ['Ketipinor', 1, '25 mg', '00']], []]}}),
+      'names.json': {...meta, names: ['Ketipinor|25 mg|100 mg|200 mg'], substances: ['Quetiapine', 'ketiapiini'], codes: ['N05AH04'], name_pages: [0], substance_pages: [0, 0]}};
+    const titles = async typed => shown(softless(await (await home({files, lang})).type(typed))).map(x => x[0]), both = {en: 'can be a strength or a pack size', fi: 'voi olla vahvuus tai pakkauskoko'}[lang];
+    // The listed prolonged-release tablets of 200 mg are not left out.
+    for (const typed of ['Ketipinor 100 pills', 'Ketipinor 100 tablets', 'Ketipinor 100 tabl']) {
+      const page = await home({files, lang}), html = softless(await page.type(typed)), found = shown(html).map(x => x[0]);
+      assert.equal(found[0], `Ketipinor 100 mg, ${w.film}`, typed); assert.deepEqual(found.slice(1).sort(), [`Ketipinor ${w.depot}`, `Ketipinor ${w.film}`].sort(), typed); assert.ok(html.includes(both), typed);
+      await page.add(typed); assert.equal(page.saved(), undefined, typed);
+    }
+    // The Finnish words tell the two apart.
+    assert.deepEqual((await titles('Ketipinor 100 tablettia')).sort(), [`Ketipinor ${w.depot}`, `Ketipinor ${w.film}`].sort());
+    assert.deepEqual((await titles('Ketipinor 100 pilleriä')).sort(), [`Ketipinor ${w.depot}`, `Ketipinor ${w.film}`].sort());
+    assert.deepEqual(await titles('Ketipinor 100 tabletti'), [`Ketipinor 100 mg, ${w.film}`]);
+  });
+
   test(`an everyday word for a form is read, and several forms are a choice (${lang})`, async () => {
     for (const typed of ['Ketipinor slow release', 'ketipinor 200 mg pitkävaikutteinen', 'Ketipinor XR']) assert.deepEqual(shown(softless(await (await ket({lang})).type(typed))).map(x => x[0].split(', ').at(-1).replace('Ketipinor ', '')), [w.depot], typed);
     const pen = ['injektioneste, liuos, esitäytetty kynä', 'Solution for injection in pre-filled pen'], cartridge = ['injektioneste, liuos, sylinteriampulli', 'Solution for injection in cartridge'], vial = ['injektioneste, liuos', 'Solution for injection'];
@@ -564,6 +580,8 @@ for (const lang of ['en', 'fi']) {
     assert.deepEqual(await near('Ketipinr 25 mg depottabletti'), ['Ketipinor 25 mg']);
     // A text that can be a mistyped word of an emergency gets no names of medicines.
     assert.deepEqual(await near('strok pill'), []);
+    // Nor does another word that is only near a name.
+    for (const typed of ['ketomino pill', 'ketomino tablets']) assert.deepEqual(await near(typed), [], typed);
   });
 
   test(`without the boxes a typed form still finds only the notices of that form (${lang})`, async () => {

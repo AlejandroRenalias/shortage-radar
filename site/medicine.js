@@ -136,7 +136,7 @@ function fillHistory() {
 function detailsMarkup(e) {
   // The form is that of the top of the page (followForm). The words of the notice have a line of their own when they are others.
   const t = copy[language], form = followForm(shard, vnr, e).form;
-  const rows = [[t.substance, e.substances], [t.strength, strengthText(e)], [t.pack, packText(e)], [t.form, formName(form), formHtml(form)], [t.formRaw, fold(e.form) === fold(formName(form)) ? '' : e.form], [t.group, groupName(e.atc)], ['ATC', e.atc], [t.company, e.Company], [t.vnr, e.NordicArticleNumber], [t.reported, e.DateOfTheNotification ? dateText(e.DateOfTheNotification) : '']];
+  const rows = [[t.substance, e.substances], [t.strength, strengthText(e)], [t.pack, packText(e)], [t.form, formName(form), formHtml(form)], [t.formRaw, fold(e.form).trim() === fold(formName(form)).trim() ? '' : e.form, e.form && language !== 'fi' ? `<span lang="fi">${esc(e.form)}</span>` : ''], [t.group, groupName(e.atc)], ['ATC', e.atc], [t.company, e.Company], [t.vnr, e.NordicArticleNumber], [t.reported, e.DateOfTheNotification ? dateText(e.DateOfTheNotification) : '']];
   return `<section class="panel det"><details class="hist-fold"><summary><h2>${esc(t.detailsTitle)}</h2>${uiIcon('chevron', 20)}</summary><dl class="details">${rows.filter(([, v]) => v).map(([k, v, html]) => `<div><dt>${esc(k)}</dt><dd>${html || esc(v)}</dd></div>`).join('')}</dl>${language === 'fi' && e.substances ? `<p class="note">${esc(t.substanceNote)}</p>` : ''}</details></section>`;
 }
 // The one wording of a package's status: the label on the page and the pharmacy view show the same sentence.

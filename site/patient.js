@@ -428,9 +428,17 @@ function formAnswer(words, whole = query, may = () => true) {
 // The answer to a text that the whole of it does not find: with the words of a form, with a pack size, or with both. boxes.json has no pack sizes, so all of them are shown and the page says so (`pack`).
 // What is sold in ml is not a tablet, and "5 g" is a pack of a cream or a gel, but else more likely a mistyped strength ("Panadol 5 g").
 const soldIn = (volume, form) => !volume || (volume === 'g' ? /voide(?!sukka)|geeli|pasta|puuteri|vaahto/.test(fold(form[0])) : !/tablet|kapsel|laastari|resoribletti|puikko/.test(fold(form[0])));
+// "Ketipinor 100 pills" can be 100 mg or a pack of 100: the strength is shown first, and then all, and nothing is added without a choice (`both`).
 function otherAnswer(words) {
-  const direct = formAnswer(words), pack = direct ? null : typedPack(query);
-  if (!pack) return direct;
+  const pack = typedPack(query), direct = pack && pack.sure ? null : formAnswer(words);
+  if (!pack || (direct && pack.sure === false)) return direct;
+  const packed = packAnswer(words, pack);
+  if (!direct || !packed) return packed || direct || (pack.sure ? formAnswer(words) : null);
+  const same = new Set(direct.boxes.map(({item}) => bxKey(item))), seen = new Set(direct.items.map(({e}) => e)), more = packed.boxes.filter(({item}) => !same.has(bxKey(item)));
+  if (!more.length && packed.items.every(({e}) => seen.has(e))) return direct;
+  return {...packed, items: [...direct.items, ...packed.items.filter(({e}) => !seen.has(e))], boxes: [...direct.boxes, ...more].map(x => ({...x, part: true})), pack: '', both: pack.said};
+}
+function packAnswer(words, pack) {
   const may = form => soldIn(pack.volume, form), ofNotice = formOfNotice();
   const items = wordGroups(pack.text, words).length ? [] : answerFor(pack.text, currentRows, pastRows, registerNames, pastFailed, false).filter(({state, e}) => state === 'nameuncertain' || (e && (e.form ? may(ofNotice(e)) : pack.volume !== 'g')));
   const {boxes, rest} = splitAnswer(items, pack.text, pack.volume ? may : null), answer = items.length || boxes.length ? {text: pack.text, items, rest, boxes} : formAnswer(words, pack.text, may);
@@ -442,20 +450,30 @@ function sayingForm(items) {
   const said = formTokens(query).filter(isFormWord).map(word => fold(word).replace(/[.,;]+$/, '')), names = [...splitAnswer(items).boxes.map(({item}) => item.name), ...items.filter(item => item.e).map(({e}) => e.base || e.name)];
   return said.length > 0 && !names.some(name => { const own = fold(name).split(/[^\p{L}\p{N}]+/u); return said.some(word => own.includes(word)); });
 }
-// Near names for a mistyped name with a form or a pack size after it ("Ketipinr 200 mg depottabletti"): the name is looked for without them, and the form is kept in the label when the medicine has it. `labels` are
-// the near names of the whole text: they stay when the rest is not a mistyped name, and also when it can be a mistyped word of an emergency.
-function nearWithForm(words, labels) {
+// Near names for a mistyped name with a form or a pack size after it ("Ketipinr 200 mg depottabletti"): the name is looked for without them, and the form is kept in the label when the medicine has it. Null when the
+// near names of the whole text are the answer: the rest is not a name with one typing mistake ("abortion pill" is not Amorion), or it can be a mistyped word of an emergency.
+function nearWithForm(words) {
+  if (query.split(/\s+/).length > MOST_WORDS + 4) return null;
   const pack = typedPack(query), typed = formTokens(pack ? pack.text : query).map(word => word.replace(/[,;]+$/, '')).filter(Boolean), splits = formSplits(typed.map(fold), knownForms(formOfNotice())), is = splits[0] || typed.map(() => false);
   const text = typed.filter((_, i) => !is[i]).join(' '), form = typed.filter((_, i) => is[i]).join(' ');
-  if ((!pack && !form) || !/\p{L}{3}/u.test(text) || wordGroups(text, words).length || nearUrgent(text)) return labels;
+  if ((!pack && !form) || !/\p{L}{3}/u.test(text) || wordGroups(text, words).length || wordAlone(text, words) || nearUrgent(text)) return null;
   const [first] = answerFor(text, currentRows, pastRows, registerNames, pastFailed);
   // The name is right, but the medicine is not sold in that form: its names, and not "Slow-K" for "slow release".
-  if (first.e) return labels.filter(label => !typed.some((word, i) => is[i] && word.includes(' ') && startsWord(fold(label), fold(word).split(' ')[0])));
-  if (first.state !== 'suggest') return labels;
+  if (first.e) {
+    const [whole] = answerFor(query, currentRows, pastRows, registerNames, pastFailed);
+    return (whole.labels || []).filter(label => !typed.some((word, i) => is[i] && word.includes(' ') && startsWord(fold(label), fold(word).split(' ')[0])));
+  }
+  if (first.state !== 'suggest') return null;
+  const parts = formWords(text).filter(word => /^\p{L}{3}/u.test(word)), off = (word, name) => name.startsWith(word) ? 0 : Math.min(editDistance(word, name, 1), editDistance(word, name.slice(0, word.length), 1));
+  const near = first.labels.filter(label => {
+    const names = fold(label).split(/[^\p{L}\p{N}]+/u), mistakes = parts.map((word, i) => Math.min(...(i ? names : names.slice(0, 1)).map(name => off(word, name))));
+    return mistakes.length > 0 && mistakes.every(n => n <= 1) && mistakes.some(Boolean);
+  });
+  if (!near.length) return null;
   // A name also holds the longer names that begin with it, so those need no label of their own.
   const shown = pack && pack.word ? [...typed.filter((word, i) => is[i] && word !== pack.word), pack.said].join(' ') : form;
-  const kept = form ? first.labels.filter(x => !first.labels.some(y => x !== y && nameStarts(x, y))).filter(label => formAnswer(words, `${label} ${form}`)).map(label => `${label} ${shown}`) : [];
-  return kept.length ? kept : first.labels;
+  const kept = form ? near.filter(x => !near.some(y => x !== y && nameStarts(x, y))).filter(label => formAnswer(words, `${label} ${form}`)).map(label => `${label} ${shown}`) : [];
+  return kept.length ? kept : near;
 }
 // What the Add button takes without a question: only what was typed. That is the substance with this name when no other page has it, the name just as typed, or the only box when its name begins with the
 // typed text and no medicine is called just that ("Epanutin" has left the market, and Pro-Epanutin is another one). Everything else is a choice. Of a package number, the name and strength of the package.
@@ -540,7 +558,8 @@ function drawAnswer() {
   }
   const words = wordDoc && sameBuild(currentBuild, wordDoc) ? wordDoc : null;
   let groups = wordGroups(query, words);
-  let items = answerFor(query, currentRows, pastRows, registerNames, pastFailed);
+  // The near names of the whole text are looked for last, because that takes the longest.
+  let items = answerFor(query, currentRows, pastRows, registerNames, pastFailed, false);
   if (items.length === 1 && items[0].state === 'vnrnotfound') {
     const vnr = typedNumber(query), pack = numberPacks.get(vnr);
     askNumber(vnr);
@@ -560,7 +579,10 @@ function drawAnswer() {
   const found = items.some(item => item.e) || splitAnswer(items).boxes.length > 0;
   const asked = groups.length || typedNumber(query) ? null : !found ? otherAnswer(words) : sayingForm(items) ? formAnswer(words) : null, text = asked ? asked.text : query;
   if (asked) items = asked.items;
-  else if (!groups.length && !found && items.length === 1 && ['suggest', 'notfound'].includes(items[0].state)) { const labels = nearWithForm(words, items[0].labels || []); if (labels.length) items = [{state: 'suggest', labels}]; }
+  else if (!groups.length && !found && urgent !== 'sugar' && !wordAlone(query, words) && items.length === 1 && items[0].state === (registerNames ? 'notfound' : 'unchecked')) {
+    const labels = registerNames ? nearWithForm(words) : null;
+    items = labels && labels.length ? [{state: 'suggest', labels}] : answerFor(query, currentRows, pastRows, registerNames, pastFailed);
+  }
   const alarm = urgent || (groups.length || items.some(item => item.e || item.state === 'nameuncertain') || splitAnswer(items).boxes.length ? '' : nearUrgent(query));
   if (alarmAlone(alarm)) { alarmOnly(alarm); return; }
   if (!groups.length) groups = alarmGroups(words, alarm);
@@ -603,7 +625,7 @@ function drawAnswer() {
   const answered = !adding && (items.some(({state, e}) => state === 'shortage' && (!isVet(e) || fold(e.base || e.name) === fold(query.trim()))) || boxes.some(({item, exact}) => exact || bxFacts(item).on)), line = text => `<p class="pt-note">${esc(text)}</p>`;
   const top = waiting ? (answered ? '' : line(copy[language].ptLoading)) : !words && (wordsFailed || wordsSlow || !wordsLoading) ? line(copy[language].wordsDown || copy[language].ptWordsDown) : '';
   // An older i18n.js that a browser kept does not have the text.
-  const why = whyNot() + (asked && asked.pack && copy[language].ptAnyPack ? line(copy[language].ptAnyPack(asked.pack)) : '');
+  const why = whyNot() + (asked && asked.pack && copy[language].ptAnyPack ? line(copy[language].ptAnyPack(asked.pack)) : asked && asked.both && copy[language].ptPackOrStrength ? line(copy[language].ptPackOrStrength(asked.both)) : '');
   if (boxes.length) {
     const t = copy[language], limit = Math.ceil(shown / SHOWN) * SHOWN_BOXES, saved = new Set(bxRead().items.map(bxKey)), typed = fold(text.trim());
     if (answeredFor !== query) { answeredFor = query; bxOpen = boxes.length === 1 ? bxKey(boxes[0].item) : ''; }

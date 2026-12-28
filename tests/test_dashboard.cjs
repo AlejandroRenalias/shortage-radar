@@ -235,6 +235,14 @@ test('the list search takes a pack size and an everyday word for the form, and o
   assert.equal(hit('NovoRapid 10 x 3 ml', pens), false);
 });
 
+test('an everyday word stands for every form that it means, and for no other', () => {
+  const [env] = patientEnv(), said = (form, word) => vm.runInContext(`formSaid(fold(${JSON.stringify(form)}), ${JSON.stringify(word)})`, env);
+  for (const word of ['pills', 'pilleriä', 'tabs']) for (const [form, n] of [['resoribletti', 1], ['tabletti, kalvopäällysteinen', 1], ['emätinpuikko, tabletti', 0], ['inhalaatiojauhe, kapseli, kova', 0], ['geeli', 0]]) assert.equal(said(form, word), n, `${word}: ${form}`);
+  for (const [form, n] of [['inhalaatiosumute, suspensio', 1], ['inhalaationeste, liuos', 2], ['sumutinliuos', 0]]) assert.equal(said(form, 'inhaler'), n, form);
+  for (const [form, n] of [['injektioneste, liuos, esitäytetty kynä', 1], ['injektioneste, liuos, esitäytetty injektori', 1], ['injektioneste, liuos, sylinteriampulli', 2], ['injektioneste, liuos', 0]]) assert.equal(said(form, 'kynä'), n, form);
+  assert.equal(said('depotlaastari', 'slow release'), 0);
+});
+
 test('a pack size is told from a strength', () => {
   const [env] = patientEnv(), pack = q => { const p = vm.runInContext(`typedPack(${JSON.stringify(q)})`, env); return p && [p.text, p.said, p.volume]; };
   assert.deepEqual(pack('Ketipinor 200 mg 100 tablettia'), ['Ketipinor 200 mg tablettia', '100 tablettia', '']);

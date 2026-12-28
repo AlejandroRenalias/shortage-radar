@@ -123,17 +123,17 @@ function textHas(text, term) {
 // word. Finnish forms are compounds, so the beginning alone is not enough: "oraalisuspensio" is not "oraaliliuos". A word shorter than five letters says too little.
 const formStem = word => { const letters = fold(word).replace(/[,.;]+$/, ''); return letters.slice(0, Math.max(6, letters.length - 4)); };
 const formHas = (form, word) => /^\p{L}[\p{L}/-]{4,}$/u.test(fold(word).replace(/[,.;]+$/, '')) && fold(form).includes(formStem(word));
-// Everyday words for a form, without accents: [the typed word, the Finnish form that it stands for, a form that is shown after it]. A cartridge goes into a pen that is used again, so "kynä" shows both, and
-// the visitor compares with the box.
+// Everyday words for a form, without accents: [the typed word, the Finnish form that it stands for, a form that is shown after it]. A cartridge often goes into a pen that is used again, so "kynä" shows both,
+// and the visitor compares with the box. A pill is swallowed: capsules for inhalation and vaginal tablets are not meant.
 const FORM_WORDS = [
-  [/^(?:kyn(?:a|at|aa|an|alla|ia)|pens?)$/, /esitaytetty kyna/, /sylinteriampulli/],
+  [/^(?:kyn(?:a|at|aa|an|alla|ia)|pens?)$/, /esitaytetty (?:kyna|injektori)/, /sylinteriampulli/],
   [/^(?:(?:slow|sustained|extended|prolonged|controlled)[ -]release|long[ -]acting|xr|sr|retard|pitkavaikuttei\p{L}+|hitaasti vapautu\p{L}+)$/u, /depot(?!laa)|saadellysti vapauttava/],
-  [/^(?:pills?|pilleri(?:t|a|n|ita)?)$/, /tablet|kapsel/],
-  [/^(?:tab|tabs|tabl|tabu|tabut|tabuja)$/, /tablet/],
+  [/^(?:pills?|piller\p{L}+)$/u, /^(?!.*(?:inhalaatio|ematin)).*(?:tablet|bletti|kapsel)/],
+  [/^(?:tab|tabs|tabl|tabu|tabut|tabuja)$/, /^(?!.*ematin).*(?:tablet|bletti)/],
   [/^(?:caps?|kaps)$/, /kapsel/],
   [/^(?:patches)$/, /laastari/],
   [/^(?:tippa|tippoja)$/, /tipat/],
-  [/^(?:inhalers?|puffers?|(?:astma|hengitys)?pii(?:ppu|ppua|pun|put))$/, /inhalaatio(?:jauhe|sumute)/],
+  [/^(?:inhalers?|puffers?|(?:astma|hengitys)?pii(?:ppu|ppua|pun|put))$/, /inhalaatio(?:jauhe|sumute)/, /inhalaationeste/],
   [/^suihk(?:e|etta|een|eet)$/, /sumute/],
   [/^(?:rasva|rasvaa|rasvat|salva|salvaa)$/, /voide(?!sukka)/],
   [/^(?:suppo|suppoja|supot)$/, /perapuikko/],
@@ -146,9 +146,10 @@ const formTokens = text => text.replace(FORM_PHRASE, phrase => phrase.replace(/ 
 const isFormWord = word => FORM_WORDS.some(([said]) => said.test(fold(word).replace(/[.,;]+$/, '')));
 // 1 when the everyday word stands for the form (its Finnish text, by `fold`), 2 when the form is shown after it, else 0.
 const formSaid = (form, word) => { const row = FORM_WORDS.find(([said]) => said.test(fold(word).replace(/[.,;]+$/, ''))); return !row ? 0 : row[1].test(form) ? 1 : row[2] && row[2].test(form) ? 2 : 0; };
-// The pack size in a typed text ("Ketipinor 200 mg 100 tablettia"): {text without it, said, key: as packKey writes it, word: that of the form, volume: 'ml', 'g' or ''}, or null. A word that also names the form stays in
-// the text. A number alone is a pack size only at the end, after a strength with its unit. "50 mg / 2 ml" and "10 mg + 2 ml" are strengths.
-const PACK_COUNT = /(?<![\p{L}\d.,/+])(?<![/+]\s*)((?:\d+\s*[x×]\s*)*\d{1,4})\s*(?:(kpl|kappaletta|pcs?|pieces?|annosta|annos|doses?|suihketta|sprays?)|((?:depot|entero|puru|pore)?tabl\p{L}*|tabs?|pills?|pillerei?t?ä?|(?:depot|entero)?kaps\p{L}*|caps\p{L}*|(?:depot)?laastari\p{L}*|patch(?:es)?|annospuss\p{L}*|sachets?|peräpuikkoa?|suppositor\p{L}*|(?:lääke)?purukum\p{L}*|purkka\p{L}*|gums?))(?![\p{L}\d/])\.?/iu;
+// The pack size in a typed text ("Ketipinor 200 mg 100 tablettia"): {text without it, said, key: as packKey writes it, word: that of the form, volume: 'ml', 'g' or '', sure}, or null. A word that also names the form stays in
+// the text. A number alone is a pack size only at the end, after a strength with its unit. "50 mg / 2 ml" and "10 mg + 2 ml" are strengths. `sure`: "100 tablettia" is
+// always a number of tablets, "400 tabletti" is a strength (false), and "100 tablets" can be either (null).
+const PACK_COUNT = /(?<![\p{L}\d.,/+])(?<![/+]\s*)((?:\d+\s*[x×]\s*)*\d{1,4})\s*(?:(kpl|kappaletta|pcs?|pieces?|annosta|annos|doses?|suihketta|sprays?)|((?:depot|entero|puru|pore)?tabl\p{L}*|tabs?|pills?|piller\p{L}+|pens?|kyn(?:ä|ää|iä)|(?:depot|entero)?kaps\p{L}*|caps\p{L}*|(?:depot)?laastari\p{L}*|patch(?:es)?|annospuss\p{L}*|sachets?|peräpuikkoa?|suppositor\p{L}*|(?:lääke)?purukum\p{L}*|purkka\p{L}*|gums?))(?![\p{L}\d/])\.?/iu;
 const PACK_VOLUME = /(?<![\p{L}\d.,/+])(?<![/+]\s*)((?:\d+\s*[x×]\s*)*\d+(?:[.,]\d+)?\s*(?:ml|l|gr?))(?![\p{L}\d])(?!\s*\/)/giu;
 const PACK_ALONE = /(?<=(?:\d\s*(?:mg|g|mikrog|mcg|µg|ml|iu|ky|u|mmol)|\/\s*(?:ml|g|h|dose|annos)|%)\s+)((?:\d+\s*[x×]\s*)*\d{1,4})$/iu;
 const packKey = text => fold(text).replace(/\s+/g, '').replace(/×/g, 'x').replace(/,/g, '.').replace(/(?<=\d)\p{L}+$/u, unit => /^(?:ml|l|gr?)$/.test(unit) ? unit.replace('gr', 'g') : '');
@@ -157,7 +158,8 @@ function typedPack(query) {
   if (packTyped[0] === query) return packTyped[1];
   const text = String(query).trim(), count = text.match(PACK_COUNT), volumes = [...text.matchAll(PACK_VOLUME)], volume = count ? null : volumes.at(-1), alone = count || volume ? null : text.match(PACK_ALONE), m = count || volume || alone;
   const rest = m ? `${text.slice(0, m.index)} ${(count && count[3]) || ''} ${text.slice(m.index + m[0].length)}`.replace(/\s+/g, ' ').replace(/ ?[,;](?=\s|$)/g, '').trim() : '';
-  packTyped = [query, /\p{L}/u.test(rest) ? {text: rest, said: m[0].trim(), key: packKey(count ? m[1] : m[0]), word: (count && count[3]) || '', volume: volume ? (/l$/i.test(volume[1]) ? 'ml' : 'g') : ''} : null];
+  packTyped = [query, /\p{L}/u.test(rest) ? {text: rest, said: m[0].trim(), key: packKey(count ? m[1] : m[0]), word: (count && count[3]) || '', volume: volume ? (/l$/i.test(volume[1]) ? 'ml' : 'g') : '',
+    sure: !count || !count[3] || /[aä]$/i.test(count[3].replace(/^(?:kynä|purkka)$/i, '')) || (/(?:tabletti|tabletit|kapselit?|laastarit?|pillerit?)$/i.test(count[3]) ? false : null)} : null];
   return packTyped[1];
 }
 // The package number of a text that is only that, as it is on a box or on a page ("371305", "37 13 05", "VNR 371305"), or ''.
