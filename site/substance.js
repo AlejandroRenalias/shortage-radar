@@ -69,7 +69,7 @@ function sbDate(p) {
 // `twin`: another package of the strength has the same name and pack size, or the form or the pack size is not known, so the row and its button also say the number that is on the box. `form` and `strength` are those of the section: the
 // button says the form, and its label adds the rest.
 function sbPack(p, days, gone = false, twin = false, form = ['', ''], strength = '') {
-  const t = copy[language], what = followRest({name: p.name, strength, pack_label: {en: p.label[0], fi: p.label[1]}}, twin ? p.vnr : ''), label = p.label[language === 'fi' ? 1 : 0], name = esc(p.name), number = twin ? t.mdVnr(p.vnr) : '';
+  const t = copy[language], pack_label = {en: p.label[0], fi: p.label[1]}, what = followRest({name: p.name, strength, pack_label}, twin ? p.vnr : ''), label = packText({pack_label}), name = esc(p.name), number = twin ? t.mdVnr(p.vnr) : '';
   return `<li class="sp-pack"><div class="sp-what">${p.page ? `<a href="medicine.html?vnr=${p.vnr}">${name}</a>` : `<b>${name}</b>`}${label ? ` <small>${esc(label)}</small>` : ''}${number ? `<small class="sp-vnr">${esc(number)}</small>` : ''}${!gone && p.leaves ? `<small class="sp-leaves">${esc((p.left ? t.sbLeft : t.sbLeaves)(sbShort(p.leaves)))}</small>` : ''}</div>`
     + (gone ? `<div class="sp-when">${esc(sbShort(p.leaves))}</div></li>` : `<button type="button" class="sp-follow" aria-pressed="false" data-vnrs="${[p.vnr, ...(p.old || [])].join(' ')}" data-name="${esc(what)}"><span>${esc(t.sbFollow)}</span><small${formLang(form) ? ' lang="fi"' : ''}>${esc(formBroken(form))}</small></button><p class="sp-date">${sbDate(p)}</p>${sbLine(p, days)}<p class="sp-say" role="status"></p></li>`);
 }
