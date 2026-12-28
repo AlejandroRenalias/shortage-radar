@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import build
 import substances
-from form_names import ENGLISH, english_form
+from form_names import ENGLISH, FIMEA, english_form
 from pages import PAGES, render_pages
 from slices import package_shards
 from substances import brand, build_pages, differences, follow_forms, follow_rows, publish_pages, search_codes, shard_name, tell_apart
@@ -596,6 +596,29 @@ def test_only_forms_that_fimea_gives_one_english_name_share_one_here():
     pairs = {name: forms for name, forms in shared.items() if len(forms) > 1}
     assert pairs and {name: forms for name, forms in pairs.items() if len({fimea[f] for f in forms}) > 1} == {}
     assert english_form('Rakeet entero-oraalisuspensiota varten, annospussi') != english_form('enterorakeet oraalisuspensiota varten, annospussi')
+
+
+def test_an_older_name_of_a_form_has_the_english_name_of_fimea():
+    with (ROOT / 'data/critical/forms.csv').open(encoding='utf-8') as file:
+        rows = list(csv.DictReader(file))
+    same = lambda text: ' '.join(text.split()).casefold()
+    fimea = {}
+    for row in rows:
+        fimea.setdefault(same(row['name_fi']), set()).add(same(row['name_en']))
+    # The list has "tipat" twice. The register gives it the number 175, "drops", and does not say that the drops are for the mouth.
+    assert fimea['tipat'] == {'drops', 'oral drops'} and [same(row['name_en']) for row in rows if row['id'] == '175'] == ['drops']
+    fimea['tipat'] = {'drops'}
+    assert len(FIMEA) == 35 and {form: english for form, english in FIMEA.items() if fimea.get(form) != {same(english)}} == {}
+    assert english_form('Mikstuura') == 'Oral liquid' and english_form('tipat') == 'Drops'
+    assert english_form('uusi muoto') == '', 'a form that is in neither list keeps its Finnish text'
+
+
+@pytest.mark.skipif(not BUILT, reason='the site is not built')
+def test_a_form_without_an_english_name_is_not_in_the_list_of_fimea():
+    with (ROOT / 'data/critical/forms.csv').open(encoding='utf-8') as file:
+        fimea = {' '.join(row['name_fi'].split()).casefold() for row in csv.DictReader(file)}
+    rows = [row for path in sorted((ROOT / 'site/p').glob('*.json')) for row in json.loads(path.read_text(encoding='utf-8'))['forms'].values()]
+    assert rows and {row[0] for row in rows if row[0] and not row[1] and ' '.join(row[0].split()).casefold() in fimea} == set()
 
 
 def test_a_package_that_only_a_notice_has_gets_its_form_from_the_notice():
