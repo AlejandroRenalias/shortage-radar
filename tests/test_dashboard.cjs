@@ -959,6 +959,9 @@ test('strength is not repeated, never breaks between number and unit, and transl
     setLanguage(context, lang);
     assert.deepEqual(plain(context.formAndPack(octreotide)).filter(Boolean).map(nb), [context.formText(octreotide.form), '10 mg + 2 ml']);
     assert.equal(context.nameWithStrength(octreotide), 'Octreotide ratiopharm');
+    // The English pack label has the unit translated, and that of an earlier build has not.
+    for (const en of ['10 microg + 0.5 ml', '10 mikrog + 0.5 ml']) assert.equal(context.nameWithStrength({name:'Act-Hib', strength:'10 mikrog', pack_label:{en, fi:'10 mikrog + 0,5 ml'}}), 'Act-Hib');
+    assert.equal(nb(context.nameWithStrength({name:'Mircera', strength:'75 mikrog / 0.3 ml', pack_label:{en:'75 microg', fi:'75 mikrog'}})), lang === 'en' ? 'Mircera 75 microg / 0.3 ml' : 'Mircera 75 mikrog / 0,3 ml');
   }
   setLanguage(context, 'en');
   for (const [raw, en] of [['20 mikrog / 24 tuntia', '20 microg / 24 hours'], ['5 mikrog/tunti', '5 microg/hour'], ['24 h', '24 hours'], ['200 Speywood-yksikköä/ml', '200 Speywood-units/ml'], ['3 mg / vuorokausi', '3 mg / day'],

@@ -19,7 +19,7 @@ UNIT_NOUNS = {
     'suihketta': ('spray', 'sprays', 'suihke', 'suihketta'),
 }
 # Words the register uses inside its own pack text, written for English readers.
-ENGLISH_WORDS = {'annosta': 'doses', 'annos': 'dose', 'suihketta': 'sprays', 'kpl': 'pcs'}
+ENGLISH_WORDS = {'annosta': 'doses', 'annos': 'dose', 'suihketta': 'sprays', 'painallusta': 'actuations', 'kpl': 'pcs'}
 PLAIN_COUNT = re.compile(r'\d+')
 # Sums and multiples such as "11 + 42" or "3 x 28" get a noun only when the form is countable.
 COMPOUND_COUNT = re.compile(r'\d+(?: *[+x] *\d+)+')
@@ -27,7 +27,8 @@ LETTERS = re.compile('[A-Za-zÅÄÖåäö]')
 
 
 def _number(text, lang):
-    return text.replace('.', ',') if lang == 'fi' else text
+    # Only between digits: "25 milj. IU" keeps its full stop.
+    return re.sub(r'(?<=\d)\.(?=\d)', ',', text) if lang == 'fi' else text
 
 
 def pack_label(text, unit='', form=''):
@@ -38,8 +39,9 @@ def pack_label(text, unit='', form=''):
     noun = next((n for n in COUNT_NOUNS if n[0] in form), None)
     compound = COMPOUND_COUNT.fullmatch(text)
     if LETTERS.search(text) and not compound:
-        # The register already gives a unit, so keep its wording.
+        # The register already gives a unit, so keep its wording, with the unit in English as in a strength. "Ja" stands between Finnish words that are not translated.
         english = re.sub(r'[^\W\d_]+', lambda m: ENGLISH_WORDS.get(m.group(0), m.group(0)), text)
+        english = STRENGTH_WORD.sub(lambda m: m.group(0) if m.group(0).lower() == 'ja' else _english(m), english)
         return {'en': english, 'fi': _number(text, 'fi')}
     if not (PLAIN_COUNT.fullmatch(text) or (compound and noun and unit in ('', 'kpl'))):
         return {'en': text, 'fi': _number(text, 'fi')}
@@ -64,13 +66,17 @@ STRENGTH_WORDS = {'tuntia': 'hours', 'tunti': 'hour', 'annosta': 'dose', 'annos'
 STRENGTH_WORD = re.compile(r'(?<![^\W\d_])(?:milj\.\s*|(?:' + '|'.join(sorted(STRENGTH_WORDS, key=len, reverse=True)) + r')(?![^\W\d_]))', re.IGNORECASE)
 
 
+def _english(match):
+    return STRENGTH_WORDS.get(match.group(0).lower(), 'million ')
+
+
 def strength_label(strength, lang):
     """A strength as written for a language: Finnish keeps the register wording with a decimal comma ("2,5 mg"); English translates the Finnish words."""
     text = ' '.join((strength or '').split())
     if lang == 'fi':
         return re.sub(r'(?<=\d)\.(?=\d)', ',', text)
     text = re.sub(r'(?<=\d )h(?![^\W\d_])', 'hours', text)
-    return STRENGTH_WORD.sub(lambda m: STRENGTH_WORDS[m.group(0).lower()] if m.group(0).lower() in STRENGTH_WORDS else 'million ', text)
+    return STRENGTH_WORD.sub(_english, text)
 
 
 def name_with_strength(name, strength, lang, pack=''):
@@ -79,7 +85,7 @@ def name_with_strength(name, strength, lang, pack=''):
     pack, own = (pack or '').lower(), label.lower()
     # A name that holds the strength with a decimal point ("4.25 %") already has it as the label's decimal comma ("4,25 %").
     point = lambda text: re.sub(r'(?<=\d),(?=\d)', '.', text)
-    # The names and the pack texts keep the register's words, so in English the strength is looked for in both.
+    # The names keep the register's words, so in English the strength is looked for in both.
     held = [own] if lang == 'fi' else [own, ' '.join((strength or '').split()).lower()]
     if not label or any(pack.startswith(s) and not re.match(r'[^\W_]|[.,]', pack[len(s):len(s) + 1]) or point(s) in point((name or '').lower()) for s in held):
         return name or ''

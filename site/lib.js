@@ -60,7 +60,7 @@ function strengthText(e) {
   return text.replace(/(\d) (?=[\p{L}%µ])/gu,'$1\u00a0');
 }
 const plainText = s => String(s || '').replace(/\u00a0/g,' ').toLocaleLowerCase();
-// A strength as shown and, in English, also in the register's words, because the pack texts and the names keep those.
+// A strength as shown and, in English, also in the register's words, because the names keep those, and so does the pack text of an earlier build.
 const strengthsHeld = (e, strength) => [strength, ...(language === 'fi' ? [] : [String(e.strength).replace(/\s+/g, ' ').trim()])].map(plainText);
 // The strength to show next to a name or pack: nothing when the pack label already starts with it ("10 mg + 2 ml").
 function strengthShown(e) {

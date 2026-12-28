@@ -28,6 +28,13 @@ from packs import STRENGTH_WORDS, name_with_strength, pack_label, strength_label
     ('4 x 7', 'kpl', 'depotlaastari', '4 x 7 patches', '4 x 7 laastaria'),
     ('3 x 28', 'kpl', 'injektioneste', '3 x 28', '3 x 28'),
     ('', 'kpl', 'tabletti', '', ''),
+    ('75 mikrog', '', 'injektioneste', '75 microg', '75 mikrog'),
+    ('10 mikrog + 0.5 ml', '', 'injektiokuiva-aine', '10 microg + 0.5 ml', '10 mikrog + 0,5 ml'),
+    ('90 mikrol', '', 'injektioneste', '90 microl', '90 mikrol'),
+    ('12 x 25 milj. IU', '', 'injektioneste', '12 x 25 million IU', '12 x 25 milj. IU'),
+    ('4 x 120 yksikköä', '', 'injektioneste', '4 x 120 units', '4 x 120 yksikköä'),
+    ('120 painallusta', '', 'nenäsumute', '120 actuations', '120 painallusta'),
+    ('5 x 1 annos (5 pulloa ja 5 neulaa)', '', 'injektioneste', '5 x 1 dose (5 pulloa ja 5 neulaa)', '5 x 1 annos (5 pulloa ja 5 neulaa)'),
 ])
 def test_pack_label_common_cases(text, unit, form, en, fi):
     assert pack_label(text, unit, form) == {'en': en, 'fi': fi}
@@ -95,6 +102,9 @@ def test_strength_is_not_repeated_when_the_pack_label_starts_with_it():
     assert name_with_strength('Octreotide ratiopharm', '10 mg', 'en', '100 mg') == 'Octreotide ratiopharm 10 mg'
     assert name_with_strength('Octreotide ratiopharm', '22.5 mg', 'fi', '22,5 mg + 2 ml') == 'Octreotide ratiopharm'
     assert name_with_strength('Apixaban Sandoz', '5 mg', 'en', '60 tablets') == 'Apixaban Sandoz 5 mg'
+    # In English the pack label has the unit translated, and that of an earlier build has not.
+    assert [name_with_strength('Act-Hib', '10 mikrog', 'en', pack) for pack in ('10 microg + 0.5 ml', '10 mikrog + 0.5 ml')] == ['Act-Hib'] * 2
+    assert name_with_strength('Mircera', '75 mikrog / 0.3 ml', 'en', pack_label('75 mikrog')['en']) == 'Mircera 75 microg / 0.3 ml'
 
 
 def test_a_strength_that_is_in_the_name_is_not_added_in_english_words():
