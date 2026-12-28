@@ -388,32 +388,92 @@ function splitAnswer(items, text = query, fits = null) {
     : !leftMarket(e) && !e.animal && !isVet(e) && boxes.some(({item}) => item.name ? nameStarts(e.base || e.name, item.name) : item.atc === e.atc);
   return {boxes, rest: items.filter(item => item.e && !has(item))};
 }
+// The words of a form in a text: [which of the words are of the form], the most telling first. The whole name of a form counts first, as the pages write it, and else the words that a form has. A word can be
+// of the name of the medicine and of a form too ("Apogo Pen", a pen), so what is left has to be a name. A short word ("kova", "in") counts only beside a longer one of the same form, or as the whole name of
+// one ("Gel"). An everyday word ("kynä", "slow release") is read like a word of the form that it stands for (formSaid in lib.js).
+const formWords = text => fold(text).split(/\s+/).map(x => x.replace(/[,;]+$/, '')).filter(Boolean);
+const inForm = ([fi, en], word) => { const all = fold(`${fi} ${en}`); return formHas(all, word) || formSaid(fold(fi), word) > 0 || all.split(/[^\p{L}]+/u).includes(word); };
+function formSplits(tokens, known) {
+  const groups = new Map(), add = (is, rank) => { const old = groups.get(is.join()); if (!old || old.rank < rank) groups.set(is.join(), {is, rank}); };
+  for (const form of new Map(known.map(form => [form.join(' '), form])).values()) {
+    const all = fold(form.join(' ')), fi = fold(form[0]);
+    for (const name of form.map(formWords).filter(x => x.length)) for (let at = 0; at + name.length <= tokens.length; at++) if (name.every((word, i) => word === tokens[at + i])) add(tokens.map((_, i) => i >= at && i < at + name.length), 100 + name.length);
+    if (tokens.some(word => formHas(all, word) || formSaid(fi, word))) { const is = tokens.map(word => inForm(form, word)); add(is, is.filter(Boolean).length); }
+  }
+  return [...groups.values()].sort((x, y) => y.rank - x.rank).map(x => x.is);
+}
+const boxForms = () => bxState === 'ready' ? bxDoc.forms : [];
+const formOfNotice = () => { const english = new Map(boxForms().map(([fi, en]) => [fold(fi), en])); return e => [e.form || '', english.get(fold(e.form)) || formText(e.form)]; };
+const knownForms = ofNotice => [...boxForms(), ...[...currentRows, ...pastRows].filter(e => e.form).map(ofNotice)];
 // The answer to a text that says the form too ("Ketipinor 200 mg depottabletti"): {text without the form, items, boxes, rest}, from the same search without those words and only of the packages with that
 // form. No name or strength has such a word, so this is asked only when the whole text finds nothing. Null when the text has no word of a form, or nothing with that form is found: then the page goes
-// on as for every text. A name of the register that has no box has no form to compare. A short word ("kova", "in") counts only beside a longer one of the same form, or as the whole name of one ("Gel").
-function formAnswer(words) {
-  const forms = bxState === 'ready' ? bxDoc.forms : [], english = new Map(forms.map(([fi, en]) => [fold(fi), en])), ofNotice = e => [e.form || '', english.get(fold(e.form)) || formText(e.form)];
-  const list = text => fold(text).split(/\s+/).map(x => x.replace(/[,;]+$/, '')).filter(Boolean), typed = query.split(/\s+/).map(x => x.replace(/[,;]+$/, '')).filter(Boolean), tokens = typed.map(fold);
-  const known = new Map([...forms, ...[...currentRows, ...pastRows].filter(e => e.form).map(ofNotice)].map(form => [form.join(' '), form]));
-  const inForm = (form, word) => formHas(form, word) || form.split(/[^\p{L}]+/u).includes(word), groups = new Map(), add = (is, rank) => { const old = groups.get(is.join()); if (!old || old.rank < rank) groups.set(is.join(), {is, rank}); };
-  for (const [all, form] of known) {
-    // The whole name of a form, as the pages write it, and else the words that the form has. A word can be of the name of the medicine and of a form too ("Apogo Pen", a pen), so what is left has to be a name.
-    for (const name of form.map(list).filter(x => x.length)) for (let at = 0; at + name.length <= tokens.length; at++) if (name.every((word, i) => word === tokens[at + i])) add(tokens.map((_, i) => i >= at && i < at + name.length), 100 + name.length);
-    if (tokens.some(word => formHas(all, word))) { const is = tokens.map(word => inForm(fold(all), word)); add(is, is.filter(Boolean).length); }
-  }
+// on as for every text. A name of the register that has no box has no form to compare. `may`: which forms the rest of the typed text allows.
+function formAnswer(words, whole = query, may = () => true) {
+  const forms = boxForms(), ofNotice = formOfNotice(), typed = formTokens(whole).map(word => word.replace(/[,;]+$/, '')).filter(Boolean), tokens = typed.map(fold);
   // Every spelling that the register has for a form (formKey): a page has one of them.
   const spelled = form => [form, ...forms.filter(x => formKey(x) === formKey(form))];
-  for (const {is} of [...groups.values()].sort((x, y) => y.rank - x.rank)) {
-    const asked = tokens.filter((_, i) => is[i]), text = typed.filter((_, i) => !is[i]).join(' '), fits = form => spelled(form).some(x => asked.every(word => word === '+' || inForm(fold(x.join(' ')), word)));
+  for (const is of formSplits(tokens, knownForms(ofNotice))) {
+    const asked = tokens.filter((_, i) => is[i]), text = typed.filter((_, i) => !is[i]).join(' '), fits = form => may(form) && spelled(form).some(x => asked.every(word => word === '+' || inForm(x, word)));
     if (!text || wordGroups(text, words).length) continue;
     const items = answerFor(text, currentRows, pastRows, registerNames, pastFailed, false).filter(({state, e}) => state === 'nameuncertain' || (['shortage', 'notlisted'].includes(state) && fits(ofNotice(e))));
     const {boxes, rest} = splitAnswer(items, text, fits);
-    // The form with just the typed name comes first, then those that begin with the typed words. "Tabletti" is only a part of "depottabletti": such a box is shown last, and is not added without a choice (`part`).
+    // The form with just the typed name comes first, then those that begin with the typed words. "Tabletti" is only a part of "depottabletti", and an everyday word can mean several forms: such a box is shown
+    // last, and is not added without a choice (`part`).
     const begins = name => asked.some(word => name[0].startsWith(formStem(word))) && asked.every(word => word === '+' || name.some(x => x.startsWith(formStem(word))));
-    const near = ({item}) => Math.min(...spelled(item.form || bxForms(bxRowsOf(item))[0]).flat().map(list).filter(name => name.length).map(name => name.join(' ') === asked.join(' ') ? 0 : begins(name) ? 1 : 2));
-    if (items.length || boxes.length) return {text, items, rest, boxes: boxes.map(x => ({...x, near: near(x)})).sort((x, y) => x.near - y.near).map(({near, ...x}) => ({...x, part: near === 2 && Boolean(x.item.form)}))};
+    const near = ({item}) => Math.min(...spelled(item.form || bxForms(bxRowsOf(item))[0]).flatMap(form => form.map(formWords).filter(name => name.length).map(name => name.join(' ') === asked.join(' ') ? 0 : begins(name) ? 1 : asked.some(word => formSaid(fold(form[0]), word) === 2) ? 3 : 2)));
+    if (items.length || boxes.length) return {text, items, rest, boxes: boxes.map(x => ({...x, near: near(x)})).sort((x, y) => x.near - y.near).map(({near, ...x}) => ({...x, part: near > 1 && Boolean(x.item.form)}))};
   }
   return null;
+}
+// The answer to a text that the whole of it does not find: with the words of a form, with a pack size, or with both. boxes.json has no pack sizes, so all of them are shown and the page says so (`pack`).
+// What is sold in ml is not a tablet, and "5 g" is a pack of a cream or a gel, but else more likely a mistyped strength ("Panadol 5 g").
+const soldIn = (volume, form) => !volume || (volume === 'g' ? /voide(?!sukka)|geeli|pasta|puuteri|vaahto/.test(fold(form[0])) : !/tablet|kapsel|laastari|resoribletti|puikko/.test(fold(form[0])));
+// "Ketipinor 100 pills" can be 100 mg or a pack of 100: the strength is shown first, and then all, and nothing is added without a choice (`both`).
+function otherAnswer(words) {
+  const pack = typedPack(query), direct = pack && pack.sure ? null : formAnswer(words);
+  if (!pack || (direct && pack.sure === false)) return direct;
+  const packed = packAnswer(words, pack);
+  if (!direct || !packed) return packed || direct || (pack.sure ? formAnswer(words) : null);
+  const same = new Set(direct.boxes.map(({item}) => bxKey(item))), seen = new Set(direct.items.map(({e}) => e)), more = packed.boxes.filter(({item}) => !same.has(bxKey(item)));
+  if (!more.length && packed.items.every(({e}) => seen.has(e))) return direct;
+  return {...packed, items: [...direct.items, ...packed.items.filter(({e}) => !seen.has(e))], boxes: [...direct.boxes, ...more].map(x => ({...x, part: true})), pack: '', both: pack.said};
+}
+function packAnswer(words, pack) {
+  const may = form => soldIn(pack.volume, form), ofNotice = formOfNotice();
+  const items = wordGroups(pack.text, words).length ? [] : answerFor(pack.text, currentRows, pastRows, registerNames, pastFailed, false).filter(({state, e}) => state === 'nameuncertain' || (e && (e.form ? may(ofNotice(e)) : pack.volume !== 'g')));
+  const {boxes, rest} = splitAnswer(items, pack.text, pack.volume ? may : null), answer = items.length || boxes.length ? {text: pack.text, items, rest, boxes} : formAnswer(words, pack.text, may);
+  // A name that is not on the market has no packages to show.
+  return answer && {...answer, pack: answer.boxes.length || answer.items.some(({state}) => state === 'shortage') ? pack.said : ''};
+}
+// Whether the text ends in, or has, an everyday word for a form that no found name has as a word: "NovoRapid pen" also begins "NovoRapid Penfill", which is a cartridge.
+function sayingForm(items) {
+  const said = formTokens(query).filter(isFormWord).map(word => fold(word).replace(/[.,;]+$/, '')), names = [...splitAnswer(items).boxes.map(({item}) => item.name), ...items.filter(item => item.e).map(({e}) => e.base || e.name)];
+  return said.length > 0 && !names.some(name => { const own = fold(name).split(/[^\p{L}\p{N}]+/u); return said.some(word => own.includes(word)); });
+}
+// Near names for a mistyped name with a form or a pack size after it ("Ketipinr 200 mg depottabletti"): the name is looked for without them, and the form is kept in the label when the medicine has it. Null when the
+// near names of the whole text are the answer: the rest is not a name with one typing mistake ("abortion pill" is not Amorion), or it can be a mistyped word of an emergency.
+function nearWithForm(words) {
+  if (query.split(/\s+/).length > MOST_WORDS + 4) return null;
+  const pack = typedPack(query), typed = formTokens(pack ? pack.text : query).map(word => word.replace(/[,;]+$/, '')).filter(Boolean), splits = formSplits(typed.map(fold), knownForms(formOfNotice())), is = splits[0] || typed.map(() => false);
+  const text = typed.filter((_, i) => !is[i]).join(' '), form = typed.filter((_, i) => is[i]).join(' ');
+  if ((!pack && !form) || !/\p{L}{3}/u.test(text) || wordGroups(text, words).length || wordAlone(text, words) || nearUrgent(text)) return null;
+  const [first] = answerFor(text, currentRows, pastRows, registerNames, pastFailed);
+  // The name is right, but the medicine is not sold in that form: its names, and not "Slow-K" for "slow release".
+  if (first.e) {
+    const [whole] = answerFor(query, currentRows, pastRows, registerNames, pastFailed);
+    return (whole.labels || []).filter(label => !typed.some((word, i) => is[i] && word.includes(' ') && startsWord(fold(label), fold(word).split(' ')[0])));
+  }
+  if (first.state !== 'suggest') return null;
+  const parts = formWords(text).filter(word => /^\p{L}{3}/u.test(word)), off = (word, name) => name.startsWith(word) ? 0 : Math.min(editDistance(word, name, 1), editDistance(word, name.slice(0, word.length), 1));
+  const near = first.labels.filter(label => {
+    const names = fold(label).split(/[^\p{L}\p{N}]+/u), mistakes = parts.map((word, i) => Math.min(...(i ? names : names.slice(0, 1)).map(name => off(word, name))));
+    return mistakes.length > 0 && mistakes.every(n => n <= 1) && mistakes.some(Boolean);
+  });
+  if (!near.length) return null;
+  // A name also holds the longer names that begin with it, so those need no label of their own.
+  const shown = pack && pack.word ? [...typed.filter((word, i) => is[i] && word !== pack.word), pack.said].join(' ') : form;
+  const kept = form ? near.filter(x => !near.some(y => x !== y && nameStarts(x, y))).filter(label => formAnswer(words, `${label} ${form}`)).map(label => `${label} ${shown}`) : [];
+  return kept.length ? kept : near;
 }
 // What the Add button takes without a question: only what was typed. That is the substance with this name when no other page has it, the name just as typed, or the only box when its name begins with the
 // typed text and no medicine is called just that ("Epanutin" has left the market, and Pro-Epanutin is another one). Everything else is a choice. Of a package number, the name and strength of the package.
@@ -498,7 +558,8 @@ function drawAnswer() {
   }
   const words = wordDoc && sameBuild(currentBuild, wordDoc) ? wordDoc : null;
   let groups = wordGroups(query, words);
-  let items = answerFor(query, currentRows, pastRows, registerNames, pastFailed);
+  // The near names of the whole text are looked for last, because that takes the longest.
+  let items = answerFor(query, currentRows, pastRows, registerNames, pastFailed, false);
   if (items.length === 1 && items[0].state === 'vnrnotfound') {
     const vnr = typedNumber(query), pack = numberPacks.get(vnr);
     askNumber(vnr);
@@ -515,8 +576,13 @@ function drawAnswer() {
   // After WORDS_WAIT nothing waits for them any more, but for a text that can be a mistyped word of an emergency: it has its message when the words are read or have failed.
   const waiting = wordsLoading && !wordsFailed && !typedNumber(query) && !(wordsSlow && (urgent || !nearUrgent(query)));
   if (waiting && registerNames && !items.some(item => item.e)) { $('loading').hidden = false; fill(box, ''); $('pt-more-row').hidden = true; return; }
-  const asked = groups.length || items.some(item => item.e) || splitAnswer(items).boxes.length ? null : formAnswer(words), text = asked ? asked.text : query;
+  const found = items.some(item => item.e) || splitAnswer(items).boxes.length > 0;
+  const asked = groups.length || typedNumber(query) ? null : !found ? otherAnswer(words) : sayingForm(items) ? formAnswer(words) : null, text = asked ? asked.text : query;
   if (asked) items = asked.items;
+  else if (!groups.length && !found && urgent !== 'sugar' && !wordAlone(query, words) && items.length === 1 && items[0].state === (registerNames ? 'notfound' : 'unchecked')) {
+    const labels = registerNames ? nearWithForm(words) : null;
+    items = labels && labels.length ? [{state: 'suggest', labels}] : answerFor(query, currentRows, pastRows, registerNames, pastFailed);
+  }
   const alarm = urgent || (groups.length || items.some(item => item.e || item.state === 'nameuncertain') || splitAnswer(items).boxes.length ? '' : nearUrgent(query));
   if (alarmAlone(alarm)) { alarmOnly(alarm); return; }
   if (!groups.length) groups = alarmGroups(words, alarm);
@@ -558,7 +624,8 @@ function drawAnswer() {
   // An "Add" that waits for the words has the line too, and an animal medicine is an answer to its own name only.
   const answered = !adding && (items.some(({state, e}) => state === 'shortage' && (!isVet(e) || fold(e.base || e.name) === fold(query.trim()))) || boxes.some(({item, exact}) => exact || bxFacts(item).on)), line = text => `<p class="pt-note">${esc(text)}</p>`;
   const top = waiting ? (answered ? '' : line(copy[language].ptLoading)) : !words && (wordsFailed || wordsSlow || !wordsLoading) ? line(copy[language].wordsDown || copy[language].ptWordsDown) : '';
-  const why = whyNot();
+  // An older i18n.js that a browser kept does not have the text.
+  const why = whyNot() + (asked && asked.pack && copy[language].ptAnyPack ? line(copy[language].ptAnyPack(asked.pack)) : asked && asked.both && copy[language].ptPackOrStrength ? line(copy[language].ptPackOrStrength(asked.both)) : '');
   if (boxes.length) {
     const t = copy[language], limit = Math.ceil(shown / SHOWN) * SHOWN_BOXES, saved = new Set(bxRead().items.map(bxKey)), typed = fold(text.trim());
     if (answeredFor !== query) { answeredFor = query; bxOpen = boxes.length === 1 ? bxKey(boxes[0].item) : ''; }
