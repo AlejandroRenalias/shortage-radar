@@ -224,6 +224,27 @@ test('the list search takes the form of the package beside the name', () => {
   for (const q of ['ketiapiini kapseli', 'ketiapiini 50 mg tabletti', 'tabletti', 'tabletti kalvopäällysteinen', 'oksikodoni tabletti']) assert.equal(hit(q), false, q);
 });
 
+test('the list search takes a pack size and an everyday word for the form, and only of a package that has them', () => {
+  const [env] = patientEnv(), hit = (q, e) => vm.runInContext(`searchMatches(${JSON.stringify(e)}, ${JSON.stringify(q)})`, env);
+  const depot = {name: 'Ketipinor', strength: '200 mg', substances: 'Quetiapine', substance_fi: 'ketiapiini', form: 'depottabletti', form_names: ['depottabletti', 'Prolonged-release tablet'], pack_label: {en: '100 tablets', fi: '100 tablettia'}};
+  for (const q of ['Ketipinor 200 mg 100 tablettia', 'Ketipinor 200 mg, 100 tablettia', 'Ketipinor 200 mg, Prolonged-release tablet, 100 tablets', 'ketipinor 200 mg 100 tabl.', 'ketipinor 200 mg 100', 'ketipinor 200 mg 100 kpl', 'Ketipinor slow release', 'ketiapiini 200 mg pitkävaikutteinen']) assert.equal(hit(q, depot), true, q);
+  for (const q of ['Ketipinor 200 mg 10 tablettia', 'Ketipinor 200 mg 30', 'Ketipinor 200 mg 100 kapselia', 'Ketipinor 100 mg 100 tablettia', 'Ketipinor kynä', 'slow release', '100 tablettia']) assert.equal(hit(q, depot), false, q);
+  assert.equal(hit('ketipinor slow release', {...depot, form: 'tabletti', form_names: ['tabletti', 'Tablet']}), false);
+  const pens = {name: 'NovoRapid', strength: '100 U/ml', form: 'injektioneste, liuos, sylinteriampulli', form_names: ['injektioneste, liuos, sylinteriampulli', 'Solution for injection in cartridge'], pack_label: {en: '5 x 3 ml', fi: '5 x 3 ml'}};
+  for (const q of ['NovoRapid 5 x 3 ml', 'novorapid 5x3ml', 'NovoRapid kynä', 'NovoRapid pen']) assert.equal(hit(q, pens), true, q);
+  assert.equal(hit('NovoRapid 10 x 3 ml', pens), false);
+});
+
+test('a pack size is told from a strength', () => {
+  const [env] = patientEnv(), pack = q => { const p = vm.runInContext(`typedPack(${JSON.stringify(q)})`, env); return p && [p.text, p.said, p.volume]; };
+  assert.deepEqual(pack('Ketipinor 200 mg 100 tablettia'), ['Ketipinor 200 mg tablettia', '100 tablettia', '']);
+  assert.deepEqual(pack('Burana 400 mg, 30 kpl'), ['Burana 400 mg', '30 kpl', '']);
+  assert.deepEqual(pack('Burana 400 mg 30'), ['Burana 400 mg', '30', '']);
+  assert.deepEqual(pack('Klexane 10 x 0,4 ml'), ['Klexane', '10 x 0,4 ml', 'ml']);
+  assert.deepEqual(pack('Fucidin 15 g'), ['Fucidin', '15 g', 'g']);
+  for (const q of ['Burana 400 mg', 'Panadol 500', 'Panadol 24 mg/ml', 'Panacod 500 mg / 30 mg', 'Mircera 75 mikrog / 0,3 ml', 'Octreotide 10 mg + 2 ml', 'Avamys 27,5 mikrog/annos', 'B12', 'Creon 10 000', '371305']) assert.equal(pack(q), null, q);
+});
+
 test('a label that is in the register is never called absent: "Panadol 500 mg" has its card, a strength it lacks gets "Did you mean"', () => {
   const [env] = patientEnv();
   assert.equal(rshow(rans(env, 'Panadol 500 mg')), 'registered:Panadol 500 mg');

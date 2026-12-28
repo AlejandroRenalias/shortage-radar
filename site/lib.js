@@ -123,9 +123,52 @@ function textHas(text, term) {
 // word. Finnish forms are compounds, so the beginning alone is not enough: "oraalisuspensio" is not "oraaliliuos". A word shorter than five letters says too little.
 const formStem = word => { const letters = fold(word).replace(/[,.;]+$/, ''); return letters.slice(0, Math.max(6, letters.length - 4)); };
 const formHas = (form, word) => /^\p{L}[\p{L}/-]{4,}$/u.test(fold(word).replace(/[,.;]+$/, '')) && fold(form).includes(formStem(word));
+// Everyday words for a form, without accents: [the typed word, the Finnish form that it stands for, a form that is shown after it]. A cartridge goes into a pen that is used again, so "kynä" shows both, and
+// the visitor compares with the box.
+const FORM_WORDS = [
+  [/^(?:kyn(?:a|at|aa|an|alla|ia)|pens?)$/, /esitaytetty kyna/, /sylinteriampulli/],
+  [/^(?:(?:slow|sustained|extended|prolonged|controlled)[ -]release|long[ -]acting|xr|sr|retard|pitkavaikuttei\p{L}+|hitaasti vapautu\p{L}+)$/u, /depot(?!laa)|saadellysti vapauttava/],
+  [/^(?:pills?|pilleri(?:t|a|n|ita)?)$/, /tablet|kapsel/],
+  [/^(?:tab|tabs|tabl|tabu|tabut|tabuja)$/, /tablet/],
+  [/^(?:caps?|kaps)$/, /kapsel/],
+  [/^(?:patches)$/, /laastari/],
+  [/^(?:tippa|tippoja)$/, /tipat/],
+  [/^(?:inhalers?|puffers?|(?:astma|hengitys)?pii(?:ppu|ppua|pun|put))$/, /inhalaatio(?:jauhe|sumute)/],
+  [/^suihk(?:e|etta|een|eet)$/, /sumute/],
+  [/^(?:rasva|rasvaa|rasvat|salva|salvaa)$/, /voide(?!sukka)/],
+  [/^(?:suppo|suppoja|supot)$/, /perapuikko/],
+  [/^(?:gums?|purkka|purkkaa|purkat)$/, /purukumi/],
+  [/^(?:mikstuura|mikstuuraa)$/, /oraaliliuos|oraalisuspensio|siirappi/]
+];
+const FORM_PHRASE = /(?<!\S)(?:(?:slow|sustained|extended|prolonged|controlled) +release|long +acting|hitaasti +vapautu\p{L}+)(?=[,;]?(?:\s|$))/giu;
+// The words of a text, with "slow release" as one.
+const formTokens = text => text.replace(FORM_PHRASE, phrase => phrase.replace(/ +/g, '\u0001')).split(/\s+/).map(word => word.replace(/\u0001/g, ' ')).filter(Boolean);
+const isFormWord = word => FORM_WORDS.some(([said]) => said.test(fold(word).replace(/[.,;]+$/, '')));
+// 1 when the everyday word stands for the form (its Finnish text, by `fold`), 2 when the form is shown after it, else 0.
+const formSaid = (form, word) => { const row = FORM_WORDS.find(([said]) => said.test(fold(word).replace(/[.,;]+$/, ''))); return !row ? 0 : row[1].test(form) ? 1 : row[2] && row[2].test(form) ? 2 : 0; };
+// The pack size in a typed text ("Ketipinor 200 mg 100 tablettia"): {text without it, said, key: as packKey writes it, word: that of the form, volume: 'ml', 'g' or ''}, or null. A word that also names the form stays in
+// the text. A number alone is a pack size only at the end, after a strength with its unit. "50 mg / 2 ml" and "10 mg + 2 ml" are strengths.
+const PACK_COUNT = /(?<![\p{L}\d.,/+])(?<![/+]\s*)((?:\d+\s*[x×]\s*)*\d{1,4})\s*(?:(kpl|kappaletta|pcs?|pieces?|annosta|annos|doses?|suihketta|sprays?)|((?:depot|entero|puru|pore)?tabl\p{L}*|tabs?|pills?|pillerei?t?ä?|(?:depot|entero)?kaps\p{L}*|caps\p{L}*|(?:depot)?laastari\p{L}*|patch(?:es)?|annospuss\p{L}*|sachets?|peräpuikkoa?|suppositor\p{L}*|(?:lääke)?purukum\p{L}*|purkka\p{L}*|gums?))(?![\p{L}\d/])\.?/iu;
+const PACK_VOLUME = /(?<![\p{L}\d.,/+])(?<![/+]\s*)((?:\d+\s*[x×]\s*)*\d+(?:[.,]\d+)?\s*(?:ml|l|gr?))(?![\p{L}\d])(?!\s*\/)/giu;
+const PACK_ALONE = /(?<=(?:\d\s*(?:mg|g|mikrog|mcg|µg|ml|iu|ky|u|mmol)|\/\s*(?:ml|g|h|dose|annos)|%)\s+)((?:\d+\s*[x×]\s*)*\d{1,4})$/iu;
+const packKey = text => fold(text).replace(/\s+/g, '').replace(/×/g, 'x').replace(/,/g, '.').replace(/(?<=\d)\p{L}+$/u, unit => /^(?:ml|l|gr?)$/.test(unit) ? unit.replace('gr', 'g') : '');
+let packTyped = [null, null];
+function typedPack(query) {
+  if (packTyped[0] === query) return packTyped[1];
+  const text = String(query).trim(), count = text.match(PACK_COUNT), volumes = [...text.matchAll(PACK_VOLUME)], volume = count ? null : volumes.at(-1), alone = count || volume ? null : text.match(PACK_ALONE), m = count || volume || alone;
+  const rest = m ? `${text.slice(0, m.index)} ${(count && count[3]) || ''} ${text.slice(m.index + m[0].length)}`.replace(/\s+/g, ' ').replace(/ ?[,;](?=\s|$)/g, '').trim() : '';
+  packTyped = [query, /\p{L}/u.test(rest) ? {text: rest, said: m[0].trim(), key: packKey(count ? m[1] : m[0]), word: (count && count[3]) || '', volume: volume ? (/l$/i.test(volume[1]) ? 'ml' : 'g') : ''} : null];
+  return packTyped[1];
+}
 // The package number of a text that is only that, as it is on a box or on a page ("371305", "37 13 05", "VNR 371305"), or ''.
 const numberTyped = text => /^(?:vnr[\s.:-]*)?\d(?:[\s-]?\d){5}$/i.test(text) ? text.replace(/\D/g, '') : '';
+// A pack size is read only when the whole text finds nothing, and then the package must have it.
 function searchMatches(e, query) {
+  if (textMatches(e, query)) return true;
+  const pack = typedPack(query);
+  return Boolean(pack) && [e.pack_label?.fi, e.pack_label?.en, e.pack].some(text => text && packKey(text) === pack.key) && textMatches(e, pack.text);
+}
+function textMatches(e, query) {
   const number = numberTyped(query.trim());
   if (number && packageMatches(e, number)) return true;
   const q=searchText(query.trim());
@@ -135,7 +178,7 @@ function searchMatches(e, query) {
   const fiStem=word=>word.length>=3 && !word.includes(' ') && fiWords.some(w=>w.startsWith(word) || (w.endsWith('i') && word.startsWith(w.slice(0,-1)) && FI_ENDINGS.includes(word.slice(w.length-1))));
   if (fiStem(q) || fields.some(x=>termsFor(q).some(term=>textHas(x,term)))) return true;
   // Several words match across fields, so "apixaban 5 mg" finds the 5 mg packs of Apixaban Sandoz.
-  const words=q.split(/\s+/).filter(Boolean).map(word=>word.replace(/^(\d+),$/,'$1.'));
+  const words=formTokens(q).map(word=>word.replace(/^(\d+),$/,'$1.'));
   if (words.length < 2) return false;
   // The first group of a spaced thousands number stays a number of its own too, so "Nystatin 100" still finds "100 000 IU/ml" while it is typed.
   const heads=foldNumbers(fold(e.strength)).match(/(?<![\d.]|\d\s)\d{1,3}(?=\s\d{3}(?!\d))/g) || [];
@@ -145,7 +188,7 @@ function searchMatches(e, query) {
   // A word for the form ("ketiapiini 25 mg tabletit", "quetiapine capsules") matches the form or the pack text the row shows by its first six letters, so the ending does not matter.
   // It counts only beside a word or a number of the medicine itself, and the package must have that form. A short word ("kova", "in") counts beside a longer one of the form, or as its whole name ("Gel").
   const names=noticeForm(e).form, form=[e.form, e.form && formText(e.form), ...names, e.pack_label?.fi, e.pack_label?.en].join(' '), long=words.some(word=>formHas(form, word));
-  const bare=word=>word.replace(/[,.;]+$/, ''), isForm=word=>formHas(form, word) || (long ? fold(names.join(' ')).split(/[^\p{L}]+/u) : names.map(fold)).includes(bare(word));
+  const bare=word=>word.replace(/[,.;]+$/, ''), isForm=word=>formHas(form, word) || formSaid(fold(names[0] || e.form), word) > 0 || (long ? fold(names.join(' ')).split(/[^\p{L}]+/u) : names.map(fold)).includes(bare(word));
   return words.every(word=>own(word) || isForm(word)) && words.some(own);
 }
 // The phone's language setting: the first language of the list that the site has (Finnish or English); English when it has none. A saved choice wins over it.
