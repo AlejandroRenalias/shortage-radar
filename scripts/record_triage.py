@@ -13,7 +13,7 @@ from triage import ALIASES, LEVELS, UNKNOWN, counts, one_per_vnr, with_aliases
 PATH = ROOT / 'data/triage-counts.json'
 NOTE = ('Impact triage counts of the latest snapshot, computed with the basic register of the day it was recorded. '
         'substitute: other packages in the substitution group are on the market and not short; no_alternative: a group without such packages; '
-        'nogroup: no substitution group; vet: veterinary medicines; unknown (only when there is one): not in the register. `critical` is the old name of no_alternative, kept with the same value for one release.')
+        'nogroup: no substitution group; vet: veterinary medicines; unknown (only when there is one): the register does not tell. `critical` is the old name of no_alternative, kept with the same value for one release.')
 
 
 def entry(day, rows, register_path):

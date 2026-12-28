@@ -301,8 +301,8 @@ test('a package without a known pack size counts only the alternatives that are 
     const control = page(lang, unknown, groups, {pack_sizes: {'011111': {}}});
     assert.match(summary(control), lang === 'fi' ? /^2 vaihtokelpoisella/ : /^2 interchangeable packages have no reported shortage/, lang);
     assert.match(panel(control), /Otherol/, lang);
-    // Otherol is not confirmed, so it is neither counted nor listed; Bigol is still listed.
-    const near = page(lang, unknown, groups, {pack_sizes: {'011111': {'022222': 'unconfirmed'}}});
+    // Otherol is not confirmed: the build does not count it, and the page does not list it. Bigol is still listed.
+    const near = page(lang, {...unknown, other_packages_count: 1}, groups, {pack_sizes: {'011111': {'022222': 'unconfirmed'}}});
     assert.match(summary(near), lang === 'fi' ? /^1 vaihtokelpoisella/ : /^1 interchangeable package has no reported shortage/, lang);
     assert.doesNotMatch(panel(near), /Otherol/, lang);
     assert.match(panel(near), /Bigol/, lang);
@@ -321,8 +321,8 @@ test('with no pack-size code, the Read more count agrees with the summary and th
   // The packages with a stock link: the listed short package (Shortol) has a row too, but it is not one of the counted alternatives.
   const rowCount = html => (panel(html).match(/class="stock-link"/g) || []).length;
   for (const lang of ['en', 'fi']) {
-    // Pack-size code of 077493 missing: 011111's group has 3 available packages, one of them (Otherol) unconfirmed.
-    const html = page(lang, unknown, groups, {pack_sizes: {'011111': {'022222': 'unconfirmed'}}});
+    // Pack-size code of 077493 missing: 011111's group has 3 available packages, one of them (Otherol) unconfirmed, so the build counts 2.
+    const html = page(lang, {...unknown, other_packages_count: 2}, groups, {pack_sizes: {'011111': {'022222': 'unconfirmed'}}});
     const count = Number(summary(html).match(/^\d+/)[0]);
     assert.equal(count, 2, lang);
     assert.equal(rowCount(html), count, `${lang}: table rows`);
@@ -333,6 +333,18 @@ test('with no pack-size code, the Read more count agrees with the summary and th
     assert.equal(Number(summary(all).match(/^\d+/)[0]), 3, lang);
     assert.equal(rowCount(all), 3, lang);
     assert.equal(folded(lang, all), 3, lang);
+  }
+});
+
+test('when every other package found has records that disagree, the page says that nothing is confirmed, and not that the group is unknown or that there is none', () => {
+  const disputed = {...EVENT, impact: 'unknown', alternative_pack_size: 'unknown', same_size_alternatives: null, other_size_alternatives: null, same_size_holders: null, other_packages_count: null};
+  for (const lang of ['en', 'fi']) {
+    const html = panel(page(lang, disputed, {'0042': {available: [], short: []}}));
+    assert.match(html, lang === 'fi' ? /Mahdollinen vastaava pakkaus on vahvistamatta/ : /A possible match remains unverified/, lang);
+    assert.match(html, lang === 'fi' ? /aineisto ei vahvista sitä/ : /the data does not confirm it/, lang);
+    assert.doesNotMatch(html, /Substitution group unknown|does not establish|Vaihtokelpoisuusryhmä ei ole tiedossa|ei voida vahvistaa rekisteri|No interchangeable package found|Aineistosta ei löydy/, lang);
+    // Without a group the text is about the group, as before.
+    assert.match(panel(page(lang, {...disputed, substitution_group: null}, {})), lang === 'fi' ? /vaihtokelpoisuusryhmää ei voida vahvistaa/ : /does not establish a substitution group/, lang);
   }
 });
 

@@ -530,6 +530,13 @@ def test_the_texts_say_what_the_data_does():
     assert 'ingredient check passed' in flat and 'byte-order mark' in flat
 
 
+def test_the_text_of_the_change_feeds_says_that_leaving_the_list_is_not_supply():
+    html = render({'snapshot': '2026-12-01', 'start': '2026-11-01', 'continuous': '2026-11-21', 'ledger': None, 'counts': None, 'kanta': None})
+    feeds = html[html.index('id="feeds"'):html.index('id="critical-csv"')]
+    assert 'removed from it' in feeds and 'Leaving the list does not show that supply returned.' in feeds
+    assert 'poistunut pakkaus' in feeds and 'Listalta poistuminen ei osoita, että saatavuus on palautunut.' in feeds
+
+
 def test_the_page_states_the_facts_about_fimeas_file_in_both_languages():
     html = render({'snapshot': '2026-12-01', 'start': '2026-11-01', 'continuous': '2026-11-21', 'ledger': None, 'counts': None, 'kanta': None})
     section = html[html.index('id="captures"'):]

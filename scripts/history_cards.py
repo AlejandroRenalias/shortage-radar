@@ -1,4 +1,7 @@
-"""History cards (site/h/NN.json): what the captures show about one package (VNR) over time. This module has no rules of its own about gaps or end dates.
+"""History cards (site/h/NN.json): what the captures show about one package over time. This module has no rules of its own about gaps or end dates.
+
+A package can have notices under more than one number: its own VNR and older ones that build.register has checked (`package_vnr`, `package_aliases`). It has one card, made from all of
+its notices, and the card stands under each of its numbers (triage.package_number, the rule by which the page collects the notices too).
 
 Everything comes from the data the build already holds: the events (`first_seen`, `last_seen`, `removed_on`, `end_changes`) and the list of captures (`history`).
 - Gaps between captures: `gaps.py` (`add_capture`, `gaps_of`, `is_gap`, `days_between`), the one place where MAX_GAP_DAYS is set.
@@ -20,7 +23,7 @@ from pathlib import Path
 
 import gaps
 from gaps import add_capture, days_between, gaps_of
-from triage import one_per_vnr
+from triage import package_number, representative
 
 V = 1
 META_KEYS = ('archive_start', 'snapshot_date')
@@ -82,10 +85,9 @@ def end_estimate_changes(events, history, end_date_changes):
     return [(b['date'], a['date']) for e in events for b, a in counted_changes(e, history, end_date_changes)]
 
 
-def latest_event(events):
-    """The notice whose estimate the card shows: of the notices of the package in the newest capture that lists it, the representative (triage.one_per_vnr)."""
-    last = max(e['last_seen'] for e in events)
-    return one_per_vnr([e for e in events if e['last_seen'] == last])[0]
+def numbers_of(events):
+    """Every number under which a page can ask for the package of `events`, as packageMatches in site/lib.js: the numbers of its notices, its current number and the older ones."""
+    return {n for e in events for n in (e['NordicArticleNumber'], package_number(e), *e.get('package_aliases', []))}
 
 
 def card(events, days, history, end_date_changes, series_start):
@@ -101,7 +103,7 @@ def card(events, days, history, end_date_changes, series_start):
         left = {'last_seen': end}
     changes = end_estimate_changes(events, history, end_date_changes)
     later = [days_between(a, b) for a, b in changes if days_between(a, b) > 0]
-    latest = latest_event(events)
+    latest = representative(events)
     return {'notices': len(events), 'first_seen': first,
             'first_capture': 'archive' if first == days[0] else 'series' if first == series_start else '',
             'episodes': [{'first_seen': ep['first_seen'], 'last_seen': ep['last_seen'], 'captures': ep['captures']} for ep in episodes],
@@ -131,7 +133,7 @@ def differences(vnr, c, mine, days, history, end_date_changes):
     now = [e for e in mine if not e.get('removed_on')]
     if bool(c['left']) != (not now) or bool(c['left']) != (last != days[-1]) or (c['left'] and c['left'] != {'last_seen': last}):
         why.append('left')
-    if c['end']['estimate'] != latest_event(mine).get('EndingDate') or c['end']['current'] != bool(now):
+    if c['end']['estimate'] != representative(mine).get('EndingDate') or c['end']['current'] != bool(now):
         why.append('estimate')
     counted = [pair for e in mine for pair in counted_changes(e, history, end_date_changes)]
     moves = [days_between(b['date'], a['date']) for b, a in counted]
@@ -144,21 +146,27 @@ def differences(vnr, c, mine, days, history, end_date_changes):
     return why
 
 
+def by_package(events):
+    """{package number: [event]}."""
+    found = {}
+    for e in events:
+        found.setdefault(package_number(e), []).append(e)
+    return found
+
+
 def cards(events, history, end_date_changes):
-    """({vnr: card}, {vnr: reason}) for every package with at least one event. A package whose card cannot be made is in the second part only."""
+    """({package number: card}, {package number: reason}, by_package) for every package with at least one event. A package whose card cannot be made is not in the first part."""
     days = capture_days(history)
     series = coverage(days)['first']
-    by_vnr = {}
-    for e in events:
-        by_vnr.setdefault(e['NordicArticleNumber'], []).append(e)
+    packages = by_package(events)
     out, withheld = {}, {}
-    for vnr, mine in sorted(by_vnr.items()):
+    for vnr, mine in sorted(packages.items()):
         try:
             out[vnr] = card(mine, days, history, end_date_changes, series)
         except Exception as error:     # one package must never stop the others
             withheld[vnr] = 'error'
             print(f'::warning::History card {ascii(vnr)}: {type(error).__name__}: {ascii(str(error))}')
-    return out, withheld, by_vnr
+    return out, withheld, packages
 
 
 def empty_shards(meta, days):
@@ -179,23 +187,21 @@ def read_published(site, meta_built):
 
 
 def build_shards(events, history, meta, end_date_changes, published, history_file):
-    """(shards, withheld {vnr: reason}). Raises when a total disagrees: then there is no card at all."""
+    """(shards, withheld {package number: reason}). Raises when a total disagrees: then there is no card at all."""
     days = capture_days(history)
-    found, withheld, by_vnr = cards(events, history, end_date_changes)
+    found, withheld, packages = cards(events, history, end_date_changes)
     history_end = history_file['end_changes']
     days_pub = capture_days(history_file['history'])
     if days_pub != days or days[-1] != meta['snapshot_date'] or coverage(days_pub) != coverage(days):
         raise ValueError('the capture list of history.json differs from the cards')
     if history_end['max_gap_days'] != gaps.MAX_GAP_DAYS or history_end['to'] != days[-1]:
         raise ValueError('the history of the build and history.json use different limits')
-    total = sum(notices_changed(by_vnr[v], history, end_date_changes) for v in found) if len(found) == len(by_vnr) else None
+    total = sum(notices_changed(packages[v], history, end_date_changes) for v in found) if len(found) == len(packages) else None
     if total != history_end['changed']:
         raise ValueError(f'end date changes of the cards ({total}) differ from history.json ({history_end["changed"]})')
     if len(published) != len(events):
         raise ValueError('p/NN.json holds a different number of notices')
-    published_by = {}
-    for e in published:
-        published_by.setdefault(e['NordicArticleNumber'], []).append(e)
+    published_by = by_package(published)
     shards = empty_shards(meta, days)
     for vnr, c in found.items():
         try:
@@ -205,9 +211,9 @@ def build_shards(events, history, meta, end_date_changes, published, history_fil
             print(f'::warning::History card {ascii(vnr)}: {type(error).__name__}: {ascii(str(error))}')
         if why:
             withheld[vnr] = ','.join(why)
-        shards[shard_name(vnr)]['packages'][vnr] = {'withheld': withheld[vnr]} if vnr in withheld else c
-    for vnr, reason in withheld.items():
-        shards[shard_name(vnr)]['packages'].setdefault(vnr, {'withheld': reason})
+    for vnr, mine in packages.items():
+        for number in sorted(numbers_of(mine)):
+            shards[shard_name(number)]['packages'][number] = {'withheld': withheld[vnr]} if vnr in withheld else found[vnr]
     return shards, withheld
 
 
@@ -248,4 +254,4 @@ def publish_cards(site, events, history, meta, end_date_changes):
         print(f'::warning::History cards: files not removed: {errors[:5]}')
     if withheld:
         print(f'::warning::History cards withheld: {ascii(sorted(withheld.items())[:10])}')
-    return {'cards': sum(len(s['packages']) for s in shards.values()) - len(withheld), 'withheld': len(withheld)}
+    return {'cards': sum('withheld' not in c for s in shards.values() for c in s['packages'].values()), 'withheld': len(withheld)}

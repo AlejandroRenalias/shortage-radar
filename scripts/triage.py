@@ -9,8 +9,8 @@ basic register:
   (Named `critical` until the release that introduced `no_alternative`; `critical` is still read and written as an alias, see ALIASES.)
 - `nogroup`: the package has no substitution group, so a pharmacy cannot change it on its own.
 - `vet`: a veterinary medicine (ATC starting with Q). Substitution groups are for human medicines.
-- `unknown` (UNKNOWN): the register in use does not have the package, so nothing is said about it. The caller sets it; `level` is only
-  asked about packages that are in the register. It is counted only where there is such a package.
+- `unknown` (UNKNOWN): it is not known if there is an interchangeable package. The caller sets it for a package that the register in use does not
+  have; `level` gives it when the count of the other packages is null (build.register). It is counted only where there is such a package.
 
 The register is current only, so the history of "newly critical" groups is rebuilt from the shortage
 captures with today's group membership and the market dates the register gives for each package.
@@ -21,7 +21,7 @@ from datetime import date, timedelta
 from gaps import is_gap
 
 LEVELS = ('substitute', 'no_alternative', 'nogroup', 'vet')
-# Not a level: the register does not establish a substitution group for this package.
+# Not a level: the register does not tell if there is an interchangeable package.
 UNKNOWN = 'unknown'
 # The old name of a level, still accepted when reading and still written next to the new key in counts. Remove after one release.
 ALIASES = {'critical': 'no_alternative'}
@@ -57,6 +57,26 @@ def one_per_vnr(notices, number=lambda e: e['NordicArticleNumber']):
     return [e for _, e in chosen.values()]
 
 
+def not_started(e, day):
+    """Is the shortage of this notice still ahead on `day` (YYYY-MM-DD): it starts later, or the capture marks it as not started (`Valid` E)? The mark holds after the reported start
+    passes: no later capture says that it began. A notice without a start date is not one of these. site/lib.js statusOf ('soon') is the same rule."""
+    start = e.get('UnavailableFrom') or ''
+    return bool(start) and (start > day or e.get('Valid') == 'E')
+
+
+def package_number(e):
+    """The number of the package that a notice is about: the current one when the notice has an older number that build.register has checked (`package_vnr`),
+    else its own. site/lib.js packageNumber is the same rule."""
+    return e.get('package_vnr', e['NordicArticleNumber'])
+
+
+def representative(notices):
+    """The notice that stands for a package that left the list: of the most recently seen notices, the one of triage.one_per_vnr.
+    Of equal notices the lowest VNR wins, as in site/lib.js, so the order of the notices does not matter."""
+    last = max(e['last_seen'] for e in notices)
+    return one_per_vnr(sorted((e for e in notices if e['last_seen'] == last), key=lambda e: e['NordicArticleNumber']), package_number)[0]
+
+
 def holder_name(text):
     return ' '.join((text or '').split())
 
@@ -75,7 +95,9 @@ def level(e):
         return UNKNOWN
     if not e.get('substitution_group'):
         return 'nogroup'
-    return 'substitute' if e.get('other_packages_count', 0) > 0 else 'no_alternative'
+    count = e.get('other_packages_count', 0)
+    # None: the only other packages that were found have register records that disagree (build.register).
+    return UNKNOWN if count is None else 'substitute' if count > 0 else 'no_alternative'
 
 
 def canonical_impact(value):
@@ -192,11 +214,13 @@ def is_available_alternative(p, listed, day, register_day=False):
     2. it is on the market that day: its market entry and exit dates say so (`on_market`), and
     3. on the register's own day, the register's flags agree: market flag `Kaupan` is 1 and shortage flag `Saatavuushairio` is 0.
 
-    The register describes only today and has no past flags, so 3 is the only difference between the current view
+    The register describes only today and has no past flags, so for one record 3 is the only difference between the current view
     (`register_day` true: the impact levels, the medicine page, and the capture of the history dated the same day as the register's `Ajopvm`)
     and every other capture of the history (`register_day` false). It is written here once. In the other captures `on_market` reads the market dates;
     a package with no entry date has no dates to read, so today's market flag decides for it. On 23 Nov 2026 nine register packages have an entry date and no exit date
     while the flag says they are not on the market; the flag wins on the register's day. An empty shortage flag is not "0", so it does not count.
+    This looks at one record. That the records of a number disagree (`disputed`, build.register) is left to the callers: today's count and lists leave such a package out,
+    the history counts it, so that it never reports a loss that is only a disagreement in the register.
     """
     if ({p['vnr']} | p['old']) & listed or not on_market(p, day):
         return False

@@ -80,6 +80,16 @@ function page(group, lang = 'en', g = '0733') {
 const nb = html => html.replace(/ /g, ' ');
 const text = html => nb(html).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
+test('a group whose only other packages have records that disagree says that it is not known, with no number', () => {
+  const group = GROUP(null, [], [pack('100001', 'Alfa', true)]);
+  for (const lang of ['en', 'fi']) {
+    const {html} = page(group, lang);
+    assert.ok(html.includes(run(`copy.${lang}.grpAltUnknown`)), lang);
+    assert.doesNotMatch(html, lang === 'fi' ? /Aineistosta (ei löydy|löytyy)/ : /found in the data/, lang);
+    assert.doesNotMatch(html, /null|NaN|undefined/, lang);
+  }
+});
+
 test('0 alternatives, exactly 1, many, and all from one company each get their own label', () => {
   const zero = page(GROUP(0, [], [pack('1', 'A', true), pack('2', 'A', true)])).html;
   assert.match(text(zero), /No other interchangeable package found in the data\./);
