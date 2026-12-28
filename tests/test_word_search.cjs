@@ -432,6 +432,13 @@ test('a severe allergic reaction leads to the adrenaline that is carried along a
   assert.deepEqual(built.names[g.rows[0]][0], ['EURneffy', 'Epipen', 'Jext']);
 });
 
+test('a row names the product of which only the prescription packages count', async () => {
+  for (const [lang, text] of [['fi', 'Vain, Muu; Vain: vain reseptipakkaukset'], ['en', 'Vain, Muu; Vain: prescription packages only']]) {
+    const words = doc({medicines: [['N02BE01', 'Parasetamoli', 'Paracetamol', 'Vain, Muu', 0, 0, 2, ['Vain: vain reseptipakkaukset', 'Vain: prescription packages only', 0]]], groups: [{id: 'joints', fi: 'Nivelet', en: 'Joints', fi_words: ['nivelrikko'], en_words: ['osteoarthritis'], rows: [0]}]});
+    assert.ok((await search('nivelrikko', {words, lang})).includes(`(${text})`), lang);
+  }
+});
+
 test('the strengths in brackets have a decimal comma in Finnish', async () => {
   const words = doc({medicines: [['N05AF01', 'flupentiksoli', 'Flupentixol', '0.5 mg, 1 mg', 0, 1, 2]], groups: [{id: 'mood', fi: 'Masennuslääkkeet', en: 'Depression medicines', fi_words: ['masennus'], en_words: ['depression'], rows: [0]}]});
   assert.match(await search('masennus', {words, lang: 'fi'}), /Flupentiksoli<\/span> \(0,5\u00a0mg, 1\u00a0mg\)/);
@@ -567,18 +574,18 @@ test('the home page and the shortage list show the medicines for hives, in Finni
 
 // A word for gout or osteoarthritis gives the products whose section 4.1 names the illness, in both languages: [name, strength, code, form].
 const GOUT = {words: {fi: ['kihti', 'kihdin', 'kihtiin', 'kihtilääke', 'lääke kihtiin', 'gout'], en: ['gout', 'Gout', 'gout medicine', 'medicine for gout', 'kihti']},
-  has: [['Burana', '600 mg', 'M01AE01'], ['Keto', '100 mg', 'M01AE03'], ['Naprometin', '500 mg', 'M01AE02'], ['Solu-Medrol', '125 mg', 'H02AB04'], ['Ilaris', '150 mg/ml', 'L04AC08'], ['Zyloric', '100 mg', 'M04AA01']],
-  not: [['Burana', '400 mg', 'M01AE01'], ['Ibuprofen Sandoz', '600 mg', 'M01AE01'], ['Pronaxen', '250 mg', 'M01AE02'], ['Medrol', '4 mg', 'H02AB04'], ['Voltaren', '50 mg', 'M01AB05']]};
+  has: [['Burana', '400 mg', 'M01AE01', '117655'], ['Pronaxen', '250 mg', 'M01AE02', '049155'], ['Burana', '600 mg', 'M01AE01'], ['Keto', '100 mg', 'M01AE03'], ['Naprometin', '500 mg', 'M01AE02'], ['Solu-Medrol', '125 mg', 'H02AB04'], ['Ilaris', '150 mg/ml', 'L04AC08'], ['Zyloric', '100 mg', 'M04AA01']],
+  not: [['Burana', '400 mg', 'M01AE01', '436162'], ['Ibuprofen Sandoz', '600 mg', 'M01AE01'], ['Pronaxen', '250 mg', 'M01AE02', '101993'], ['Medrol', '4 mg', 'H02AB04'], ['Voltaren', '50 mg', 'M01AB05']]};
 const OSTEOARTHRITIS = {words: {fi: ['nivelrikko', 'nivelrikkoon', 'nivelrikkolääke', 'lääke nivelrikkoon', 'osteoarthritis'], en: ['osteoarthritis', 'osteoarthritis medicine', 'medicine for osteoarthritis', 'worn joints', 'nivelrikko']},
-  has: [['Burana', '600 mg', 'M01AE01'], ['Ibuprofen Sandoz', '600 mg', 'M01AE01'], ['Keto', '100 mg', 'M01AE03'], ['Para-Tabs', '500 mg', 'N02BE01'], ['Dexavit', '4 mg/ml', 'H02AB02'], ['Voltaren Forte', '23.2 mg/g', 'M02AA15']],
-  not: [['Burana', '400 mg', 'M01AE01'], ['Panadol', '500 mg', 'N02BE01'], ['Panadol Forte', '1000 mg', 'N02BE01'], ['Pamol', '1000 mg', 'N02BE01'], ['Voltaren', '50 mg', 'M01AB05'], ['Buranagel', '50 mg/g', 'M02AA13'], ['Diclofenac ratiopharm', '23.2 mg/g', 'M02AA15'], ['Dexalcex', '4 mg/ml', 'H02AB02']]};
+  has: [['Panadol Forte', '1000 mg', 'N02BE01', '383992'], ['Burana', '600 mg', 'M01AE01'], ['Ibuprofen Sandoz', '600 mg', 'M01AE01'], ['Keto', '100 mg', 'M01AE03'], ['Para-Tabs', '500 mg', 'N02BE01'], ['Dexavit', '4 mg/ml', 'H02AB02'], ['Voltaren Forte', '23.2 mg/g', 'M02AA15']],
+  not: [['Burana', '400 mg', 'M01AE01', '436162'], ['Panadol', '500 mg', 'N02BE01'], ['Panadol Forte', '1000 mg', 'N02BE01', '519580'], ['Pamol', '1000 mg', 'N02BE01'], ['Voltaren', '50 mg', 'M01AB05'], ['Buranagel', '50 mg/g', 'M02AA13'], ['Diclofenac ratiopharm', '23.2 mg/g', 'M02AA15'], ['Dexalcex', '4 mg/ml', 'H02AB02']]};
 test('a word for gout or osteoarthritis finds the products whose text names it, on both pages and in both languages', {skip: NOT_BUILT}, async () => {
   const built = {...JSON.parse(read('words.json')), generated_at: BUILD, snapshot_date: '2026-12-23'};
   for (const [id, {words, has, not}] of [['gout', GOUT], ['joints', OSTEOARTHRITIS]]) {
-    const list = [...has, ...not].map(([name, strength, atc], i) => ({NordicArticleNumber: String(410001 + i), name, strength, atc, Valid: 'T', UnavailableFrom: '2027-01-04', EndingDate: '2027-02-01', removed_on: null}));
+    const list = [...has, ...not].map(([name, strength, atc, number], i) => ({NordicArticleNumber: number || String(410001 + i), name, strength, atc, Valid: 'T', UnavailableFrom: '2027-01-04', EndingDate: '2027-02-01', removed_on: null}));
     for (const lang of ['fi', 'en']) for (const text of words[lang]) {
       assert.deepEqual(foundIn(lang, text, built), [id], `${lang} "${text}"`);
-      assert.deepEqual((await listFor(`?q=${encodeURIComponent(text)}`, {words: built, lang, list})).vnrs, list.slice(0, has.length).map(e => e.NordicArticleNumber), `${lang} "${text}"`);
+      assert.deepEqual((await listFor(`?q=${encodeURIComponent(text)}`, {words: built, lang, list})).vnrs, list.slice(0, has.length).map(e => e.NordicArticleNumber).sort(), `${lang} "${text}"`);
     }
   }
   for (const [lang, text, names] of [['fi', 'kihti', ['Ibuprofeeni', 'Naprokseeni', 'Ketoprofeeni', 'Metyyliprednisoloni', 'Kanakinumabi']], ['en', 'gout', ['Ibuprofen', 'Naproxen', 'Ketoprofen', 'Methylprednisolone', 'Canakinumab']],
