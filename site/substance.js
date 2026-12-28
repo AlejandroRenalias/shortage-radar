@@ -21,7 +21,7 @@ function sbValidPack(p, days) {
     at = to;
   }
   const last = p.runs.length && p.runs[p.runs.length - 2] === days ? p.runs[p.runs.length - 1] : undefined;
-  return p.on === last && (last === undefined || [p.start, p.end].every(x => x === '' || sbDay(x))) && (p.leaves === undefined || sbDay(p.leaves)) && (p.left === undefined || (p.left === 1 && p.leaves !== undefined)) && (p.old === undefined || (Array.isArray(p.old) && p.old.every(x => /^\d{6}$/.test(x)))) && (p.alone === undefined || p.alone === '' || sbDay(p.alone))
+  return p.on === last && (last === undefined || [p.start, p.end].every(x => x === '' || sbDay(x))) && (p.leaves === undefined || sbDay(p.leaves)) && (p.left === undefined || (p.left === 1 && p.leaves !== undefined)) && (p.old === undefined || (Array.isArray(p.old) && p.old.every(x => /^\d{6}$/.test(x)))) && (p.split === undefined || tabletSplit(p.split) !== '') && (p.alone === undefined || p.alone === '' || sbDay(p.alone))
     && (p.was === undefined || (p.on === 1 && p.end !== '' && Array.isArray(p.was) && p.was.length > 0 && p.was.every(sbDay)));
 }
 function sbValid(d, code) {
@@ -68,10 +68,10 @@ function sbDate(p) {
 }
 // `twin`: another package of the strength has the same name and pack size, or the form or the pack size is not known, so the row and its button also say the number that is on the box. `form` and `strength` are those of the section: the
 // button says the form, and its label adds the rest.
-function sbPack(p, days, gone = false, twin = false, form = ['', ''], strength = '') {
+function sbPack(p, days, gone = false, twin = false, form = ['', ''], strength = '', split = '') {
   const t = copy[language], pack_label = {en: p.label[0], fi: p.label[1]}, what = followRest({name: p.name, strength, pack_label}, twin ? p.vnr : ''), label = packText({pack_label}), name = esc(p.name), number = twin ? t.mdVnr(p.vnr) : '';
   return `<li class="sp-pack"><div class="sp-what">${p.page ? `<a href="medicine.html?vnr=${p.vnr}">${name}</a>` : `<b>${name}</b>`}${label ? ` <small>${esc(label)}</small>` : ''}${number ? `<small class="sp-vnr">${esc(number)}</small>` : ''}${!gone && p.leaves ? `<small class="sp-leaves">${esc((p.left ? t.sbLeft : t.sbLeaves)(sbShort(p.leaves)))}</small>` : ''}</div>`
-    + (gone ? `<div class="sp-when">${esc(sbShort(p.leaves))}</div></li>` : `<button type="button" class="sp-follow" aria-pressed="false" data-vnrs="${[p.vnr, ...(p.old || [])].join(' ')}" data-name="${esc(what)}"><span>${esc(t.sbFollow)}</span><small${formLang(form) ? ' lang="fi"' : ''}>${esc(formBroken(form))}</small></button><p class="sp-date">${sbDate(p)}</p>${sbLine(p, days)}<p class="sp-say" role="status"></p></li>`);
+    + (gone ? `<div class="sp-when">${esc(sbShort(p.leaves))}</div></li>` : `<button type="button" class="sp-follow" aria-pressed="false" data-vnrs="${[p.vnr, ...(p.old || [])].join(' ')}" data-name="${esc(what)}"><span>${esc(t.sbFollow)}</span><small${formLang(form) ? ' lang="fi"' : ''}>${esc(formBroken(form))}</small></button>${split ? `<p class="sp-split">${esc(split)}</p>` : ''}<p class="sp-date">${sbDate(p)}</p>${sbLine(p, days)}<p class="sp-say" role="status"></p></li>`);
 }
 // A group of these packages that has no other interchangeable package in the data, and since when ('' when that is not known). The names are written only when it is not true for all rows.
 function sbAlone(packs) {
@@ -79,12 +79,16 @@ function sbAlone(packs) {
   for (const p of packs) if (p.alone !== undefined) { if (!dates.has(p.alone)) dates.set(p.alone, new Set()); dates.get(p.alone).add(p.name); }
   return [...dates].map(([day, names]) => `<p class="sp-alone">${esc(`${packs.every(p => p.alone === day) ? '' : `${[...names].join(', ')}: `}${day ? t.sbAlone(sbShort(day)) : t.sbAloneNow}`)}</p>`).join('');
 }
+// Whether the tablets can be split: one line for a strength when all its packages have the same answer, else a line in each row. A capsule has an answer only when it must not be split or
+// crushed; beside such a row, a row without a line would read as "no limit", so it sends the reader to the pharmacist.
+const sbSplit = n => `${copy[language].splitLabel}: ${tabletSplit(n) || copy[language].splitAsk}`;
 function sbStrength(s0, days, open, form) {
   const s = sbBox.name ? {...s0, packs: [...s0.packs.filter(sbOwn), ...s0.packs.filter(p => !sbOwn(p))]} : s0;
   const t = copy[language], on = s.packs.filter(p => p.on).length, all = s.packs.length, same = p => JSON.stringify([p.name, p.label]), twin = p => s.packs.filter(x => same(x) === same(p)).length > 1;
+  const splits = new Set(s.packs.map(p => p.split)), split = splits.size === 1 ? s.packs[0].split : undefined;
   const squares = s.packs.map(p => `<i class="${p.on === 1 ? 'mm-on' : p.on === 2 ? 'mm-soon' : 'mm-off'}"></i>`).join('');
   return `<details class="sp-strength"${open ? ' open' : ''}><summary><strong>${esc(s.strength ? strengthText(s) : t.sbNoStrength)}</strong><span class="sp-squares" aria-hidden="true">${squares}</span><span class="sp-n">${esc(t.mmOf(numberText(on), numberText(all)))}<span class="sr-only"> ${esc(t.sbOnList)}</span></span></summary>`
-    + `${sbAlone(s.packs)}${s.packs.some(p => p.on === 1) ? `<p class="sp-head">${esc(t.sbRowHead)}</p>` : ''}<ul>${s.packs.map(p => sbPack(p, days, false, twin(p) || !form[0] || !p.label.some(Boolean), form, s.strength)).join('')}</ul><p class="sp-say" role="status"></p></details>`;
+    + `${tabletSplit(split) ? `<p class="sp-split">${esc(sbSplit(split))}</p>` : ''}${sbAlone(s.packs)}${s.packs.some(p => p.on === 1) ? `<p class="sp-head">${esc(t.sbRowHead)}</p>` : ''}<ul>${s.packs.map(p => sbPack(p, days, false, twin(p) || !form[0] || !p.label.some(Boolean), form, s.strength, splits.size > 1 ? sbSplit(p.split) : '')).join('')}</ul><p class="sp-say" role="status"></p></details>`;
 }
 // The end of the medicine: it is still to come while the page has packages on the market. A package that has left stays on the page while it is on the list; without any, the line
 // under the name has already said that none is left.
@@ -128,7 +132,7 @@ function sbMarkup(d, page) {
     + `<div class="wrap sp-body">${sbEnds(page)}`
     + sbGroups(page).map((g, i) => sbGroup(g, page, d.days, only, !i)).join('')
     + (page.gone ? sbGone(page, d, packs.length > 0) : '')
-    + (packs.length ? small([t.sbKey, packs.some(p => p.on === 2) ? t.sbKeySoon : '', t.sbKeyDays(sbShort(d.days[0]))].filter(Boolean).join(' ')) + small(t.sbNotSame) + (page.unclear ? small(t.sbUnclear(page.unclear)) : '') : '')
+    + (packs.length ? small([t.sbKey, packs.some(p => p.on === 2) ? t.sbKeySoon : '', t.sbKeyDays(sbShort(d.days[0]))].filter(Boolean).join(' ')) + small(t.sbNotSame) + (packs.some(p => p.split !== undefined) ? small(`${t.splitLabel}: ${splitNote(packs.map(p => p.split))}`) : '') + (page.unclear ? small(t.sbUnclear(page.unclear)) : '') : '')
     + (page.unnumbered ? small(t.sbUnnumbered(page.unnumbered)) : '') + `${sbAlso(page)}${sbFoot(d)}</div>`;
 }
 // The other pages of the same substance, told apart by the trade name, or by the form and its strengths.

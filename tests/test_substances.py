@@ -74,7 +74,7 @@ def test_a_package_on_the_list_has_its_dates_and_days_and_comes_first():
     assert days == ['2026-12-20', '2026-12-21', DAY]
     b, c, a = pages['N05AH04']['forms'][0]['strengths'][0]['packs']
     # A notice with an old number counts for the package that has it now.
-    assert b == {'vnr': '000002', 'name': 'B', 'label': ['100 tablets', '100 tablettia'], 'runs': [0, 1, 1, 2, 3, 1], 'old': ['999999'], 'page': 1, 'on': 1, 'start': '2026-12-01', 'end': '2027-01-31'}
+    assert b == {'vnr': '000002', 'name': 'B', 'label': ['100 tablets', '100 tablettia'], 'runs': [0, 1, 1, 2, 3, 1], 'split': 0, 'old': ['999999'], 'page': 1, 'on': 1, 'start': '2026-12-01', 'end': '2027-01-31'}
     assert (c['on'], c['end'], c['runs']) == (2, '', [2, 3, 2]) and 'page' not in c and 'on' not in a and a['runs'] == []
 
 

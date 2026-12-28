@@ -29,6 +29,7 @@ from removed import removed_index
 from slices import package_shards, summary
 from snapshots import HEADER, ROOT, read_snapshot
 from source_age import register_date
+from splitting import of_notices, said as said_of_splitting, unread
 from triage import UNKNOWN, is_available_alternative, leaves_on, level, market_dates_apply, market_state, medicine_name, newly_critical, none_left_since, register_flag
 
 # MAX_GAP_DAYS (scripts/gaps.py): captures further apart than this are not joined into one continuous series,
@@ -190,7 +191,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     'strengths': {trade name: set of the strengths the register writes for it}} for the name index (`name_index`).
     When `packs` is a dict, it is filled for every package record with {vnr: {'market': triage.market_state, 'records': [{'market', 'entry', 'exit'}], 'old': set of old VNRs,
     'agreed': False, only when the records that apply on `day` disagree on group,
-    market flag, shortage flag or holder, 'one_label': False, only when they disagree on name, strength or pack label (pack_size.unsettled_numbers reads both), 'products': [{'substances', 'atc', 'form', 'form_id', 'strength', 'human', 'group', 'name', 'atc_name', 'eu_flag', 'label',
+    market flag, shortage flag or holder, 'one_label': False, only when they disagree on name, strength or pack label (pack_size.unsettled_numbers reads both), 'products': [{'substances', 'atc', 'form', 'form_id', 'strength', 'human', 'group', 'name', 'atc_name', 'eu_flag', 'splitting': what the register says of splitting (splitting.said), 'label',
     'free': is this record an available alternative on `day` (triage.is_available_alternative; the substitution group is not asked)}],
     'supply': 'prescription' or 'self-care' (SUPPLY), only when all records of the number say the same}} for the everyday words (word_groups.py), the research page
     (research.py), the medicine map (medicine_map.py) and the stress test (stress.py). A record without a VNR gets a key of its own that starts with `#`.
@@ -199,7 +200,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     day = day or helsinki_today()
     packages, exact, products, substances = {}, {}, {}, {}
     candidates = []
-    candidate_substances, human, supply = [], {}, {}     # for `packs`: the substance records of each candidate, the HUM flag of each product, and what the records of each number say of its prescription status
+    candidate_substances, human, splits, supply = [], {}, {}, {}     # for `packs`: the substance records of each candidate, the HUM flag and the splitting of each product, and what the records of each number say of its prescription status
     pack_refs = set()
     current_shortages = set(current_shortages)
     for _, el in ET.iterparse(path, events=('end',)):
@@ -234,6 +235,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
                 # Every strength the register writes for the name, so a label such as "Panadol 500 mg" is found as a label, not only its name.
                 names['strengths'].setdefault(trade, set()).add(' '.join(el.findtext('Vahvuus', '').split()))
             human[el.get('id')] = {'1': True, '0': False}.get((el.findtext('HUM') or '').strip())
+            splits[el.get('id')] = said_of_splitting(el.find('Jakouurre'))
             if names is not None and el.findtext('Kauppanimi', '').strip():
                 # A name is of animal medicines only when every product of that name is.
                 key = ' '.join(el.findtext('Kauppanimi', '').split()).casefold()
@@ -297,7 +299,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
         product = products.get(ref, {})
         record['products'].append({'substances': [s for r in refs for s in substances.get(r, []) if s], 'atc': product.get('atc', ''),
                                    'form': product.get('form', ''), 'form_id': product.get('form_id', ''), 'strength': product.get('strength', ''), 'human': human.get(ref),
-                                   'group': group_key(product) or '', 'name': product.get('name', ''), 'atc_name': product.get('atc_name', ''), 'eu_flag': product.get('eu_flag', ''),
+                                   'group': group_key(product) or '', 'name': product.get('name', ''), 'atc_name': product.get('atc_name', ''), 'eu_flag': product.get('eu_flag', ''), 'splitting': splits.get(ref),
                                    'label': pack_label(c[7], c[8], product.get('form', '')),
                                    # The one rule of an available alternative, also for a package without a group.
                                    'free': bool(vnr) and is_available_alternative({'vnr': vnr, 'old': c[2], 'market': c[3], 'shortage_flag': c[4], 'entry': c[5], 'exit': c[6]},
@@ -645,6 +647,11 @@ def build():
     # The form of each package, and whether its number has to be shown too, for the rows of the list and the cards of the search: the rule of the followed packages (`forms` of p/NN.json).
     # It is known only now, so the list is written once more; without the medicine pages a row shows the form of its notice, and the number.
     forms = pages['forms'] if pages else {}
+    # Whether each package can be split, for its page; the pages by substance have it in their own files.
+    from medicine_map import owners
+    can_split = of_notices(register_packs, owners(register_packs), es, day)
+    if new := unread(register_packs):
+        print(f'::warning::Splitting: the register has an answer that is not in scripts/splitting.py, shown as not known: {ascii(new[:5])}')
     with_form = lambda e: dict(e, form_names=forms[e['NordicArticleNumber']]) if e['NordicArticleNumber'] in forms else e
     current_data['events'] = [with_form(e) for e in current_data['events']]
     (ROOT / 'site/current.json').write_text(json.dumps(current_data, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
@@ -673,7 +680,7 @@ def build():
     prices = {v: cents for v, (_, cents) in named.items()}
     units = unit_prices(release, named, products, members, details, ROOT / 'data/kanta')
     period = {'from': release.valid_from, 'to': release.valid_to} if prices else None
-    for name, shard in package_shards(es, meta, group_lists(current, members, current_vnrs), market, classes, prices, period, units, leaves, pages and pages['packages'], pages and pages['rows'], dispensing_fee(release, ROOT / 'data/kanta') if prices else None, pages and pages['forms']).items():
+    for name, shard in package_shards(es, meta, group_lists(current, members, current_vnrs), market, classes, prices, period, units, leaves, pages and pages['packages'], pages and pages['rows'], dispensing_fee(release, ROOT / 'data/kanta') if prices else None, pages and pages['forms'], can_split).items():
         (shard_dir / f'{name}.json').write_text(json.dumps(shard, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     # The group pages (group.html?g=<code>) (group_pages.py): built from main's notices and the p/NN.json just written; whatever happens there, the build goes on.
     try:
