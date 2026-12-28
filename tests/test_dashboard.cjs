@@ -243,6 +243,29 @@ test('an everyday word stands for every form that it means, and for no other', (
   assert.equal(said('depotlaastari', 'slow release'), 0);
 });
 
+test('"yksikköä" in a typed strength finds each kind of unit, and "U" and "IU" are not one', () => {
+  const [env] = patientEnv(), fits = (have, typed) => vm.runInContext(`strengthMatches(${JSON.stringify(have)}, normalizeStrength(${JSON.stringify(typed)}))`, env);
+  for (const typed of ['100 yksikköä/ml', '100yksikköä / ml', '100 yks/ml', '100 yks./ml', '100 units/ml', '100 unit/ml']) {
+    assert.equal(fits('100 U/ml', typed), true, typed); assert.equal(fits('100 IU/ml', typed), true, typed);
+    for (const other of ['200 U/ml', '1000 U/ml', '100 U', '100 mg/ml', '100 U/ml + 50 mikrog/ml']) assert.equal(fits(other, typed), false, `${typed}: ${other}`);
+  }
+  assert.equal(fits('100 U/ml + 50 mikrog/ml', '100 yksikköä/ml + 50 mikrog/ml'), true);
+  for (const have of ['100 Allergan-yksikköä', '100 yksikköä', '100 U', '100 KY']) assert.equal(fits(have, '100 yksikköä'), true, have);
+  for (const [have, typed, same] of [['100 yksikköä', '100 U', true], ['100 IU', '100 U', false], ['100 Allergan-yksikköä', '100 U', false], ['100 U', '100 IU', false], ['100 U', '100 KY', false], ['100 Speywood-yksikköä', '100 Allergan-yksikköä', false], ['100 mikrog', '100 yksikköä', false]]) assert.equal(fits(have, typed), same, `${typed}: ${have}`);
+  for (const [have, typed] of [['1 milj. IU', '1 milj. yksikköä'], ['1 milj. IU', '1 miljoona yksikköä'], ['3500 anti-Xa IU', '3500 anti-Xa yksikköä'], ['10000 IU anti-Xa/ml', '10000 yksikköä/ml'], ['10000 IU anti-Xa/ml', '10000 yksikköä anti-Xa/ml'], ['1440 ELISA U', '1440 yksikköä'], ['1000 IU FVIII / 2400 IU VWF', '1000 yksikköä FVIII / 2400 yksikköä VWF'], ['(300 IU + 150 IU) / 0.48 ml', '(300 yksikköä + 150 yksikköä) / 0,48 ml']]) assert.equal(fits(have, typed), true, typed);
+  // A million is not lost.
+  for (const [have, typed] of [['1 milj. IU', '1 yksikköä'], ['1 IU', '1 milj. yksikköä'], ['1 MIU', '1 yksikköä'], ['1 KIU', '1 yksikköä']]) assert.equal(fits(have, typed), false, `${typed}: ${have}`);
+  // The boxes stay apart: the units of two medicines with botulinum toxin are not the same.
+  assert.equal(vm.runInContext("new Set(['100 U', '100 yksikköä', '100 Allergan-yksikköä', '100 IU'].map(normalizeStrength)).size", env), 4);
+  const pen = {name: 'Humalog', strength: '100 U/ml', substances: 'Insulin lispro', substance_fi: 'lisproinsuliini', atc: 'A10AB04', Company: 'Lilly', NordicArticleNumber: '1', form: 'injektioneste, liuos'};
+  const hit = (q, e) => vm.runInContext(`searchMatches(${JSON.stringify(e)}, ${JSON.stringify(q)})`, env);
+  for (const q of ['Humalog 100 yksikköä/ml', 'Humalog 100 yks/ml', 'humalog 100 units/ml', 'Humalog 100 U/ml']) assert.equal(hit(q, pen), true, q);
+  for (const q of ['100 yksikköä/ml', '100 units/ml']) assert.equal(hit(q, pen), true, q);
+  for (const q of ['200 yksikköä/ml', '00 yksikköä/ml', 'yksikköä', 'yksikköä/ml']) assert.equal(hit(q, pen), false, q);
+  for (const q of ['Haemate 1000 yks', 'Haemate 1000 units']) assert.equal(hit(q, {...pen, name: 'Haemate', strength: '1000 IU FVIII / 2400 IU VWF'}), true, q);
+  for (const q of ['Humalog 200 yksikköä/ml', 'Humalog 10 yksikköä/ml', 'Humalog 100 IU/ml']) assert.equal(hit(q, pen), false, q);
+});
+
 test('a pack size is told from a strength', () => {
   const [env] = patientEnv(), pack = q => { const p = vm.runInContext(`typedPack(${JSON.stringify(q)})`, env); return p && [p.text, p.said, p.volume]; };
   assert.deepEqual(pack('Ketipinor 200 mg 100 tablettia'), ['Ketipinor 200 mg tablettia', '100 tablettia', '']);
