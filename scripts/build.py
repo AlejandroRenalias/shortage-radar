@@ -644,7 +644,12 @@ def build():
     # Everyday words for the search of the home page (words.json) (word_groups.py): made from the medicine pages just written; whatever happens there, the build goes on.
     from word_groups import publish_words
     codes = pages['codes'] if pages else ()
-    publish_words(ROOT / 'site', meta, codes, {vnr: pack['supply'] for vnr, pack in register_packs.items() if 'supply' in pack})
+    # Also the packages without a page (`left`): one that has left the market can still be on the shortage list.
+    left = {}
+    for vnr, pack in register_packs.items():
+        for x in pack['products']:
+            left.setdefault(x['atc'], []).append({'vnr': vnr, 'old': sorted(pack['old']), 'name': x['name'], 'strength': x['strength'], 'form': x['form']})
+    publish_words(ROOT / 'site', meta, codes, {vnr: pack['supply'] for vnr, pack in register_packs.items() if 'supply' in pack}, left)
     # The medicine boxes of the home page (boxes.json) (boxes.py): made from the same pages; whatever happens there, the build goes on.
     from boxes import publish_boxes
     publish_boxes(ROOT / 'site', meta, codes)

@@ -29,9 +29,9 @@ V = 2
 META_KEYS = ('snapshot_date', 'generated_at')
 # The end of a known product of which only one kind of packages counts, by the names of SUPPLY in build.py.
 MARK = re.compile(r' \((prescription|self-care)\)$')
-# What a row says about them, in Finnish and English: when every package that it counts is of that kind, and when it also counts other packages.
-MARK_TEXTS = {'prescription': (('vain reseptipakkaukset', 'prescription packages only'), ('osasta vain reseptipakkaukset', 'prescription packages only for some')),
-              'self-care': (('vain itsehoitopakkaukset', 'self-care packages only'), ('osasta vain itsehoitopakkaukset', 'self-care packages only for some'))}
+# What a row says about them, in Finnish and English: when every package that it counts is of that kind or it names the product, and when it also counts other packages.
+MARK_TEXTS = {'prescription': (('vain reseptipakkaukset', 'prescription packages only'), ('osasta valmisteita vain reseptipakkaukset', 'prescription packages only for some products')),
+              'self-care': (('vain itsehoitopakkaukset', 'self-care packages only'), ('osasta valmisteita vain itsehoitopakkaukset', 'self-care packages only for some products'))}
 # The words of ptWordOthers in site/i18n.js, for a row that says both.
 OTHERS = ('{} ym.', '{} and others')
 CODE = re.compile(r'[A-Z](\d\d([A-Z]([A-Z](\d\d)?)?)?)?')
@@ -104,7 +104,7 @@ def known_faults(groups, own_use, known):
 
 def label_of(only, packs, rest):
     """What stands in brackets after a medicine of which the group has some products only, and the mark after it: the one product, their strengths when there are one or two that
-    no package of the `rest` has, up to three products, or the most common product "and others"."""
+    no package of the `rest` has, up to three products, or the most common name "and others": the name alone when no package with it is in the `rest`."""
     if len(only) == 1:
         return only[0], []
     strengths, names = {p['strength'] for p in packs}, [name for name in only if any(of_product(product(p), [name], p['form']) for p in packs)]
@@ -112,8 +112,13 @@ def label_of(only, packs, rest):
         return ', '.join(sorted(strengths, key=lambda s: float(s.split()[0]))), []
     if len(names) < 4 or not rest:
         return ', '.join(names) if len(names) < 4 else '', []
-    count = Counter(name for name in names for p in packs if of_product(product(p), [name], p['form']))
-    return '', [[*[min(names, key=lambda n: (-count[n], n))] * 2, 1]]
+    # The packages are counted by their name, because one name can have several entries ("Burana 600 mg", "Burana 800 mg").
+    called = Counter(p['name'] for p in packs)
+    top = min(called, key=lambda n: (-called[n], n))
+    count = Counter(name for name in names for p in packs if p['name'] == top and of_product(product(p), [name], p['form']))
+    # Of as many packages, a strength in mg goes before that of a liquid.
+    most = min(count, key=lambda n: (-count[n], not n.endswith(' mg'), n))
+    return '', [[*[top if len(count) > 1 and top not in {p['name'] for p in rest} else most] * 2, 1]]
 
 
 def faults(groups, own_use={}):
@@ -167,16 +172,27 @@ def add_marks(notes, medicines):
     what the eighth item already says (label_of, tell_apart)."""
     for i, note in notes.items():
         *said, others = medicines[i][7] if len(medicines[i]) > 7 else ('', '', 0)
-        medicines[i][7:] = [[*(', '.join(x for x in (form.format(text) if others else text, more) if x) for form, text, more in zip(OTHERS, said, note)), 0]]
+        medicines[i][7:] = [[*(('; ' if ': ' in more else ', ').join(x for x in (form.format(text) if others else text, more) if x) for form, text, more in zip(OTHERS, said, note)), 0]]
 
 
-def build(groups, pages, meta, own_use={}, not_names=(), known=None, new=None, supply={}):
+def texts_of(kind, marked, packs, supply):
+    """What a row says about the products of which only this kind of packages counts (`marked`, of all its `packs`), in Finnish and English. When other packages count too, it names the product if it is one."""
+    if all(supply.get(p['vnr']) == kind for p in packs):
+        return MARK_TEXTS[kind][0]
+    names = {p['name'] for p in marked}
+    if names & {p['name'] for p in packs if p not in marked}:
+        names = {product(p) for p in marked}
+    return tuple(f'{min(names)}: {text}' for text in MARK_TEXTS[kind][0]) if len(names) == 1 else MARK_TEXTS[kind][1]
+
+
+def build(groups, pages, meta, own_use={}, not_names=(), known=None, new=None, supply={}, left={}):
     """The document of site/words.json. A medicine is a page with a package on the market: [code, Finnish name, English name, trade name in brackets,
     1 when the English name is missing, 2 when the Finnish one is, packages on the shortage list, packages, and what tells it from a medicine with the same name
     in its group (tell_apart) or the most common product when the group has only some, more than three (label_of), and which packages count (add_marks)]. `names` has the products of a medicine of which the group has some only: {place: [the products, or none for all, [the products left out], and the numbers of the packages
     that are not known or do not count (a third list, only when there are some)]}.
     With `known`, the products that are not in that list are left out, and added to the list `new` as (group, code, product). `supply` ({number: 'prescription' or 'self-care'}) tells
-    the packages of a product with a mark apart; one without a status does not count for it, and does not wait for a check either. A group without medicines is left out. `not_names` are everyday words without a group for which the search guesses no similar names (medicines for cancer, a poisoning)."""
+    the packages of a product with a mark apart; one without a status does not count for it, and does not wait for a check either. `left` ({code: packages}) has the packages
+    of the register, of which those without a page count here. A group without medicines is left out. `not_names` are everyday words without a group for which the search guesses no similar names (medicines for cancer, a poisoning)."""
     medicines, place, names, notes, out = [], {}, {}, {}, []
     for group in groups:
         rows = []
@@ -192,11 +208,13 @@ def build(groups, pages, meta, own_use={}, not_names=(), known=None, new=None, s
                 kinds = [(p, counts_as(p, known.get(group['id'], {}).get(code, ()))) for p in packs]
                 unknown = [p for p, kind in kinds if kind is None]
                 other = [p for p, kind in kinds if kind and supply.get(p['vnr']) != kind]
-                waiting = tuple(sorted({v for p in unknown + other for v in (p['vnr'], *p.get('old', ()))}))
+                # A package without a page has left the market, and can still be on the shortage list.
+                paged = {p['vnr'] for p in every}
+                gone = [p for p in left.get(code, ()) if p['vnr'] not in paged and (kind := counts_as(p, known.get(group['id'], {}).get(code, ()))) and supply.get(p['vnr']) != kind]
+                waiting = tuple(sorted({v for p in unknown + other + gone for v in (p['vnr'], *p.get('old', ()))}))
                 packs = [p for p in packs if p not in unknown and p not in other]
                 if other:
-                    texts = [MARK_TEXTS[kind][any(supply.get(p['vnr']) != kind for p in packs)] for kind in sorted({kind for p, kind in kinds if kind and p in packs})]
-                    note = tuple(', '.join(x) for x in zip(*texts))
+                    note = tuple(', '.join(x) for x in zip(*(texts_of(kind, [p for p, k in kinds if k == kind and p in packs], packs, supply) for kind in sorted({k for p, k in kinds if k and p in packs}))))
                 if new is not None:
                     new += [(group['id'], code, name) for name in sorted({product(p) for p in unknown})]
             if not packs:
@@ -221,9 +239,9 @@ def build(groups, pages, meta, own_use={}, not_names=(), known=None, new=None, s
     return dict({'v': V}, **{k: meta[k] for k in META_KEYS}, medicines=medicines, names=names, not_names=list(not_names), groups=out)
 
 
-def publish_words(site, meta, codes, supply={}):
+def publish_words(site, meta, codes, supply={}, left={}):
     """Write site/words.json from the medicine pages just written (their `codes`), or nothing when they are missing or the groups have a fault (a warning is printed; the
-    search then answers names only). `supply`: the prescription status of the packages (`build`). Never raises; an old file is removed first."""
+    search then answers names only). `supply`: the prescription status of the packages, `left`: those without a page (`build`). Never raises; an old file is removed first."""
     out = Path(site) / 'words.json'
     try:
         out.unlink(missing_ok=True)
@@ -233,7 +251,7 @@ def publish_words(site, meta, codes, supply={}):
         pages = read_pages(site, meta, codes)
         why = faults(groups, own_use) if pages else ['no medicine pages']
         if not why:
-            doc = build(groups, pages, meta, own_use, not_names, known, new, supply)
+            doc = build(groups, pages, meta, own_use, not_names, known, new, supply, left)
             untold = sum(not supply.get(p['vnr']) for page in pages.values() for p in packs_of(page))
             temp = out.with_suffix('.tmp')
             temp.write_text(json.dumps(doc, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
