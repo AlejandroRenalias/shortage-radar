@@ -47,7 +47,7 @@ function histTexts(ctx, lang) {
   const t = run(ctx, `copy.${lang}`), out = [];
   run(ctx, `language='${lang}'`);
   const args = {histTimes: [[1], [2], [14]], histEndNow: [['12 Jan 2027']], histEndLast: [['12 Jan 2027']], histEndNone: [['14'], ['14', true]], histEndNoneShort: [[false], [true]],
-    histEndChanged: [...[[1, 1, 0, 1, '14'], [3, 2, 1, 31, '14'], [2, 0, 2, 0, '14'], [1, 1, 0, 28, '14', true], [1, 1, 0, 28, '14', true, '15 Sep 2026']].map(a => [...a, ...Array(7 - a.length).fill(''), ['latest']]), ...[['earlier'], ['other'], ['latest', 'earlier']].map(n => [3, 2, 1, 31, '14', false, '', n])], histLeftLatest: [['3 Oct 2026']], histEndShort: ['latest', 'earlier', 'other'].flatMap(n => [[3, 2, 1, '', n], [1, 1, 0, '', n], [1, 1, 0, '15 Sep 2026', n]]), histEndOverGap: ['latest', 'earlier', 'other'].map(n => ['31 Aug 2025', '18 Nov 2024', '31 Aug 2027', '15 Sep 2026', n]), histCoverShort: [[1, '15 Sep', '15 Sep 2026'], [32, '15 Sep', '30 Nov 2026']],
+    histEndChanged: [...[[1, 1, 0, 1, '14'], [3, 2, 1, 31, '14'], [2, 0, 2, 0, '14'], [1, 1, 0, 28, '14', true], [1, 1, 0, 28, '14', true, '15 Sep 2026']].map(a => [...a, ...Array(7 - a.length).fill(''), 1, 'latest']), ...[[1, 'earlier'], [1, 'other'], [2, 'latest']].map(n => [3, 2, 1, 31, '14', false, '', ...n])], histLeftLatest: [['3 Oct 2026']], histEndShort: ['latest', 'earlier', 'other'].flatMap(n => [[3, 2, 1, '', n], [1, 1, 0, '', n], [1, 1, 0, '15 Sep 2026', n]]), histEndOverGap: ['latest', 'earlier', 'other'].map(n => ['31 Aug 2025', '18 Nov 2024', '31 Aug 2027', '15 Sep 2026', n]), histCoverShort: [[1, '15 Sep', '15 Sep 2026'], [32, '15 Sep', '30 Nov 2026']],
     histCover: [[1, '15 Sep 2026', '15 Sep 2026'], [32, '15 Sep 2026', '30 Nov 2026']], histSeen: [['18 Nov 2024 and 15 Sep–4 Dec 2026']], histNoData: [['18 Nov 2024', '15 Sep 2026']], histEarlier1: [['18 Nov 2024']], histEarlierN: [[3, '18 Nov 2024', '2 Dec 2024']]};
   for (const key of Object.keys(t).filter(k => /^hist[A-Z]/.test(k))) {
     if (typeof t[key] === 'string') { out.push([key, t[key]]); continue; }
@@ -100,7 +100,7 @@ test('the fixed sentences say what they must', () => {
   assert.equal(en.histMore, 'About these numbers');
   assert.equal(run(ctx, 'copy.fi.histMore'), 'Tietoa luvuista');
   assert.equal(en.histLeftLatest('3 Oct 2026'), 'Not on the list in the latest capture (3 Oct 2026).');
-  assert.match(en.histEndChanged(3, 2, 1, 31, '14', false, '', ['latest']), /^The company’s estimate changed 3 times in the same notice: 2 later, 1 earlier\. Largest move to a later date: 31 days\. Only changes between captures at most 14 days apart are counted\. Between those captures, a changed start date is the same notice only if exactly one row with the same package, notification date and company left and exactly one arrived\. A new notification date or company is a new notice\.$/);
+  assert.match(en.histEndChanged(3, 2, 1, 31, '14', false, '', 1, 'latest'), /^The company’s estimate changed 3 times in the same notice: 2 later, 1 earlier\. Largest move to a later date: 31 days\. Only changes between captures at most 14 days apart are counted\. Between those captures, a changed start date is the same notice only if exactly one row with the same package, notification date and company left and exactly one arrived\. A new notification date or company is a new notice\.$/);
   for (const [, text] of histTexts(ctx, 'en')) assert.doesNotMatch(text, /\b(will|promise|guarantee|expect(ed)? to)\b/i);
 });
 
@@ -483,8 +483,8 @@ test('the card has no stretch line, no removal day and no first-absence wording 
   const note = 'Between those captures, a changed start date is the same notice only if exactly one row with the same package, notification date and company left and exactly one arrived. A new notification date or company is a new notice.', noteFi = 'Näiden tilannekuvien välillä muutettu alkamispäivä on sama ilmoitus vain, jos täsmälleen yksi saman pakkauksen, ilmoituspäivän ja yrityksen rivi jäi pois ja täsmälleen yksi tuli tilalle. Uusi ilmoituspäivä tai yritys tarkoittaa uutta ilmoitusta.';
   assert.equal(run(ctx, "copy.en.histEndNone('14')"), `No change seen in the same notice between captures at most 14 days apart. ${note}`);
   assert.equal(run(ctx, "copy.fi.histEndNone('14')"), `Samassa ilmoituksessa ei havaittu muutosta enintään 14 päivän välein otettujen tilannekuvien välillä. ${noteFi}`);
-  assert.equal(run(ctx, "copy.fi.histEndChanged(3, 2, 1, 31, '14', false, '', ['latest'])"), `Yrityksen arvio muuttui 3 kertaa samassa ilmoituksessa: 2 myöhemmäksi, 1 aikaisemmaksi. Suurin siirto myöhempään päivään: 31 päivää. Vain enintään 14 päivän välein otettujen tilannekuvien väliset muutokset lasketaan. ${noteFi}`);
-  assert.ok(run(ctx, "copy.en.histEndChanged(1, 1, 0, 5, '14', false, '', ['latest'])").endsWith(note) && run(ctx, "copy.en.histEndChanged(2, 0, 2, 0, '14', false, '', ['latest'])").endsWith(note));
+  assert.equal(run(ctx, "copy.fi.histEndChanged(3, 2, 1, 31, '14', false, '', 1, 'latest')"), `Yrityksen arvio muuttui 3 kertaa samassa ilmoituksessa: 2 myöhemmäksi, 1 aikaisemmaksi. Suurin siirto myöhempään päivään: 31 päivää. Vain enintään 14 päivän välein otettujen tilannekuvien väliset muutokset lasketaan. ${noteFi}`);
+  assert.ok(run(ctx, "copy.en.histEndChanged(1, 1, 0, 5, '14', false, '', 1, 'latest')").endsWith(note) && run(ctx, "copy.en.histEndChanged(2, 0, 2, 0, '14', false, '', 1, 'latest')").endsWith(note));
   assert.equal(run(ctx, 'copy.en.histFirstArchive'), 'Already on the list in the first capture of the archive. When that listing began is unknown.');
   assert.equal(run(ctx, 'copy.fi.histFirstArchive'), 'Jo listalla arkiston ensimmäisessä tilannekuvassa. Listauksen alkamisajankohta ei ole tiedossa.');
 });
