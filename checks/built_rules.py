@@ -77,12 +77,15 @@ class Site:
 
     @cached_property
     def listed_days(self):
-        """{package: the days on which a list has it}, under the number of the notice and under the number that the package has now."""
-        out = defaultdict(set)
+        """{package: the days on which a list has it}, under the number of the notice, the number that the package has now and its older ones."""
+        out, older = defaultdict(set), defaultdict(set)
+        for e in self.events:
+            older[self.owner[e['NordicArticleNumber']]].update(e.get('package_aliases', []))
         for day, rows in self.lists.items():
             for number in rows:
-                out[number].add(day)
-                out[self.owner.get(number, number)].add(day)
+                now = self.owner.get(number, number)
+                for one in {number, now, *older.get(now, ())}:
+                    out[one].add(day)
         return out
 
     def is_listed(self, number):
@@ -457,12 +460,17 @@ def the_counts_are_the_number_of_packages(s):
         yield from expect('r/summary.json', 'packages that left', c['left'], len(left))
         yield from expect('r/summary.json', 'rows of new packages', sum(r['packs'] for r in c['new_rows']) + c['new_unlisted'], len(new))
         yield from expect('r/summary.json', 'rows of packages that left', sum(r['packs'] for r in c['left_rows']) + c['left_unlisted'], len(left))
+    # "Not known" (null) is right in one case only: the group has no other package, apart from those whose register records disagree.
+    unsure = {r[2][0] for number in disputed(s.root, s.days[-1]) if not s.is_listed(number) for r in register_of(s.root)[number] if r[2][5] == '1'}
     for file, shard in s.shards('g'):
-        for group in shard['groups'].values():
+        for name, group in shard['groups'].items():
             rows = group.get('packages')
             if rows is None:
                 continue
-            yield from expect(file, 'counts', group['counts'], {'listed': sum(p['listed'] for p in rows), 'alternatives': sum(p['alt'] for p in rows), 'companies': len({p['company'] for p in rows if p['alt']})})
+            others = sum(p['alt'] for p in rows)
+            if group['counts']['alternatives'] is None and not others and name in unsure:
+                others = None
+            yield from expect(file, 'counts', group['counts'], {'listed': sum(p['listed'] for p in rows), 'alternatives': others, 'companies': len({p['company'] for p in rows if p['alt']})})
     counts, by_type = s.json('critical.json')['counts'], Counter((m['status'], m['match_type']) for m in s.json('critical.json')['matches'])
     yield from expect('critical.json', 'counts', {(status, kind): n for status in ('ongoing', 'upcoming') for kind, n in counts[status].items() if n}, dict(by_type))
 

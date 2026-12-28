@@ -125,6 +125,33 @@ def test_each_rule_finds_a_broken_site(rule, tmp_path, as_built, monkeypatch):
 
 
 @built
+@pytest.mark.parametrize('left, right', [(False, True), (True, False)])
+def test_a_history_card_under_an_older_number_is_that_of_the_package(tmp_path, left, right):
+    site = built_rules.Site(BUILT)
+    noticed = {number for rows in site.lists.values() for number in rows}
+    number, older = first((e['NordicArticleNumber'], old) for e in site.events if not e.get('removed_on') and site.owner[e['NordicArticleNumber']] == e['NordicArticleNumber']
+                          for old in e.get('package_aliases', []) if old not in noticed)
+    card = json.loads((BUILT / f'site/h/{number[-2:]}.json').read_text(encoding='utf-8'))['packages'][number]
+    folder = broken(tmp_path, {f'h/{older[-2:]}.json': lambda d: d['packages'].update({older: {**card, 'left': site.days[-1] if left else None}})})
+    rules = built_rules.every_file_says_the_same_about_who_is_listed, built_rules.days_of_the_lines_are_the_days_of_the_lists
+    found = {where.split()[0] for rule in rules for _, _, where in rule(built_rules.Site(folder))}
+    assert (older not in found) is right
+
+
+@built
+@pytest.mark.parametrize('markets, listed, right', [('11', False, True), ('10', False, True), ('1', False, False), ('00', False, False), ('11', True, False)])
+def test_a_group_may_say_not_known_only_when_its_other_package_is_disputed(tmp_path, monkeypatch, markets, listed, right):
+    """`markets`: what each register record of the other package says about the market. Two records name two companies, so they disagree."""
+    alone = lambda group: group.get('packages') and not any(p['alt'] for p in group['packages'])
+    file, name = first((f'g/{path.name}', name) for path in sorted((BUILT / 'site/g').glob('*.json')) for name, group in json.loads(path.read_text(encoding='utf-8'))['groups'].items() if alone(group))
+    other = first(built_rules.Site(BUILT).today) if listed else '000001'
+    monkeypatch.setattr(built_rules, 'register_of', lambda root: {other: [('2020-01-01', '', (name, 'A', '1 mg', f'company {i}', '10', market, '0')) for i, market in enumerate(markets)]})
+    site = built_rules.Site(broken(tmp_path, {file: lambda d: d['groups'][name]['counts'].update(alternatives=None)}))
+    found = [where for f, _, where in built_rules.the_counts_are_the_number_of_packages(site) if f == 'g/*.json']
+    assert bool(found) is not right, found
+
+
+@built
 @pytest.mark.parametrize('key', ['form', 'strengths'])
 def test_the_forms_are_compared_only_when_both_kinds_of_file_have_them(tmp_path, key):
     def without(x):

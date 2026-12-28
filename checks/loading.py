@@ -301,7 +301,7 @@ def judge(good, bad, fault):
         if new or gone:
             yield 'slow-differs', 'ends with another text than when the file is quick', f'new: {new[:2]}, gone: {gone[:2]}'
         # What the answer to a search said while the file was on its way and does not say in the end. It may do that only when it also said that this file was loading.
-        if not script and (taken := [s for s in bad['soon'] if s not in bad['lines']]) and not any(LOADING.search(s) or FAILED.search(s) for s in taken):
+        if not script and (taken := [s for s in bad['soon'] if s not in bad['lines']]) and not any(LOADING.search(s) or FAILED.search(s) for s in sentences(taken)):
             yield 'answers-too-soon', 'answers a search before the file is there and changes the answer later, without a word about loading', f'{taken[:3]}'
     elif fault.kind != 'slow' and lost > 0.2 and not tells:
         yield 'silent', 'has lost a part and does not say that something did not load', f'{lost:.0%} of the sentences are gone, for example {gone[0]!r}'

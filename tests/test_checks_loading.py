@@ -75,6 +75,7 @@ def test_the_answer_to_a_search():
     assert not answer('missing', ['medicine.html?vnr=3'], of_all=(), name='Panadol Extra 500 mg') and answer('missing', ['medicine.html?vnr=3'], of_all=()) == {'adds-a-medicine'}
     # An answer that changes when the file comes, with and without a word about loading. A word about loading that stays belongs to something else.
     assert answer('slow', lines=[*GOOD, 'Loading the news'], soon=['14 packages', 'Loading the news']) >= {'answers-too-soon'}
+    assert not answer('slow', soon=['14 packages. Loading the list…', 'Shortages'])   # the word stands behind a count that can be a part of the answer
     assert answer('slow', soon=['14 packages', 'Shortages']) == {'answers-too-soon'} and not answer('slow', soon=['14 packages', 'Loading more']) and not answer('slow', soon=GOOD[:2])
     assert answer('slow', again=['768 packages']) == {'announced-again'} and not answer('missing', again=['768 packages'])
 
