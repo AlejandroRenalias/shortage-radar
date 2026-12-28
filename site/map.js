@@ -38,7 +38,7 @@ const mapListed = (list, day = mapDay) => list.reduce((n, i) => n + (map.status[
 const mapCap = s => s.charAt(0).toLocaleUpperCase() + s.slice(1);
 const mapSubstance = a => mapCap(map.atc[a][language === 'fi' ? 1 : 2]);
 const mapPackName = i => nameWithStrength({name: map.names[map.packs[i][2]], strength: map.strengths[map.packs[i][3]], pack_label: {en: mapPackLabel(i), fi: mapPackLabel(i)}});
-const mapPackLabel = i => map.labels[map.packs[i][4]][language === 'fi' ? 1 : 0];
+const mapPackLabel = i => { const [en, fi] = map.labels[map.packs[i][4]]; return packText({pack_label: {en, fi}}); };
 
 // ---- Where the squares are. A generalised Hilbert curve visits every cell of the picture, and packs that follow each other in the file are
 // neighbours on it, so that a substance, and a group of substances, is one connected area.

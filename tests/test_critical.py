@@ -557,11 +557,11 @@ def test_strip_number_column_grows_with_the_digits_of_the_row_count():
     assert all(x < start for (_, x), start in zip(rows, starts(long)))
 
 
-def test_a_strength_has_english_words_on_the_english_side_only():
+def test_a_strength_has_english_words_on_the_english_side_and_a_decimal_comma_on_the_finnish_side():
     import critical_charts as charts
     import critical_pages as page
     r = dict(match('H01BA02', ['1070']), name='Avamys', strength='27.5 mikrog/suihke', status='ongoing', company='A', start='', end='')
-    en, fi = 'Avamys 27.5 microg/spray', 'Avamys 27.5 mikrog/suihke'
+    en, fi = 'Avamys 27.5 microg/spray', 'Avamys 27,5 mikrog/suihke'
     assert f'<span class="l-en" lang="en">{en}</span><span class="l-fi" lang="fi">{fi}</span>' in page.name_cell(r)
     row = page.list_row(r, 1, {}).replace('\u00a0', ' ')
     assert f'>{en}<' in row and f'>{fi}<' in row and f'Details: {en}, A' in row and f'Lisätiedot: {fi}, A' in row
