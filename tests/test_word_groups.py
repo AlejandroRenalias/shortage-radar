@@ -167,6 +167,49 @@ def test_a_new_product_is_not_in_a_group_for_an_illness_before_it_is_checked():
     assert word_groups.build([dict(group('sartan', codes=['C09']), kind=True)], pages, META, known={})['medicines'][0][5:7] == [4, 4]
 
 
+def kinds(*packs, form=('tabletti', 'Tablet')):
+    """A page with packages of one strength: (number, name, more fields)."""
+    return dict(page(), fi='naprokseeni', en='Naproxen', forms=[{'fi': form[0], 'en': form[1], 'strengths': [{'strength': '250 mg', 'packs': [dict({'vnr': number, 'name': name}, **more) for number, name, more in packs]}]}])
+
+
+def test_only_the_packages_of_the_marked_kind_count():
+    pages = {'M01AE02': kinds(('000001', 'Pronaxen', {'on': 1}), ('000002', 'Pronaxen', {'on': 1, 'old': ['000009']}), ('000003', 'Pronaxen', {}), ('000004', 'Pronaxen', {'on': 1}))}
+    # The register does not tell the status of the last two: one is missing and one has no value.
+    supply, new = {'000001': 'prescription', '000002': 'self-care', '000003': None}, []
+    groups = [group(id, codes=['M01AE02']) for id in ('gout', 'headache', 'fever')]
+    known = {'gout': {'M01AE02': ['Pronaxen 250 mg (prescription)']}, 'headache': {'M01AE02': ['Pronaxen 250 mg (self-care)']}, 'fever': {'M01AE02': ['Pronaxen 250 mg']}}
+    doc = word_groups.build(groups, pages, META, known=known, new=new, supply=supply)
+    assert [m[5:] for m in doc['medicines']] == [[1, 1, ['vain reseptipakkaukset', 'prescription packages only', 0]], [1, 1, ['vain itsehoitopakkaukset', 'self-care packages only', 0]], [3, 4]]
+    # An earlier number of a package that does not count is left out too, and nothing of it waits for a check.
+    assert doc['names'] == {'0': [[], [], ['000002', '000003', '000004', '000009']], '1': [[], [], ['000001', '000003', '000004']]} and new == []
+    # Without any status no package counts for a use of one kind, and the medicine is not in the group.
+    assert [g['id'] for g in word_groups.build(groups, pages, META, known=known)['groups']] == ['fever']
+
+
+def test_a_row_says_when_only_one_kind_of_packages_counts():
+    supply = {'000001': 'prescription', '000002': 'self-care', '000003': 'prescription', '000004': 'self-care'}
+    build = lambda names, *packs, **more: word_groups.build([dict(group('gout', codes=['M01AE02']), **more)], {'M01AE02': kinds(*packs)}, META, known={'gout': {'M01AE02': names}}, supply=supply)['medicines'][0]
+    both = [('000001', 'Pronaxen', {}), ('000002', 'Pronaxen', {})]
+    # Another product with a self-care package that counts: the words are for some of the products.
+    assert build(['Pronaxen 250 mg (prescription)', 'Other 250 mg'], *both, ('000004', 'Other', {}))[6:] == [2, ['osasta vain reseptipakkaukset', 'prescription packages only for some', 0]]
+    assert build(['Pronaxen 250 mg (prescription)', 'Other 250 mg'], *both, ('000003', 'Other', {}))[6:] == [2, ['vain reseptipakkaukset', 'prescription packages only', 0]]
+    # Nothing is left out: nothing to say.
+    assert build(['Pronaxen 250 mg (prescription)'], both[0])[6:] == [1]
+    # The words follow the name of the most common product.
+    names = ['Aa', 'Bb', 'Cc', 'Dd']
+    row = build(['Pronaxen 250 mg (prescription)', *(f'{x} 250 mg' for x in names)], *both, *((f'00001{i}', x, {}) for i, x in enumerate(names)), only={'M01AE02': ['Pronaxen', *names]})
+    assert row[3] == '' and row[7][2] == 0 and re.fullmatch(r'\w+ ym\., osasta vain reseptipakkaukset', row[7][0]) and re.fullmatch(r'\w+ and others, prescription packages only for some', row[7][1])
+
+
+def test_the_words_about_the_packages_stay_beside_what_tells_two_rows_apart():
+    pages = {'M01AE02': kinds(('000001', 'Pronaxen', {}), ('000002', 'Pronaxen', {})), 'M02AA12': kinds(('000003', 'Gel', {}), form=('geeli', 'Gel'))}
+    known = {'gout': {'M01AE02': ['Pronaxen 250 mg (prescription)'], 'M02AA12': ['Gel 250 mg']}}
+    build = lambda supply: [m[7:] for m in word_groups.build([group('gout', codes=['M01AE02', 'M02AA12'])], pages, META, known=known, supply=supply)['medicines']]
+    plain, marked = build({'000001': 'prescription', '000002': 'prescription'}), build({'000001': 'prescription', '000002': 'self-care'})
+    assert plain[0] and marked[1] == plain[1]
+    assert marked[0][0][0].endswith(', vain reseptipakkaukset') and marked[0][0][0].startswith(plain[0][0][0]) and marked[0][0][1].endswith(', prescription packages only')
+
+
 def test_another_spelling_of_a_strength_is_the_same_known_product():
     """The page writes the most common spelling of a strength, so that of a product changes when another package comes or goes."""
     is_known = lambda name, strength, *known: word_groups.is_known({'name': name, 'strength': strength}, known)
@@ -182,10 +225,29 @@ def test_the_list_of_known_products_fits_the_groups():
 @pytest.mark.parametrize('known, fault', [
     ({}, 'heart: C09 has no known product'), ({'heart': {'C09AA04': ['A 8 mg'], 'C02AC05': ['B']}}, 'heart: known products of C02AC05, which is not of the group'),
     ({'heart': {'C09AA04': ['Coversyl 10 mg']}}, 'heart: Coversyl 10 mg is known and left out'), ({'heart': {'C09AA04': ['A', 'A']}}, 'heart: A is written twice'),
+    # A mark for one kind of packages: with the product a second time, on a product that is left out, and mistyped.
+    ({'heart': {'C09AA04': ['A 5 mg', 'A 5 mg (prescription)']}}, 'heart: A 5 mg is written twice'), ({'heart': {'C09AA04': ['Coversyl 10 mg (self-care)']}}, 'heart: Coversyl 10 mg is known and left out'),
+    ({'heart': {'C09AA04': ['A 5 mg (resepti)']}}, 'heart: A 5 mg (resepti) ends with an unknown mark'),
     ({'heart': {'C09AA04': []}, 'sartan': {}}, 'sartan: known products, but it is not a group for an illness'), ({'heart': {'C09AA04': []}, 'none': {}}, 'none: known products, but it is not a group for an illness')])
 def test_a_fault_in_the_list_of_known_products_is_found(known, fault):
     groups = [dict(group('heart', codes=['C09']), without={'C09AA04': ['Coversyl 10 mg']}), dict(group('sartan', codes=['C09C']), kind=True)]
     assert word_groups.known_faults(groups, {}, known) == [fault]
+
+
+def test_the_status_of_a_package_is_read_from_the_register(tmp_path):
+    import build
+    pack = lambda number, *status: f'<Pakkaus Laakevalmiste-ref="P"><VNR-numero>{number}</VNR-numero>{"".join(status)}<Kaupanolo><Kaupan>1</Kaupan></Kaupanolo></Pakkaus>'
+    rx, otc, other = ('<Reseptistatus listname="Legal Status of Supply Package" id="R" value="Resepti"/>', '<Reseptistatus listname="Legal Status of Supply Package" id="K" value="Itsehoito"/>', '<Reseptistatus id="X" value="?"/>')
+    path, found = tmp_path / 'register.xml', {}
+    # Two records of a number that disagree, or of which one says nothing, leave the status unknown, in any order.
+    path.write_text(f'<r><Laakevalmiste id="P"><Kauppanimi>N</Kauppanimi></Laakevalmiste>{pack("000001", rx)}{pack("000002", otc)}{pack("000003", other)}{pack("000004")}'
+                    f'{pack("000005", rx)}{pack("000005", otc)}{pack("000006")}{pack("000006", otc)}{pack("000007", rx)}{pack("000007", rx)}</r>', encoding='utf-8')
+    build.register(path, set(), packs=found, day='2026-12-05')
+    assert {number: p['supply'] for number, p in found.items() if 'supply' in p} == {'000001': 'prescription', '000002': 'self-care', '000007': 'prescription'}
+
+
+def test_the_build_warns_when_the_register_does_not_tell_the_status(tmp_path, monkeypatch, capsys):
+    assert publish(tmp_path, monkeypatch, [group()]) == [] and '1 packages have no prescription status' in capsys.readouterr().out
 
 
 @pytest.mark.parametrize('id, code', [('hives', 'C09CA03'), ('gout', 'C09CA01'), ('high-blood-sugar', 'A02BC02')])
@@ -334,7 +396,7 @@ APPROVED = [
     ('Betnovat Scalp 1 mg/ml', 'psoriasis', 'eczema'), ('Dermovat Scalp 0.5 mg/ml', 'psoriasis', 'eczema'), ('Elocon 0.1 % liuos iholle', 'psoriasis', 'eczema'), ('Elocon 0.1 % emulsiovoide', 'eczema', ''), ('Diprosalic 0.5 mg/g + 20 mg/g', 'psoriasis', 'eczema'),
     ('Stesolid 10 mg/annos', 'epilepsy', 'anxiety'), ('Baqsimi 3 mg', 'low-blood-sugar', 'diabetes'),
     # These name the illness for one form or strength only, or as one use of many.
-    ('Locoid 0.1 % liuos iholle', 'ear-canal-infection', ''), ('Locoid 0.1 % voide', 'eczema', 'ear-canal-infection'), ('Pimafucort', 'ear-canal-infection foot-fungus', ''), ('Fucidin 2 %', 'ear-canal-infection', ''), ('Pronaxen 500 mg', 'periods', ''), ('Pronaxen 250 mg', '', 'periods'), ('Naprometin 500 mg', '', 'periods'),
+    ('Locoid 0.1 % liuos iholle', 'ear-canal-infection', ''), ('Locoid 0.1 % voide', 'eczema', 'ear-canal-infection'), ('Pimafucort', 'ear-canal-infection foot-fungus', ''), ('Fucidin 2 %', 'ear-canal-infection', ''), ('Pronaxen 500 mg', 'periods', ''), ('Naprometin 500 mg', '', 'periods'),
     ('Questran Loc 4 g', 'diarrhoea cholesterol', ''), ('Rinivent 21 mikrog/annos', 'allergy blocked-nose', ''), ('Ibuprofen Farmalider 40 mg/ml', 'sore-throat', ''), ('Burana 400 mg', '', 'sore-throat'),
     ('Valtrex 500 mg', 'transplant', 'anti-rejection'), ('Valcyte 50 mg/ml', 'transplant', ''), ('Cymevene 500 mg', '', 'transplant'), ('Sporanox 100 mg', 'foot-fungus nail-fungus', ''), ('Zyprexa 10 mg injektiokuiva-aine, liuosta varten', 'psychosis', 'bipolar'), ('Zyprexa 10 mg tabletti, päällystetty', 'bipolar', ''), ('Abilify 7.5 mg/ml', 'bipolar', ''),
     # A word for one form or one place gives no other.
@@ -378,12 +440,9 @@ APPROVED = [
     ('Dexametason Abcur 4 mg', '', 'rheumatism'),
     ('Dexamethasone Orifarm 4 mg', '', 'rheumatism'),
     ('Neofordex 40 mg', '', 'rheumatism'),
-    # A self-care package and one on prescription have the same name and strength, and only the text of the second names the use: left out.
-    ('Burana 400 mg', '', 'rheumatism migraine migraine-prevention'),
-    ('Ibumax 400 mg', '', 'rheumatism migraine migraine-prevention'),
+    # Only self-care packages are on the market, and only the text of the prescription packages names the use. Products with both kinds on the market are in KINDS.
     ('Ibusal 400 mg', '', 'rheumatism migraine migraine-prevention'),
-    ('Ibuxin 400 mg', '', 'rheumatism migraine migraine-prevention'),
-    ('Pronaxen 250 mg', '', 'rheumatism migraine migraine-prevention joints'),
+    ('Ibumax 400 mg', 'migraine', 'migraine-prevention'),
     ('Napromex 500 mg', 'migraine migraine-prevention', ''),
     ('Miranax 550 mg', 'migraine migraine-prevention', ''),
     ('Pronaxen 500 mg', 'migraine migraine-prevention', ''),
@@ -392,7 +451,7 @@ APPROVED = [
     ('Ibuxin 800 mg', 'migraine migraine-prevention', ''),
     ('Keto 100 mg', 'migraine migraine-prevention', ''),
     ('Ibumax 800 mg', 'migraine', 'migraine-prevention'),
-    ('Burana-Caps 400 mg', 'migraine', 'migraine-prevention'),
+    ('Burana-Caps 400 mg', 'migraine', ''),
     ('Ibulinecaps 400 mg', 'migraine', 'migraine-prevention'),
     ('Ibuxin rapid 400 mg', 'migraine', 'migraine-prevention'),
     ('Ibuprofen Farmalider 40 mg/ml', 'migraine', 'migraine-prevention'),
@@ -638,7 +697,7 @@ APPROVED = [
     ('Voltaren Retard 100 mg', '', 'gout joints'),
     # These name osteoarthritis, and aches and fever only for the use without a prescription. Both have self-care packages.
     ('Pamol 1000 mg', '', 'gout joints'),
-    ('Panadol Forte 1000 mg', '', 'gout joints'),
+    ('Panadol Forte 1000 mg', '', 'gout'),
     # These gels name sprains, strains and bruises only, Giduxa mild joint pain. Hyalgan has no text at Fimea.
     ('Buranagel 50 mg/g', '', 'gout joints'),
     ('Diclofenac ratiopharm 23.2 mg/g', '', 'gout joints'),
@@ -646,13 +705,8 @@ APPROVED = [
     ('Hyalgan', '', 'gout joints'),
     # The self-care text of the same name and strength does not name the two illnesses, or no text does.
     ('Burana 200 mg', '', 'gout joints'),
-    ('Burana 400 mg', '', 'gout joints'),
-    ('Burana-Caps 400 mg', '', 'gout joints'),
     ('Ibumax 200 mg', '', 'gout joints'),
-    ('Ibumax 400 mg', '', 'gout joints'),
     ('Ibusal 400 mg', '', 'gout joints'),
-    ('Ibuxin 400 mg', '', 'gout joints'),
-    ('Pronaxen 250 mg', '', 'gout joints'),
     ('Ibutabs 400 mg', '', 'gout joints'),
     ('Keto 25 mg', '', 'gout joints'),
     ('Voltaren Rapid 50 mg', '', 'gout joints'),
@@ -679,8 +733,7 @@ APPROVED = [
     ('Vimovo 500 mg / 20 mg', 'pain', 'headache toothache period-pain'), ('Norgesic 35 mg / 450 mg', 'pain', 'headache toothache period-pain'), ('Ibuprofen Sandoz 600 mg', 'pain', 'headache toothache period-pain'),
     ('Toradol 30 mg/ml', 'pain', 'headache toothache period-pain'), ('Paracetamol B. Braun 10 mg/ml', 'pain', 'headache toothache period-pain'), ('Ketesse 50 mg / 2 ml', 'pain', 'headache toothache period-pain'),
     ('Voltaren Rapid 50 mg', 'pain period-pain', 'headache toothache'), ('Keto 100 mg', 'pain period-pain', 'headache toothache'), ('Naprometin 500 mg', 'pain period-pain', 'headache toothache'),
-    # The prescription packages of Pronaxen 250 mg do not have headache in their text.
-    ('Pronaxen 250 mg', 'toothache period-pain', 'headache'), ('Panadol Hot 500 mg', 'headache', 'toothache period-pain'), ('Burana-C', 'pain', 'headache toothache period-pain'),
+    ('Pronaxen 250 mg', 'toothache period-pain', ''), ('Panadol Hot 500 mg', 'headache', 'toothache period-pain'), ('Burana-C', 'pain', 'headache toothache period-pain'),
     ('Panadol 60 mg', 'headache toothache', 'period-pain'), ('Burana 20 mg/ml', 'headache toothache', 'period-pain'),
     ('Voltaren Emulgel 11.6 mg/g', 'pain pain-gel', 'headache toothache period-pain'), ('Lixim 70 mg', 'pain', 'pain-gel headache'),
     # Mild to moderate pain.
@@ -693,8 +746,7 @@ APPROVED = [
     ('Celebra 200 mg', 'pain joints', 'back-pain muscle-pain joint-pain'), ('Arcoxia 60 mg', 'pain joints', 'back-pain muscle-pain joint-pain'), ('Mobic 15 mg', 'pain joints', 'back-pain muscle-pain joint-pain'), ('Vimovo 500 mg / 20 mg', 'pain joints', 'back-pain muscle-pain joint-pain'), ('Ibuprofen Sandoz 600 mg', 'pain joints', 'back-pain muscle-pain joint-pain'),
     ('Voltaren 50 mg', 'pain', 'back-pain muscle-pain joint-pain'), ('Voltaren Rapid 50 mg', 'pain', 'back-pain muscle-pain joint-pain'), ('Keto 100 mg', 'pain', 'back-pain muscle-pain joint-pain'), ('Naprometin 500 mg', 'pain', 'back-pain muscle-pain joint-pain'), ('Napromex 500 mg', 'pain', 'back-pain muscle-pain joint-pain'), ('Burana-C', 'pain', 'back-pain muscle-pain joint-pain'),
     ('Toradol 30 mg/ml', 'pain', 'back-pain muscle-pain joint-pain'), ('Paracetamol B. Braun 10 mg/ml', 'pain', 'back-pain muscle-pain joint-pain'), ('Ibuprofen B. Braun 400 mg', 'pain', 'back-pain muscle-pain joint-pain'), ('Tramal 50 mg', 'strong-pain', 'back-pain muscle-pain joint-pain'),
-    # Only the self-care text of Pronaxen 250 mg names pain in the muscles and joints.
-    ('Pronaxen 250 mg', 'pain', 'back-pain muscle-pain joint-pain'), ('Panadol Hot 500 mg', 'muscle-pain', 'back-pain joint-pain'),
+    ('Pronaxen 250 mg', 'pain', ''), ('Panadol Hot 500 mg', 'muscle-pain', 'back-pain joint-pain'),
     ('Ketesse 50 mg / 2 ml', 'back-pain', 'muscle-pain joint-pain'), ('Celeston Chronodose (3+3) mg/ml', 'back-pain', 'muscle-pain joint-pain'), ('Betapred 4 mg/ml', '', 'back-pain muscle-pain joint-pain'),
     ('Norflex 100 mg', 'back-pain muscle-pain muscle-spasm', 'joint-pain'), ('Sirdalud 2 mg', 'back-pain muscle-pain muscle-spasm', 'joint-pain'), ('Norgesic 35 mg / 450 mg', 'muscle-pain muscle-spasm', 'back-pain joint-pain'), ('Lioresal 10 mg', 'muscle-spasm', 'back-pain muscle-pain joint-pain'),
     ('Piroxin 0.5 %', 'back-pain muscle-pain joint-pain pain-gel', ''), ('Voltaren Emulgel 11.6 mg/g', 'muscle-pain joint-pain', 'back-pain'), ('Buranagel 50 mg/g', 'muscle-pain joint-pain', 'back-pain'), ('Giduxa', 'joint-pain', 'back-pain muscle-pain'),
@@ -711,6 +763,45 @@ def test_a_product_is_in_the_groups_of_its_approved_uses():
     groups = {id: products_of(id) for _, right, wrong in APPROVED for id in (*right.split(), *wrong.split())}
     faults = [f'{name}: {"not " * (name not in groups[id])}in {id}' for name, right, wrong in APPROVED for ids, there in ((right, True), (wrong, False)) for id in ids.split() if (name in groups[id]) != there]
     assert faults == []
+
+
+# Products with prescription packages and self-care packages of one name and strength, of which section 4.1 does not allow the same uses: the numbers of the two kinds of packages,
+# the groups of the first kind only, those of the second kind only, and some of both.
+KINDS = [
+    ('Burana 400 mg', '117655', '436162 136618 117648 070009 371320', 'gout joints rheumatism migraine migraine-prevention', '', 'headache period-pain back-pain'),
+    ('Burana-Caps 400 mg', '591305', '591230 140917 145297', 'gout joints rheumatism migraine-prevention', '', 'migraine headache'),
+    ('Ibumax 400 mg', '176073', '175968 132864 175992 418361', 'gout joints rheumatism migraine', '', 'headache'),
+    ('Ibuxin 400 mg', '013615', '013094 155494 524956 446238', 'gout joints rheumatism migraine migraine-prevention', '', 'headache'),
+    ('Pronaxen 250 mg', '049155 049221', '101993', 'gout joints rheumatism migraine migraine-prevention periods', 'headache back-pain muscle-pain joint-pain neck-pain shoulder-pain sciatica', 'toothache period-pain fever'),
+    ('Panadol Forte 1000 mg', '383992', '519580', 'joints', '', 'headache back-pain'),
+    ('Valavir 500 mg', '463695 463869', '533268', 'transplant', '', 'herpes'),
+]
+
+
+def rows_with(number):
+    """{group: its row} for the groups of the built file that count the package."""
+    doc, found = read('words.json'), {}
+    code, pack = next(((code, p) for code, page in built_pages().items() for p in word_groups.strengths_of(page) if p['vnr'] == number), (None, None))
+    for g in doc['groups'] if pack else ():
+        for i in g['rows']:
+            only, without, left = [*doc['names'].get(str(i), [[], []]), []][:3]
+            if doc['medicines'][i][0] == code and number not in left and (not only or word_groups.of_product(word_groups.product(pack), only, pack['form'])) and not word_groups.of_product(word_groups.product(pack), without, pack['form']):
+                found[g['id']] = doc['medicines'][i]
+    return found
+
+
+@built
+@pytest.mark.parametrize('name, prescription, self_care, first, second, both', KINDS, ids=[x[0] for x in KINDS])
+def test_the_packages_of_a_product_are_in_the_groups_of_their_own_text(name, prescription, self_care, first, second, both):
+    on_market = {p['vnr'] for page in built_pages().values() for p in word_groups.packs_of(page)}
+    faults, seen = [], 0
+    for numbers, right, wrong in ((prescription, first, second), (self_care, second, first)):
+        for number in on_market.intersection(numbers.split()):
+            rows, seen = rows_with(number), seen + 1
+            faults += [f'{number}: not in {id}' for id in (*right.split(), *both.split()) if id not in rows] + [f'{number}: in {id}' for id in wrong.split() if id in rows]
+            # The row says that not all packages count.
+            faults += [f'{id}: {rows[id][7:]}' for id in right.split() if id in rows and not re.search(r'(prescription|self-care) packages only', (rows[id][7:] or [['', '']])[0][1])]
+    assert seen and faults == []
 
 
 @built
