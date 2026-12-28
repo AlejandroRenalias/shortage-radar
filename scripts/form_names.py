@@ -229,7 +229,11 @@ ENGLISH = {
     'kudosliimamatriksi': 'Sealant matrix',
     'liuos ihopistotestiin': 'Solution for skin-prick test',
     'valmisteyhdistelmä radioaktiivista lääkettä varten': 'Kit for radiopharmaceutical preparation',
-    # Older names of the register that have no Standard Term of their own in the table above: the English names of Fimea's own list (data/critical/forms.csv).
+}
+
+# Older names of the register that the table above does not have, with the English names of Fimea's own list (data/critical/forms.csv). The list has "tipat" twice, as "drops" and "oral drops":
+# the register gives every such medicine the number of "drops".
+FIMEA = {
     'annosjauhe': 'Single-dose oral powder',
     'annosrakeet': 'Single-dose granules',
     'depotkapseli, pehmeä': 'Prolonged-release capsule, soft',
@@ -261,11 +265,12 @@ ENGLISH = {
     'silmätipat': 'Eye drops',
     'sumute iholle, suspensio': 'Cutaneous spray, suspension',
     'suspensio oraalisuspensiota varten': 'Suspension for oral suspension',
-    'tipat': 'Oral drops',
+    'tipat': 'Drops',
     'voideshampoo': 'Cream shampoo',
     'voideside': 'Impregnated dressing',
     'voidesukka': 'Ointment sock',
 }
+ENGLISH.update(FIMEA)
 
 
 def english_form(form):

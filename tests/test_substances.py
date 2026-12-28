@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import build
 import substances
-from form_names import ENGLISH, english_form
+from form_names import ENGLISH, FIMEA, english_form
 from pages import PAGES, render_pages
 from slices import package_shards
 from substances import brand, build_pages, differences, follow_forms, follow_rows, publish_pages, search_codes, shard_name, tell_apart
@@ -599,9 +599,17 @@ def test_only_forms_that_fimea_gives_one_english_name_share_one_here():
 
 
 def test_an_older_name_of_a_form_has_the_english_name_of_fimea():
-    # Written out, so that a change of the table or of Fimea's list is seen.
-    for form, english in (('Mikstuura', 'Oral liquid'), ('paikallisantiseptiliuos', 'Antiseptic solution for local use'), ('nenäsumute', 'Nasal spray'), ('tipat', 'Oral drops'), ('voidesukka', 'Ointment sock')):
-        assert english_form(form) == english
+    with (ROOT / 'data/critical/forms.csv').open(encoding='utf-8') as file:
+        rows = list(csv.DictReader(file))
+    same = lambda text: ' '.join(text.split()).casefold()
+    fimea = {}
+    for row in rows:
+        fimea.setdefault(same(row['name_fi']), set()).add(same(row['name_en']))
+    # The list has "tipat" twice. The register gives it the number 175, "drops", and does not say that the drops are for the mouth.
+    assert fimea['tipat'] == {'drops', 'oral drops'} and [same(row['name_en']) for row in rows if row['id'] == '175'] == ['drops']
+    fimea['tipat'] = {'drops'}
+    assert len(FIMEA) == 35 and {form: english for form, english in FIMEA.items() if fimea.get(form) != {same(english)}} == {}
+    assert english_form('Mikstuura') == 'Oral liquid' and english_form('tipat') == 'Drops'
     assert english_form('uusi muoto') == '', 'a form that is in neither list keeps its Finnish text'
 
 
