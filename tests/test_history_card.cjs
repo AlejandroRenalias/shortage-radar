@@ -47,7 +47,7 @@ function histTexts(ctx, lang) {
   const t = run(ctx, `copy.${lang}`), out = [];
   run(ctx, `language='${lang}'`);
   const args = {histTimes: [[1], [2], [14]], histEndNow: [['12 Jan 2027']], histEndLast: [['12 Jan 2027']], histEndNone: [['14'], ['14', true]], histEndNoneShort: [[false], [true]],
-    histEndChanged: [[1, 1, 0, 1, '14'], [3, 2, 1, 31, '14'], [2, 0, 2, 0, '14']], histLeftLatest: [['3 Oct 2026']], histEndShort: [[3, 2, 1], [1, 1, 0], [1, 1, 0, '15 Sep 2026']], histEndOverGap: ['latest', 'earlier', 'other'].map(n => ['31 Aug 2025', '18 Nov 2024', '31 Aug 2027', '15 Sep 2026', n]), histCoverShort: [[1, '15 Sep', '15 Sep 2026'], [32, '15 Sep', '30 Nov 2026']],
+    histEndChanged: [[1, 1, 0, 1, '14'], [3, 2, 1, 31, '14'], [2, 0, 2, 0, '14'], [1, 1, 0, 28, '14', true], [1, 1, 0, 28, '14', true, '15 Sep 2026']], histLeftLatest: [['3 Oct 2026']], histEndShort: [[3, 2, 1], [1, 1, 0], [1, 1, 0, '15 Sep 2026']], histEndOverGap: ['latest', 'earlier', 'other'].map(n => ['31 Aug 2025', '18 Nov 2024', '31 Aug 2027', '15 Sep 2026', n]), histCoverShort: [[1, '15 Sep', '15 Sep 2026'], [32, '15 Sep', '30 Nov 2026']],
     histCover: [[1, '15 Sep 2026', '15 Sep 2026'], [32, '15 Sep 2026', '30 Nov 2026']], histSeen: [['18 Nov 2024 and 15 Sep–4 Dec 2026']], histNoData: [['18 Nov 2024', '15 Sep 2026']], histEarlier1: [['18 Nov 2024']], histEarlierN: [[3, '18 Nov 2024', '2 Dec 2024']]};
   for (const key of Object.keys(t).filter(k => /^hist[A-Z]/.test(k))) {
     if (typeof t[key] === 'string') { out.push([key, t[key]]); continue; }
@@ -149,6 +149,8 @@ test('anything but a whole, consistent answer is refused', () => {
     'moves over a gap missing': (d, c) => { delete c.end.over_gap; },
     'moves over a gap not a list': (d, c) => { c.end.over_gap = {}; },
     'move over a gap that the card does not have': (d, c) => { c.end.over_gap = [{...MOVE, from: '2024-11-19'}]; },
+    'move that ends on another day than the gap': (d, c) => { c.end.over_gap = [{...MOVE, to: '2026-09-16'}]; },
+    'move over a gap to a date that does not exist': (d, c) => { c.end.over_gap = [{...MOVE, new: '2027-02-30'}]; },
     'move over a gap with an extra field': (d, c) => { c.end.over_gap = [{...MOVE, days: 666}]; },
     'move over a gap to the same date': (d, c) => { c.end.over_gap = [{...MOVE, new: MOVE.old}]; },
     'move over a gap from a date that does not exist': (d, c) => { c.end.over_gap = [{...MOVE, old: '2024-02-30'}]; },
@@ -324,13 +326,37 @@ test('an end date that moved over a gap is told with both dates, never as "No ch
   assert.deepEqual(await card({over_gap: [MOVE]}, 'fi'), ['Arvio nyt: 12.1.2027', 'Muuttui 3 kertaa 15.9.2026 jälkeen (2 myöhemmäksi, 1 aikaisemmaksi)', 'Arvio oli 30.12.2024 tilannekuvassa 18.11.2024 ja 12.1.2027 tilannekuvassa 15.9.2026. Väliltä ei ole tietoa, joten emme tiedä, milloin tai kuinka monta kertaa se siirtyi.']);
   assert.equal((await card({over_gap: [MOVE]}, 'en', {earlier: {captures: 2, first: '2024-11-18', last: '2024-11-25'}}))[1], 'Changed 3 times (2 later, 1 earlier)');
   // A move of a notice that is not the one of the estimate above it says so.
-  const other = notice => card({...none, over_gap: [{...MOVE, new: '2026-12-31', notice}]}).then(lines => lines[1]);
+  const other = (notice, lang) => card({...none, over_gap: [{...MOVE, new: '2026-12-31', notice}]}, lang).then(lines => lines[1]);
   assert.match(await other('earlier'), /^In an earlier notice, the estimate was 30 Dec 2024 on 18 Nov 2024 and 31 Dec 2026 on 15 Sep 2026\./);
   assert.match(await other('other'), /^In another notice, the estimate was 30 Dec 2024/);
+  assert.match(await other('earlier', 'fi'), /^Aiemmassa ilmoituksessa arvio oli 30\.12\.2024 tilannekuvassa 18\.11\.2024 ja 31\.12\.2026 tilannekuvassa 15\.9\.2026\./);
+  assert.match(await other('other', 'fi'), /^Toisessa ilmoituksessa arvio oli 30\.12\.2024/);
   // Without a move over a gap there are two notices, which can have end dates of their own: the words say that they are about one notice.
   assert.deepEqual(await card(none), ['Estimate now: 12 Jan 2027', 'No change seen in the same notice']);
   assert.deepEqual(await card(none, 'fi'), ['Arvio nyt: 12.1.2027', 'Samassa ilmoituksessa ei havaittu muutosta']);
   assert.deepEqual(await card({}), ['Estimate now: 12 Jan 2027', 'Changed 3 times (2 later, 1 earlier)']);
+});
+
+test('the explanation of the counted changes does not call one of them the largest when the date also moved over a gap', () => {
+  const [ctx] = env();
+  const more = (end, lang, earlier) => {
+    const c = {...CARD, end: {...CARD.end, ...end}}, d = shardOf(c);
+    if (earlier) d.coverage.earlier = earlier;
+    return disclosure(run(ctx, `language='${lang}'; historyMarkup(${JSON.stringify(c)}, ${JSON.stringify(d)}, null)`));
+  };
+  // The date moved by 743 days over the gap (MOVE), and by at most 31 days after it.
+  assert.match(more({over_gap: [MOVE]}, 'en'), /changed 3 times in the same notice since 15 Sep 2026: 2 later, 1 earlier\. Largest counted move to a later date: 31 days\. Only changes between captures at most 14 days apart are counted\./);
+  assert.match(more({over_gap: [MOVE]}, 'fi'), /muuttui 3 kertaa samassa ilmoituksessa 15\.9\.2026 jälkeen: 2 myöhemmäksi, 1 aikaisemmaksi\. Suurin laskettu siirto myöhempään päivään: 31 päivää\./);
+  assert.match(more({over_gap: [MOVE]}, 'en', {captures: 2, first: '2024-11-18', last: '2024-11-25'}), /changed 3 times in the same notice: 2 later, 1 earlier\. Largest counted move/);
+  assert.match(more({}, 'en'), /changed 3 times in the same notice: 2 later, 1 earlier\. Largest move to a later date: 31 days\./);
+});
+
+test('a move over a gap is told also when the package has no estimate now', () => {
+  const [ctx] = env();
+  const c = {...CARD, end: {changes: 0, later: 0, earlier: 0, max_later: 0, over_gap: [{...MOVE, new: '2026-12-31', notice: 'earlier'}], estimate: null, current: true}};
+  const row = lang => (visible(run(ctx, `language='${lang}'; historyMarkup(${JSON.stringify(c)}, ${JSON.stringify(shardOf(c))}, null)`)).match(/<dl class="hist-facts hist-est">.*?<\/dl>/) || [''])[0];
+  assert.ok(row('en').includes(run(ctx, 'copy.en.tlNoEnd')) && /In an earlier notice/.test(row('en')));
+  assert.ok(row('fi').includes(run(ctx, 'copy.fi.tlNoEnd')) && /Aiemmassa ilmoituksessa/.test(row('fi')));
 });
 
 test('a package that left the list says so, with the date of the latest capture, without opening the history; once, in both languages', async () => {

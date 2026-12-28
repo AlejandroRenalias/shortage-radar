@@ -123,7 +123,7 @@ function historyMarkup(c, d, notice) {
   // The range of the archive, short: the year of the first date is left out when both dates share it.
   const short = (iso) => iso.slice(0, 4) === cv.last.slice(0, 4) ? dt(iso).replace(language === 'fi' ? /\.\d{4}$/ : / \d{4}$/, language === 'fi' ? '.' : '') : dt(iso);
   const earlier = cv.earlier ? (cv.earlier.captures === 1 ? t.histEarlier1(dt(cv.earlier.first)) : t.histEarlierN(cv.earlier.captures, dt(cv.earlier.first), dt(cv.earlier.last))) : '';
-  const more = [firstNote, t.histTimesNote].concat([e.changes ? t.histEndChanged(e.changes, e.later, e.earlier, e.max_later, limit) : t.histEndNone(limit, e.over_gap.length > 0),
+  const more = [firstNote, t.histTimesNote].concat([e.changes ? t.histEndChanged(e.changes, e.later, e.earlier, e.max_later, limit, e.over_gap.length > 0, since) : t.histEndNone(limit, e.over_gap.length > 0),
     [t.histCover(cv.captures, dt(cv.first), dt(cv.last)), earlier, t.histUnknown].filter(Boolean).join(' ')]).filter(Boolean);
   // The whole card is folded. For a package that left the list, its dated status in the latest capture and the warning stay outside the fold.
   return histSection(`<p class="hist-seen">${esc(seenText(cardRanges(c), c.gaps.concat(removalGap(notice))))}</p><dl class="hist-facts">${facts.join('')}</dl>${estimateRow}`

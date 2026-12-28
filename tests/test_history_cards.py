@@ -131,6 +131,16 @@ def test_a_move_over_a_gap_says_whose_notice_it_is_and_separate_notices_have_non
     assert end['over_gap'] == [] and end['changes'] == 0 and end['estimate'] == '2026-06-01'
 
 
+def test_moves_over_gaps_come_in_the_order_of_the_captures_and_not_of_the_notices(tmp_path):
+    one, two = dict(start='2026-01-01', notified='2026-01-01'), dict(start='2025-12-01', notified='2025-12-01')
+    a, b, c = '2026-01-01', '2026-02-10', '2026-04-01'
+    es, history = events(parsed(tmp_path, [(a, [row(ending='2026-05-01', **one), row(ending='2026-06-01', **two)]), (b, [row(ending='2026-05-01', **one), row(ending='2026-07-01', **two)]),
+                                           (c, [row(ending='2026-08-01', **one), row(ending='2026-07-01', **two)])]))
+    days = H.capture_days(history)
+    for order in (es, es[::-1]):
+        assert [(m['from'], m['to'], m['new']) for m in H.moves_over_gaps(order, days, history, end_date_changes)] == [(a, b, '2026-07-01'), (b, c, '2026-08-01')]
+
+
 def test_first_capture_only_and_first_capture_kinds(tmp_path):
     c, _, _ = cards_of(tmp_path, [('2026-01-01', [row()]), ('2026-01-05', [row('222222')])])
     assert (c['first_capture'], c['times'], c['first_seen']) == ('archive', 1, '2026-01-01')
@@ -507,6 +517,13 @@ def test_a_card_that_does_not_tell_every_move_over_a_gap_is_withheld(tmp_path, n
     assert reasons(card, es, H.capture_days(history), history) == []
     change(card['end']['over_gap'])
     assert reasons(card, es, H.capture_days(history), history) == ['over_gap'], name
+
+
+def test_a_move_that_does_not_lie_over_a_gap_of_the_card_is_found_without_the_rule_that_made_the_card(tmp_path, monkeypatch):
+    es, history = events(parsed(tmp_path, [('2026-01-01', [row(ending='2026-02-01')]), ('2026-02-10', [row(ending='2026-03-01')])]))
+    monkeypatch.setattr(H, 'moves_over_gaps', lambda *a: [move('2026-01-02', '2026-02-10', '2026-02-01', '2026-03-01')])
+    card = json.loads(json.dumps(H.cards(es, history, end_date_changes)[0]['111111']))
+    assert reasons(card, es, H.capture_days(history), history) == ['over_gap']
 
 
 def test_a_change_that_nobody_tells_is_found_without_the_rule_that_made_the_card(tmp_path, monkeypatch):
