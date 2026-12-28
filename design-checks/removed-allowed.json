@@ -1222,5 +1222,17 @@
     "kind": "warning",
     "text": "Muutosta ei havaittu",
     "reason": "This package had several notices, which can have end dates of their own. The line now names the notice: \"Samassa ilmoituksessa ei havaittu muutosta\" (no change seen in the same notice). The English line only got more words, and a package with one notice keeps the old line."
+  },
+  {
+    "page": "medicine.html?vnr=051555*",
+    "kind": "warning",
+    "text": "Changed 1 time (1 later, 0 earlier)",
+    "reason": "The only change was one of an earlier notice, and the line stood under the estimate of the latest one, which did not move. It now says whose change it is: \"In an earlier notice: changed 1 time (1 later, 0 earlier)\"."
+  },
+  {
+    "page": "medicine.html?vnr=051555*",
+    "kind": "warning",
+    "text": "Muuttui 1 kerran (1 myöhemmäksi, 0 aikaisemmaksi)",
+    "reason": "The only change was one of an earlier notice, and the line stood under the estimate of the latest one, which did not move. It now says whose change it is: \"Aiemmassa ilmoituksessa: muuttui 1 kerran (1 myöhemmäksi, 0 aikaisemmaksi)\"."
   }
 ]
