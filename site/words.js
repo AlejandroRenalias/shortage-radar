@@ -2,7 +2,19 @@
 // word, so "flu" does not stand for fluconazole and a longer medicine name is never taken for a word.
 const wordKey = text => fold(text).replace(/[\u2019'`\u00b4]/g, '').replace(/[\s-]+/g, ' ').trim();
 // The case endings of a Finnish word that keeps its stem ("verenpaineeseen", "sarkyyn"), without accents. Forms with another stem are in the file.
-const WORD_ENDINGS = ['t', 'n', 'a', 'ta', 'ja', 'ia', 'in', 'an', 'en', 'on', 'un', 'yn', 'iin', 'een', 'seen', 'eseen', 'tta', 'essa', 'esta', 'ella', 'elle', 'ssa', 'sta', 'lla', 'lta', 'lle', 'ksi', 'jen', 'ien', 'iden', 'ihin', 'ita'];
+const WORD_ENDINGS = ['t', 'n', 'a', 'ta', 'ja', 'ia', 'in', 'an', 'en', 'on', 'un', 'yn', 'iin', 'een', 'seen', 'eseen', 'tta', 'essa', 'esta', 'ista', 'ella', 'elle', 'ssa', 'sta', 'lla', 'lta', 'lle', 'ksi', 'jen', 'ien', 'iden', 'ihin', 'ita'];
+// The stems that change before an ending ("kivusta", "silmätipoista", "tulehduksesta"), each with the end of the word that is in the file. A changed stem counts only when that word is there.
+const WORD_STEMS = [[/kivui?$/, 'kipu'], [/saryi?$/, 'sarky'], [/tip(?:a|p?oi)$/, 'tippa'], [/([aio])ko$/, '$1kko'], [/kihdi$/, 'kihti'], [/taudi$/, 'tauti'], [/taudei$/, 'tauti'], [/lahdo$/, 'lahto'], [/([uaei])kse$/, '$1s'], [/nni$/, 'nti'], [/do$/, 'to'], [/u(?:ks[ei]|de|t)$/, 'us'], [/y(?:ks[ei]|de|t)$/, 'ys'],
+  [/s[ei]$/, 'nen'], [/e$/, 'i'], [/([^t])ti$/, '$1tti'], [/([^p])pi$/, '$1ppi'], [/([^k])ki$/, '$1kki'], [/syovi?a?$/, 'syopa']];
+// The words in `has` of which the text is a case form: the ending is taken off, and the stem is read as it is or changed back.
+function stemsOf(k, has) {
+  for (const ending of WORD_ENDINGS) { const stem = k.slice(0, -ending.length); if (k.endsWith(ending) && stem.length > 3 && has(stem)) return stem; }
+  for (const ending of WORD_ENDINGS) {
+    const stem = k.slice(0, -ending.length);
+    if (k.endsWith(ending) && stem.length > 3) for (const [weak, strong] of WORD_STEMS) { const word = stem.replace(weak, strong); if (word !== stem && has(word)) return word; }
+  }
+  return null;
+}
 // "lääke" at the end of a word in all its case endings, with one typing mistake that is common ("lääket", "lääkeitä"). "Lääkitys" and "lääkehoito" are the same.
 // A longer word is another word: "unilääkemyrkytys" is a poisoning.
 const WORD_LAAKE = /laak(?:ity(?:s|sta|kse(?:n|en|t|ssa|sta|lla|lta|lle|na|ksi)?|ksi(?:a|en|in|ssa|sta|lla|lta|lle))|ehoi(?:to(?:a|on|ja|jen|ihin|na|ina)?|do(?:n|t|i?(?:ssa|sta|lla|lta|lle|ksi)))|k?e|k?een|etta|keeseen|keessa|keesta|keella|keelta|keelle|keena|keeksi|et|k?eet?|k?eiden|keitten|k?eita|keisiin|keissa|keista|keilla|keilta|keille|keina|keiksi)(?:ni|si|nsa|mme|nne|en|an)?$/;
@@ -38,25 +50,25 @@ function wordGroups(text, doc) {
   const [own, other] = language === 'fi' ? [fi, en] : [en, fi];
   for (const k of words) if (own.has(k) || other.has(k)) return own.get(k) || other.get(k);
   for (const k of words) if (k.endsWith('s') && en.has(k.slice(0, -1))) return en.get(k.slice(0, -1));
-  for (const k of words) for (const ending of WORD_ENDINGS) { const stem = k.slice(0, -ending.length); if (k.endsWith(ending) && stem.length > 3 && fi.has(stem)) return fi.get(stem); }
+  for (const k of words) { const stem = stemsOf(k, word => fi.has(word)); if (stem) return fi.get(stem); }
   // The infection is read like any other text ("antibiotics for ear infections"). The medicines for a urinary infection are antibiotics but for one.
   const infection = WORD_ANTIBIOTIC.test(typed) ? wordGroups(typed.replace(WORD_ANTIBIOTIC, ''), doc).filter(g => WORD_ANTIBIOTIC.test(wordKey(g.en)) || g.id === 'urinary-infection') : [];
   if (infection.length) return infection;
   return alarmGroups(doc, urgentOf(text));
 }
 // The groups for "Did you mean": most of a word is typed, or the whole word with one typing mistake after its first letter. A wider guess would answer another word:
-// "bleeding" is near "sleeping", and "haava" (a wound) begins the Finnish name of ulcerative colitis.
+// "krooninen" is not a mistyped "krooninen urtikaria", "bleeding" is near "sleeping", and "haava" (a wound) begins the Finnish name of ulcerative colitis.
 function nearGroups(text, doc) {
   const q = wordKey(text);
   if (!doc || q.length < 4) return {begins: false, groups: []};
   const {fi, en} = wordIndex(doc), all = [...fi, ...en], begins = all.filter(([k]) => k.startsWith(q) && q.length >= k.length * 0.6);
   const forms = [q, q.replace(/s$/, '')].map(form => parseLabel(form));
-  const mistyped = k => k.length > 4 && k[0] === q[0] && forms.some(form => { const score = fuzzyScore({name: k}, form); return score > 0 && score <= 1; });
+  const mistyped = k => k.length > 4 && k[0] === q[0] && Math.abs(k.length - q.length) < 3 && forms.some(form => { const score = fuzzyScore({name: k}, form); return score > 0 && score <= 1; });
   const found = begins.length ? begins : all.filter(([k]) => mistyped(k));
-  return {begins: begins.length > 0, groups: [...new Set(found.flatMap(([, groups]) => groups))].slice(0, 4)};
+  return {begins: begins.length > 0, groups: [...new Set(found.flatMap(([, groups]) => groups))].slice(0, 5)};
 }
 // Whether the typed text is an everyday word without a group for which no similar names are offered: medicines for cancer and a poisoning ("syöpä" is near the names Soparyx and Canderion).
-const wordAlone = (text, doc) => Boolean(doc) && (index => [wordKey(text), wordKey(text).replace(WORD_LAAKE, 'laake')].some(k => index.has(k) || WORD_ENDINGS.some(ending => k.endsWith(ending) && index.has(k.slice(0, -ending.length)))))(new Set(doc.not_names.map(wordKey)));
+const wordAlone = (text, doc) => Boolean(doc) && (index => [wordKey(text), wordKey(text).replace(WORD_LAAKE, 'laake')].some(k => index.has(k) || stemsOf(k, word => index.has(word))))(new Set(doc.not_names.map(wordKey)));
 const groupTitle = g => language === 'fi' ? g.fi : g.en;
 // What must be read before the list. The package leaflet of Toilax says not to use it with sudden, strong or undefined belly pain (not every laxative has this in its leaflet), and "kova vatsa" (a hard belly) can be more than constipation.
 const careNote = groups => groups.some(g => g.id === 'constipation' || g.id === 'enema') ? `<p class="care-note">${esc(copy[language].bellyPain)}</p>` : '';
@@ -156,7 +168,7 @@ function drawAlarm(kind, found = false) {
 }
 // Whether a listed package is one of the medicines of a group. `names` limits a code with several uses to some of its products, written as a name, a name and strength (and form), or a
 // strength alone; a product ends at a space, so "Xeljanz 1 mg" is not "Xeljanz 1 mg/ml". The same rule as of_product in scripts/word_groups.py.
-// `waiting` has the numbers of the packages that are left out because nobody has checked what they are approved for.
+// `waiting` has the numbers of the packages that are left out: nobody has checked what they are approved for, or only the other kind of packages (prescription or self-care) of the product counts.
 const productOf = e => `${e.name || ''} ${e.strength || ''}`.replace(/\s+/g, ' ').trim();
 function wordHas(g, doc, e) {
   const label = `${productOf(e)} `, among = products => products.some(x => `${label}${e.form || ''} `.startsWith(`${x} `) || (/^\d/.test(x) && label.endsWith(` ${x} `) && !/[+/] $/.test(label.slice(0, -x.length - 1))));

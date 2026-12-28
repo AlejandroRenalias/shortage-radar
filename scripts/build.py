@@ -170,6 +170,10 @@ def agreed_fields(rows):
     return {k: value for k, value in rows[0].items() if all(row[k] == value for row in rows[1:])}
 
 
+# Whether a package needs a prescription, by the id of `Reseptistatus` ("Legal Status of Supply Package"). The register writes the meaning beside each: R "Resepti", K "Itsehoito".
+SUPPLY = {'R': 'prescription', 'K': 'self-care'}
+
+
 def register(path, wanted, current_shortages=(), members=None, details=None, day=None, names=None, packs=None):
     """Register details for the wanted VNRs, with the count of other packages in the same substitution group that are
     on the market, not flagged short in the register and not in the current shortage file.
@@ -184,14 +188,15 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     When `packs` is a dict, it is filled for every package record with {vnr: {'market': triage.market_state, 'records': [{'market', 'entry', 'exit'}], 'old': set of old VNRs,
     'agreed': False, only when the records that apply on `day` disagree on group,
     market flag, shortage flag or holder, 'one_label': False, only when they disagree on name, strength or pack label (pack_size.unsettled_numbers reads both), 'products': [{'substances', 'atc', 'form', 'form_id', 'strength', 'human', 'group', 'name', 'atc_name', 'eu_flag', 'label',
-    'free': is this record an available alternative on `day` (triage.is_available_alternative; the substitution group is not asked)}]}} for the research page
+    'free': is this record an available alternative on `day` (triage.is_available_alternative; the substitution group is not asked)}],
+    'supply': 'prescription' or 'self-care' (SUPPLY), only when all records of the number say the same}} for the everyday words (word_groups.py), the research page
     (research.py), the medicine map (medicine_map.py) and the stress test (stress.py). A record without a VNR gets a key of its own that starts with `#`.
     `day` (default: today in Helsinki) is the day the register is read for; see triage.is_available_alternative.
     """
     day = day or helsinki_today()
     packages, exact, products, substances = {}, {}, {}, {}
     candidates = []
-    candidate_substances, human = [], {}     # for `packs`: the substance records of each candidate, and the HUM flag of each product
+    candidate_substances, human, supply = [], {}, {}     # for `packs`: the substance records of each candidate, the HUM flag of each product, and what the records of each number say of its prescription status
     pack_refs = set()
     current_shortages = set(current_shortages)
     for _, el in ET.iterparse(path, events=('end',)):
@@ -202,6 +207,8 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
             old_vnrs = {x.text for x in el.findall('VanhaVNR') if x.text}
             pack_refs.add((el.get('Laakevalmiste-ref'), tuple(package[1])))
             candidate_substances.append(package[1])
+            status = el.find('Reseptistatus')
+            supply.setdefault(vnr, set()).add(SUPPLY.get(status.get('id')) if status is not None else None)
             market = register_flag(el, 'Kaupanolo/Kaupan')
             entry = el.findtext('Kaupanolo/Kauppaantulopaiva')
             exit_ = el.findtext('Kaupanolo/Kaupastapoistumispaiva')
@@ -273,6 +280,8 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
             if (key := vnr or f'#{i}') not in packs:
                 records = own_records[vnr] if vnr else [{'market': c[3], 'entry': c[5], 'exit': c[6]}]
                 packs[key] = {'old': set(), 'products': [], 'market': market_state(records, day), 'records': records}
+                if vnr and len(supply[vnr]) == 1 and None not in supply[vnr]:
+                    packs[key]['supply'] = min(supply[vnr])
             record = packs[key]
             record['old'].update(x for x in c[2] if x)
             # The same date rule as for a listed number: records whose market dates apply, or all if none do.
@@ -635,7 +644,12 @@ def build():
     # Everyday words for the search of the home page (words.json) (word_groups.py): made from the medicine pages just written; whatever happens there, the build goes on.
     from word_groups import publish_words
     codes = pages['codes'] if pages else ()
-    publish_words(ROOT / 'site', meta, codes)
+    # Also the packages without a page (`left`): one that has left the market can still be on the shortage list.
+    left = {}
+    for vnr, pack in register_packs.items():
+        for x in pack['products']:
+            left.setdefault(x['atc'], []).append({'vnr': vnr, 'old': sorted(pack['old']), 'name': x['name'], 'strength': x['strength'], 'form': x['form']})
+    publish_words(ROOT / 'site', meta, codes, {vnr: pack['supply'] for vnr, pack in register_packs.items() if 'supply' in pack}, left)
     # The medicine boxes of the home page (boxes.json) (boxes.py): made from the same pages; whatever happens there, the build goes on.
     from boxes import publish_boxes
     publish_boxes(ROOT / 'site', meta, codes)

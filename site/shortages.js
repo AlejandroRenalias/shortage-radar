@@ -53,12 +53,18 @@ function loadPast() {
 // The everyday words load with the first search. A word like "ADHD" then finds the packages of its medicines, beside those that have the word in their own data. Without the file, or
 // with one of another build, the search reads the packages only, and says so.
 let words = null, wordsState = 'idle';   // 'idle', 'loading', 'ready' or 'failed'
+// Only the waiting has a limit, not the request. The reason for the value is in patient.js.
+const WORDS_WAIT = 20000;
+let wordsSlow = false;
 let wordsFailed = false;   // whether they failed once: the page then says so until they are read, and not "loading" again at every letter of the next search
 function loadWords() {
   if (wordsState === 'loading' || wordsState === 'ready') return;
   wordsState = 'loading';
-  fetchJson('words.json').then(d => { if (!wordValid(d) || !sameBuild(listBuild, d)) throw Error('words.json'); words = d; wordsState = 'ready'; }).catch(() => { wordsState = 'failed'; wordsFailed = true; }).then(draw);
+  const timer = setTimeout(() => { wordsSlow = true; draw(); }, WORDS_WAIT);
+  fetchJson('words.json').then(d => { if (!wordValid(d) || !sameBuild(listBuild, d)) throw Error('words.json'); words = d; wordsState = 'ready'; }).catch(() => { wordsState = 'failed'; wordsFailed = true; }).then(() => { clearTimeout(timer); wordsSlow = false; draw(); });
 }
+// Whether a package has the typed text as its name. Until the words are read, packages that were found in another way can be a part of the answer only ("herpes", a cat vaccine against a herpesvirus).
+const namedAsTyped = (found, text) => { const {words: typed, strength} = parseLabel(text); return Boolean(numberTyped(text) || strength) || found.some(e => nameStarts(e.name, typed.join(' '))); };
 const inWords = (e, groups) => groups.some(g => wordHas(g, words, e));
 // The packages of the medicines behind the word, and those with a word in their name that begins with it ("flu", Fluoxetine). The letters inside other words ("ms", Remsima) say nothing here.
 function wordRowsOf(rows, groups) { return groups.length ? rows.filter(e => inWords(e, groups) || startsWord(fold(e.name), fold(filters.q.trim()))) : rows; }
@@ -105,6 +111,7 @@ function drawSizeFilter() {
     if (value === (filters.size || '')) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
   });
 }
+let countKey = null;   // the search and the count line that were written last: a screen reader hears the line again only for another search or another text
 let listHtml = null;   // what the list shows: the same list is not drawn again, so a row that is open stays open when only the line above it changes
 function draw() {
   // Nothing else is answered before current.json is here: a miss now could be a package that is still loading.
@@ -128,7 +135,10 @@ function draw() {
   if (alarm === 'sugar' && !groups.length) found = [];
   // Before the everyday words are read, a search that finds no package by name has no answer yet: the text can be a word like "migraine", with packages on the list.
   // The count line then says that they are loading. When they failed it says that beside the count, or what was not found, also above earlier packages with the letters of the word in their names.
-  const missed = Boolean(filters.q) && !found.length, waiting = missed && !words && !wordsFailed, down = Boolean(filters.q) && !words && wordsFailed;
+  // After WORDS_WAIT the page says the same as when they failed, but for a text that can be a mistyped word of an emergency: it has its message when the words are read or have failed.
+  const late = wordsFailed || (wordsSlow && (urgentOf(filters.q || '') || !nearUrgent(filters.q || '', 9)));
+  const missed = Boolean(filters.q) && !found.length, loading = Boolean(filters.q) && !words && !late, waiting = missed && loading, down = Boolean(filters.q) && !words && late;
+  const part = loading && !missed && !namedAsTyped(found, filters.q.trim());
   const fallback = missed && !activeFilters() && alarm !== 'sugar';
   if (fallback) loadPast();
   const earlier = fallback && past.state === 'ready' ? pastMatches(past.rows, filters.q) : [];
@@ -138,14 +148,17 @@ function draw() {
   // Without the words, a filter that hides packages found by name is told with their number (an older i18n.js has none of these texts).
   const hidden = down && missed && limited ? filterPackages(rows, {q: filters.q}, now).length : 0;
   const counted = earlier.length ? t.pastCount(earlier.length) : grouped ? (groups.length ? `${groups.map(groupTitle).join(', ')}: ` : '') + t.critCount(found.length, items.length) : countText(found, groups);
-  $('result-count').textContent = waiting ? t.ptLoading : !down ? counted : !missed ? [counted, t.wordsDown].filter(Boolean).join('. ') : hidden || !t.noNameOnList ? t.ptWordsDown : `${t.noNameOnList} ${t.wordsDown}`;
+  const line = waiting ? t.ptLoading : part ? `${counted}. ${t.ptLoading}` : !down ? counted : !missed ? [counted, t.wordsDown].filter(Boolean).join('. ') : hidden || !t.noNameOnList ? t.ptWordsDown : `${t.noNameOnList} ${t.wordsDown}`, key = `${filtersToQuery(filters)} ${line}`;
+  if (key !== countKey) { countKey = key; $('result-count').textContent = line; }
   $('list').className = grouped && !earlier.length ? 'crit-list' : 'pkg-list';
   const status = fallback && past.state === 'loading' ? `<p class="state" role="status">${esc(t.pastLoading)}</p>` : fallback && (past.state === 'error' || past.state === 'mixed') ? `<p class="state">${esc(past.state === 'mixed' ? t.mixedBuild : t.pastError)}</p>` : '';
   const clearButton = limited ? ` <button type="button" class="btn-quiet" id="clear-inline">${esc(t.clearFilters)}</button>` : '';
-  const none = waiting ? '' : hidden ? `<p class="state">${t.withoutFilters ? esc(t.withoutFilters(hidden)) : ''}${clearButton}</p>` : down ? (t.noNameNote ? `<p class="state">${esc(t.noNameNote)}</p>` : '') + status : limited ? `<p class="state">${esc(t.emptyFilteredSearch)}${clearButton}</p>`
+  const none = waiting ? '' : hidden ? `<p class="state" role="status">${t.withoutFilters ? esc(t.withoutFilters(hidden)) : ''}${clearButton}</p>` : down ? (t.noNameNote ? `<p class="state">${esc(t.noNameNote)}</p>` : '') + status : limited ? `<p class="state">${esc(t.emptyFilteredSearch)}${clearButton}</p>`
     : `<p class="state">${esc(filters.q ? t.empty : t.emptyFiltered)}</p>` + status;
   drawAlarm(alarm, groups.length > 0);
-  const html = careNote(groups) + (earlier.length ? `<p class="state past-note">${esc(t.pastNote)}</p><p class="state past-note">${esc(t.mdLeftNote)}</p>` + earlier.slice(0, visible).map(e => pastRow(e, 2)).join('')
+  // The count line cannot say of the typed text that it is not on the list now, because it can be a word with packages on it ("pain"). So the earlier packages have a line of their own.
+  const were = down && earlier.length && t.earlierMatches ? `<p class="state past-note" role="status">${esc(t.earlierMatches(earlier.length))}</p>` : '';
+  const html = careNote(groups) + (earlier.length ? `${were}<p class="state past-note">${esc(t.pastNote)}</p><p class="state past-note">${esc(t.mdLeftNote)}</p>` + earlier.slice(0, visible).map(e => pastRow(e, 2)).join('')
     : !items.length ? none : grouped ? items.slice(0, visible).map(x => critRow(x, now)).join('') : listTable(items.slice(0, visible), now, filters.sort ? null : statusTotals(items, now), true, sizes));
   if (html !== listHtml) $('list').innerHTML = listHtml = html;
   $('more').hidden = visible >= items.length;

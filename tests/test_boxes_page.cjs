@@ -175,8 +175,8 @@ test('Add never saves a medicine with another name than the typed one', async ()
     assert.deepEqual(shown(page.get('pt-results').innerHTML).map(x => x[0]), [`${box} Tablet`], typed);
     assert.ok(page.get('pt-results').innerHTML.includes('Tap your medicine, then “Add”.'), typed);
   }
-  // The beginning of the only name is enough.
-  const page = await home({files});
+  // The beginning of the only name is enough, once the everyday words are read and it is none of them.
+  const page = await home({files: {...files, 'words.json': {v: 2, not_names: [], names: {}, ...meta, medicines: [], groups: []}}});
   await page.add('Tuzu');
   assert.deepEqual(page.saved(), ['N06BA04|Tuzulby|']);
 });
