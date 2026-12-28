@@ -183,8 +183,7 @@
  "A10BK02": ["Invokana 100 mg", "Invokana 300 mg"],
  "A10BK03": ["Jardiance 10 mg", "Jardiance 25 mg"],
  "A10BX02": ["Repaglinid Stada 0.5 mg", "Repaglinid Stada 1 mg", "Repaglinid Stada 2 mg", "Repaglinide Krka 0.5 mg", "Repaglinide Krka 1 mg", "Repaglinide Krka 2 mg"],
- "A10BX16": ["Mounjaro KwikPen 10 mg/annos", "Mounjaro KwikPen 12.5 mg/annos", "Mounjaro KwikPen 15 mg/annos", "Mounjaro KwikPen 2.5 mg/annos", "Mounjaro KwikPen 5 mg/annos", "Mounjaro KwikPen 7.5 mg/annos"],
- "H04AA01": ["Baqsimi 3 mg", "Glucagen 1 mg"]
+ "A10BX16": ["Mounjaro KwikPen 10 mg/annos", "Mounjaro KwikPen 12.5 mg/annos", "Mounjaro KwikPen 15 mg/annos", "Mounjaro KwikPen 2.5 mg/annos", "Mounjaro KwikPen 5 mg/annos", "Mounjaro KwikPen 7.5 mg/annos"]
 },
 "high-blood-sugar": {
  "A10AB01": ["Insuman Infusat 100 IU/ml"],
@@ -291,6 +290,10 @@
  "N02BE51": ["Panadol Coffein 500 mg / 65 mg", "Paramax Comp 500 mg / 65 mg"]
 },
 "period-pain": {
+ "A03CA02": ["Librax 5 mg / 2.5 mg"],
+ "G02BA03": ["Mirena 20 mikrog / 24 tuntia"],
+ "G03DB01": ["Terolut 10 mg"],
+ "G03DC03": ["Orgametril 5 mg"],
  "M01AB05": ["Diclomex Rapid 50 mg", "Dicuno 50 mg", "Motifene Dual 75 mg", "Voltaren 100 mg", "Voltaren 50 mg", "Voltaren Rapid 50 mg", "Voltaren Retard 100 mg", "Voltaren Retard 75 mg"],
  "M01AE01": ["Burana 100 mg", "Burana 200 mg", "Burana 40 mg/ml", "Burana 400 mg", "Burana 600 mg", "Burana 800 mg", "Burana mustaherukka 400 mg", "Burana sitruuna 400 mg", "Burana-Caps 400 mg", "Ibulinecaps 400 mg", "Ibumax 200 mg", "Ibumax 400 mg", "Ibumax 600 mg", "Ibumax 800 mg", "Ibumax Lysin 400 mg", "Ibumetin 600 mg", "Ibuprofen Farmalider 20 mg/ml", "Ibuprofen Farmalider 40 mg/ml", "Ibusal 400 mg", "Ibutabs 400 mg", "Ibuxin 40 mg/ml", "Ibuxin 400 mg", "Ibuxin 600 mg", "Ibuxin 800 mg", "Ibuxin rapid 400 mg", "Ibuxin-Caps 400 mg"],
  "M01AE02": ["Miranax 550 mg", "Naprometin 500 mg", "Napromex 500 mg", "Naproxen Krka 550 mg", "Pronaxen 25 mg/ml", "Pronaxen 250 mg", "Pronaxen 500 mg"],
@@ -486,6 +489,7 @@
  "N02CD05": ["VYEPTI 100 mg", "VYEPTI 300 mg"],
  "N02CD06": ["VYDURA 75 mg"],
  "N02CD07": ["AQUIPTA 10 mg", "AQUIPTA 60 mg"],
+ "N02CX": ["Glitinum"],
  "N02CX02": ["Vempadix 25 mikrog"],
  "N03AX11": ["Topimax 100 mg", "Topimax 15 mg", "Topimax 200 mg", "Topimax 25 mg", "Topimax 50 mg", "Topiramat Orion 100 mg", "Topiramat Orion 200 mg", "Topiramat Orion 25 mg", "Topiramat Orion 50 mg", "Topiramat ratiopharm 100 mg", "Topiramat ratiopharm 200 mg", "Topiramat ratiopharm 25 mg", "Topiramat ratiopharm 50 mg"],
  "N06AA09": ["Amitriptylin Abcur 10 mg", "Amitriptylin Abcur 25 mg", "Amitriptylin Abcur 50 mg", "Triptyl 10 mg", "Triptyl 25 mg", "Triptyl 50 mg"]
@@ -550,6 +554,7 @@
  "M04AC01": ["Colrefuz 500 mikrog"]
 },
 "osteoporosis": {
+ "A14AB01": ["Deca-Durabolin 50 mg/ml"],
  "H05AA02": ["Forsteo 20 mikrog / 80 mikrol", "Movymia 20 mikrog / 80 mikrol", "Sondelbay 20 mikrog / 80 mikrol"],
  "M05BA04": ["Alendronat Sandoz 70 mg", "Alendronat Viatris 70 mg"],
  "M05BA06": ["Clastec 150 mg", "Ibandronat Stada 150 mg", "Ibandronate ratiopharm 150 mg"],
@@ -571,11 +576,12 @@
  "N05CJ03": ["QUVIVIQ 25 mg", "QUVIVIQ 50 mg"],
  "N05CM": ["Sedix"],
  "N05CM09": ["Lunixen", "Sedonium"],
+ "N06AX05": ["Azona 50 mg"],
  "R06AA09": ["Dormix 12.5 mg", "Dormix 25 mg"]
 },
 "anxiety": {
  "N02BF02": ["Lyribastad 150 mg", "Lyribastad 225 mg", "Lyribastad 25 mg", "Lyribastad 300 mg", "Lyribastad 75 mg", "Lyrica 150 mg", "Lyrica 20 mg/ml", "Lyrica 225 mg", "Lyrica 25 mg", "Lyrica 300 mg", "Lyrica 75 mg", "Pregabalin Krka 150 mg", "Pregabalin Krka 225 mg", "Pregabalin Krka 25 mg", "Pregabalin Krka 300 mg", "Pregabalin Krka 75 mg", "Pregabalin Orion 150 mg", "Pregabalin Orion 225 mg", "Pregabalin Orion 25 mg", "Pregabalin Orion 300 mg", "Pregabalin Orion 75 mg", "Pregabalin ratiopharm 150 mg", "Pregabalin ratiopharm 225 mg", "Pregabalin ratiopharm 25 mg", "Pregabalin ratiopharm 300 mg", "Pregabalin ratiopharm 75 mg", "Pregabalin Sandoz 150 mg", "Pregabalin Sandoz 25 mg", "Pregabalin Sandoz 75 mg"],
- "N05BA01": ["Diapam 10 mg", "Diapam 2 mg", "Diapam 2 mg/ml", "Diapam 5 mg", "Diazepam Macure 5 mg/ml", "Medipam 10 mg", "Medipam 5 mg", "Stesolid 10 mg/annos", "Stesolid 5 mg/annos"],
+ "N05BA01": ["Diapam 10 mg", "Diapam 2 mg", "Diapam 2 mg/ml", "Diapam 5 mg", "Diazepam Macure 5 mg/ml", "Medipam 10 mg", "Medipam 5 mg"],
  "N05BA04": ["Opamox 15 mg", "Opamox 30 mg", "Oxamin 15 mg"],
  "N05BA06": ["Lorazepam Macure 2 mg/ml", "Lorazepam Macure 4 mg/ml", "Lorazepam Orion 1 mg", "Temesta 1 mg"],
  "N05BA12": ["Alprazolam Grindeks 0.5 mg", "Alprazolam Grindeks 1 mg", "Alprazolam Krka 0.5 mg", "Alprazolam Krka 1 mg", "Alprazolam Krka 2 mg", "Alprox 0.25 mg", "Alprox 0.5 mg", "Alprox 1 mg", "Xanor 0.25 mg", "Xanor 0.5 mg", "Xanor 1 mg", "Xanor 2 mg", "Xanor Depot 0.5 mg", "Xanor Depot 1 mg", "Xanor Depot 2 mg"],
@@ -733,6 +739,7 @@
  "R01AD12": ["Avamys 27.5 mikrog/suihke", "Fluticasone furoate ratiopharm 27.5 mikrog/suihke"],
  "R01AD58": ["Allestin 125 mikrog + 50 mikrog / annos", "Azeflone 125 mikrog + 50 mikrog / annos", "Azelastine/Fluticasone Advanz Pharma 125 mikrog + 50 mikrog / annos", "Azelastine/Fluticasone Newbury 125 mikrog + 50 mikrog / annos", "Azelastine/Fluticasone Sandoz 125 mikrog + 50 mikrog / annos", "Duonasa 125 mikrog + 50 mikrog / annos", "Dymista 125 mikrog + 50 mikrog / annos", "Flutista 125 mikrog + 50 mikrog /painallus"],
  "R01AD59": ["Ryaltris 25 mikrogrammaa / annos + 600 mikrogrammaa / annos"],
+ "R01AX03": ["Rinivent 21 mikrog/annos"],
  "R01BA52": ["Acriseu 8 mg / 60 mg", "Aerinaze 2.5 mg / 120 mg", "Cirrus 5 mg / 120 mg"],
  "R03DC03": ["Montelukast Krka 10 mg", "Montelukast Orion 10 mg", "Montelukast Ratiopharm 10 mg", "Montelukast Sandoz 10 mg", "Singulair 10 mg"],
  "R06AA04": ["Clemastine Macure 1 mg/ml"],
@@ -749,17 +756,30 @@
  "S01BA04": ["Ultracortenol 5 mg/g"],
  "S01BA07": ["FML LIQUIFILM 1 mg/ml"],
  "S01CA01": ["Oftan Dexa-Chlora"],
+ "S01GA02": ["OFTAN STARINE 0.5 mg/ml"],
  "S01GX01": ["LECROLYN 40 mg/ml", "Lecrolyn Sine 40 mg/ml", "Lomudal 20 mg/ml", "Lomudal 40 mg/ml"],
  "S01GX02": ["Livostin 0.5 mg/ml"],
  "S01GX05": ["Alomide 1 mg/ml"],
  "S01GX06": ["Emadine 0.5 mg/ml"],
  "S01GX08": ["Ketazed 0.25 mg/ml", "Ocutifex 0.25 mg/ml", "Zaditen 0.25 mg/ml"],
  "S01GX09": ["Opatanol 1 mg/ml"],
+ "S03CA04": ["Terra-Cortril-P 5 mg/ml + 15 mg/ml + 10 000 IU/ml"],
  "V01AA02": ["Aitgrys 100 RI + 300 RI", "Aitgrys 300 RI", "ALUTARD SQ 225 Timotei (Phleum pratense), siitepölyt", "Grazax 75 000 SQ-T"],
  "V01AA03": ["Acarizax 12 SQ-HDM", "Alutard SQ Huonepölypunkit"],
  "V01AA05": ["ALUTARD SQ 108 Koivu (Betula verrucosa), siitepölyt", "Alutard SQ Siitepölyt", "Itulazax 12 SQ-BET"],
  "V01AA07": ["ALUTARD SQ 801 Mehiläisen myrkky (Apis mellifera), hyönteismyrkyt", "Alutard SQ 802 Ampiaisen myrkky (Vespula spp.), hyönteismyrkyt"],
  "V01AA11": ["Alutard SQ 553 Koira, epiteelit", "ALUTARD SQ 555 Kissa, epiteelit"]
+},
+"allergy-tablet": {
+ "R01BA52": ["Acriseu 8 mg / 60 mg", "Aerinaze 2.5 mg / 120 mg", "Cirrus 5 mg / 120 mg"],
+ "R06AE07": ["Cetimax 10 mg", "Cetirizin Sandoz 10 mg", "Cetirizin-ratiopharm 10 mg", "Heinix 10 mg", "Histec 10 mg", "Zyrtec 1 mg/ml", "Zyrtec 10 mg", "Zyrtec 10 mg/ml"],
+ "R06AE09": ["Levocetirizin Ratiopharm 5 mg", "Levocetirizin Stada 5 mg", "Nocedan 5 mg", "Xyzal 5 mg"],
+ "R06AX13": ["Loratadin Ratiopharm 10 mg", "Loratadine Accord 10 mg"],
+ "R06AX18": ["Benadryl 8 mg"],
+ "R06AX22": ["Ebastin Orion 10 mg", "Ebastin Orion 20 mg", "Kestine 10 mg", "Kestine Lyo 20 mg", "Kestox 10 mg", "Kestox 20 mg"],
+ "R06AX26": ["Fexofenadine ratiopharm 120 mg", "Telfast 120 mg"],
+ "R06AX27": ["Aerius 0.5 mg/ml", "Aerius 5 mg", "Caredin 2.5 mg", "Dasselta 5 mg", "Desloratadin Orion 2.5 mg", "Desloratadin Orion 5 mg", "Desloratadin Stada 0.5 mg/ml", "Desloratadine Actavis 5 mg", "Desloratadine Sandoz 5 mg", "Deslox 2.5 mg", "Deslox 5 mg", "Destamin 5 mg", "Flynise 5 mg", "Kevenix 5 mg"],
+ "R06AX29": ["Revitelle 10 mg", "Revitelle 20 mg"]
 },
 "hives": {
  "C01CA24": ["Adrenalin 1 mg/ml"],
@@ -779,12 +799,14 @@
  "S01BA04": ["Ultracortenol 5 mg/g"],
  "S01BA07": ["FML LIQUIFILM 1 mg/ml"],
  "S01CA01": ["Oftan Dexa-Chlora"],
+ "S01GA02": ["OFTAN STARINE 0.5 mg/ml"],
  "S01GX01": ["LECROLYN 40 mg/ml", "Lecrolyn Sine 40 mg/ml", "Lomudal 20 mg/ml", "Lomudal 40 mg/ml"],
  "S01GX02": ["Livostin 0.5 mg/ml"],
  "S01GX05": ["Alomide 1 mg/ml"],
  "S01GX06": ["Emadine 0.5 mg/ml"],
  "S01GX08": ["Ketazed 0.25 mg/ml", "Ocutifex 0.25 mg/ml", "Zaditen 0.25 mg/ml"],
- "S01GX09": ["Opatanol 1 mg/ml"]
+ "S01GX09": ["Opatanol 1 mg/ml"],
+ "S03CA04": ["Terra-Cortril-P 5 mg/ml + 15 mg/ml + 10 000 IU/ml"]
 },
 "allergy-nose": {
  "R01AC02": ["Livostin 0.5 mg/ml"],
@@ -842,6 +864,36 @@
  "R03DX11": ["Tezspire 210 mg"],
  "R03DX12": ["EXDENSUR 100 mg"]
 },
+"inhaler": {
+ "R03AC02": ["Airomir 0.1 mg/annos", "Airomir Autohaler 0.1 mg/annos", "Buventol Easyhaler 100 mikrog/annos", "Buventol Easyhaler 200 mikrog/annos", "Ventoline Diskus 200 mikrog/annos", "Ventoline Evohaler 0.1 mg/annos"],
+ "R03AC03": ["Bricanyl Turbuhaler 0.25 mg/annos", "Bricanyl Turbuhaler 0.5 mg/annos"],
+ "R03AC12": ["Salmeterol Orifarm 50 mikrog/annos", "Serevent Diskus 50 mikrog/annos"],
+ "R03AC13": ["Formoterol Easyhaler 12 mikrog/annos", "Oxis Turbuhaler 12 mikrog/annos", "Oxis Turbuhaler 6 mikrog/annos"],
+ "R03AC18": ["Onbrez Breezhaler 150 mikrog", "Onbrez Breezhaler 300 mikrog"],
+ "R03AK06": ["Salflumix Easyhaler 50 mikrog / 250 mikrog / annos", "Salflumix Easyhaler 50 mikrog / 500 mikrog / annos", "Salmeterol/Fluticason Orion 25 mikrog / 250 mikrog / annos", "Salmex 50 mikrog / 100 mikrog / annos", "Salmex 50 mikrog / 250 mikrog / annos", "Salmex 50 mikrog / 500 mikrog / annos", "Seretide Diskus 50 mikrog / 100 mikrog / annos", "Seretide Diskus 50 mikrog / 250 mikrog / annos", "Seretide Diskus 50 mikrog / 500 mikrog / annos", "Seretide Evohaler 25 / 125 mikrog / annos", "Seretide Evohaler 25 / 250 mikrog / annos", "Seretide Evohaler 25 / 50 mikrog / annos", "Serkep 25 mikrog / 125 mikrog / annos", "Serkep 25 mikrog / 250 mikrog / annos"],
+ "R03AK07": ["Bufomix Easyhaler 160 mikrog / 4.5 mikrog / inhalaatio", "Bufomix Easyhaler 320 mikrog / 9 mikrog / inhalaatio", "Bufomix Easyhaler 80 mikrog / 4.5 mikrog / inhalaatio", "Symbicort 160 mikrog / 4.5 mikrog / inhalaatio", "Symbicort Turbuhaler", "Symbicort Turbuhaler Forte", "Symbicort Turbuhaler Mite"],
+ "R03AK08": ["Aforbe 200 / 6 mikrog / annos", "Befoair 100 mikrog / 6 mikrog / annos", "Befoair 200 mikrog / 6 mikrog / annos", "Fortibec 100 / 6 mikrog / annos", "Innovair 100 / 6 mikrog / annos", "Innovair 200 / 6 mikrog / annos", "Innovair Nexthaler 100 mikrog / 6 mikrog / inhalaatio", "Innovair Nexthaler 200 mikrog / 6 mikrog / inhalaatio"],
+ "R03AK10": ["Relvar Ellipta 184 mikrog / 22 mikrog / annos", "Relvar Ellipta 92 mikrog / 22 mikrog / annos"],
+ "R03AK11": ["Flutiform 125 / 5 mikrog / annos", "Flutiform 250 / 10 mikrog / annos", "Flutiform 50 / 5 mikrog / annos"],
+ "R03AL03": ["ANORO ELLIPTA 55 mikrog / 22 mikrog"],
+ "R03AL04": ["Ultibro Breezhaler 85 mikrog / 43 mikrog"],
+ "R03AL05": ["Duaklir Genuair 340 mikrog / 12 mikrog"],
+ "R03AL06": ["Inspiolto Respimat 2.5 mikrog / 2.5 mikrog"],
+ "R03AL07": ["Bevespi Aerosphere 7.2 mikrog / 5 mikrog"],
+ "R03AL08": ["Trelegy Ellipta 92 mikrog / 55 mikrog / 22 mikrog"],
+ "R03AL09": ["Trimbow 172 mikrog / 5 mikrog / 9 mikrog", "Trimbow 87 mikrog / 5 mikrog / 9 mikrog", "Trimbow 88 mikrog / 5 mikrog / 9 mikrog"],
+ "R03AL11": ["Trixeo Aerosphere 5 mikrog / 7.2 mikrog / 160 mikrog"],
+ "R03AL12": ["Enerzair Breezhaler 114 mikrog / 46 mikrog / 136 mikrog"],
+ "R03BA01": ["Aerobec 100 mikrog/annos", "Aerobec 50 mikrog/annos", "Aerobec Autohaler 100 mikrog/annos", "Aerobec Autohaler 50 mikrog/annos", "Beclomet Easyhaler 200 mikrog/annos", "Beclomet Easyhaler 400 mikrog/annos"],
+ "R03BA02": ["Budesonid Easyhaler 100 mikrog/annos", "Budesonid Easyhaler 200 mikrog/annos", "Budesonid Easyhaler 400 mikrog/annos", "Pulmicort Turbuhaler 100 mikrog/annos", "Pulmicort Turbuhaler 200 mikrog/annos", "Pulmicort Turbuhaler 400 mikrog/annos"],
+ "R03BA05": ["Flixotide Diskus 100 mikrog/annos", "Flixotide Diskus 250 mikrog/annos", "Flixotide Diskus 500 mikrog/annos", "Flixotide Evohaler 125 mikrog/annos", "Flixotide Evohaler 250 mikrog/annos", "Flixotide Evohaler 50 mikrog/annos"],
+ "R03BA08": ["Alvesco 160 mikrog/annos", "Alvesco 80 mikrog/annos", "Ciclesonide Glenmark 160 mikrog/annos", "Ciclesonide Glenmark 80 mikrog/annos", "Ciclesonide Orifarm 160 mikrog/annos", "Ciclesonide Orifarm 320 mikrog/annos", "Ciclesonide Sandoz 160 mikrog/annos", "Ciclesonide Sandoz 80 mikrog/annos"],
+ "R03BB01": ["Atrovent Eco 20 mikrog/annos"],
+ "R03BB04": ["Spiriva Respimat 2.5 mikrog", "Tiogiva 18 mikrog", "Tiotropium STADA 18 mikrog"],
+ "R03BB05": ["Eklira Genuair 322 mikrog"],
+ "R03BB06": ["Seebri Breezhaler 44 mikrog"],
+ "R03BB07": ["Incruse Ellipta 55 mikrog"]
+},
 "influenza": {
  "J05AH01": ["Dectova 10 mg/ml"],
  "J05AH02": ["Tamiflu 30 mg", "Tamiflu 45 mg", "Tamiflu 6 mg/ml", "Tamiflu 75 mg"]
@@ -858,8 +910,7 @@
  "R05DB27": ["Ditustin 6 mg/ml"],
  "R05DB29": ["Lyfnua 45 mg"],
  "R05FA02": ["Katapekt", "Recipect", "Sir Ephedrin", "Sir Ephedrin Paediatr"],
- "R05FB02": ["Codetabs"],
- "R05X": ["Vicks Vaporub"]
+ "R05FB02": ["Codetabs"]
 },
 "blocked-nose": {
  "R01AA05": ["Vicks 0.5 mg/ml", "Vicks Sinex 0.5 mg/ml"],
@@ -875,6 +926,14 @@
  "R01AX03": ["Atrovent Nasal 21 mikrog/annos", "Rinivent 21 mikrog/annos"],
  "R01AX10": ["Natr. Chlorid. 9 mg/ml"],
  "R01BA52": ["Acriseu 8 mg / 60 mg", "Aerinaze 2.5 mg / 120 mg", "Cirrus 5 mg / 120 mg"],
+ "R05X": ["Vicks Vaporub"]
+},
+"cold-nose": {
+ "R01AA05": ["Vicks 0.5 mg/ml", "Vicks Sinex 0.5 mg/ml"],
+ "R01AA07": ["Naso-ratiopharm 0.5 mg/ml", "Naso-ratiopharm 1 mg/ml", "Nasolin 0.5 mg/ml", "Nasolin 1 mg/ml", "Nasolin Menthol 1 mg/ml", "Otrivin Menthol Säilytysaineeton 1 mg/ml", "Otrivin Säilytysaineeton 0.5 mg/ml", "Otrivin Säilytysaineeton 1 mg/ml"],
+ "R01AB06": ["Otrivin Comp 0.5 mg/ml + 0.6 mg/ml", "Septanazal 1 mg/ml + 50 mg/ml"],
+ "R01AX03": ["Atrovent Nasal 21 mikrog/annos", "Rinivent 21 mikrog/annos"],
+ "R01AX10": ["Natr. Chlorid. 9 mg/ml"],
  "R05X": ["Vicks Vaporub"]
 },
 "nose-spray": {
@@ -1030,6 +1089,28 @@
  "J02AX05": ["Mycamine 100 mg", "Mycamine 50 mg"],
  "J02AX06": ["Anidulafungin Reig Jofre 100 mg", "Ecalta 100 mg"]
 },
+"foot-fungus": {
+ "D01AA02": ["Pimafucin 2 %"],
+ "D01AC01": ["Canesten 10 mg/g"],
+ "D01AC02": ["Daktarin 2 %"],
+ "D01AC08": ["Nizoral 2 %"],
+ "D01AC10": ["Canespor 10 mg/g"],
+ "D01AC20": ["Daktacort 20 mg/g + 10 mg/g"],
+ "D01AE15": ["Fungorin 1 %", "Lamisil 1 %", "Lamisil Dermgel 1 %", "Lamisil Solo 1 %", "Terbistada 10 mg/g"],
+ "D01BA02": ["Fungorin 250 mg", "Terbinafin Hexal 250 mg", "Terbinafin Ratiopharm 250 mg"],
+ "D07CA01": ["Pimafucort"],
+ "J02AC01": ["Diflucan 150 mg", "Diflucan 40 mg/ml", "Diflucan 50 mg", "Fluconazol Krka 100 mg", "Fluconazol Krka 150 mg", "Fluconazol Krka 50 mg", "Fluconazol Orion 100 mg", "Fluconazol Orion 150 mg", "Fluconazol Orion 50 mg", "Fluconazol ratiopharm 150 mg", "Fluconazol Vitabalans 150 mg"],
+ "J02AC02": ["Sporanox 100 mg"]
+},
+"nail-fungus": {
+ "D01AA02": ["Pimafucin 2 %"],
+ "D01AC10": ["Canespor 10 mg/g"],
+ "D01AE14": ["Onytec 80 mg/g"],
+ "D01AE16": ["Loceryl 5 %"],
+ "D01BA02": ["Fungorin 250 mg", "Terbinafin Hexal 250 mg", "Terbinafin Ratiopharm 250 mg"],
+ "J02AC01": ["Diflucan 150 mg", "Diflucan 40 mg/ml", "Diflucan 50 mg", "Fluconazol Krka 100 mg", "Fluconazol Krka 150 mg", "Fluconazol Krka 50 mg", "Fluconazol Orion 100 mg", "Fluconazol Orion 150 mg", "Fluconazol Orion 50 mg", "Fluconazol ratiopharm 150 mg", "Fluconazol Vitabalans 150 mg"],
+ "J02AC02": ["Sporanox 100 mg"]
+},
 "herpes": {
  "D06BB03": ["Acyclostad 50 mg/g", "Herpolips 50 mg/g", "Zovirax 5 %"],
  "D06BB06": ["Vectavir 1 %"],
@@ -1088,6 +1169,10 @@
  "P01BC02": ["Lariam 250 mg"],
  "P01BE03": ["Artesunate Amivas 110 mg"]
 },
+"malaria-prevention": {
+ "P01BB51": ["Malarone 250 mg / 100 mg"],
+ "P01BC02": ["Lariam 250 mg"]
+},
 "stomach-acid": {
  "A02AA04": ["Magnesiamaito 82.5 mg/ml"],
  "A02AD01": ["Rennie Orange", "Rennie Peppermint", "Rennie Spearmint"],
@@ -1120,6 +1205,11 @@
  "A06AX04": ["Constella 290 mikrog"],
  "A06AX05": ["Prucalopride STADA 1 mg", "Prucalopride STADA 2 mg", "Resolor 1 mg", "Resolor 2 mg"]
 },
+"enema": {
+ "A06AG02": ["Toilax 2 mg/ml"],
+ "A06AG10": ["Klyx"],
+ "A06AG11": ["Microlax"]
+},
 "diarrhoea": {
  "A07BA01": ["Carbo Medicinalis 200 mg", "Carbo Medicinalis 250 mg", "Carbomix"],
  "A07CA": ["Osmosal"],
@@ -1128,7 +1218,8 @@
  "A07DA53": ["Imodium Plus 2 mg / 125 mg"],
  "A07FA": ["Mutaflor 100000000 CFU/ml"],
  "A07FA02": ["Precosa 250 mg"],
- "A07XA04": ["Hidrasec 100 mg"]
+ "A07XA04": ["Hidrasec 100 mg"],
+ "C10AC01": ["Questran Loc 4 g"]
 },
 "nausea": {
  "A03FA01": ["Metoclopramide Accord 10 mg", "Metoclopramide G.L. Pharma 5 mg/ml", "Metoclopramide Noridem 5 mg/ml", "Metoclopramide Orion 10 mg"],
@@ -1195,6 +1286,37 @@
  "G03AD01": ["Levodonna 1.5 mg", "Norlevo 1.5 mg", "Postinor 1.5 mg"],
  "G03AD02": ["ellaOne 30 mg", "Femke 30 mg"]
 },
+"contraceptive-pill": {
+ "G03AA07": ["Levesia 100 mikrog / 20 mikrog", "Microgynon 0.15 mg / 0.03 mg", "Rigevidoncont 0.15 mg / 0.03 mg"],
+ "G03AA09": ["Daisynelle 150 mikrog / 20 mikrog", "Daisynelle 150 mikrog / 30 mikrog", "Lumivela 150 mikrog / 20 mikrog", "Marvelon", "Marvelon 150 mikrog / 30 mikrog", "Mercilon"],
+ "G03AA10": ["Femoden 75 mikrog / 30 mikrog", "Gestinyl 20 mikrog / 75 mikrog", "Gestinyl 30 mikrog / 75 mikrog", "Harmonet 75 mikrog / 20 mikrog", "Meliane"],
+ "G03AA12": ["Daylette 0.02 mg / 3 mg", "Diza 0.02 mg / 3 mg", "Dizminelle 0.02 mg / 3 mg", "Midiana 0.03 mg / 3 mg", "Stefaminelle 0.02 mg / 3 mg", "Tasminetta 0.02 mg / 3 mg", "Tasminetta 0.03 mg / 3 mg", "Yasmin 0.03 mg / 3 mg", "Yasminelle 0.02 mg / 3 mg", "Yaz 0.02 mg / 3 mg"],
+ "G03AA14": ["Zoely 2.5 mg / 1.5 mg"],
+ "G03AA16": ["Cemisiana 0.03 mg / 2 mg", "Dienorette 2 mg / 0.03 mg", "Kelzyn 2 mg/0.02 mg", "Yanulez 2 mg / 0.03 mg"],
+ "G03AA18": ["Drovelis 3 mg / 14.2 mg"],
+ "G03AB08": ["Qlaira"],
+ "G03AC01": ["Mini-Pill 0.35 mg"],
+ "G03AC09": ["Azalia 75 mikrog", "Ceranor 75 mikrog", "Cerazette 75 mikrog", "Desirett 75 mikrog", "Desogestrel Ratiopharm 75 mikrog", "Desogestrel Sandoz 75 mikrog", "Desogestrel Stragen 75 mikrog"],
+ "G03AC10": ["Slinda 4 mg"]
+},
+"minipill": {
+ "G03AC01": ["Mini-Pill 0.35 mg"],
+ "G03AC09": ["Azalia 75 mikrog", "Ceranor 75 mikrog", "Cerazette 75 mikrog", "Desirett 75 mikrog", "Desogestrel Ratiopharm 75 mikrog", "Desogestrel Sandoz 75 mikrog", "Desogestrel Stragen 75 mikrog"],
+ "G03AC10": ["Slinda 4 mg"]
+},
+"hormonal-coil": {
+ "G02BA03": ["Jaydess 13.5 mg", "Kyleena 19.5 mg", "Mirena 20 mikrog / 24 tuntia"]
+},
+"contraceptive-patch": {
+ "G03AA13": ["Evra 203 mikrog/24 tuntia + 33.9 mikrog/24 tuntia"]
+},
+"contraceptive-ring": {
+ "G02BB01": ["Nuvaring 0.120 mg / 0.015 mg per 24 h", "Ornibel 0.120 mg / 0.015 mg / 24 h", "Vagiprev 0.120 mg / 0.015 mg / 24 tuntia"]
+},
+"contraceptive-implant": {
+ "G03AC03": ["Jadelle Sine Inserter 2 x 75 mg"],
+ "G03AC08": ["Nexplanon 68 mg"]
+},
 "emergency-contraception": {
  "G03AD01": ["Levodonna 1.5 mg", "Norlevo 1.5 mg", "Postinor 1.5 mg"],
  "G03AD02": ["ellaOne 30 mg", "Femke 30 mg"]
@@ -1218,6 +1340,11 @@
  "G03FB08": ["Femoston 1/10", "Femoston 2/10"],
  "G03XX01": ["Intrarosa 6.5 mg"],
  "N02CX02": ["Vempadix 25 mikrog"]
+},
+"hormone-patch": {
+ "G03CA03": ["Estradot 100 mikrog / 24 tuntia", "Estradot 25 mikrog / 24 tuntia", "Estradot 37.5 mikrog / 24 tuntia", "Estradot 50 mikrog / 24 tuntia", "Estradot 75 mikrog / 24 tuntia"],
+ "G03FA01": ["Estalis 50 / 250 mikrog / 24 tuntia", "Evorel Conti"],
+ "G03FB05": ["Evorel Sequi", "Sequidot"]
 },
 "incontinence": {
  "G04BD04": ["Oxybutynin Viatris 5 mg"],
@@ -1255,16 +1382,16 @@
  "D07AA02": ["Hydrocortison 0.5 %", "Hydrocortison 1 %", "Hydrocortison 10 mg/ml", "Hydrocortison 2.5 %", "Hydrocortison-ratiopharm 1 %"],
  "D07AB02": ["Bucort 0.1 %", "Locoid 0.1 %", "Locoid Crelo 0.1 %", "Locoid Lipid 0.1 %"],
  "D07AB08": ["Apolar 0.1 %"],
- "D07AC01": ["Bemetson 0.1 %", "Betnovat Scalp 1 mg/ml"],
+ "D07AC01": ["Bemetson 0.1 %"],
  "D07AC13": ["Demoson 1 mg/g", "Elocon 0.1 %", "Ovixan 1 mg/g"],
  "D07AC14": ["Advantan 0.1 %"],
- "D07AD01": ["Dermovat 0.5 mg/g", "Dermovat Scalp 0.5 mg/ml"],
+ "D07AD01": ["Dermovat 0.5 mg/g"],
  "D07BA04": ["Sibicort 10 mg/g + 10 mg/g"],
  "D07BB04": ["Duocort 1 mg/g + 10 mg/g"],
  "D07CA01": ["Fucidin-Hydrocortison", "Fucidin-Hydrocortison 20 mg/g + 10 mg/g", "Terracort"],
  "D07CC01": ["Fucicort 20 mg/g + 1 mg/g", "Fucicort Lipid 20 mg/g + 1 mg/g"],
  "D07XA01": ["Pantyson 10 mg/g + 20 mg/g"],
- "D07XC01": ["Diprosalic 0.5 mg/g + 20 mg/g", "Diprosalic 0.5 mg/g + 30 mg/g"],
+ "D07XC01": ["Diprosalic 0.5 mg/g + 30 mg/g"],
  "D11AH01": ["Protopic 0.03 %", "Protopic 0.1 %", "Tacrolimus Accord 0.03 %", "Tacrolimus Accord 0.1 %"],
  "D11AH02": ["Elidel 10 mg/g"],
  "D11AH04": ["Toctino 10 mg", "Toctino 30 mg"],
@@ -1380,6 +1507,17 @@
  "S02DA04": ["Orodrops 12 mg/ml"],
  "S03CA04": ["Terra-Cortril-P 5 mg/g + 10 mg/g + 10 000 IU/g", "Terra-Cortril-P 5 mg/ml + 15 mg/ml + 10 000 IU/ml"]
 },
+"ear-canal-infection": {
+ "D06AX01": ["Fucidin 2 %"],
+ "D07AB02": ["Locoid 0.1 %"],
+ "D07CA01": ["Pimafucort"],
+ "S02AA03": ["Otiborin", "Otiborin Forte"],
+ "S02AA15": ["Cetraxal 2 mg/ml"],
+ "S02CA02": ["Locacorten-Vioform 0.2 mg/ml + 10 mg/ml"],
+ "S02CA03": ["Ciproxin-Hydrocortison 2 mg/ml + 10 mg/ml"],
+ "S02CA05": ["Cetraxal Comp 3 mg/ml + 0.25 mg/ml"],
+ "S03CA04": ["Terra-Cortril-P 5 mg/g + 10 mg/g + 10 000 IU/g", "Terra-Cortril-P 5 mg/ml + 15 mg/ml + 10 000 IU/ml"]
+},
 "anaemia": {
  "B03AA01": ["Obsidan Fe++ 100 mg", "Spartofer 100 mg"],
  "B03AA07": ["Retafer 100 mg", "Retafer 50 mg"],
@@ -1393,13 +1531,23 @@
  "B03XA02": ["Aranesp 10 mikrog", "Aranesp 100 mikrog", "Aranesp 150 mikrog", "Aranesp 20 mikrog", "Aranesp 30 mikrog", "Aranesp 300 mikrog", "Aranesp 40 mikrog", "Aranesp 50 mikrog", "Aranesp 500 mikrog", "Aranesp 60 mikrog", "Aranesp 80 mikrog"],
  "B03XA03": ["Mircera 100 mikrog / 0.3 ml", "Mircera 120 mikrog / 0.3 ml", "Mircera 150 mikrog / 0.3 ml", "Mircera 200 mikrog / 0.3 ml", "Mircera 50 mikrog / 0.3 ml", "Mircera 75 mikrog / 0.3 ml"],
  "B03XA05": ["Evrenzo 100 mg", "Evrenzo 150 mg", "Evrenzo 20 mg", "Evrenzo 50 mg", "Evrenzo 70 mg"],
- "B03XA06": ["Reblozyl 25 mg", "Reblozyl 75 mg"]
+ "B03XA06": ["Reblozyl 25 mg", "Reblozyl 75 mg"],
+ "V03AF03": ["Antrex 15 mg"]
 },
 "quit-smoking": {
  "N06AX12": ["Zyban 150 mg"],
  "N07BA01": ["Nicorette 10 mg / 16 tuntia", "Nicorette 15 mg / 16 tuntia", "Nicorette 2 mg", "Nicorette 25 mg / 16 tuntia", "Nicorette 4 mg", "Nicorette Berrymint 1 mg/annos", "Nicorette Freshmint 1 mg/annos", "Nicorette Freshmint 2 mg", "Nicorette Freshmint 4 mg", "Nicorette Fruit 2 mg", "Nicorette Fruitmint 2 mg", "Nicorette Fruitmint 4 mg", "Nicorette Icemint 2 mg", "Nicorette Icemint 4 mg", "Nicorette Mentholmint 2 mg", "Nicorette Mentholmint 4 mg", "Nicorette Microtab 2 mg", "Nicotinell 14 mg / 24 tuntia", "Nicotinell 21 mg / 24 tuntia", "Nicotinell 7 mg / 24 tuntia", "Nicotinell Fruit 2 mg", "Nicotinell Fruitmint 2 mg", "Nicotinell Fruitmint 4 mg", "Nicotinell Icemint 2 mg", "Nicotinell Icemint 4 mg", "Nicotinell Lakrits 2 mg", "Nicotinell Lakrits 4 mg", "Nicotinell Mint 1 mg", "Nicotinell Mint 1 mg/suihke", "Nicotinell Mint 2 mg", "Nicotinell Tropical Fruit 2 mg", "Nicotinell Tropical Fruit 4 mg", "Zonnic Mint 2 mg", "Zonnic Mint 4 mg", "Zonnic Peppermint 1 mg/suihke"],
  "N07BA03": ["Champix 0.5 mg + 1 mg", "Champix 1 mg", "Varenicline Glenmark 0.5 mg", "Varenicline Glenmark 1 mg", "Varenicline Orion 0.5 mg + 1 mg", "Varenicline Orion 1 mg", "Varenicline ratiopharm 0.5 mg + 1 mg", "Varenicline ratiopharm 1 mg", "Varenicline Stada 0.5 mg", "Varenicline Stada 0.5 mg + 1 mg", "Varenicline Stada 1 mg", "Varenicline Viatris 0.5 mg + 1 mg", "Varenicline Viatris 1 mg"],
  "N07BA04": ["Cysarax 1.5 mg"]
+},
+"nicotine-replacement": {
+ "N07BA01": ["Nicorette 10 mg / 16 tuntia", "Nicorette 15 mg / 16 tuntia", "Nicorette 2 mg", "Nicorette 25 mg / 16 tuntia", "Nicorette 4 mg", "Nicorette Berrymint 1 mg/annos", "Nicorette Freshmint 1 mg/annos", "Nicorette Freshmint 2 mg", "Nicorette Freshmint 4 mg", "Nicorette Fruit 2 mg", "Nicorette Fruitmint 2 mg", "Nicorette Fruitmint 4 mg", "Nicorette Icemint 2 mg", "Nicorette Icemint 4 mg", "Nicorette Mentholmint 2 mg", "Nicorette Mentholmint 4 mg", "Nicorette Microtab 2 mg", "Nicotinell 14 mg / 24 tuntia", "Nicotinell 21 mg / 24 tuntia", "Nicotinell 7 mg / 24 tuntia", "Nicotinell Fruit 2 mg", "Nicotinell Fruitmint 2 mg", "Nicotinell Fruitmint 4 mg", "Nicotinell Icemint 2 mg", "Nicotinell Icemint 4 mg", "Nicotinell Lakrits 2 mg", "Nicotinell Lakrits 4 mg", "Nicotinell Mint 1 mg", "Nicotinell Mint 1 mg/suihke", "Nicotinell Mint 2 mg", "Nicotinell Tropical Fruit 2 mg", "Nicotinell Tropical Fruit 4 mg", "Zonnic Mint 2 mg", "Zonnic Mint 4 mg", "Zonnic Peppermint 1 mg/suihke"]
+},
+"nicotine-patch": {
+ "N07BA01": ["Nicorette 10 mg / 16 tuntia", "Nicorette 15 mg / 16 tuntia", "Nicorette 25 mg / 16 tuntia", "Nicotinell 14 mg / 24 tuntia", "Nicotinell 21 mg / 24 tuntia", "Nicotinell 7 mg / 24 tuntia"]
+},
+"nicotine-gum": {
+ "N07BA01": ["Nicorette 2 mg", "Nicorette 4 mg", "Nicorette Freshmint 2 mg", "Nicorette Freshmint 4 mg", "Nicorette Fruitmint 2 mg", "Nicorette Fruitmint 4 mg", "Nicorette Mentholmint 2 mg", "Nicorette Mentholmint 4 mg", "Nicotinell Fruit 2 mg", "Nicotinell Fruitmint 2 mg", "Nicotinell Fruitmint 4 mg", "Nicotinell Icemint 2 mg", "Nicotinell Icemint 4 mg", "Nicotinell Lakrits 2 mg", "Nicotinell Lakrits 4 mg", "Nicotinell Mint 2 mg", "Nicotinell Tropical Fruit 2 mg", "Nicotinell Tropical Fruit 4 mg"]
 },
 "weight": {
  "A08AA51": ["Qsiva 11.25 mg / 69 mg", "Qsiva 15 mg / 92 mg", "Qsiva 3.75 mg / 23 mg", "Qsiva 7.5 mg / 46 mg"],
@@ -1412,11 +1560,26 @@
 "transplant": {
  "H02AB02": ["Oradexon 5 mg/ml", "Pantadexa 5 mg/ml"],
  "H02AB04": ["Medrol 16 mg", "Medrol 32 mg", "Medrol 4 mg", "Solomet 16 mg", "Solomet 4 mg", "Solu-Medrol 1 g", "Solu-Medrol 125 mg", "Solu-Medrol 40 mg", "Solu-Medrol 500 mg"],
+ "J05AB01": ["Aciclovir Accord 25 mg/ml", "Aciclovir Sandoz 200 mg", "Aciclovir Sandoz 400 mg", "Aciclovir Sandoz 800 mg", "Acyclostad 200 mg", "Acyrax 200 mg", "Acyrax 400 mg", "Acyrax 800 mg"],
+ "J05AB11": ["Flushnil 500 mg", "Valaciclovir ratiopharm 500 mg", "Valavir 500 mg", "Valtrex 250 mg", "Valtrex 500 mg"],
+ "J05AB14": ["Valcyte 50 mg/ml", "Valganciclovir Accord 450 mg", "Valganciclovir Orion 450 mg"],
  "J05AX10": ["LIVTENCITY 200 mg"],
  "J05AX18": ["PREVYMIS 120 mg", "PREVYMIS 240 mg", "PREVYMIS 480 mg"],
  "L04AA04": ["Thymoglobuline 5 mg/ml"],
  "L04AA06": ["Cellcept 1 g / 5 ml", "Cellcept 250 mg", "Cellcept 500 mg", "Myastad 180 mg", "Myastad 360 mg", "Mycophenolate Mofetil Accord 250 mg", "Mycophenolate Mofetil Accord 500 mg", "Mycophenolate mofetil Hexal 250 mg", "Mycophenolate mofetil Hexal 500 mg", "Mycophenolate Mofetil Sandoz 500 mg", "Myfenax 250 mg", "Myfenax 500 mg", "Myfortic 180 mg", "Myfortic 360 mg"],
  "L04AA41": ["Idefirix 11 mg"],
+ "L04AC02": ["Simulect 10 mg", "Simulect 20 mg"],
+ "L04AD01": ["Ciqorin 100 mg", "Ciqorin 25 mg", "Ciqorin 50 mg", "Sandimmun 50 mg/ml", "Sandimmun Neoral 100 mg", "Sandimmun Neoral 100 mg/ml", "Sandimmun Neoral 25 mg", "Sandimmun Neoral 50 mg"],
+ "L04AD02": ["Adport 0.5 mg", "Adport 0.75 mg", "Adport 1 mg", "Adport 2 mg", "Adport 5 mg", "Advagraf 0.5 mg", "Advagraf 1 mg", "Advagraf 3 mg", "Advagraf 5 mg", "Dailiport 0.5 mg", "Dailiport 1 mg", "Dailiport 2 mg", "Dailiport 3 mg", "Dailiport 5 mg", "Modigraf 0.2 mg", "Modigraf 1 mg", "Prograf 0.5 mg", "Prograf 1 mg", "Prograf 5 mg", "Prograf 5 mg/ml"],
+ "L04AH01": ["Rapamune 1 mg", "Rapamune 1 mg/ml"],
+ "L04AH02": ["Aderolio 0.25 mg", "Aderolio 0.5 mg", "Aderolio 0.75 mg", "Aderolio 1 mg", "Certican 0.25 mg", "Certican 0.75 mg"],
+ "L04AX01": ["Imurel 25 mg", "Imurel 50 mg"]
+},
+"anti-rejection": {
+ "H02AB02": ["Oradexon 5 mg/ml", "Pantadexa 5 mg/ml"],
+ "H02AB04": ["Medrol 16 mg", "Medrol 32 mg", "Medrol 4 mg", "Solomet 16 mg", "Solomet 4 mg", "Solu-Medrol 1 g", "Solu-Medrol 125 mg", "Solu-Medrol 40 mg", "Solu-Medrol 500 mg"],
+ "L04AA04": ["Thymoglobuline 5 mg/ml"],
+ "L04AA06": ["Cellcept 1 g / 5 ml", "Cellcept 250 mg", "Cellcept 500 mg", "Myastad 180 mg", "Myastad 360 mg", "Mycophenolate Mofetil Accord 250 mg", "Mycophenolate Mofetil Accord 500 mg", "Mycophenolate mofetil Hexal 250 mg", "Mycophenolate mofetil Hexal 500 mg", "Mycophenolate Mofetil Sandoz 500 mg", "Myfenax 250 mg", "Myfenax 500 mg", "Myfortic 180 mg", "Myfortic 360 mg"],
  "L04AC02": ["Simulect 10 mg", "Simulect 20 mg"],
  "L04AD01": ["Ciqorin 100 mg", "Ciqorin 25 mg", "Ciqorin 50 mg", "Sandimmun 50 mg/ml", "Sandimmun Neoral 100 mg", "Sandimmun Neoral 100 mg/ml", "Sandimmun Neoral 25 mg", "Sandimmun Neoral 50 mg"],
  "L04AD02": ["Adport 0.5 mg", "Adport 0.75 mg", "Adport 1 mg", "Adport 2 mg", "Adport 5 mg", "Advagraf 0.5 mg", "Advagraf 1 mg", "Advagraf 3 mg", "Advagraf 5 mg", "Dailiport 0.5 mg", "Dailiport 1 mg", "Dailiport 2 mg", "Dailiport 3 mg", "Dailiport 5 mg", "Modigraf 0.2 mg", "Modigraf 1 mg", "Prograf 0.5 mg", "Prograf 1 mg", "Prograf 5 mg", "Prograf 5 mg/ml"],
@@ -1474,6 +1637,7 @@
  "P03AX01": ["Scaderm 100 mg/g", "Scaderm 250 mg/g"]
 },
 "infertility": {
+ "G03CA04": ["Ovestin 2 mg"],
  "G03DA04": ["Crinone 8 %", "Cyclogest 400 mg", "Gepretix 100 mg", "Gepretix 200 mg", "Lugesteron 100 mg", "Lugesteron 200 mg", "Lugesteron 300 mg", "Lutinus 100 mg", "Prolutex 25 mg"],
  "G03GA01": ["Gonasi Set 5000 IU"],
  "G03GA02": ["Menopur 1200 IU", "Menopur 600 IU", "Meriofert Set 150 IU", "Meriofert Set 75 IU"],
@@ -1530,7 +1694,21 @@
  "N03AF01": ["Neurotol slow 100 mg", "Neurotol slow 200 mg", "Neurotol slow 300 mg", "Tegretol 100 mg", "Tegretol 20 mg/ml", "Tegretol 200 mg", "Tegretol Retard 200 mg", "Tegretol Retard 400 mg"],
  "N03AG01": ["Absenor 100 mg", "Absenor 200 mg/ml", "Absenor 300 mg", "Absenor 500 mg", "Absenor 60 mg/ml", "Deprakine 300 mg", "Deprakine 500 mg", "Orfiril long 150 mg", "Orfiril long 300 mg", "Orfiril long 500 mg", "Valproat Sandoz 300 mg", "Valproat Sandoz 500 mg"],
  "N03AX09": ["Lamictal 100 mg", "Lamictal 200 mg", "Lamictal 25 mg", "Lamictal 5 mg", "Lamictal 50 mg", "Lamotrigin Orion 100 mg", "Lamotrigin Orion 200 mg", "Lamotrigin Orion 25 mg", "Lamotrigin Orion 50 mg", "Lamotrigin ratiopharm 100 mg", "Lamotrigin ratiopharm 200 mg", "Lamotrigin ratiopharm 25 mg", "Lamotrigin ratiopharm 50 mg"],
+ "N05AD01": ["Serenase 1 mg", "Serenase 10 mg", "Serenase 2 mg/ml"],
  "N05AE04": ["Zeldox 40 mg", "Zeldox 60 mg", "Zeldox 80 mg", "Ziprasidon Krka 20 mg", "Ziprasidon Krka 40 mg", "Ziprasidon Krka 60 mg", "Ziprasidon Krka 80 mg", "Ziprasidon Viatris 20 mg"],
+ "N05AH03": ["Olanzapin Orion 10 mg", "Olanzapin Orion 15 mg", "Olanzapin Orion 2.5 mg", "Olanzapin Orion 20 mg", "Olanzapin Orion 5 mg", "Olanzapin Orion 7.5 mg", "Olanzapin Ratiopharm 10 mg", "Olanzapin Ratiopharm 15 mg", "Olanzapin Ratiopharm 2.5 mg", "Olanzapin Ratiopharm 20 mg", "Olanzapin Ratiopharm 5 mg", "Olanzapin Ratiopharm 7.5 mg", "Olanzapin Sandoz 10 mg", "Olanzapin Sandoz 15 mg", "Olanzapin Sandoz 5 mg", "Olanzapin Sandoz 7.5 mg", "Olanzapine Accord 15 mg", "Olanzapine Accord 2.5 mg", "Olanzapine Accord 20 mg", "Olanzapine Viatris 10 mg", "Olanzapine Viatris 2.5 mg", "Olanzapine Viatris 20 mg", "Zalasta 10 mg", "Zalasta 15 mg", "Zalasta 2.5 mg", "Zalasta 20 mg", "Zalasta 5 mg", "Zalasta 7.5 mg", "Zyprexa 10 mg", "Zyprexa 5 mg", "Zyprexa 7.5 mg", "ZYPREXA VELOTAB 10 mg", "ZYPREXA VELOTAB 15 mg", "ZYPREXA VELOTAB 20 mg", "ZYPREXA VELOTAB 5 mg"],
+ "N05AH04": ["Biquetan 200 mg", "Biquetan 300 mg", "Biquetan 400 mg", "Biquetan 50 mg", "Ketipinor 100 mg", "Ketipinor 200 mg", "Ketipinor 25 mg", "Ketipinor 300 mg", "Ketipinor 400 mg", "Ketipinor 50 mg", "Quetiapin Hexal 200 mg", "Quetiapin Hexal 300 mg", "Quetiapin Hexal 50 mg", "Quetiapin Ratiopharm 200 mg", "Quetiapin Ratiopharm 300 mg", "Quetiapin Ratiopharm 400 mg", "Quetiapin Ratiopharm 50 mg", "Quetiapine Accord 150 mg", "Quetiapine Accord 25 mg", "Quetiapine Teva 100 mg", "Quetiapine Teva 200 mg", "Quetiapine Teva 25 mg", "Quetiapine Teva 300 mg", "Seroquel 100 mg", "Seroquel 200 mg", "Seroquel 25 mg", "Seroquel 300 mg", "Seroquel Prolong 200 mg", "Seroquel Prolong 300 mg", "Seroquel Prolong 400 mg", "Seroquel Prolong 50 mg"],
+ "N05AH05": ["Sycrest 10 mg", "Sycrest 5 mg"],
+ "N05AN01": ["Lito 300 mg"],
+ "N05AX08": ["Rismyl 0.5 mg", "Risperdal 1 mg", "Risperdal 1 mg/ml", "Risperdal 2 mg", "Risperdal 3 mg", "Risperdal 4 mg", "Risperidon Krka 0.5 mg", "Risperidon Krka 1 mg", "Risperidon Krka 2 mg", "Risperidon Krka 3 mg", "Risperidon Krka 4 mg", "Risperidon Orion 0.5 mg", "Risperidon Orion 1 mg", "Risperidon Orion 1 mg/ml", "Risperidon Orion 2 mg", "Risperidon Orion 3 mg", "Risperidon Orion 4 mg", "Risperidon ratiopharm 0.25 mg", "Risperidon ratiopharm 0.5 mg", "Risperidon Ratiopharm 1 mg", "Risperidon ratiopharm 1 mg", "Risperidon ratiopharm 2 mg", "Risperidon ratiopharm 3 mg", "Risperidon ratiopharm 4 mg", "Risperidon Sandoz 0.5 mg", "Risperidon Sandoz 1 mg", "Risperidon Sandoz 1 mg/ml", "Risperidon Sandoz 2 mg", "Risperidon Sandoz 3 mg", "Risperidon Sandoz 4 mg", "Risperidone Grindeks 0.5 mg", "Risperidone Grindeks 1 mg", "Risperidone Grindeks 2 mg", "Risperidone Grindeks 3 mg", "Risperidone Grindeks 4 mg", "Risperidone Stada 0.5 mg"],
+ "N05AX12": ["Abilify 1 mg/ml", "Abilify 10 mg", "Abilify 15 mg", "Abilify 30 mg", "Abilify 5 mg", "Abilify 7.5 mg/ml", "Aripiprazol Krka 10 mg", "Aripiprazol Krka 15 mg", "Aripiprazol Krka 30 mg", "Aripiprazol Krka 5 mg", "Aripiprazole Accord 10 mg", "Aripiprazole Accord 15 mg", "Aripiprazole Accord 30 mg", "Aripiprazole Accord 5 mg", "Aripiprazole Orion 10 mg", "Aripiprazole Orion 15 mg", "Aripiprazole Orion 30 mg", "Aripiprazole Orion 5 mg", "Aripiprazole Ratiopharm 10 mg", "Aripiprazole Ratiopharm 15 mg", "Aripiprazole Ratiopharm 30 mg", "Aripiprazole Ratiopharm 5 mg"]
+},
+"mania": {
+ "N03AF01": ["Neurotol slow 100 mg", "Neurotol slow 200 mg", "Neurotol slow 300 mg", "Tegretol 100 mg", "Tegretol 20 mg/ml", "Tegretol 200 mg", "Tegretol Retard 200 mg", "Tegretol Retard 400 mg"],
+ "N03AG01": ["Absenor 100 mg", "Absenor 200 mg/ml", "Absenor 300 mg", "Absenor 500 mg", "Absenor 60 mg/ml", "Deprakine 300 mg", "Deprakine 500 mg", "Orfiril long 150 mg", "Orfiril long 300 mg", "Orfiril long 500 mg", "Valproat Sandoz 300 mg", "Valproat Sandoz 500 mg"],
+ "N05AD01": ["Serenase 1 mg", "Serenase 10 mg", "Serenase 2 mg/ml"],
+ "N05AE04": ["Zeldox 40 mg", "Zeldox 60 mg", "Zeldox 80 mg", "Ziprasidon Krka 20 mg", "Ziprasidon Krka 40 mg", "Ziprasidon Krka 60 mg", "Ziprasidon Krka 80 mg", "Ziprasidon Viatris 20 mg"],
+ "N05AF05": ["Cisordinol 10 mg", "Cisordinol 2 mg", "Cisordinol 25 mg", "Cisordinol-Acutard 50 mg/ml"],
  "N05AH03": ["Olanzapin Orion 10 mg", "Olanzapin Orion 15 mg", "Olanzapin Orion 2.5 mg", "Olanzapin Orion 20 mg", "Olanzapin Orion 5 mg", "Olanzapin Orion 7.5 mg", "Olanzapin Ratiopharm 10 mg", "Olanzapin Ratiopharm 15 mg", "Olanzapin Ratiopharm 2.5 mg", "Olanzapin Ratiopharm 20 mg", "Olanzapin Ratiopharm 5 mg", "Olanzapin Ratiopharm 7.5 mg", "Olanzapin Sandoz 10 mg", "Olanzapin Sandoz 15 mg", "Olanzapin Sandoz 5 mg", "Olanzapin Sandoz 7.5 mg", "Olanzapine Accord 15 mg", "Olanzapine Accord 2.5 mg", "Olanzapine Accord 20 mg", "Olanzapine Viatris 10 mg", "Olanzapine Viatris 2.5 mg", "Olanzapine Viatris 20 mg", "Zalasta 10 mg", "Zalasta 15 mg", "Zalasta 2.5 mg", "Zalasta 20 mg", "Zalasta 5 mg", "Zalasta 7.5 mg", "Zyprexa 10 mg", "Zyprexa 5 mg", "Zyprexa 7.5 mg", "ZYPREXA VELOTAB 10 mg", "ZYPREXA VELOTAB 15 mg", "ZYPREXA VELOTAB 20 mg", "ZYPREXA VELOTAB 5 mg"],
  "N05AH04": ["Biquetan 200 mg", "Biquetan 300 mg", "Biquetan 400 mg", "Biquetan 50 mg", "Ketipinor 100 mg", "Ketipinor 200 mg", "Ketipinor 25 mg", "Ketipinor 300 mg", "Ketipinor 400 mg", "Ketipinor 50 mg", "Quetiapin Hexal 200 mg", "Quetiapin Hexal 300 mg", "Quetiapin Hexal 50 mg", "Quetiapin Ratiopharm 200 mg", "Quetiapin Ratiopharm 300 mg", "Quetiapin Ratiopharm 400 mg", "Quetiapin Ratiopharm 50 mg", "Quetiapine Accord 150 mg", "Quetiapine Accord 25 mg", "Quetiapine Teva 100 mg", "Quetiapine Teva 200 mg", "Quetiapine Teva 25 mg", "Quetiapine Teva 300 mg", "Seroquel 100 mg", "Seroquel 200 mg", "Seroquel 25 mg", "Seroquel 300 mg", "Seroquel Prolong 200 mg", "Seroquel Prolong 300 mg", "Seroquel Prolong 400 mg", "Seroquel Prolong 50 mg"],
  "N05AH05": ["Sycrest 10 mg", "Sycrest 5 mg"],
@@ -1548,7 +1726,9 @@
  "J01XX05": ["Hiprex 1 g", "Methenamine hippurate Orion 1 g"]
 },
 "sore-throat": {
+ "A01AB11": ["Betadine 10 mg/ml"],
  "A01AD02": ["Bertolix 3 mg/ml"],
+ "M01AE01": ["Ibuprofen Farmalider 20 mg/ml", "Ibuprofen Farmalider 40 mg/ml"],
  "R02AA03": ["Strepsils Appelsiini 1.2 mg / 0.6 mg", "Strepsils Hunaja & Sitruuna 1.2 mg / 0.6 mg", "Strepsils Inkivääri 1.2 mg / 0.6 mg", "Strepsils Mansikka 1.2 mg / 0.6 mg", "Strepsils Menthol 1.2 mg / 0.6 mg / 8.0 mg", "Strepsils Mint 1.2 mg / 0.6 mg", "Strepsils Sitrus 1.2 mg / 0.6 mg"],
  "R02AA05": ["Coldycin Hunaja 5 mg / 1 mg", "Coldycin Mansikka 5 mg / 1 mg", "Coldycin Mentoli 5 mg / 1 mg", "Coldycin Sitruuna 5 mg / 1 mg"],
  "R02AA20": ["Lidomax Appelsiini 2 mg / 0.6 mg / 1.2 mg", "Lidomax Hunaja & Sitruuna 2 mg / 0.6 mg / 1.2 mg"],
@@ -1556,14 +1736,15 @@
  "R02AX03": ["Septabene 1.5 mg/ml + 5 mg/ml", "Septabene cola 3 mg / 1 mg", "Septabene eukalyptus 3 mg / 1 mg", "Septabene Sitruuna & Hunaja 3 mg / 1 mg", "Septabene Sitruuna & Seljankukka 3 mg / 1 mg", "Septabene sitruuna, hunaja, inkivääri 3 mg / 1 mg", "Zysils Appelsiini-Hunaja 3 mg", "Zyx Appelsiini & Hunaja 3 mg", "Zyx Eukalyptus 3 mg", "Zyx Minttu 3 mg", "Zyx Sitruuna 3 mg"]
 },
 "periods": {
- "B02AA02": ["Caprilon 500 mg", "Cyklokapron 500 mg", "Tranexamic Acid Alternova 100 mg/ml", "Tranexamic acid Baxter 100 mg/ml", "Tranexkabi 10 mg/ml"],
+ "B02AA02": ["Caprilon 500 mg", "Tranexamic Acid Alternova 100 mg/ml", "Tranexamic acid Baxter 100 mg/ml", "Tranexkabi 10 mg/ml"],
  "G02BA03": ["Mirena 20 mikrog / 24 tuntia"],
  "G03AB08": ["Qlaira"],
  "G03DA02": ["Provera 10 mg"],
  "G03DA04": ["Gepretix 100 mg", "Gepretix 200 mg"],
  "G03DB01": ["Terolut 10 mg"],
  "G03DC02": ["Primolut N 5 mg", "Primolut Nor 10 mg"],
- "G03DC03": ["Orgametril 5 mg"]
+ "G03DC03": ["Orgametril 5 mg"],
+ "M01AE02": ["Napromex 500 mg", "Pronaxen 500 mg", "Pronaxen 25 mg/ml"]
 },
 "period-delay": {
  "G03DC02": ["Primolut N 5 mg", "Primolut Nor 10 mg"],
