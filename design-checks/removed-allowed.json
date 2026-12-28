@@ -1120,5 +1120,101 @@
     "kind": "button",
     "text": "Seuraat: *",
     "reason": "The button is there with the same words in another order: its label now begins with the whole text that the button shows (the word, the form and, where the button shows it, the package number), and then has the name, the strength and the pack size (WCAG 2.5.3, Label in Name)."
+  },
+  {
+    "page": "trends.html*",
+    "kind": "warning",
+    "text": "15.9.2026 jälkeen tällaisia muutoksia on 35. Ne on laskettu tallennetuista tilannekuvista nykyisten vaihtokelpoisuusryhmien ja rekisterin kaupan olon päivämäärien avulla. Muutos lasketaan vain, jos se näkyy kahdessa peräkkäisessä tilannekuvassa. Saatavilla oleva vaihtoehto määritellään kuten nykyisissä vaikutusmerkinnöissä, paitsi että rekisterin omat kaupan olon ja häiriön merkinnät otetaan huomioon vain tilannekuvassa, joka on samalta päivältä kuin rekisteri. Rekisterissä ei ole historiaa, joten vanhemmat muutokset ovat epävarmempia.",
+    "reason": "The sentence stays and now also says that a package whose register records disagree is counted in this history."
+  },
+  {
+    "page": "trends.html*",
+    "kind": "warning",
+    "text": "35 such changes since 15 Sep 2026. They are rebuilt from the saved captures with today’s substitution groups and the market dates in the register. A change counts only when it holds in two captures in a row. An available alternative is defined as for today’s impact labels, except that the register’s own market and shortage flags count only in a capture dated the same day as the register. The register has no history, so older changes are less certain.",
+    "reason": "The sentence stays and now also says that a package whose register records disagree is counted in this history."
+  },
+  {
+    "page": "data.html",
+    "kind": "warning",
+    "text": "Muut saman vaihtokelpoisuusryhmän pakkaukset, jotka rekisterin mukaan ovat kaupan eivätkä ole puutteessa eivätkä saatavuushäiriölistalla. Ei kerro apteekin varastosta.Tyhjä, kun rekisterissä ei ole ryhmää, rekisterin tietueet ovat ryhmästä eri mieltä tai VNR ei ole rekisterissä.",
+    "reason": "The sentence stays and now also says that a package whose register records disagree is not counted, and when the value is therefore empty or null."
+  },
+  {
+    "page": "data.html",
+    "kind": "warning",
+    "text": "Muut saman vaihtokelpoisuusryhmän pakkaukset, jotka rekisterin mukaan ovat kaupan eivätkä ole puutteessa eivätkä saatavuushäiriölistalla. Ei kerro apteekin varastosta.null, jos ryhmää ei ole tai ryhmää ei tiedetä (group on null).",
+    "reason": "The sentence stays and now also says that a package whose register records disagree is not counted, and when the value is therefore empty or null."
+  },
+  {
+    "page": "data.html",
+    "kind": "warning",
+    "text": "Muut saman vaihtokelpoisuusryhmän pakkaukset, jotka rekisterin mukaan ovat kaupan eivätkä ole puutteessa eivätkä saatavuushäiriölistalla. Ei kerro apteekin varastosta.null: VNR on rekisterissä, mutta sen tietueet ovat ryhmästä eri mieltä. 0: pakkauksella ei ole ryhmää tai VNR ei ole rekisterissä (vaikutus on silloin unknown). Puuttuu listalta poistuneista ilmoituksista.",
+    "reason": "The sentence stays and now also says that a package whose register records disagree is not counted, and when the value is therefore empty or null."
+  },
+  {
+    "page": "data.html",
+    "kind": "warning",
+    "text": "Other packages in the substitution group that the register lists as on the market and not short, and that are not on the shortage list. It does not tell pharmacy stock.Empty when the register gives no group, when its records for the VNR disagree on the group, or when the VNR is not in the register.",
+    "reason": "The sentence stays and now also says that a package whose register records disagree is not counted, and when the value is therefore empty or null."
+  },
+  {
+    "page": "data.html",
+    "kind": "warning",
+    "text": "Other packages in the substitution group that the register lists as on the market and not short, and that are not on the shortage list. It does not tell pharmacy stock.null when there is no group or the group is not known (group null).",
+    "reason": "The sentence stays and now also says that a package whose register records disagree is not counted, and when the value is therefore empty or null."
+  },
+  {
+    "page": "data.html",
+    "kind": "warning",
+    "text": "Other packages in the substitution group that the register lists as on the market and not short, and that are not on the shortage list. It does not tell pharmacy stock.null: the VNR is in the register, but its records for it disagree on the group. 0: the package has no group, or the VNR is not in the register (the impact is then unknown). Missing on notices that have left the list.",
+    "reason": "The sentence stays and now also says that a package whose register records disagree is not counted, and when the value is therefore empty or null."
+  },
+  {
+    "page": "data.html",
+    "kind": "warning",
+    "text": "Päivittäisen kirjanpidon saman päivän ryhmän rivien arvo: muut saman vaihtokelpoisuusryhmän pakkaukset, jotka rekisterin mukaan ovat kaupan eivätkä ole puutteessa eivätkä saatavuushäiriölistalla. Ei kerro apteekin varastosta.Vain group-riveillä.",
+    "reason": "The sentence stays and now also says that a package whose register records disagree is not counted, and when the value is therefore empty or null."
+  },
+  {
+    "page": "data.html",
+    "kind": "warning",
+    "text": "Saatavuustutkan oma luokitus, ei Fimean kenttä. substitute: aineistosta löytyy vaihtokelpoinen pakkaus. no_alternative: ei löydy. nogroup: ei vaihtokelpoisuusryhmää. vet: eläinlääke. unknown: rekisterissä ei ole pakkausta tai sen tietueet ovat ryhmästä eri mieltä. Se ei kerro apteekin varastosta.",
+    "reason": "The sentence stays. unknown now also stands for a package whose group has other packages only with register records that disagree."
+  },
+  {
+    "page": "data.html",
+    "kind": "warning",
+    "text": "Saatavuustutkan oma luokitus, ei Fimean kenttä. substitute: aineistosta löytyy vaihtokelpoinen pakkaus. no_alternative: ei löydy. nogroup: ei vaihtokelpoisuusryhmää. vet: eläinlääke. unknown: rekisterissä ei ole pakkausta tai sen tietueet ovat ryhmästä eri mieltä. Se ei kerro apteekin varastosta. Vanhoilla riveillä critical tarkoittaa no_alternative.",
+    "reason": "The sentence stays. unknown now also stands for a package whose group has other packages only with register records that disagree."
+  },
+  {
+    "page": "data.html",
+    "kind": "warning",
+    "text": "Saatavuustutkan oma luokitus, ei Fimean kenttä. substitute: aineistosta löytyy vaihtokelpoinen pakkaus. no_alternative: ei löydy. nogroup: ei vaihtokelpoisuusryhmää. vet: eläinlääke. unknown: rekisterissä ei ole pakkausta tai sen tietueet ovat ryhmästä eri mieltä. Se ei kerro apteekin varastosta.Vain listalla vielä olevissa ilmoituksissa. Puuttuu listalta poistuneista.",
+    "reason": "The sentence stays. unknown now also stands for a package whose group has other packages only with register records that disagree."
+  },
+  {
+    "page": "data.html",
+    "kind": "warning",
+    "text": "Shortage Radar’s own label, not a Fimea field. substitute: an interchangeable package is found in the data. no_alternative: none is found. nogroup: no substitution group. vet: veterinary medicine. unknown: the register does not have the package, or its records for it disagree on the group. It does not tell pharmacy stock.",
+    "reason": "The sentence stays. unknown now also stands for a package whose group has other packages only with register records that disagree."
+  },
+  {
+    "page": "data.html",
+    "kind": "warning",
+    "text": "Shortage Radar’s own label, not a Fimea field. substitute: an interchangeable package is found in the data. no_alternative: none is found. nogroup: no substitution group. vet: veterinary medicine. unknown: the register does not have the package, or its records for it disagree on the group. It does not tell pharmacy stock. Old rows say critical for no_alternative.",
+    "reason": "The sentence stays. unknown now also stands for a package whose group has other packages only with register records that disagree."
+  },
+  {
+    "page": "data.html",
+    "kind": "warning",
+    "text": "Shortage Radar’s own label, not a Fimea field. substitute: an interchangeable package is found in the data. no_alternative: none is found. nogroup: no substitution group. vet: veterinary medicine. unknown: the register does not have the package, or its records for it disagree on the group. It does not tell pharmacy stock.Only on notices that are still listed. Missing on notices that have left the list.",
+    "reason": "The sentence stays. unknown now also stands for a package whose group has other packages only with register records that disagree."
+  },
+  {
+    "page": "data.html",
+    "kind": "warning",
+    "text": "The value of the ledger rows of the day for the group: other packages in the substitution group that the register lists as on the market and not short, and that are not on the shortage list. It does not tell pharmacy stock.Only in group rows.",
+    "reason": "The sentence stays and now also says that a package whose register records disagree is not counted, and when the value is therefore empty or null."
   }
 ]
