@@ -93,7 +93,7 @@ function termsFor(word) {
 }
 // ---- The list search. Both the typed text and the fields pass through searchText, so only spacing differs from the raw text: any space is one space, a spaced
 // thousands number is one number ("100 000" is "100000"), a number and its unit are one word ("5 mg" is "5mg"), and "2,5" is "2.5".
-const SEARCH_UNITS = String.raw`(?:mikrogrammaa|mikromol|mikrog|mikrol|mcg|µg|milj|mmol|meq|miu|mu|mbq|mg|microg|microl|micromol|million|hours|hour|dose|units|unit|gbq|g|kbq|kg|kiu|ky|ml|l|iu|u|yksikkoa|yksikko|tuntia|tunti|annosta|annos|h|%)(?![a-z])`;
+const SEARCH_UNITS = String.raw`(?:mikrogrammaa|mikromol|mikrog|mikrol|mcg|µg|milj|mmol|meq|miu|mu|mbq|mg|microg|microl|micromol|million|hours|hour|dose|units|unit|gbq|g|kbq|kg|kiu|ky|ml|l|iu|u|yksikkoa|yksikko|yks|tuntia|tunti|annosta|annos|h|%)(?![a-z])`;
 const UNIT_GAP = new RegExp(String.raw`(\d) (?=${SEARCH_UNITS})`, 'g');
 const searchCache = new Map();
 function searchText(s) {
@@ -186,7 +186,7 @@ function textMatches(e, query) {
   const heads=foldNumbers(fold(e.strength)).match(/(?<![\d.]|\d\s)\d{1,3}(?=\s\d{3}(?!\d))/g) || [];
   const text=[...fields, ...heads].join('\n');
   // A number matches whole numbers only, so "5" does not match "2.5" or "50"; a trailing point allows "2," while typing.
-  const own=word=>NUMBER.test(word) ? new RegExp(String.raw`(?<![\d.])` + word.replace('.', String.raw`\.`) + (word.endsWith('.') ? '' : String.raw`(?!\d|\.\d)`)).test(text) : fiStem(word) || termsFor(word).some(term=>textHas(text,term));
+  const own=word=>NUMBER.test(word) ? new RegExp(String.raw`(?<![\d.])` + word.replace('.', String.raw`\.`) + (word.endsWith('.') ? '' : String.raw`(?!\d|\.\d)`)).test(text) : fiStem(word) || termsFor(word).some(term=>textHas(text,term)) || unitReadings(normalizeStrength(e.strength), normalizeStrength(word)).some(([have, typed])=>textHas(have,typed));
   // A word for the form ("ketiapiini 25 mg tabletit", "quetiapine capsules") matches the form or the pack text the row shows by its first six letters, so the ending does not matter.
   // It counts only beside a word or a number of the medicine itself, and the package must have that form. A short word ("kova", "in") counts beside a longer one of the form, or as its whole name ("Gel").
   const names=noticeForm(e).form, form=[e.form, e.form && formText(e.form), ...names, e.pack_label?.fi, e.pack_label?.en].join(' '), long=words.some(word=>formHas(form, word));
@@ -247,10 +247,18 @@ function parseLabel(query) {
   const main = at > 0 ? {words: tokens.slice(0, at), strength: normalizeStrength(tokens.slice(at).join(' '))} : {words: tokens, strength: ''};
   return {parts, words: main.words, strength: main.strength};
 }
+// The units of a typed strength. The register writes "100 U/ml" and a box "100 yksikköä/ml". The word "yksikköä" says no kind of unit, so it also finds "100 IU/ml" and "100 Allergan-yksikköä", and the page
+// shows the strength as the register has it. "U" finds only "U" and "yksikköä", and "IU" only itself. This is not in normalizeStrength, which tells the boxes apart: the units of two botulinum toxins are
+// not the same. Gives [[the strength, the typed one]] with one word for the units, or [] when the typed text has no such unit.
+const unitReadings = (own, key) => {
+  const word = /(?<![a-z-])(?:yksikko|yks\.?)(?![a-z])/g, short = /(?<![a-z-])u(?![a-z])/g;
+  if (/^\d.*(?<![a-z-])(?:yksikko|yks)(?![a-z])/.test(key)) return [[own.replace(/(?<![a-z])(?:anti-xa|elisa|[a-z]+-)?(?:yksikko|iu|u)(?:anti-xa)?(?![a-z])/g, 'yksikko'), key.replace(word, 'yksikko')]];
+  return /^\d.*(?<![a-z-])u(?![a-z])/.test(key) ? [[own.replace(short, 'yksikko'), key.replace(short, 'yksikko')]] : [];
+};
 function strengthMatches(have, key) {
   if (!key) return true;
   const own = normalizeStrength(have);
-  return !!own && (own === key || (/^[\d.]+$/.test(key) && new RegExp('^' + key.replace(/\./g, String.raw`\.`) + String.raw`(?![\d.])`).test(own)));
+  return !!own && (own === key || unitReadings(own, key).some(([a, b]) => a === b) || (/^[\d.]+$/.test(key) && new RegExp('^' + key.replace(/\./g, String.raw`\.`) + String.raw`(?![\d.])`).test(own)));
 }
 // The strength text of the entry that matches the typed strength ('' when none does); an entry has `strength` (a package) or `strengths` (a register name).
 const matchedStrength = (e, key) => [e.strength, ...(e.strengths || [])].find(x => x && strengthMatches(x, key)) || '';
