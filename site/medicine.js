@@ -166,7 +166,8 @@ function statusText(e, status) {
 }
 // The key facts of the top card: the reported start and the company's estimate, with the same words and notes as the timeline, then the package
 // number and the ATC code. A record that left the list is counted to its last capture.
-function topDatesMarkup(e, left) {
+// `split`: whether the tablet can be split; without an answer there is no row.
+function topDatesMarkup(e, left, split) {
   const t = copy[language], model = timelineModel(e, left ? parsedDate(e.last_seen).valueOf() : todayUTC());
   const startNote = !left && model.daysSinceStart !== null ? agoText(model.daysSinceStart, t) : '';
   const endNotes = model.late ? [t.tlPast(model.daysPastEstimate), lateText(e, t)] : model.estimatePast ? [t.estimatePassed] : !left && model.daysToEstimate !== null ? [t.tlRemaining(model.daysToEstimate)] : [];
@@ -174,7 +175,8 @@ function topDatesMarkup(e, left) {
   // With a start and an estimate the timeline shows both dates (and today, or the last listing), so a narrow screen shows only the codes here (style.css).
   const inTimeline = parsedDate(e.UnavailableFrom) && parsedDate(e.EndingDate);
   return `<dl class="top-dates${inTimeline ? ' dates-in-timeline' : ''}">${cell(t.tlStart, e.UnavailableFrom ? dateText(e.UnavailableFrom) : t.notKnown, startNote ? [startNote] : [])}${cell(t.tlEnd, e.EndingDate ? dateText(e.EndingDate) : t.notKnown, endNotes)}`
-    + `${cell(t.vnr, e.NordicArticleNumber || t.notKnown, [], true)}${cell('ATC', e.atc || t.notKnown, [], true)}</dl>`;
+    + `${cell(t.vnr, e.NordicArticleNumber || t.notKnown, [], true)}${cell('ATC', e.atc || t.notKnown, [], true)}`
+    + (tabletSplit(split) ? `<div class="fact-split"><dt>${esc(t.splitLabel)}</dt><dd>${esc(tabletSplit(split))}</dd><dd class="top-note">${esc(splitNote([split]))}</dd></div>` : '') + '</dl>';
 }
 // The register's marketing flag of the package (scripts/triage.py market_state). 'yes' is not a statement about pharmacy stock.
 // The register is dated only when its date is not the data date at the top of the page.
@@ -594,7 +596,7 @@ function render() {
     + timelineMarkup(e, left, {foldEarlier: true, key: true, noRange: true, ago: true})
     + `${whatMarkup(e, primaryAction(packageNumber(e), pharmacyOk))}${left ? '' : impactMarkup(e, shard.groups, extra)}`
     + (events.length > 1 ? otherNotices(events, now) : '')
-    + `<div class="med-side">${topDatesMarkup(e, left)}${actionsMarkup(packageNumber(e), marketState, (shard.substance || {})[vnrOf])}</div>`
+    + `<div class="med-side">${topDatesMarkup(e, left, (shard.splitting || {})[vnrOf])}${actionsMarkup(packageNumber(e), marketState, (shard.substance || {})[vnrOf])}</div>`
     + `<div id="history-slot" class="hist-slot"></div>${detailsMarkup(e)}`
     + `<p class="source-note">${esc(sourceLine(e, left, shard.snapshot_date))} <a href="https://fimea.fi/en/about_us/open-data">${esc(t.sourceLink)}</a></p></div>`;
   dropOldPrices();

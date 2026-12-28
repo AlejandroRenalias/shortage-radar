@@ -875,6 +875,9 @@ html[data-page="medicine"]{font-size:18px;line-height:1.55}
 .top-dates dd{margin:2px 0 0;color:var(--ink);font-size:1.3rem;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
 .top-dates dd.top-note{font-size:.85rem;font-weight:400;color:var(--ink);line-height:1.45}
 .top-dates .fact-code dd{font-size:1.3rem;line-height:1.35;letter-spacing:.01em;user-select:all}
+/* A sentence, not a date or a code: a row of its own */
+.top-dates .fact-split{grid-column:1/-1}
+.top-dates .fact-split dd:not(.top-note){font-size:1.1rem}
 @media (max-width:339px){.top-dates .fact-code dd{font-size:1rem}}
 @media (min-width:600px){.top-dates{grid-template-columns:repeat(4,minmax(0,1fr))}}
 /* Without the side column the timeline has just shown these dates: only the codes stay */
@@ -1643,6 +1646,8 @@ html[data-page="shortages"] .size-note{max-width:72ch;margin:0 0 var(--gap-2);fo
 .sp-squares .mm-off{border:1px solid var(--line-strong)}
 .sp-n{flex:none;margin-left:auto;color:var(--muted)}
 .sp-alone{margin:0 0 var(--s2);font-weight:700}
+.sp-split{margin:0 0 var(--s2)}
+.sp-pack .sp-split{grid-column:1/-1;margin:var(--s1) 0 0;font-size:16px;color:var(--muted)}
 .sp-head{margin:0;padding-bottom:var(--s1);border-bottom:1px solid var(--line);font-size:16px;color:var(--muted)}
 .sp ul{list-style:none;margin:0;padding:0 0 var(--s3)}
 .sp-pack{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 var(--s3);padding:12px 0 var(--s3)}

@@ -377,6 +377,11 @@ const MODIFIED_FORMS = [
   ['lozenge', v => v.includes('imeskelytabletti')],
   ['sublingualTablet', v => v.includes('kielenalustabletti')]
 ];
+// Whether a tablet can be split (scripts/splitting.py), '' for what is not one of the answers.
+const tabletSplit = n => [0, 1, 2, 3, 4].includes(n) ? copy[language][`split_${n}`] : '';
+// Where some answers come from, and what they leave open. The register mentions crushing only where it forbids it (3). Some product texts still describe crushing for a person who cannot swallow (rivaroxaban),
+// and for others it is dangerous (oxycodone), so the note never says that it can be allowed: it sends the reader to the pharmacist.
+const splitNote = answers => { const t = copy[language]; return [t.splitSource, answers.includes(3) ? t.splitWhole : '', answers.some(n => [1, 2, 4].includes(n)) ? t.splitCrush : ''].filter(Boolean).join(' '); };
 function formText(form) {
   if (!form) return '';
   const value = form.toLocaleLowerCase();

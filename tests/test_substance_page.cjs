@@ -385,3 +385,16 @@ for (const lang of ['en', 'fi']) test(`a link with a form that its medicine does
   assert.deepEqual(open({name: 'Nexium', strength: '', form: 'granules'}), ['000001']);
   assert.deepEqual(open({name: '', strength: '', form: 'gastro-resistant granules'}), ['000002']);
 });
+
+test('splitting is one line for a strength when all its packages agree, else a line in each row, and the source is there once', () => {
+  const tablets = (...splits) => ({forms: [{fi: 'tabletti', en: 'Tablet', strengths: [{strength: '1 mg', packs: splits.map((split, i) => pack(`00000${i + 1}`, split === undefined ? {} : {split}))}]}]});
+  const lines = html => [...html.matchAll(/<p class="sp-split">([^<]*)<\/p>/g)].map(m => m[1]), source = /Splitting: From Fimea’s register\./g;
+  const same = draw(sample(tablets(1, 1))), mixed = draw(sample(tablets(3, 0, undefined))), none = draw(sample(tablets(undefined, undefined)));
+  assert.deepEqual(lines(same), ['Splitting: Can be split into equal doses']);
+  assert.ok(same.indexOf('sp-split') < same.indexOf('sp-pack'));
+  assert.deepEqual(lines(mixed), ['Splitting: Must not be split or crushed', 'Splitting: Not known. Ask your pharmacist.', 'Splitting: Ask your pharmacist.']);
+  assert.deepEqual(lines(none), []);
+  assert.deepEqual([same, mixed, none].map(html => (html.match(source) || []).length), [1, 1, 0]);
+  assert.deepEqual([same, mixed].map(html => [/If you cannot swallow it whole/, /If crushing is not mentioned/].map(x => x.test(html))), [[false, true], [true, false]]);
+  for (const odd of [5, -1, '1', null]) assert.equal(valid(sample(tablets(odd))), false, String(odd));
+});
