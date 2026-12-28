@@ -2,9 +2,9 @@
 // word, so "flu" does not stand for fluconazole and a longer medicine name is never taken for a word.
 const wordKey = text => fold(text).replace(/[\u2019'`\u00b4]/g, '').replace(/[\s-]+/g, ' ').trim();
 // The case endings of a Finnish word that keeps its stem ("verenpaineeseen", "sarkyyn"), without accents. Forms with another stem are in the file.
-const WORD_ENDINGS = ['t', 'n', 'a', 'ta', 'ja', 'ia', 'in', 'an', 'en', 'on', 'un', 'yn', 'iin', 'een', 'seen', 'eseen', 'tta', 'essa', 'esta', 'ella', 'elle', 'ssa', 'sta', 'lla', 'lta', 'lle', 'ksi', 'jen', 'ien', 'iden', 'ihin', 'ita'];
+const WORD_ENDINGS = ['t', 'n', 'a', 'ta', 'ja', 'ia', 'in', 'an', 'en', 'on', 'un', 'yn', 'iin', 'een', 'seen', 'eseen', 'tta', 'essa', 'esta', 'ista', 'ella', 'elle', 'ssa', 'sta', 'lla', 'lta', 'lle', 'ksi', 'jen', 'ien', 'iden', 'ihin', 'ita'];
 // The stems that change before an ending ("kivusta", "silmätipoista", "tulehduksesta"), each with the end of the word that is in the file. A changed stem counts only when that word is there.
-const WORD_STEMS = [[/kivui?$/, 'kipu'], [/saryi?$/, 'sarky'], [/tip(?:a|p?oi)$/, 'tippa'], [/([aio])ko$/, '$1kko'], [/kihdi$/, 'kihti'], [/taudi$/, 'tauti'], [/taudei$/, 'tauti'], [/lahdo$/, 'lahto'], [/u(?:ks[ei]|de|t)$/, 'us'], [/y(?:ks[ei]|de|t)$/, 'ys'],
+const WORD_STEMS = [[/kivui?$/, 'kipu'], [/saryi?$/, 'sarky'], [/tip(?:a|p?oi)$/, 'tippa'], [/([aio])ko$/, '$1kko'], [/kihdi$/, 'kihti'], [/taudi$/, 'tauti'], [/taudei$/, 'tauti'], [/lahdo$/, 'lahto'], [/([uaei])kse$/, '$1s'], [/nni$/, 'nti'], [/do$/, 'to'], [/u(?:ks[ei]|de|t)$/, 'us'], [/y(?:ks[ei]|de|t)$/, 'ys'],
   [/s[ei]$/, 'nen'], [/e$/, 'i'], [/([^t])ti$/, '$1tti'], [/([^p])pi$/, '$1ppi'], [/([^k])ki$/, '$1kki'], [/syovi?a?$/, 'syopa']];
 // The words in `has` of which the text is a case form: the ending is taken off, and the stem is read as it is or changed back.
 function stemsOf(k, has) {
@@ -65,7 +65,7 @@ function nearGroups(text, doc) {
   const forms = [q, q.replace(/s$/, '')].map(form => parseLabel(form));
   const mistyped = k => k.length > 4 && k[0] === q[0] && Math.abs(k.length - q.length) < 3 && forms.some(form => { const score = fuzzyScore({name: k}, form); return score > 0 && score <= 1; });
   const found = begins.length ? begins : all.filter(([k]) => mistyped(k));
-  return {begins: begins.length > 0, groups: [...new Set(found.flatMap(([, groups]) => groups))].slice(0, 4)};
+  return {begins: begins.length > 0, groups: [...new Set(found.flatMap(([, groups]) => groups))].slice(0, 5)};
 }
 // Whether the typed text is an everyday word without a group for which no similar names are offered: medicines for cancer and a poisoning ("syöpä" is near the names Soparyx and Canderion).
 const wordAlone = (text, doc) => Boolean(doc) && (index => [wordKey(text), wordKey(text).replace(WORD_LAAKE, 'laake')].some(k => index.has(k) || stemsOf(k, word => index.has(word))))(new Set(doc.not_names.map(wordKey)));

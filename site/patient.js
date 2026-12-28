@@ -355,7 +355,7 @@ function fill(box, html, top = '') {
   if (was !== html) { box.innerHTML = top + html; return; }
   if (above) box.firstElementChild.remove();
   // A screen reader is not told of a line that goes. An older i18n.js has no text for it.
-  if (above && !top) say(copy[language].ptLoaded || '');
+  if (above && !top && !wordsLoading) say(copy[language].ptLoaded || '');
   if (top) box.insertAdjacentHTML('afterbegin', top);
 }
 // ---- The boxes of this device: the names that were added here, and the packages followed on their own pages, which open My medicines; those with a change first.
@@ -554,7 +554,8 @@ function drawAnswer() {
   // Above names that are not on the list the page says that it is loading: "Other migraine preparations: Not on the list" is not the answer to "migreeni". It says so in the answer, so that a
   // screen reader tells it too. An older i18n.js that a browser kept has only the longer text of the note.
   // A box with just the typed name is the answer, so there is no such line above it, and the box does not move when the words come.
-  const answered = items.some(item => item.state === 'shortage') || boxes.some(({item, exact}) => exact || bxFacts(item).on), line = text => `<p class="pt-note">${esc(text)}</p>`;
+  // An "Add" that waits for the words has the line too, and an animal medicine is an answer to its own name only.
+  const answered = !adding && (items.some(({state, e}) => state === 'shortage' && (!isVet(e) || fold(e.base || e.name) === fold(query.trim()))) || boxes.some(({item, exact}) => exact || bxFacts(item).on)), line = text => `<p class="pt-note">${esc(text)}</p>`;
   const top = waiting ? (answered ? '' : line(copy[language].ptLoading)) : !words && (wordsFailed || wordsSlow || !wordsLoading) ? line(copy[language].wordsDown || copy[language].ptWordsDown) : '';
   const why = whyNot();
   if (boxes.length) {

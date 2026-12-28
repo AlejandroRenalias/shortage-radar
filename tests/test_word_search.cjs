@@ -257,7 +257,8 @@ async function homePage({words = HOME.words(), lang = 'en'} = {}) {
 const HOME_NOTE = {fi: '<p class="pt-note">Haku sairauden nimellä ei toimi nyt.</p>', en: '<p class="pt-note">Search by illness does not work now.</p>'};
 const HOME_LOADING = {fi: '<p class="pt-note">Ladataan listaa…</p>', en: '<p class="pt-note">Loading the list…</p>'};
 const HOME_SEARCHES = [['migreeni', {fi: /Muut migreenilääkkeet Tabletti Ei listalla/, en: /Other migraine preparations Tablet Not on the list/}, {fi: /Migreenilääkkeet<\/h2>/, en: /Migraine medicines<\/h2>/}, true],
-  ['herpes', {fi: /Purevax RCPCh/, en: /Purevax RCPCh/}, {fi: /Lääkkeet herpekseen<\/h2>/, en: /Herpes medicines<\/h2>/}, false],
+  ['herpes', {fi: /Purevax RCPCh/, en: /Purevax RCPCh/}, {fi: /Lääkkeet herpekseen<\/h2>/, en: /Herpes medicines<\/h2>/}, true],
+  ['Purevax RCPCh', {fi: /Purevax RCPCh/, en: /Purevax RCPCh/}, null, false],
   ['kipu', {fi: /Kipurgesic Vet/, en: /Kipurgesic Vet/}, {fi: /Kipulääkkeet<\/h2>/, en: /Pain medicines<\/h2>/}, true],
   ['Burana', {fi: /Burana Tabletti Ei listalla Buranagel Tabletti Listalla/, en: /Burana Tablet Not on the list Buranagel Tablet On the list/}, null, false]];
 const flat = html => html.replace(/<(?!\/h2>)[^>]*>/g, ' ').replace(/\u00ad/g, '').replace(/\s+/g, ' ');
@@ -494,8 +495,8 @@ test('"eye drops" gives eye medicines only, and "nasal spray" medicines for the 
     assert.ok(codes.size, `${lang} "${text}" finds nothing`);
     assert.deepEqual([...codes].filter(c => !code.test(c)), [], `${lang} "${text}"`);
   }
-  // The same for a word that is almost finished, which offers four groups at most.
-  for (const [text, ids] of [['silmätip', ['allergy-eyes', 'glaucoma-drops', 'eye-infection', 'dry-eyes']], ['nenäsuih', ['allergy-nose', 'nose-spray', 'other-nasal-sprays']], ['nasal spra', ['allergy-nose', 'nose-spray', 'other-nasal-sprays']]]) assert.deepEqual(near(text, built).sort(), [...ids].sort(), text);
+  // The same for a word that is almost finished, which offers five groups at most.
+  for (const [text, ids] of [['silmätip', ['allergy-eyes', 'glaucoma-drops', 'eye-infection', 'dry-eyes', 'other-eye-drops']], ['nenäsuih', ['allergy-nose', 'nose-spray', 'other-nasal-sprays']], ['nasal spra', ['allergy-nose', 'nose-spray', 'other-nasal-sprays']]]) assert.deepEqual(near(text, built).sort(), [...ids].sort(), text);
   // The allergy medicines still have the tablets, the eye drops and the nasal sprays.
   for (const code of ['R06AE07', 'S01GX08', 'R01AD09']) assert.ok(medicinesOf('fi', 'allergia', built).has(code) && medicinesOf('en', 'allergy', built).has(code), code);
 });
@@ -565,7 +566,7 @@ test('the home page and the shortage list show the medicines for hives, in Finni
 });
 
 // A word for gout or osteoarthritis gives the products whose section 4.1 names the illness, in both languages: [name, strength, code, form].
-const GOUT = {words: {fi: ['kihti', 'kihdin', 'kihtiin', 'kihtilääke', 'lääke kihtiin', 'kihtikohtaus', 'gout'], en: ['gout', 'Gout', 'gout medicine', 'medicine for gout', 'kihti']},
+const GOUT = {words: {fi: ['kihti', 'kihdin', 'kihtiin', 'kihtilääke', 'lääke kihtiin', 'gout'], en: ['gout', 'Gout', 'gout medicine', 'medicine for gout', 'kihti']},
   has: [['Burana', '600 mg', 'M01AE01'], ['Keto', '100 mg', 'M01AE03'], ['Naprometin', '500 mg', 'M01AE02'], ['Solu-Medrol', '125 mg', 'H02AB04'], ['Ilaris', '150 mg/ml', 'L04AC08'], ['Zyloric', '100 mg', 'M04AA01']],
   not: [['Burana', '400 mg', 'M01AE01'], ['Ibuprofen Sandoz', '600 mg', 'M01AE01'], ['Pronaxen', '250 mg', 'M01AE02'], ['Medrol', '4 mg', 'H02AB04'], ['Voltaren', '50 mg', 'M01AB05']]};
 const OSTEOARTHRITIS = {words: {fi: ['nivelrikko', 'nivelrikkoon', 'nivelrikkolääke', 'lääke nivelrikkoon', 'osteoarthritis'], en: ['osteoarthritis', 'osteoarthritis medicine', 'medicine for osteoarthritis', 'worn joints', 'nivelrikko']},
@@ -1005,11 +1006,17 @@ test('one word of a longer name is not a mistyped name', {skip: NOT_BUILT}, () =
 
 test('other names of an illness and a word for a cream find their group', {skip: NOT_BUILT}, () => {
   const built = JSON.parse(read('words.json'));
-  const words = {hives: ['acute hives', 'acute urticaria', 'akuutti urtikaria', 'akuutin nokkosihottuman', 'hivs'], gout: ['kihtiartriitti', 'akuutti kihti', 'acute gout', 'gout attack', 'gout attacks', 'gout flare', 'gouty arthritis'], joints: ['artroosi', 'arthrosis'],
+  const words = {gout: ['kihtiartriitti', 'gouty arthritis'], 'gout-attack': ['kihtikohtaus', 'akuutti kihti', 'acute gout', 'gout attack', 'gout attacks', 'gout flare'], joints: ['artroosi', 'arthrosis'],
     'eczema-cream': ['ihottumavoide', 'eczema cream', 'eczema creams'], 'psoriasis-cream': ['psoriasisvoide', 'psoriasis cream'], 'fungus-cream': ['sienivoide', 'antifungal cream'], 'hair-loss': ['baldness', 'kaljuuntuminen'], 'patchy-hair-loss': ['alopecia areata', 'pälvikalju'], ear: ['ear drop'], 'nose-spray': ['nose drops', 'nasal drops', 'nose drop']};
   for (const [id, texts] of Object.entries(words)) for (const text of texts) assert.deepEqual(found(text, built), [id], text);
-  for (const text of ['hair loss', 'hiustenlähtö']) assert.deepEqual(found(text, built), ['hair-loss', 'patchy-hair-loss'], text);
+  for (const text of ['hair loss', 'hiustenlähtö', 'alopecia', 'alopesia']) assert.deepEqual(found(text, built), ['hair-loss', 'patchy-hair-loss'], text);
   assert.deepEqual(found('eye drop', built), found('eye drops', built));
+  // HIV with an s, or "hives" without its e.
+  for (const text of ['hivs', 'HIVs', "HIV's"]) assert.deepEqual(found(text, built).sort(), ['hiv', 'hives'], text);
+  // Febuxostat must not be started during a gout attack, and most medicines for hives name only the chronic illness.
+  const codes = id => built.groups.find(g => g.id === id).rows.map(row => built.medicines[row][0]);
+  assert.deepEqual(codes('gout').filter(code => !codes('gout-attack').includes(code)).sort(), ['M04AA01', 'M04AA03']);
+  for (const text of ['acute hives', 'akuutti urtikaria']) assert.deepEqual(found(text, built), [], text);
   // No cream is approved for hives, so a word for one finds nothing.
   for (const text of ['hives cream', 'nokkosihottumavoide']) assert.deepEqual(found(text, built), [], text);
 });
@@ -1101,6 +1108,8 @@ for (const [lang, text] of Object.entries(WORD_STATES)) {
     let arrive;
     const gate = new Promise(resolve => { arrive = () => resolve(words); }), waits = await open(gate), first = await waits.add('fungi');
     assert.match(flat(first.html), /Fungizone/);
+    // The page says that it is not finished.
+    assert.ok(first.html.startsWith(HOME_LOADING[lang]));
     assert.deepEqual(waits.saved, []);
     arrive();
     const group = (await waits.shown()).html;
@@ -1138,9 +1147,9 @@ test('a text that can be a mistyped word of an emergency waits for the words aft
     await page.shown();
     assert.match(alarm(), /112/);
     const {gate} = gated(), list = await listFor('?q=chest%20pian', {lang, gate}), slow = await listFor('?q=heart%20attakc', {lang, gate});
-    limits.at(-1)();
+    for (const end of limits.splice(0)) end();
     assert.equal((await slow.shown()).count, WORD_STATES[lang].loading);
-    assert.equal(list.count, WORD_STATES[lang].loading);
+    assert.equal((await list.shown()).count, WORD_STATES[lang].loading);
   }
 });
 
@@ -1163,6 +1172,8 @@ test('a box with just the typed name has no line that the list is loading above 
     const {html} = await page.type(typed);
     assert.match(flat(html), /Crestor/);
     assert.equal(html.startsWith(HOME_LOADING[lang]), line, typed);
+    // The line goes when the name is typed to its end, but the list has not loaded, and a screen reader is not told so.
+    if (line) { assert.ok(!(await page.type('Crestor')).html.startsWith(HOME_LOADING[lang])); assert.equal(vm.runInContext("$('pt-said').textContent", page.env), ''); }
     open();
     if (!line) assert.equal((await page.shown()).html, html);
   }

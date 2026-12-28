@@ -553,6 +553,16 @@
  "M04AA03": ["ADENURIC 120 mg", "ADENURIC 80 mg", "Febuxostat Krka 120 mg", "Febuxostat Krka 80 mg"],
  "M04AC01": ["Colrefuz 500 mikrog"]
 },
+"gout-attack": {
+ "H02AB01": ["Celeston Chronodose (3+3) mg/ml"],
+ "H02AB04": ["Depo-Medrol 40 mg/ml", "Solu-Medrol 1 g", "Solu-Medrol 125 mg", "Solu-Medrol 40 mg", "Solu-Medrol 500 mg"],
+ "L04AC08": ["Ilaris 150 mg/ml"],
+ "M01AE01": ["Burana 600 mg", "Burana 800 mg", "Ibumax 600 mg", "Ibumax 800 mg", "Ibumetin 600 mg", "Ibuxin 600 mg", "Ibuxin 800 mg"],
+ "M01AE02": ["Miranax 550 mg", "Naprometin 500 mg", "Napromex 500 mg", "Naproxen Krka 550 mg", "Pronaxen 25 mg/ml", "Pronaxen 500 mg"],
+ "M01AE03": ["Keto 100 mg"],
+ "M01AH05": ["Arcoxia 120 mg", "Arcoxia 30 mg", "Arcoxia 60 mg", "Arcoxia 90 mg", "Etoricoxib Krka 120 mg", "Etoricoxib Krka 30 mg", "Etoricoxib Krka 60 mg", "Etoricoxib Krka 90 mg", "Etoricoxib Orion 120 mg", "Etoricoxib Orion 30 mg", "Etoricoxib Orion 60 mg", "Etoricoxib Orion 90 mg", "Etoricoxib Ratiopharm 120 mg", "Etoricoxib Ratiopharm 30 mg", "Etoricoxib Ratiopharm 60 mg", "Etoricoxib Ratiopharm 90 mg", "Etoricoxib Sandoz 60 mg", "Etoricoxib Stada 120 mg", "Etoricoxib Stada 30 mg", "Etoricoxib Stada 60 mg", "Etoricoxib Stada 90 mg", "Etoricoxib Strides 60 mg", "Etoricoxib Viatris 120 mg", "Etoricoxib Viatris 30 mg", "Etoricoxib Viatris 90 mg"],
+ "M04AC01": ["Colrefuz 500 mikrog"]
+},
 "osteoporosis": {
  "A14AB01": ["Deca-Durabolin 50 mg/ml"],
  "H05AA02": ["Forsteo 20 mikrog / 80 mikrol", "Movymia 20 mikrog / 80 mikrol", "Sondelbay 20 mikrog / 80 mikrol"],
@@ -1430,7 +1440,9 @@
  "D07XA01": ["Pantyson 10 mg/g + 20 mg/g"],
  "D07XC01": ["Diprosalic 0.5 mg/g + 30 mg/g"],
  "D11AH01": ["Protopic 0.03 %", "Protopic 0.1 %", "Tacrolimus Accord 0.03 %", "Tacrolimus Accord 0.1 %"],
- "D11AH02": ["Elidel 10 mg/g"]
+ "D11AH02": ["Elidel 10 mg/g"],
+ "D11AH09": ["Opzelura 15 mg/g"],
+ "D11AH11": ["Anzupgo 20 mg/g"]
 },
 "psoriasis": {
  "D05AX02": ["Calcipotriol Sandoz 0.05 mg/g"],

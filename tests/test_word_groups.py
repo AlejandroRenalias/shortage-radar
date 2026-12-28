@@ -618,17 +618,17 @@ APPROVED = [
     ('Voltaren Emulgel 11.6 mg/g', 'joints', 'gout'),
     ('Voltaren Forte 23.2 mg/g', 'joints', 'gout'),
     # Gout and not osteoarthritis.
-    ('Ilaris 150 mg/ml', 'gout', 'joints'),
-    ('ADENURIC 80 mg', 'gout', 'joints'),
-    ('ADENURIC 120 mg', 'gout', 'joints'),
-    ('Febuxostat Krka 80 mg', 'gout', 'joints'),
-    ('Febuxostat Krka 120 mg', 'gout', 'joints'),
-    ('Allonol 100 mg', 'gout', 'joints'),
-    ('Zyloric 100 mg', 'gout', 'joints'),
-    ('Allopurinol Accord 300 mg', 'gout', 'joints'),
-    ('Allopurinol Orion 100 mg', 'gout', 'joints'),
-    ('Apurin Sandoz 300 mg', 'gout', 'joints'),
-    ('Colrefuz 500 mikrog', 'gout', 'joints'),
+    ('Ilaris 150 mg/ml', 'gout gout-attack', 'joints'),
+    ('ADENURIC 80 mg', 'gout', 'joints gout-attack'),
+    ('ADENURIC 120 mg', 'gout', 'joints gout-attack'),
+    ('Febuxostat Krka 80 mg', 'gout', 'joints gout-attack'),
+    ('Febuxostat Krka 120 mg', 'gout', 'joints gout-attack'),
+    ('Allonol 100 mg', 'gout', 'joints gout-attack'),
+    ('Zyloric 100 mg', 'gout', 'joints gout-attack'),
+    ('Allopurinol Accord 300 mg', 'gout', 'joints gout-attack'),
+    ('Allopurinol Orion 100 mg', 'gout', 'joints gout-attack'),
+    ('Apurin Sandoz 300 mg', 'gout', 'joints gout-attack'),
+    ('Colrefuz 500 mikrog', 'gout gout-attack', 'joints'),
     # Degenerative rheumatic diseases ("degeneratiiviset reumasairaudet") are not named as osteoarthritis.
     ('Motifene Dual 75 mg', '', 'gout joints'),
     ('Voltaren 25 mg/ml', '', 'gout joints'),
@@ -719,6 +719,9 @@ def test_a_group_for_one_form_has_only_that_form():
              'hormonal-coil': r'kohtuun', 'contraceptive-pill': r'tabletti', 'minipill': r'tabletti', 'allergy-tablet': r'tabletti|kapseli|oraali|siirappi|tipat',
              **{id: r'voide|iholle|geeli|vaahto|shampoo|puuteri' for id in ('eczema-cream', 'psoriasis-cream', 'fungus-cream')}}
     assert [(id, p) for id, form in forms.items() for p in sorted(products_of(id, forms=True)) if not re.search(form, p[1].lower())] == [] and all(products_of(id) for id in forms)
+    # And every cream of the illness.
+    for id in ('eczema', 'psoriasis', 'fungus'):
+        assert {p for p in products_of(id, forms=True) if re.search(r'voide|iholle|geeli|vaahto|shampoo', p[1].lower()) and not re.search(r'emät', p[1].lower())} <= products_of(f'{id}-cream', forms=True), id
     assert [p for p in products_of('inhaler') if 'sumutinliuos' in p.lower() or 'sumutinsuspensio' in p.lower()] == []
 
 
