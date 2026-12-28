@@ -46,7 +46,7 @@ const violates = (text, list) => list.some(r => r.test(text));
 function histTexts(ctx, lang) {
   const t = run(ctx, `copy.${lang}`), out = [];
   run(ctx, `language='${lang}'`);
-  const args = {histTimes: [[1], [2], [14]], histEndNow: [['12 Jan 2027']], histEndLast: [['12 Jan 2027']], histEndNone: [['14'], ['14', true]],
+  const args = {histTimes: [[1], [2], [14]], histEndNow: [['12 Jan 2027']], histEndLast: [['12 Jan 2027']], histEndNone: [['14'], ['14', true]], histEndNoneShort: [[false], [true]],
     histEndChanged: [[1, 1, 0, 1, '14'], [3, 2, 1, 31, '14'], [2, 0, 2, 0, '14']], histLeftLatest: [['3 Oct 2026']], histEndShort: [[3, 2, 1], [1, 1, 0], [1, 1, 0, '15 Sep 2026']], histEndOverGap: ['latest', 'earlier', 'other'].map(n => ['31 Aug 2025', '18 Nov 2024', '31 Aug 2027', '15 Sep 2026', n]), histCoverShort: [[1, '15 Sep', '15 Sep 2026'], [32, '15 Sep', '30 Nov 2026']],
     histCover: [[1, '15 Sep 2026', '15 Sep 2026'], [32, '15 Sep 2026', '30 Nov 2026']], histSeen: [['18 Nov 2024 and 15 Sep–4 Dec 2026']], histNoData: [['18 Nov 2024', '15 Sep 2026']], histEarlier1: [['18 Nov 2024']], histEarlierN: [[3, '18 Nov 2024', '2 Dec 2024']]};
   for (const key of Object.keys(t).filter(k => /^hist[A-Z]/.test(k))) {
@@ -95,7 +95,8 @@ test('the fixed sentences say what they must', () => {
   assert.equal(en.histCoverShort(32, '15 Sep', '30 Nov 2026'), '32 captures, 15 Sep to 30 Nov 2026');
   assert.equal(run(ctx, "copy.fi.histCoverShort(32, '15.9.', '30.11.2026')"), '32 tilannekuvaa, 15.9.–30.11.2026');
   assert.equal(en.histEndShort(3, 2, 1), 'Changed 3 times (2 later, 1 earlier)');
-  assert.equal(en.histEndNoneShort, 'No change seen');
+  assert.equal(en.histEndNoneShort(false), 'No change seen');
+  assert.equal(en.histEndNoneShort(true), 'No change seen in the same notice');
   assert.equal(en.histMore, 'About these numbers');
   assert.equal(run(ctx, 'copy.fi.histMore'), 'Tietoa luvuista');
   assert.equal(en.histLeftLatest('3 Oct 2026'), 'Not on the list in the latest capture (3 Oct 2026).');
@@ -302,6 +303,7 @@ test('one capture, no end date change and no gap: short lines, no invented numbe
 test('an end date that moved over a gap is told with both dates, never as "No change seen"', async () => {
   const card = async (end, lang = 'en', cover = {}) => {
     const c = {...CARD, end: {...CARD.end, ...end}}, d = shardOf(c);
+    assert.equal(c.notices, 2);
     Object.assign(d.coverage, cover);
     const [ctx, get] = env(() => Promise.resolve({ok: true, json: () => Promise.resolve(d)}));
     ready(ctx);
@@ -325,8 +327,9 @@ test('an end date that moved over a gap is told with both dates, never as "No ch
   const other = notice => card({...none, over_gap: [{...MOVE, new: '2026-12-31', notice}]}).then(lines => lines[1]);
   assert.match(await other('earlier'), /^In an earlier notice, the estimate was 30 Dec 2024 on 18 Nov 2024 and 31 Dec 2026 on 15 Sep 2026\./);
   assert.match(await other('other'), /^In another notice, the estimate was 30 Dec 2024/);
-  // Without a move over a gap nothing changes: separate notices with end dates of their own still say that no change was seen.
-  assert.deepEqual(await card(none), ['Estimate now: 12 Jan 2027', 'No change seen']);
+  // Without a move over a gap there are two notices, which can have end dates of their own: the words say that they are about one notice.
+  assert.deepEqual(await card(none), ['Estimate now: 12 Jan 2027', 'No change seen in the same notice']);
+  assert.deepEqual(await card(none, 'fi'), ['Arvio nyt: 12.1.2027', 'Samassa ilmoituksessa ei havaittu muutosta']);
   assert.deepEqual(await card({}), ['Estimate now: 12 Jan 2027', 'Changed 3 times (2 later, 1 earlier)']);
 });
 
