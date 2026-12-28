@@ -80,7 +80,7 @@ def test_an_absence_across_a_long_gap_is_still_a_repeat_but_never_a_repeat_made_
 def test_estimate_moved_later_earlier_and_twice_between_captures(tmp_path):
     c, es, history = cards_of(tmp_path, [('2026-01-01', [row(ending='2026-02-01')]), ('2026-01-05', [row(ending='2026-03-01')]), ('2026-01-09', [row(ending='2026-02-20')]),
                                          ('2026-01-13', [row(ending='2026-02-20')])])
-    assert c['end'] == {'changes': 2, 'later': 1, 'earlier': 1, 'max_later': 28, 'estimate': '2026-02-20', 'current': True}
+    assert c['end'] == {'changes': 2, 'later': 1, 'earlier': 1, 'max_later': 28, 'over_gap': [], 'estimate': '2026-02-20', 'current': True}
     # Two steps made between two captures are one change (the same limit as the build's own count).
     c, es, history = cards_of(tmp_path, [('2026-01-01', [row(ending='2026-02-01')]), ('2026-01-05', [row(ending='2026-02-08')])])
     assert c['end']['changes'] == 1 and c['end']['max_later'] == 7
@@ -97,6 +97,38 @@ def test_an_estimate_change_across_a_gap_is_not_counted_and_the_limit_is_the_bui
     assert H.empty_shards(META, [d for d, _ in parsed(tmp_path, captures)])['00']['max_gap_days'] == 7
     c, _, _ = cards_of(tmp_path, [('2026-01-01', [row(ending='2026-02-01')]), ('2026-02-10', [row(ending='2026-03-01')])])
     assert c['end']['changes'] == 0 and c['end']['estimate'] == '2026-03-01'
+
+
+def move(old_day, new_day, old, new, notice='latest'):
+    return {'from': old_day, 'to': new_day, 'old': old, 'new': new, 'notice': notice}
+
+
+def test_an_estimate_that_moved_over_a_gap_is_given_with_both_dates(tmp_path):
+    before, after_gap = ('2026-01-01', [row(ending='2026-02-01')]), ('2026-02-10', [row(ending='2026-03-01')])
+    c, _, _ = cards_of(tmp_path, [before, after_gap])
+    assert c['end']['over_gap'] == [move('2026-01-01', '2026-02-10', '2026-02-01', '2026-03-01')] and c['end']['changes'] == 0
+    # A later change is counted, and the one over the gap is still there.
+    c, _, _ = cards_of(tmp_path, [before, after_gap, ('2026-02-14', [row(ending='2026-04-01')])])
+    assert c['end']['over_gap'] == [move('2026-01-01', '2026-02-10', '2026-02-01', '2026-03-01')] and (c['end']['changes'], c['end']['later'], c['end']['max_later']) == (1, 1, 31)
+    # Two gaps: one entry for each, the old date with the last capture that shows it.
+    c, _, _ = cards_of(tmp_path, [before, ('2026-01-05', [row(ending='2026-02-01')]), after_gap, ('2026-04-01', [row(ending='2026-02-15')])])
+    assert c['end']['over_gap'] == [move('2026-01-05', '2026-02-10', '2026-02-01', '2026-03-01'), move('2026-02-10', '2026-04-01', '2026-03-01', '2026-02-15')] and c['end']['changes'] == 0
+    # The same date on both sides of the gap is no change.
+    c, _, _ = cards_of(tmp_path, [before, ('2026-02-10', [row(ending='2026-02-01')])])
+    assert c['end']['over_gap'] == [] and c['gaps']
+
+
+def test_a_move_over_a_gap_says_whose_notice_it_is_and_separate_notices_have_none(tmp_path):
+    first, moved = ('2026-01-01', [row(ending='2026-02-01')]), row(ending='2026-03-01')
+    new = row(ending='2026-06-01', start='2026-02-12', notified='2026-02-12')
+    over = lambda *captures: cards_of(tmp_path, [first, *captures])[0]['end']
+    assert over(('2026-02-10', [moved]), ('2026-02-14', [new]))['over_gap'] == [move('2026-01-01', '2026-02-10', '2026-02-01', '2026-03-01', 'earlier')]
+    # Listed at the same time as the notice that stands for the package: neither the latest one nor an earlier one.
+    both = over(('2026-02-10', [moved]), ('2026-02-14', [moved, new]))
+    assert both['estimate'] == '2026-06-01' and both['over_gap'] == [move('2026-01-01', '2026-02-10', '2026-02-01', '2026-03-01', 'other')]
+    # Another notification date is another notice, with an end date of its own: nothing moved.
+    end = over(('2026-02-10', [new]))
+    assert end['over_gap'] == [] and end['changes'] == 0 and end['estimate'] == '2026-06-01'
 
 
 def test_first_capture_only_and_first_capture_kinds(tmp_path):
@@ -137,7 +169,7 @@ def test_a_package_listed_under_an_older_number_has_one_history(tmp_path):
     assert withheld == {} and set(found) == set(packages) == {'111111', '444444'}
     c = found['111111']
     assert (c['notices'], c['times'], c['first_seen'], c['first_capture'], c['left']) == (2, 2, '2026-01-01', 'archive', None)
-    assert c['end'] == {'changes': 1, 'later': 1, 'earlier': 0, 'max_later': 28, 'estimate': '2026-05-01', 'current': True}
+    assert c['end'] == {'changes': 1, 'later': 1, 'earlier': 0, 'max_later': 28, 'over_gap': [], 'estimate': '2026-05-01', 'current': True}
     # Without the checked number they are two packages.
     assert set(H.cards(es, history, end_date_changes)[0]) == {'111111', '222222', '444444'}
 
@@ -339,12 +371,16 @@ def reference(snaps, limit=14):
         flags = [v in r for r in at]
         episodes = sum(f and (i == 0 or not flags[i - 1]) for i, f in enumerate(flags))
         listed = [i for i, f in enumerate(flags) if f]
-        out[v] = {'times': episodes, 'first': ds[listed[0]], 'last': ds[listed[-1]], 'deltas': []}
+        out[v] = {'times': episodes, 'first': ds[listed[0]], 'last': ds[listed[-1]], 'deltas': [], 'over': []}
     for i in range(1, len(ds)):
         step = (date.fromisoformat(ds[i]) - date.fromisoformat(ds[i - 1])).days
         for v, r in at[i].items():
             p = at[i - 1].get(v)
-            if p and step <= limit and (p['DateOfTheNotification'], p['Company']) == (r['DateOfTheNotification'], r['Company']) and p['EndingDate'] != r['EndingDate']:
+            if not p or (p['DateOfTheNotification'], p['Company']) != (r['DateOfTheNotification'], r['Company']) or p['EndingDate'] == r['EndingDate']:
+                continue
+            if step > limit and p['UnavailableFrom'] == r['UnavailableFrom']:
+                out[v]['over'].append((ds[i - 1], ds[i], p['EndingDate'], r['EndingDate']))
+            if step <= limit:
                 out[v]['deltas'].append((date.fromisoformat(r['EndingDate']) - date.fromisoformat(p['EndingDate'])).days)
     return out
 
@@ -358,6 +394,7 @@ def compare(snaps):
         r, d = ref[v], ref[v]['deltas']
         assert (c['times'], c['first_seen'], c['episodes'][-1]['last_seen']) == (r['times'], r['first'], r['last']), v
         assert (c['end']['changes'], c['end']['later'], c['end']['earlier'], c['end']['max_later']) == (len(d), sum(x > 0 for x in d), sum(x < 0 for x in d), max([x for x in d if x > 0], default=0)), v
+        assert [(m['from'], m['to'], m['old'], m['new']) for m in c['end']['over_gap']] == r['over'], v
     assert sum(notices for notices in (H.notices_changed(by_vnr[v], history, end_date_changes) for v in found)) == end_date_changes(es, history)['changed']
     return found, ref
 
@@ -447,6 +484,28 @@ def test_a_mutated_card_value_is_withheld(tmp_path, name, change, reason):
     card, mine, days, history = sources(tmp_path)
     change(card)
     assert reason in reasons(card, mine, days, history), name
+
+
+@pytest.mark.parametrize('name,change', [
+    ('left out', lambda m: m.clear()),
+    ('another old date', lambda m: m[0].update(old='2026-02-02')),
+    ('another capture', lambda m: m[0].update({'from': '2026-01-02'})),
+    ('of another notice', lambda m: m[0].update(notice='earlier')),
+    ('twice', lambda m: m.append(m[0])),
+])
+def test_a_card_that_does_not_tell_every_move_over_a_gap_is_withheld(tmp_path, name, change):
+    es, history = events(parsed(tmp_path, [('2026-01-01', [row(ending='2026-02-01')]), ('2026-02-10', [row(ending='2026-03-01')])]))
+    card = json.loads(json.dumps(H.cards(es, history, end_date_changes)[0]['111111']))
+    assert reasons(card, es, H.capture_days(history), history) == []
+    change(card['end']['over_gap'])
+    assert reasons(card, es, H.capture_days(history), history) == ['over_gap'], name
+
+
+def test_a_change_that_nobody_tells_is_found_without_the_rule_that_made_the_card(tmp_path, monkeypatch):
+    es, history = events(parsed(tmp_path, [('2026-01-01', [row(ending='2026-02-01')]), ('2026-02-10', [row(ending='2026-03-01')])]))
+    monkeypatch.setattr(H, 'moves_over_gaps', lambda *a: [])
+    card = H.cards(es, history, end_date_changes)[0]['111111']
+    assert reasons(card, es, H.capture_days(history), history) == ['over_gap']
 
 
 def test_the_last_listing_of_a_package_that_left_is_checked_to_the_day(tmp_path):

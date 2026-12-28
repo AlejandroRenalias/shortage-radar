@@ -20,7 +20,9 @@ const run = (ctx, code) => vm.runInContext(code, ctx);
 const CARD = {notices: 2, first_seen: '2024-11-18', first_capture: 'archive',
   episodes: [{first_seen: '2024-11-18', last_seen: '2026-09-23', captures: 3}, {first_seen: '2026-10-19', last_seen: '2026-11-30', captures: 9}],
   times: 2, gaps: [{from: '2024-11-18', to: '2026-09-15', days: 666}], left: null,
-  end: {changes: 3, later: 2, earlier: 1, max_later: 31, estimate: '2027-01-12', current: true}};
+  end: {changes: 3, later: 2, earlier: 1, max_later: 31, over_gap: [], estimate: '2027-01-12', current: true}};
+// An end date that moved over the gap of that card.
+const MOVE = {from: '2024-11-18', to: '2026-09-15', old: '2024-12-30', new: '2027-01-12', notice: 'latest'};
 const COVER = {captures: 32, first: '2026-09-15', last: '2026-11-30', earlier: {captures: 1, first: '2024-11-18', last: '2024-11-18'}};
 // `snap` is the data date; the coverage ends on it. `built` is the build time that the page's own file carries as generated_at.
 const shardOf = (card = CARD, vnr = '437717', snap = '2026-11-30') => ({v: 1, archive_start: '2024-11-18', snapshot_date: snap, built: 'B1', max_gap_days: 14, coverage: {...COVER, last: snap}, packages: {[vnr]: card}});
@@ -45,7 +47,7 @@ function histTexts(ctx, lang) {
   const t = run(ctx, `copy.${lang}`), out = [];
   run(ctx, `language='${lang}'`);
   const args = {histTimes: [[1], [2], [14]], histEndNow: [['12 Jan 2027']], histEndLast: [['12 Jan 2027']], histEndNone: [['14']],
-    histEndChanged: [[1, 1, 0, 1, '14'], [3, 2, 1, 31, '14'], [2, 0, 2, 0, '14']], histLeftLatest: [['3 Oct 2026']], histEndShort: [[3, 2, 1], [1, 1, 0]], histCoverShort: [[1, '15 Sep', '15 Sep 2026'], [32, '15 Sep', '30 Nov 2026']],
+    histEndChanged: [[1, 1, 0, 1, '14'], [3, 2, 1, 31, '14'], [2, 0, 2, 0, '14']], histLeftLatest: [['3 Oct 2026']], histEndShort: [[3, 2, 1], [1, 1, 0], [1, 1, 0, '15 Sep 2026']], histEndOverGap: ['latest', 'earlier', 'other'].map(n => ['31 Aug 2025', '18 Nov 2024', '31 Aug 2027', '15 Sep 2026', n]), histCoverShort: [[1, '15 Sep', '15 Sep 2026'], [32, '15 Sep', '30 Nov 2026']],
     histCover: [[1, '15 Sep 2026', '15 Sep 2026'], [32, '15 Sep 2026', '30 Nov 2026']], histSeen: [['18 Nov 2024 and 15 Sep–4 Dec 2026']], histNoData: [['18 Nov 2024', '15 Sep 2026']], histEarlier1: [['18 Nov 2024']], histEarlierN: [[3, '18 Nov 2024', '2 Dec 2024']]};
   for (const key of Object.keys(t).filter(k => /^hist[A-Z]/.test(k))) {
     if (typeof t[key] === 'string') { out.push([key, t[key]]); continue; }
@@ -108,7 +110,7 @@ test('a whole card for the requested package is accepted', () => {
   assert.equal(run(ctx, `validHistoryShard(${JSON.stringify(shardOf())}, '437717')`), true);
   const left = {...CARD, left: {last_seen: '2026-11-30'}, end: {...CARD.end, current: false}};
   assert.equal(run(ctx, `validHistoryShard(${JSON.stringify(mutate(() => {}, left, shardOf(left, '437717', '2026-12-01')))}, '437717')`), true);
-  const one = {notices: 1, first_seen: '2026-11-30', first_capture: '', episodes: [{first_seen: '2026-11-30', last_seen: '2026-11-30', captures: 1}], times: 1, gaps: [], left: null, end: {changes: 0, later: 0, earlier: 0, max_later: 0, estimate: null, current: true}};
+  const one = {notices: 1, first_seen: '2026-11-30', first_capture: '', episodes: [{first_seen: '2026-11-30', last_seen: '2026-11-30', captures: 1}], times: 1, gaps: [], left: null, end: {changes: 0, later: 0, earlier: 0, max_later: 0, over_gap: [], estimate: null, current: true}};
   assert.equal(run(ctx, `validHistoryShard(${JSON.stringify(shardOf(one))}, '437717')`), true);
 });
 
@@ -143,6 +145,14 @@ test('anything but a whole, consistent answer is refused', () => {
     'largest move without a later change': (d, c) => { c.end.later = 0; c.end.earlier = 3; },
     'current flag differs from left': (d, c) => { c.end.current = false; },
     'estimate not a date': (d, c) => { c.end.estimate = 'soon'; },
+    'moves over a gap missing': (d, c) => { delete c.end.over_gap; },
+    'moves over a gap not a list': (d, c) => { c.end.over_gap = {}; },
+    'move over a gap that the card does not have': (d, c) => { c.end.over_gap = [{...MOVE, from: '2024-11-19'}]; },
+    'move over a gap with an extra field': (d, c) => { c.end.over_gap = [{...MOVE, days: 666}]; },
+    'move over a gap to the same date': (d, c) => { c.end.over_gap = [{...MOVE, new: MOVE.old}]; },
+    'move over a gap from a date that does not exist': (d, c) => { c.end.over_gap = [{...MOVE, old: '2024-02-30'}]; },
+    'move over a gap of an unknown notice': (d, c) => { c.end.over_gap = [{...MOVE, notice: 'mine'}]; },
+    'only move of the latest notice does not end at its estimate': (d, c) => { Object.assign(c.end, {changes: 0, later: 0, earlier: 0, max_later: 0, over_gap: [{...MOVE, new: '2027-01-13'}]}); },
     'withheld package': (d) => { d.packages['437717'] = {withheld: 'dates'}; },
     'requested package missing': (d) => { d.packages = {}; },
     'other package under the shard': (d) => { d.packages['437718'] = d.packages['437717']; },
@@ -278,7 +288,7 @@ test('a package that is not in the latest capture says its last listing and the 
 });
 
 test('one capture, no end date change and no gap: short lines, no invented number', async () => {
-  const one = {notices: 1, first_seen: '2026-11-30', first_capture: '', episodes: [{first_seen: '2026-11-30', last_seen: '2026-11-30', captures: 1}], times: 1, gaps: [], left: null, end: {changes: 0, later: 0, earlier: 0, max_later: 0, estimate: '2027-01-01', current: true}};
+  const one = {notices: 1, first_seen: '2026-11-30', first_capture: '', episodes: [{first_seen: '2026-11-30', last_seen: '2026-11-30', captures: 1}], times: 1, gaps: [], left: null, end: {changes: 0, later: 0, earlier: 0, max_later: 0, over_gap: [], estimate: '2027-01-01', current: true}};
   const [ctx, get] = env(() => Promise.resolve({ok: true, json: () => Promise.resolve(shardOf(one))}));
   ready(ctx, {shard: pageOf([{NordicArticleNumber: '437717', first_seen: '2026-11-30', last_seen: '2026-11-30', removed_on: null, EndingDate: '2027-01-01'}])});
   await run(ctx, "loadHistory('437717')");
@@ -287,6 +297,33 @@ test('one capture, no end date change and no gap: short lines, no invented numbe
   assert.match(disclosure(html), /No change seen in the same notice between captures at most 14 days apart\./);
   assert.doesNotMatch(html, /This is the first capture|Not observed|Left the list/);
   assert.doesNotMatch(visible(html), /pharmacy/, 'still on the list');
+});
+
+test('an end date that moved over a gap is told with both dates, never as "No change seen"', async () => {
+  const card = async (end, lang = 'en', cover = {}) => {
+    const c = {...CARD, end: {...CARD.end, ...end}}, d = shardOf(c);
+    Object.assign(d.coverage, cover);
+    const [ctx, get] = env(() => Promise.resolve({ok: true, json: () => Promise.resolve(d)}));
+    ready(ctx);
+    run(ctx, `language='${lang}'`);
+    await run(ctx, "loadHistory('437717')");
+    return visible(get('history-slot').innerHTML).match(/<dl class="hist-facts hist-est">.*?<\/dl>/)[0].replace(/<dt.*?<\/dt>/, '').replace(/<\/dd>/g, '\n').replace(/<[^>]*>/g, '').trim().split('\n');
+  };
+  const none = {changes: 0, later: 0, earlier: 0, max_later: 0};
+  const en = 'It was 30 Dec 2024 on 18 Nov 2024 and 12 Jan 2027 on 15 Sep 2026. We have no data in between, so we do not know when or how often it moved.';
+  assert.deepEqual(await card({...none, over_gap: [MOVE]}), ['Estimate now: 12 Jan 2027', en]);
+  assert.deepEqual(await card({...none, over_gap: [MOVE]}, 'fi'), ['Arvio nyt: 12.1.2027', 'Arvio oli 30.12.2024 tilannekuvassa 18.11.2024 ja 12.1.2027 tilannekuvassa 15.9.2026. Väliltä ei ole tietoa, joten emme tiedä, milloin tai kuinka monta kertaa se siirtyi.']);
+  // With counted changes as well: they came after the gap when a single capture lies before it. With more captures there, that is not certain and not said.
+  assert.deepEqual(await card({over_gap: [MOVE]}), ['Estimate now: 12 Jan 2027', 'Changed 3 times since 15 Sep 2026 (2 later, 1 earlier)', en]);
+  assert.deepEqual(await card({over_gap: [MOVE]}, 'fi'), ['Arvio nyt: 12.1.2027', 'Muuttui 3 kertaa 15.9.2026 jälkeen (2 myöhemmäksi, 1 aikaisemmaksi)', 'Arvio oli 30.12.2024 tilannekuvassa 18.11.2024 ja 12.1.2027 tilannekuvassa 15.9.2026. Väliltä ei ole tietoa, joten emme tiedä, milloin tai kuinka monta kertaa se siirtyi.']);
+  assert.equal((await card({over_gap: [MOVE]}, 'en', {earlier: {captures: 2, first: '2024-11-18', last: '2024-11-25'}}))[1], 'Changed 3 times (2 later, 1 earlier)');
+  // A move of a notice that is not the one of the estimate above it says so.
+  const other = notice => card({...none, over_gap: [{...MOVE, new: '2026-12-31', notice}]}).then(lines => lines[1]);
+  assert.match(await other('earlier'), /^In an earlier notice, it was 30 Dec 2024 on 18 Nov 2024 and 31 Dec 2026 on 15 Sep 2026\./);
+  assert.match(await other('other'), /^In another notice, it was 30 Dec 2024/);
+  // Without a move over a gap nothing changes: separate notices with end dates of their own still say that no change was seen.
+  assert.deepEqual(await card(none), ['Estimate now: 12 Jan 2027', 'No change seen']);
+  assert.deepEqual(await card({}), ['Estimate now: 12 Jan 2027', 'Changed 3 times (2 later, 1 earlier)']);
 });
 
 test('a package that left the list says so, with the date of the latest capture, without opening the history; once, in both languages', async () => {
