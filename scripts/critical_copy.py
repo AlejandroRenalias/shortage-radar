@@ -280,6 +280,7 @@ COPY = {
     'hist.none': ('No shortage for this code is in our archive.', 'Tämän koodin saatavuushäiriöitä ei ole arkistossamme.'),
     'hist.count': ('Our archive holds {n} {word} for packages with this code since {since}: {now} listed now, {gone} no longer listed.',
                    'Arkistossamme on {n} {word} tämän koodin pakkauksista {since} alkaen: {now} on nyt listalla, {gone} ei enää listalla.'),
+    'hist.left': ('Leaving the list does not show that supply returned.', 'Listalta poistuminen ei osoita, että saatavuus on palautunut.'),
     'hist.shortage': ('shortage', 'saatavuushäiriö'),
     'hist.shortages': ('shortages', 'saatavuushäiriötä'),
     'hist.measured': ('For {m} no longer listed shortages whose start we know and with no gap in the captures, the days between the first and the last capture that listed them were '

@@ -34,6 +34,14 @@ def test_summary_counts_and_picks_the_oldest_and_newest_started_packages():
     assert all(e['UnavailableFrom'] <= META['snapshot_date'] for e in s['newest'] + s['longest'])
 
 
+def test_a_notice_marked_as_not_started_is_upcoming_after_its_reported_start():
+    """Fimea marks it with `Valid` E and no later capture says that it began: it is no shortage now, and no running or new one either (statusOf in site/lib.js)."""
+    current = [dict(event('000001', '2026-11-01'), Valid='K'), dict(event('000002', '2026-11-10'), Valid='E'), dict(event('000003', '2026-11-25'), Valid='E'), dict(event('000004', '2027-01-01'), Valid='E')]
+    s = summary(current, META)
+    assert (s['short_now'], s['expected_soon'], s['expected_later']) == (1, 2, 1)
+    assert [e['NordicArticleNumber'] for e in s['longest']] == [e['NordicArticleNumber'] for e in s['newest']] == ['000001']
+
+
 def test_two_week_count_takes_day_14_in_and_day_15_out_from_the_data_date():
     # META is dated 2026-11-22: day 14 is 2026-12-06, day 15 is 2026-12-07.
     current = [event('000001', '2026-11-22'), event('000002', '2026-11-23'), event('000003', '2026-12-06'), event('000004', '2026-12-07'), event('000005', '2027-01-01')]

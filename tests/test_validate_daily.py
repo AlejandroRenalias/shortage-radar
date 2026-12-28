@@ -30,12 +30,30 @@ def test_check_1_join():
     assert status(failing) == 'FAIL' and '2' in failing.message
 
 
-# 2 alternatives equal inside a group; null exactly when the group is empty
+# 2 alternatives equal inside a group; null exactly when the group is empty or the impact is unknown
 def test_check_2_alternatives_per_group():
     assert status(v.check_alternatives_per_group([row('1', alternatives=2), row('2', alternatives=2), row('3', group='', alternatives=None, impact='nogroup')])) == 'PASS'
     assert status(v.check_alternatives_per_group([row('1', alternatives=2), row('2', alternatives=3)])) == 'FAIL'
     assert status(v.check_alternatives_per_group([row('1', group='', alternatives=0)])) == 'FAIL'
     assert status(v.check_alternatives_per_group([row('1', group='0042', alternatives=None)])) == 'FAIL'
+
+
+# A row with a group and an unknown impact: the only other packages found have register records that disagree (build.register)
+def test_an_unknown_impact_with_a_group_has_no_count_and_did_join():
+    disputed = row('1', group='0042', alternatives=None, impact='unknown')
+    assert status(v.check_alternatives_per_group([disputed])) == status(v.check_other_packages([disputed], {'1': 1})) == status(v.check_join([disputed], {'1'})) == 'PASS'
+    assert status(v.check_join([disputed], set())) == 'FAIL'
+    # A number beside `unknown`, or another count in the group, does not fit together.
+    assert status(v.check_alternatives_per_group([dict(disputed, alternatives=0)])) == 'FAIL'
+    assert status(v.check_alternatives_per_group([disputed, row('2', alternatives=1)])) == 'FAIL'
+    # Without a group the row is one that the register does not know, as before.
+    for group in (None, ''):
+        assert status(v.check_join([dict(disputed, group=group)], {'1'})) == 'FAIL'
+    counted = {'date': DAY, 'type': 'group', 'group': '0042', 'on_market': 2, 'listed': 1, 'alternatives': None, 'holders_on_market': 2, 'holders_not_in_shortage': None, 'register_date': DAY}
+    assert status(v.check_counts([disputed], [counted])) == 'PASS' and status(v.check_counts([disputed], [dict(counted, alternatives=0)])) == 'FAIL'
+    # The holders are not known when the packages are not, and only then.
+    assert v.holder_problems([counted]) == [] and len(v.holder_problems([dict(counted, holders_not_in_shortage=0)])) == 1
+    assert len(v.holder_problems([dict(counted, alternatives=1)])) == 1
 
 
 # 3 duplicates
@@ -123,6 +141,19 @@ def test_run_passes_on_a_ledger_written_by_the_ledger_script(tmp_path, monkeypat
     register, folder, snaps = setup(tmp_path, monkeypatch)
     found = results(register, folder, snaps)
     assert {n: r.status for n, r in found.items()} == dict.fromkeys(range(1, 11), 'PASS')
+
+
+def test_run_passes_on_a_day_whose_only_other_package_has_records_that_disagree(tmp_path, monkeypatch):
+    """012346 is written twice, short and not short: the ledger and the counts say `unknown` and no number, and no check takes that for a missing join or a wrong count."""
+    record = '  <Pakkaus Laakevalmiste-ref="p1"><VNR-numero>012346</VNR-numero><Kaupanolo><Kaupan>1</Kaupan></Kaupanolo><SaatavuushairioTiedot><Saatavuushairio>%s</Saatavuushairio></SaatavuushairioTiedot></Pakkaus>\n'
+    assert record % '0' in REGISTER
+    monkeypatch.setitem(globals(), 'REGISTER', REGISTER.replace(record % '0', record % '1' + record % '0', 1))
+    register, folder, snaps = setup(tmp_path, monkeypatch)
+    written = {r['vnr']: (r['impact'], r['group'], r['alternatives']) for r in ledger.read_rows(folder)}
+    assert written['012345'] == ('unknown', '0042', None)
+    group, = [r for r in map(json.loads, (folder / 'counts' / f'{DAY}.jsonl').read_text(encoding='utf-8').splitlines()) if r['type'] == 'group']
+    assert group['alternatives'] is None and group['holders_not_in_shortage'] is None and group['holders_on_market'] >= 1
+    assert {n: r.status for n, r in results(register, folder, snaps).items()} == dict.fromkeys(range(1, 11), 'PASS')
 
 
 def test_run_reports_without_changing_any_file(tmp_path, monkeypatch):

@@ -7,8 +7,9 @@ The rows of a day are made from the shortage file and the register that the ledg
 newer files. The day is written to a temporary file and renamed, so a file with a day's name is always a whole day.
 
 A day has rows of `type` "company" and `type` "group", in this order: companies by name, then groups by code. Last, only on a day that has
-them, one row of `type` "unknown" (`vnr`, `register_date`) for each listed package that the register does not have: it is in no company
-and no group row.
+them, one row of `type` "unknown" (`vnr`, `register_date`) for each listed package whose impact is unknown. When the register does not have the
+package, it is in no company and no group row. When the register's records disagree (on its group, or for every other package of the group), the
+company row counts it too, and in the second case the group row as well.
 
 - company: one row for each register holder (`Myyntilupa/Haltija`) with at least one package on the shortage list:
   `listed` (packages on the shortage list, one for each VNR), `on_market` (register packages with `Kaupan` 1), each also split in
@@ -17,7 +18,7 @@ and no group row.
   triage.on_market on that day), `listed`, `alternatives` (the value the ledger writes for the group, read from the ledger rows of the day),
   `holders_on_market` (distinct licence holders, `Myyntilupa/Haltija`, of the packages counted in `on_market`), `holders_not_in_shortage`
   (distinct licence holders of the packages counted in `alternatives`: on the market, not in the shortage file, as triage.is_available_alternative
-  says) and `register_date`. The two holder fields are new from the day they were first written; a day file without them was written before
+  says, and with register records that agree; null when `alternatives` is null) and `register_date`. The two holder fields are new from the day they were first written; a day file without them was written before
   that, and its rows are not changed. A licence holder is the marketing-authorisation holder, not a factory or an ingredient supplier.
 
 No second definition is made here: the market and alternative rules are the ones in scripts/triage.py.
@@ -102,10 +103,13 @@ def rows_for(day, rows, register_path, ledger_rows):
         packs = members.get(group, [])
         listed_vnrs = {p['vnr'] for p in packs if ({p['vnr']} | p['old']) & shortage_vnrs}
         marketed = [p for p in packs if on_market(p, day)]
-        # The same packages as `alternatives`: the rule of triage.is_available_alternative, with the register's flags as the ledger reads them.
-        not_in_shortage = [p for p in packs if is_available_alternative(p, shortage_vnrs, day, True)]
+        # The same packages as `alternatives`: the rule of triage.is_available_alternative, with the register's flags as the ledger reads them,
+        # without those whose register records disagree (`disputed`, build.register).
+        not_in_shortage = [p for p in packs if is_available_alternative(p, shortage_vnrs, day, True) and not p.get('disputed')]
         out.append({'date': day, 'type': 'group', 'group': group, 'on_market': len({p['vnr'] for p in marketed}), 'listed': len(listed_vnrs),
-                    'alternatives': group_alternatives[group], 'holders_on_market': holder_count(marketed), 'holders_not_in_shortage': holder_count(not_in_shortage),
+                    'alternatives': group_alternatives[group], 'holders_on_market': holder_count(marketed),
+                    # Not known for the packages, so not known for their holders either: null, never 0.
+                    'holders_not_in_shortage': None if group_alternatives[group] is None else holder_count(not_in_shortage),
                     'register_date': ran})
     out += [{'date': day, 'type': 'unknown', 'vnr': r['vnr'], 'register_date': ran} for r in sorted(ledger_rows, key=lambda r: r['vnr']) if r['impact'] == UNKNOWN]
     return out

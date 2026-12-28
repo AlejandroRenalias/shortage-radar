@@ -8,7 +8,7 @@ A WARN is written to the run log and does not open the issue.
 
 1. Every ledger VNR joins to the register (VNR or old VNR). Every VNR that does not, and every  FAIL
    row recorded as `unknown`, is named.
-2. `alternatives` is the same for all packages of a group; null exactly when the group is empty. FAIL
+2. `alternatives` is the same for all packages of a group; null exactly when the group is empty or `impact` is unknown. FAIL
 3. No duplicate (date, vnr) in the month file.                                               FAIL
 4. The row count is within 10% of the previous recorded day.                                 WARN
 5. `alternatives` never exceeds the number of other packages of the group in the register.   FAIL
@@ -62,23 +62,29 @@ def verdict(number, name, bad, fail_status, ok='ok', problem=''):
     return Result(number, name, fail_status, f'{problem} {len(bad)}: {examples(bad)}'.strip())
 
 
+def unresolved(r):
+    """Whether the row was recorded without a register match or a substitution group. With a group, `unknown` says that the only other packages found
+    have register records that disagree (build.register): the row itself did join."""
+    return r['impact'] == UNKNOWN and not r['group']
+
+
 def check_join(rows, joined):
     """1. Every ledger VNR is a VNR or old VNR of a register package. `joined` is the set of the VNRs that did. This is the coverage alert, so it
-    names every VNR, not only the first examples; a row recorded as `unknown` is one of them whatever the register on disk says now."""
-    missing = sorted(({r['vnr'] for r in rows} - set(joined)) | {r['vnr'] for r in rows if r['impact'] == UNKNOWN})
+    names every VNR, not only the first examples; an `unresolved` row is one of them whatever the register on disk says now."""
+    missing = sorted(({r['vnr'] for r in rows} - set(joined)) | {r['vnr'] for r in rows if unresolved(r)})
     if missing:
         return Result(1, 'ledger VNRs join to the register', 'FAIL', f'register match or substitution group unresolved: {len(missing)}: {", ".join(missing)}')
     return Result(1, 'ledger VNRs join to the register', 'PASS', f'{len(rows)} rows join')
 
 
 def check_alternatives_per_group(rows):
-    """2. All packages of a group have the same `alternatives`, and `alternatives` is null exactly when `group` is empty."""
+    """2. All packages of a group have the same `alternatives`, and `alternatives` is null exactly when `group` is empty or `impact` is unknown."""
     by_group, bad = {}, []
     for r in rows:
         if r['alternatives'] is not None and (not isinstance(r['alternatives'], int) or r['alternatives'] < 0):
             bad.append(f"{r['vnr']} (alternatives {r['alternatives']!r} is not a count)")
-        if bool(r['group']) != (r['alternatives'] is not None):
-            bad.append(f"{r['vnr']} (group {r['group']!r}, alternatives {r['alternatives']!r})")
+        if (bool(r['group']) and r['impact'] != UNKNOWN) != (r['alternatives'] is not None):
+            bad.append(f"{r['vnr']} (group {r['group']!r}, impact {r['impact']}, alternatives {r['alternatives']!r})")
         if r['group']:
             by_group.setdefault(r['group'], set()).add(r['alternatives'])
     bad += [f'group {g} has {sorted(v, key=str)}' for g, v in by_group.items() if len(v) > 1]
@@ -106,7 +112,7 @@ def check_row_count(rows, previous_count, previous_day=None):
 def check_other_packages(rows, others):
     """5. `alternatives` is at most the number of other packages of the group in the register. `others` is {vnr: that number}."""
     bad = [f"{r['vnr']} (alternatives {r['alternatives']}, other packages {others.get(r['vnr'], 0)})" for r in rows
-           if r['group'] and (r['alternatives'] is None or r['alternatives'] < 0 or r['alternatives'] > others.get(r['vnr'], 0))]
+           if r['group'] and r['impact'] != UNKNOWN and (r['alternatives'] is None or r['alternatives'] < 0 or r['alternatives'] > others.get(r['vnr'], 0))]
     return verdict(5, '`alternatives` at most the other packages of the group', bad, 'FAIL', 'ok', 'too many:')
 
 
@@ -148,7 +154,7 @@ def check_impact_values(month_rows):
 
 def holder_problems(counts_rows):
     """The licence holder fields of the group rows that carry them (a day file written before they existed has none, and is not judged on them):
-    `holders_on_market` is at least 1 when the group has marketed packages, `holders_not_in_shortage` is at least 1 when it has alternatives,
+    `holders_on_market` is at least 1 when the group has marketed packages, `holders_not_in_shortage` is at least 1 when it has alternatives and null when their number is,
     and `holders_not_in_shortage` never exceeds `holders_on_market`, because its packages are a part of the marketed ones."""
     bad = []
     for r in counts_rows:
@@ -157,6 +163,10 @@ def holder_problems(counts_rows):
         g, on, alt, h, n = r['group'], r['on_market'], r['alternatives'], r['holders_on_market'], r['holders_not_in_shortage']
         if on >= 1 and h < 1:
             bad.append(f'group {g}: {on} marketed packages but {h} licence holders')
+        if alt is None or n is None:
+            if alt is not n:
+                bad.append(f'group {g}: {alt} alternatives but {n} licence holders not in shortage')
+            continue
         if alt >= 1 and n < 1:
             bad.append(f'group {g}: {alt} alternatives but {n} licence holders not in shortage')
         if n > h:
@@ -271,9 +281,9 @@ def run(day, ledger_folder=LEDGER, register_path=ROOT / 'data/source/register.xm
     counts_path = daily_counts.counts_folder(ledger_folder) / f'{day}.jsonl'
     results.append(check_counts(rows, [json.loads(line) for line in counts_path.read_text(encoding='utf-8').splitlines()] if counts_path.exists() else None))
     hashes = {r['register_sha256'] for r in rows}
-    # Rows recorded as unknown are reported even when check 1 cannot be judged against the register on disk.
+    # Rows recorded without a register match or a group are reported even when check 1 cannot be judged against the register on disk.
     unjudged = not register_path.exists() or (hashes != {digest(register_path)} and not force_register)
-    if unjudged and any(r['impact'] == UNKNOWN for r in rows):
+    if unjudged and any(unresolved(r) for r in rows):
         results.append(check_join(rows, {r['vnr'] for r in rows}))
     if not register_path.exists():
         for n, name in ((1, 'ledger VNRs join to the register'), (5, '`alternatives` at most the other packages of the group')):

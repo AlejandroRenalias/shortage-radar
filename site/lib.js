@@ -479,7 +479,7 @@ function stockLink(p, action = '') {
 }
 // ---- Status, sorting and filters
 const DAY = 86400000;
-// 'Starting within 2 weeks': the start is after the data date and at most 14 days after it. scripts/slices.py SOON_DAYS is the same.
+// 'Starting within 2 weeks': not started (statusOf 'soon') and a start at most 14 days after the data date. scripts/slices.py SOON_DAYS is the same.
 const SOON_DAYS = 14;
 // A notice that the capture marks as not started (Valid E) stays 'soon' after its reported start passes: no later capture says that it began.
 function statusOf(e, now = todayUTC()) {
@@ -524,7 +524,7 @@ function impactCount(counts, level) {
 }
 function impactOf(e) {
   const named = impactName(e.impact);
-  // `unknown`: the register does not establish the group. Empty fields alone do not imply this.
+  // `unknown`: the register does not establish the group, or the only other packages found have register records that disagree. Empty fields alone do not imply this.
   if (IMPACT_LEVELS.includes(named) || named === 'unknown') return named;
   return isVet(e) ? 'vet' : !e.substitution_group ? 'nogroup' : e.other_packages_count > 0 ? 'substitute' : 'no_alternative';
 }

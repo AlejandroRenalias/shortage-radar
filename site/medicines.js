@@ -50,10 +50,11 @@ function packageMarkup(pkg) {
     + `<section class="md-src md-src-fimea" aria-label="${esc(t.mdFimea)}"><h4>${esc(t.mdFimea)}</h4>${factsMarkup(first, first.NordicArticleNumber || pkg.vnr, true)}</section>`
     + `<section class="md-src md-src-ours" aria-label="${esc(t.mdOurs)}"><h4>${esc(t.mdOurs)}</h4>${readingMarkup(first, true)}${more}</section></article>`;
 }
+// An address of the wrong form is no medicine page. With a well-formed one the file did not answer: an old address, or a file that did not load.
 function notFound(root) {
-  const t = copy[language];
-  document.title = `${t.mdNfTitle} | ${t.brand}`;
-  root.innerHTML = `<section class="not-found"><a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(t.medBack)}</span></a><h1>${esc(t.mdNfTitle)}</h1><p class="lead">${esc(t.mdNfText)}</p>`
+  const t = copy[language], formed = validId(medicineId), title = formed ? t.mdNoFileTitle : t.mdNfTitle, text = formed ? t.mdNoFileText : t.mdNfText;
+  document.title = `${title} | ${t.brand}`;
+  root.innerHTML = `<section class="not-found"><a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(t.medBack)}</span></a><h1>${esc(title)}</h1><p class="lead">${esc(text)}</p>`
     + `<form class="bigsearch" action="shortages.html" method="get" role="search"><label for="q">${esc(t.homeSearchLabel)}</label><div class="searchrow">${uiIcon('search', 22)}<input id="q" name="q" type="search" autocomplete="off" maxlength="100" placeholder="${esc(t.placeholder)}"><button type="submit" class="btn">${esc(t.searchButton)}</button></div><p class="hint">${esc(t.hint)}</p></form>`
     + `<p><a href="shortages.html">${esc(t.nfSearch)}</a></p></section>`;
 }
@@ -88,7 +89,7 @@ const selectedPackage = (data, vnr) => (data?.packages || []).find(p => p.vnr ==
 function packageUrlWhenAbsent(data, vnr) {
   return validVnr(vnr) && !selectedPackage(data, vnr) ? `medicine.html?vnr=${vnr}` : '';
 }
-// A missing file is an unknown address, not a load error.
+// A missing file is not a load error, and it does not tell that the medicine is unknown either (notFound says both).
 const loadPage = id => fetch(`m/${id}.json`, {cache: 'no-cache'}).then(r => r.status === 404 ? null : r.ok ? r.json() : Promise.reject(Error(id)));
 if (typeof document !== 'undefined' && document.documentElement.dataset && document.documentElement.dataset.page === 'medicines') {
   medicineId = idFromSearch(location.search);

@@ -56,10 +56,10 @@ function validHistoryShard(d, v) {
 // The card must come from the same build as the page's own data file (same build time and data date) and describe the same notices, with the same last estimate.
 function agrees(c, page, h) {
   if (!isObject(page) || !Array.isArray(page.events) || typeof page.generated_at !== 'string' || page.generated_at === '' || h.built !== page.generated_at || h.snapshot_date !== page.snapshot_date) return false;
-  const mine = page.events.filter(e => e.NordicArticleNumber === vnr);
+  const mine = packageEvents(page).filter(e => packageMatches(e, vnr)).sort((a, b) => a.NordicArticleNumber.localeCompare(b.NordicArticleNumber));
   if (!mine.length || mine.length !== c.notices) return false;
   const first = mine.map(e => e.first_seen).sort()[0], last = mine.map(e => e.last_seen).sort().pop();
-  const [latest] = onePerVnr(mine.filter(e => e.last_seen === last));
+  const [latest] = onePerVnr(mine.filter(e => e.last_seen === last), packageNumber);
   return c.first_seen === first && c.episodes[c.episodes.length - 1].last_seen === last && (c.left === null) === mine.some(e => !e.removed_on) && c.end.estimate === (latest.EndingDate || null);
 }
 // A date without its year, for the first end of a range inside one year: "15.9." / "15 Sep".
@@ -88,7 +88,7 @@ const histSection = inner => `<section class="panel history" aria-labelledby="hi
 function noticeHistory(found) {
   const e = found.events[0];
   if (!e) return '';
-  const first = e.listed_at_first_capture ? e : packageEvents(shard).find(x => x.NordicArticleNumber === e.NordicArticleNumber && x.listed_at_first_capture);
+  const first = e.listed_at_first_capture ? e : packageEvents(shard).find(x => packageNumber(x) === packageNumber(e) && x.listed_at_first_capture);
   if (!(first || found.state === 'left' || (e.gaps && e.gaps.length))) return '';
   const spansOf = x => x.spans && x.spans.length ? x.spans : [{first_seen: x.first_seen, last_seen: x.last_seen}];
   // When the first capture belongs to an older notice, its first run of captures and its gaps are named with the shown notice's own.
@@ -130,7 +130,7 @@ function fillHistory() {
   if (!slot || !shard || !historySettled) return;
   const c = historyShard && validVnr(vnr) ? historyShard.packages[vnr] : null, found = lookup(vnr, shard);
   const notice = found.events[0];
-  slot.innerHTML = c && notice?.NordicArticleNumber === vnr && agrees(c, shard, historyShard) ? historyMarkup(c, historyShard, notice) : noticeHistory(found);
+  slot.innerHTML = c && notice && agrees(c, shard, historyShard) ? historyMarkup(c, historyShard, notice) : noticeHistory(found);
 }
 // The register's full view of the package, folded at the end of the page.
 function detailsMarkup(e) {
@@ -476,17 +476,15 @@ function altSections(rows, classes, price = null) {
     return list.length ? `<h3>${esc(title)}</h3>${note ? `<p class="alt-note">${esc(note)}</p>` : ''}${altTable(list, title, more, key === 'unknown' ? null : price)}` : '';
   }).join('');
 }
-// The alternatives the page counts: the package count of its group, less the available packages that are not confirmed (`unconfirmed`).
-// The summary, the folded text and the table use this one number, so they agree.
-const confirmedCount = (e, excluded) => (e.other_packages_count || 0) - excluded;
 // The one short line above the tables, from `alternative_pack_size` (scripts/pack_size.py): counts by pack-size class, else a sentence. It never says that a pharmacy has a package.
-// `excluded`: the available packages that are not confirmed (`unconfirmed`); they are not counted when no pack size is known.
-function altSummary(e, level, excluded = 0) {
+// `other_packages_count` has only packages whose register records agree (build.register), as the table does.
+function altSummary(e, level) {
   const t = copy[language], size = e.alternative_pack_size;
   // "Ask your veterinarian" is said once, under "What to do".
   if (level === 'vet') return t.impactText_vet;
   if (level === 'nogroup') return t.altSumNogroup;
-  if (level === 'unknown') return t.altSumNoRegister;
+  // With a group, `unknown` says that every other package found has register records that disagree: none is confirmed.
+  if (level === 'unknown') return e.substitution_group ? t.altSumOpen(0) : t.altSumNoRegister;
   // A possible match is not confirmed: this comes before "none", and the confirmed count is a lower bound.
   const open = sizeClass(e);
   if (open?.open) return t.altSumOpen(open.confirmed);
@@ -497,14 +495,14 @@ function altSummary(e, level, excluded = 0) {
   // Alternatives without a code are in neither count, so the same-size count is then "at least" (docs/internals.md).
   if (size === 'same_size' && same > 0) return counts(same, e.same_size_holders, other, same + other < total);
   if (size === 'other_size_only' && other > 0) return counts(0, 0, other, false);
-  return t.altSumUnknown(confirmedCount(e, excluded));
+  return t.altSumUnknown(total);
 }
 // Why the line says what it says: the check, the sources and their dates. Folded under "Read more".
-function altMethods(e, level, extra, otherSizes, explainSize, excluded = 0) {
+function altMethods(e, level, extra, otherSizes, explainSize) {
   const t = copy[language], code = e.substitution_group, kanta = extra.kanta;
   // With a possible match not confirmed, what was and was not confirmed replaces the text of the level, which counts or denies it.
-  const open = level !== 'vet' && sizeClass(e)?.open;
-  const texts = [explainSize ? t.sizeSameNote : '', open ? t.altOpenMethod : t['impactCard_' + level] && (level === 'substitute' ? t.impactCard_substitute(confirmedCount(e, excluded)) : t['impactCard_' + level]), t['impactText_' + level], otherSizes ? t.sizeOtherNote : '',
+  const open = level !== 'vet' && sizeClass(e)?.open || level === 'unknown' && Boolean(code);
+  const texts = [explainSize ? t.sizeSameNote : '', open ? t.altOpenMethod : t['impactCard_' + level] && (level === 'substitute' ? t.impactCard_substitute(e.other_packages_count || 0) : t['impactCard_' + level]), t['impactText_' + level], otherSizes ? t.sizeOtherNote : '',
     level === 'substitute' && kanta && kanta.used ? t.kelaNote(kanta.version, dateText(kanta.valid_from), dateText(kanta.valid_to)) : ''].filter(Boolean);
   return `<details class="read-more"><summary>${esc(t.readMore)}</summary><div>${texts.map(x => `<p>${esc(x)}</p>`).join('')}`
     + `<p>${code ? `${esc(t.groupCode(code))}. ` : ''}${esc(t.altNote)} <a href="about.html#impact">${esc(t.impactLink)}</a></p></div></details>`;
@@ -513,9 +511,8 @@ function altMethods(e, level, extra, otherSizes, explainSize, excluded = 0) {
 // `extra`: {classes: {vnr: 'same'|'other'}, registerDate, snapshotDate, kanta} from the package's data file.
 function impactMarkup(e, groups, extra = {}) {
   const t = copy[language], level = impactOf(e), code = e.substitution_group, group = (code && groups && groups[code]) || {available: [], short: []};
-  // A package whose register records disagree (`unconfirmed`) is not listed or counted as one without a shortage.
+  // A package whose register records disagree (`unconfirmed`) is not listed as one without a shortage.
   const classes = extra.classes || {}, all = level === 'vet' ? [] : altRows(e, group), rows = all.filter(row => row.short || classes[row.p.vnr] !== 'unconfirmed');
-  const excluded = all.filter(row => !row.short && classes[row.p.vnr] === 'unconfirmed').length;
   const checked = rows.filter(row => !row.short).length;
   const dated = extra.registerDate && extra.registerDate !== extra.snapshotDate ? t.altRegisterDate(dateText(extra.registerDate)) : '';
   const price = extra.price || null;
@@ -526,8 +523,8 @@ function impactMarkup(e, groups, extra = {}) {
   const meaning = checked ? `<p class="alt-checked">${esc((flagged ? t.altCheckedSome : t.altCheckedAll)(checked))}</p>` : '';
   const tables = sections ? sections + (dated ? `<p class="alt-stock">${esc(dated)}</p>` : '') : '';
   const groupLink = code && level !== 'vet' ? `<p class="group-link"><a href="group.html?g=${encodeURIComponent(code)}">${esc(t.mdAllGroup)}</a></p>` : '';
-  const summary = `<p class="impact impact-${level}">${esc(altSummary(e, level, excluded))}</p>`;
-  const methods = level === 'vet' ? '' : altMethods(e, level, extra, rows.some(({p}) => classes[p.vnr] === 'other'), sizesKnown({kanta: extra.kanta}) && (['none', 'one', 'many'].includes(sizeClass(e)?.key) || Boolean(sizeClass(e)?.atLeast || sizeClass(e)?.open)) && !rows.some(({p}) => classes[p.vnr] === 'same'), excluded);
+  const summary = `<p class="impact impact-${level}">${esc(altSummary(e, level))}</p>`;
+  const methods = level === 'vet' ? '' : altMethods(e, level, extra, rows.some(({p}) => classes[p.vnr] === 'other'), sizesKnown({kanta: extra.kanta}) && (['none', 'one', 'many'].includes(sizeClass(e)?.key) || Boolean(sizeClass(e)?.atLeast || sizeClass(e)?.open)) && !rows.some(({p}) => classes[p.vnr] === 'same'));
   return `${box}<section class="panel impact-panel" aria-labelledby="impact-title"><h2 id="impact-title">${esc(t.impactQuestion)}</h2>${summary}${meaning}${tables}${groupLink}${methods}</section>`;
 }
 // What to do, under the timeline: ask the pharmacy first, then the main action. The longer advice, the company contact and the link are folded.

@@ -33,7 +33,7 @@ from pilot_list import FOLDER, INDEX_FILE, PILOT, check_list, path
 from site_url import SITE_URL, page_url
 from sitemap import sitemap_xml
 from source_age import HELSINKI, iso_day, stale_reasons
-from triage import one_per_vnr, shown_exit
+from triage import not_started, one_per_vnr, shown_exit
 
 SHARED = {
     'brand': 'Saatavuustutka',
@@ -258,8 +258,7 @@ def notice_html(e, day):
     company = (e.get('Company') or '').strip()
     if e.get('Valid') not in ('K', 'E') or not company:
         raise Withhold('notice status or company')
-    # The same rule as statusOf in site/lib.js, read on the capture date.
-    soon = e['Valid'] == 'E' or start > day
+    soon = not_started(e, day)
     notes = []
     # The short label for each notice; the sentence about what it means is written once, at the top of the page (listed_body).
     if soon and start < day:
@@ -305,7 +304,7 @@ def listed_body(entry, mine, day, unknown=False):
         return (first.get('Valid') != 'K', number(first.get('strength')), (first.get('pack_label') or {}).get('fi', ''), vnr)
     n = len(by_vnr)
     # With an unidentified notice on the list this page claims less: no count, and nothing about all of the medicine's notices being upcoming.
-    upcoming = not unknown and all(e.get('Valid') == 'E' or e.get('UnavailableFrom', '') > day for e in mine)
+    upcoming = not unknown and all(not_started(e, day) for e in mine)
     lead = (f'Fimean {escape(fi_date(day))} päivätyllä saatavuushäiriölistalla on ilmoitus lääkkeen {name_html(entry["name"])} '
             f'{"tulevasta " if upcoming else ""}saatavuushäiriöstä' + ('.' if unknown else f': {n} {"pakkaus" if n == 1 else "pakkausta"}.'))
     shown = ('Joitakin listan pakkauksia ei voitu tunnistaa, joten tältä sivulta voi puuttua pakkauksia.' if unknown
