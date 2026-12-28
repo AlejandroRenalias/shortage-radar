@@ -77,10 +77,14 @@ def test_an_absence_across_a_long_gap_is_still_a_repeat_but_never_a_repeat_made_
     assert c['times'] == 1 and len(c['gaps']) == 1
 
 
+def changed(notice, later, earlier):
+    return {'notice': notice, 'changes': later + earlier, 'later': later, 'earlier': earlier}
+
+
 def test_estimate_moved_later_earlier_and_twice_between_captures(tmp_path):
     c, es, history = cards_of(tmp_path, [('2026-01-01', [row(ending='2026-02-01')]), ('2026-01-05', [row(ending='2026-03-01')]), ('2026-01-09', [row(ending='2026-02-20')]),
                                          ('2026-01-13', [row(ending='2026-02-20')])])
-    assert c['end'] == {'changes': 2, 'later': 1, 'earlier': 1, 'max_later': 28, 'over_gap': [], 'estimate': '2026-02-20', 'current': True}
+    assert c['end'] == {'changes': 2, 'later': 1, 'earlier': 1, 'max_later': 28, 'by_notice': [changed('latest', 1, 1)], 'over_gap': [], 'estimate': '2026-02-20', 'current': True}
     # Two steps made between two captures are one change (the same limit as the build's own count).
     c, es, history = cards_of(tmp_path, [('2026-01-01', [row(ending='2026-02-01')]), ('2026-01-05', [row(ending='2026-02-08')])])
     assert c['end']['changes'] == 1 and c['end']['max_later'] == 7
@@ -97,6 +101,29 @@ def test_an_estimate_change_across_a_gap_is_not_counted_and_the_limit_is_the_bui
     assert H.empty_shards(META, [d for d, _ in parsed(tmp_path, captures)])['00']['max_gap_days'] == 7
     c, _, _ = cards_of(tmp_path, [('2026-01-01', [row(ending='2026-02-01')]), ('2026-02-10', [row(ending='2026-03-01')])])
     assert c['end']['changes'] == 0 and c['end']['estimate'] == '2026-03-01'
+
+
+def test_the_changes_are_told_by_notice_the_latest_first(tmp_path):
+    old, second, new = ({'start': day, 'notified': day} for day in ('2025-12-01', '2026-01-09', '2026-01-17'))
+    captures = [('2026-01-01', [row(ending='2026-02-01', **old)]), ('2026-01-05', [row(ending='2026-03-01', **old)]), ('2026-01-09', [row(ending='2026-04-01', **second)]),
+                ('2026-01-13', [row(ending='2026-03-20', **second)]), ('2026-01-17', [row(ending='2026-06-01', **new)])]
+    # The estimate of the latest notice never moved: the two changes are those of two earlier ones, the newer one first.
+    end = cards_of(tmp_path, captures)[0]['end']
+    assert end['estimate'] == '2026-06-01' and end['by_notice'] == [changed('earlier', 0, 1), changed('earlier', 1, 0)] and (end['changes'], end['later'], end['earlier']) == (2, 1, 1)
+    # When it moves too, it comes first.
+    later = [*captures, ('2026-01-21', [row(ending='2026-07-01', **new)]), ('2026-01-25', [row(ending='2026-08-01', **new)])]
+    assert cards_of(tmp_path, later)[0]['end']['by_notice'] == [changed('latest', 2, 0), changed('earlier', 0, 1), changed('earlier', 1, 0)]
+    # A notice that is listed at the same time as the latest one is no earlier one. The order of the notices in the files does not matter.
+    es, history = events(parsed(tmp_path, [('2026-01-01', [row(ending='2026-02-01', **old), row(ending='2026-06-01', **second)]), ('2026-01-05', [row(ending='2026-03-01', **old), row(ending='2026-06-01', **second)])]))
+    assert H.changes_by_notice(es, history, end_date_changes) == H.changes_by_notice(es[::-1], history, end_date_changes) == [changed('other', 1, 0)]
+    # Both are listed at the same time and both changed: the one whose estimate the card shows comes first, also when the other one began later.
+    first, late = dict(start='2026-01-01', notified='2026-01-01'), dict(start='2025-12-20', notified='2025-12-20')
+    both = [('2026-01-01', [row(ending='2026-05-01', **first)]), ('2026-01-05', [row(ending='2026-06-01', **first), row(ending='2026-02-01', **late)]), ('2026-01-09', [row(ending='2026-06-01', **first), row(ending='2026-03-01', **late)])]
+    es, history = events(parsed(tmp_path, both))
+    assert H.representative(es)['first_seen'] == '2026-01-01'
+    assert [n['notice'] for n in H.changes_by_notice(es, history, end_date_changes)] == ['latest', 'other']
+    # No change, no entry.
+    assert cards_of(tmp_path, captures[:1])[0]['end']['by_notice'] == []
 
 
 def move(old_day, new_day, old, new, notice='latest'):
@@ -179,7 +206,7 @@ def test_a_package_listed_under_an_older_number_has_one_history(tmp_path):
     assert withheld == {} and set(found) == set(packages) == {'111111', '444444'}
     c = found['111111']
     assert (c['notices'], c['times'], c['first_seen'], c['first_capture'], c['left']) == (2, 2, '2026-01-01', 'archive', None)
-    assert c['end'] == {'changes': 1, 'later': 1, 'earlier': 0, 'max_later': 28, 'over_gap': [], 'estimate': '2026-05-01', 'current': True}
+    assert c['end'] == {'changes': 1, 'later': 1, 'earlier': 0, 'max_later': 28, 'by_notice': [changed('earlier', 1, 0)], 'over_gap': [], 'estimate': '2026-05-01', 'current': True}
     # Without the checked number they are two packages.
     assert set(H.cards(es, history, end_date_changes)[0]) == {'111111', '222222', '444444'}
 
@@ -381,19 +408,22 @@ def reference(snaps, limit=14):
         flags = [v in r for r in at]
         episodes = sum(f and (i == 0 or not flags[i - 1]) for i, f in enumerate(flags))
         listed = [i for i, f in enumerate(flags) if f]
-        out[v] = {'times': episodes, 'first': ds[listed[0]], 'last': ds[listed[-1]], 'deltas': [], 'over': []}
+        out[v] = {'times': episodes, 'first': ds[listed[0]], 'last': ds[listed[-1]], 'deltas': [], 'over': [], 'latest': []}
+    days_between = lambda i: (date.fromisoformat(ds[i]) - date.fromisoformat(ds[i - 1])).days
+    notice = lambda j, v: (at[j][v]['DateOfTheNotification'], at[j][v]['Company']) if v in at[j] else None
+    # The notice of the last listing: every capture up to it has the same notice, and no long gap with another start date lies between.
+    is_last = lambda i, v: all(notice(j, v) == notice(i, v) and (j == i or days_between(j) <= limit or at[j - 1][v]['UnavailableFrom'] == at[j][v]['UnavailableFrom']) for j in range(i, ds.index(out[v]['last']) + 1))
     for i in range(1, len(ds)):
-        step = (date.fromisoformat(ds[i]) - date.fromisoformat(ds[i - 1])).days
+        step = days_between(i)
         for v, r in at[i].items():
             p = at[i - 1].get(v)
             if not p or (p['DateOfTheNotification'], p['Company']) != (r['DateOfTheNotification'], r['Company']) or p['EndingDate'] == r['EndingDate']:
                 continue
             if step > limit and p['UnavailableFrom'] == r['UnavailableFrom']:
-                # The notice of the last listing when every capture up to it has the same notice.
-                same = all(v in at[j] and (at[j][v]['DateOfTheNotification'], at[j][v]['Company']) == (r['DateOfTheNotification'], r['Company']) for j in range(i, ds.index(out[v]['last']) + 1))
-                out[v]['over'].append((ds[i - 1], ds[i], p['EndingDate'], r['EndingDate'], 'latest' if same else 'earlier'))
+                out[v]['over'].append((ds[i - 1], ds[i], p['EndingDate'], r['EndingDate'], 'latest' if is_last(i, v) else 'earlier'))
             if step <= limit:
                 out[v]['deltas'].append((date.fromisoformat(r['EndingDate']) - date.fromisoformat(p['EndingDate'])).days)
+                out[v]['latest'] += out[v]['deltas'][-1:] if is_last(i, v) else []
     return out
 
 
@@ -407,6 +437,9 @@ def compare(snaps):
         assert (c['times'], c['first_seen'], c['episodes'][-1]['last_seen']) == (r['times'], r['first'], r['last']), v
         assert (c['end']['changes'], c['end']['later'], c['end']['earlier'], c['end']['max_later']) == (len(d), sum(x > 0 for x in d), sum(x < 0 for x in d), max([x for x in d if x > 0], default=0)), v
         assert [(m['from'], m['to'], m['old'], m['new'], m['notice']) for m in c['end']['over_gap']] == r['over'], v
+        own = [changed('latest', sum(x > 0 for x in r['latest']), sum(x < 0 for x in r['latest']))] if r['latest'] else []
+        assert c['end']['by_notice'][:len(own)] == own and all(n['notice'] == 'earlier' for n in c['end']['by_notice'][len(own):]), v
+        assert [sum(n[k] for n in c['end']['by_notice']) for k in ('changes', 'later', 'earlier')] == [c['end'][k] for k in ('changes', 'later', 'earlier')], v
     assert sum(notices for notices in (H.notices_changed(by_vnr[v], history, end_date_changes) for v in found)) == end_date_changes(es, history)['changed']
     return found, ref
 
@@ -490,6 +523,8 @@ def test_the_untouched_card_has_no_difference(tmp_path):
     ('999 changes', lambda c: c['end'].update(changes=999, later=999), 'end_changes'),
     ('largest move beyond the estimates seen', lambda c: c['end'].update(max_later=400), 'end_changes'),
     ('negative move', lambda c: c['end'].update(max_later=-1), 'end_changes'),
+    ('the change of another notice', lambda c: c['end']['by_notice'][0].update(notice='other'), 'end_changes'),
+    ('a notice left out', lambda c: c['end']['by_notice'].clear(), 'end_changes'),
     ('last listing of an episode shifted by a day', lambda c: c['episodes'][-1].update(last_seen='2026-01-14'), 'dates'),
     ('captures of an episode', lambda c: c['episodes'][0].update(captures=99), 'episodes'),
     ('times reported', lambda c: c.update(times=5), 'episodes'),

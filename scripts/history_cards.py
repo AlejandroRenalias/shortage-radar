@@ -86,14 +86,30 @@ def end_estimate_changes(events, history, end_date_changes):
     return [(b['date'], a['date']) for e in events for b, a in counted_changes(e, history, end_date_changes)]
 
 
+def notice_of(e, latest):
+    """Whose notice an event of the package is: the `latest` one, whose estimate the card shows, an `earlier` one that was gone before the latest one came, or an `other` one."""
+    return 'latest' if e is latest else 'earlier' if e['last_seen'] < latest['first_seen'] else 'other'
+
+
+def changes_by_notice(events, history, end_date_changes):
+    """[{'notice', 'changes', 'later', 'earlier'}] for each notice whose end date changed, the latest one first and then from the newest to the oldest: the counted changes of the package are
+    not all of the notice whose estimate the card shows."""
+    latest, out = representative(events), []
+    for e in events:
+        if moves := [days_between(b['date'], a['date']) for b, a in counted_changes(e, history, end_date_changes)]:
+            out.append(((e is latest, e['last_seen'], e['first_seen'], len(moves), sum(m > 0 for m in moves)),
+                        {'notice': notice_of(e, latest), 'changes': len(moves), 'later': sum(m > 0 for m in moves), 'earlier': sum(m < 0 for m in moves)}))
+    return [entry for _, entry in sorted(out, key=lambda x: x[0], reverse=True)]
+
+
 def moves_over_gaps(events, days, history, end_date_changes):
     """[{'from', 'to', 'old', 'new', 'notice'}] for each end date change that the build does not count, because the capture before it is too long ago: the last capture with the old date, the
-    first one with the new date, and whose notice it is: the `latest` one, whose estimate the card shows, an `earlier` one that was gone before the latest one came, or an `other` one."""
+    first one with the new date, and whose notice it is (`notice_of`)."""
     latest, previous = representative(events), dict(zip(days[1:], days))
     out = []
     for e in events:
         counted = counted_changes(e, history, end_date_changes)
-        notice = 'latest' if e is latest else 'earlier' if e['last_seen'] < latest['first_seen'] else 'other'
+        notice = notice_of(e, latest)
         out += [{'from': previous[after['seen']], 'to': after['seen'], 'old': before['date'], 'new': after['date'], 'notice': notice}
                 for before, after in zip(e['end_changes'], e['end_changes'][1:]) if (before, after) not in counted]
     return sorted(out, key=lambda m: (m['to'], m['notice'], m['old'], m['new']))
@@ -123,7 +139,7 @@ def card(events, days, history, end_date_changes, series_start):
             'episodes': [{'first_seen': ep['first_seen'], 'last_seen': ep['last_seen'], 'captures': ep['captures']} for ep in episodes],
             'times': len(episodes), 'gaps': gaps, 'left': left,
             'end': {'changes': len(changes), 'later': len(later), 'earlier': sum(days_between(a, b) < 0 for a, b in changes), 'max_later': max(later, default=0),
-                    'over_gap': moves_over_gaps(events, days, history, end_date_changes), 'estimate': latest.get('EndingDate') or None, 'current': latest.get('removed_on') is None}}
+                    'by_notice': changes_by_notice(events, history, end_date_changes), 'over_gap': moves_over_gaps(events, days, history, end_date_changes), 'estimate': latest.get('EndingDate') or None, 'current': latest.get('removed_on') is None}}
 
 
 def notices_changed(events, history, end_date_changes):
@@ -155,6 +171,7 @@ def differences(vnr, c, mine, days, history, end_date_changes):
     dates = [x['date'] for e in mine for x in e['end_changes']]
     if (end['changes'], end['later'], end['earlier'], end['max_later']) != (len(moves), sum(m > 0 for m in moves), sum(m < 0 for m in moves), max([m for m in moves if m > 0], default=0)) \
             or end['later'] + end['earlier'] != end['changes'] or not 0 <= end['max_later'] <= days_between(min(dates), max(dates)) \
+            or end['by_notice'] != changes_by_notice(mine, history, end_date_changes) or any(end[k] != sum(n[k] for n in end['by_notice']) for k in ('changes', 'later', 'earlier')) \
             or notices_changed(mine, history, end_date_changes) != sum(bool(counted_changes(e, history, end_date_changes)) for e in now):
         why.append('end_changes')
     if end['over_gap'] != moves_over_gaps(mine, days, history, end_date_changes) or len(counted) + len(end['over_gap']) != sum(len(e['end_changes']) - 1 for e in mine) \
