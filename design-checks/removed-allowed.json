@@ -1216,5 +1216,11 @@
     "kind": "warning",
     "text": "The value of the ledger rows of the day for the group: other packages in the substitution group that the register lists as on the market and not short, and that are not on the shortage list. It does not tell pharmacy stock.Only in group rows.",
     "reason": "The sentence stays and now also says that a package whose register records disagree is not counted, and when the value is therefore empty or null."
+  },
+  {
+    "page": "medicine.html?vnr=040402*",
+    "kind": "warning",
+    "text": "Muutosta ei havaittu",
+    "reason": "This package had several notices, which can have end dates of their own. The line now names the notice: \"Samassa ilmoituksessa ei havaittu muutosta\" (no change seen in the same notice). The English line only got more words, and a package with one notice keeps the old line."
   }
 ]

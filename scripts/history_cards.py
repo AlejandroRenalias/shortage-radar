@@ -6,6 +6,7 @@ its notices, and the card stands under each of its numbers (triage.package_numbe
 Everything comes from the data the build already holds: the events (`first_seen`, `last_seen`, `removed_on`, `end_changes`) and the list of captures (`history`).
 - Gaps between captures: `gaps.py` (`add_capture`, `gaps_of`, `is_gap`, `days_between`), the one place where MAX_GAP_DAYS is set.
 - End date changes: `build.end_date_changes`, called once for each change (the caller passes it in). A change counts when that function counts it, so there is no second rule.
+  A change that it does not count lies over a gap (`moves_over_gaps`): the card gives both dates with their captures instead of a number, and never says that no change was seen.
 - An event is listed in every capture from its `first_seen` to its `last_seen` (an event that is missing from a capture ends and a new one starts), so the captures that list a package
   are the captures covered by any of its events.
 
@@ -15,7 +16,7 @@ The card states no length of a listing and no day on which a package left: only 
 
 Before the shards are written every card is checked against what the page reads, the published `p/NN.json` events and the capture list of `history.json`: the episodes, gaps and last listing
 are counted again from those events, the end date changes are counted again with the build's own function (number, later, earlier, largest later move, and that the move fits between the
-earliest and latest estimate seen), and the coverage is compared with the capture list. A package whose card differs gets {"withheld": reason}; if a total differs no card is published.
+earliest and latest estimate seen), the counted changes and those over a gap must together be all the changes of the notices, and the coverage is compared with the capture list. A package whose card differs gets {"withheld": reason}; if a total differs no card is published.
 The page then shows no card. The build never fails because of this module.
 """
 import json
@@ -85,6 +86,19 @@ def end_estimate_changes(events, history, end_date_changes):
     return [(b['date'], a['date']) for e in events for b, a in counted_changes(e, history, end_date_changes)]
 
 
+def moves_over_gaps(events, days, history, end_date_changes):
+    """[{'from', 'to', 'old', 'new', 'notice'}] for each end date change that the build does not count, because the capture before it is too long ago: the last capture with the old date, the
+    first one with the new date, and whose notice it is: the `latest` one, whose estimate the card shows, an `earlier` one that was gone before the latest one came, or an `other` one."""
+    latest, previous = representative(events), dict(zip(days[1:], days))
+    out = []
+    for e in events:
+        counted = counted_changes(e, history, end_date_changes)
+        notice = 'latest' if e is latest else 'earlier' if e['last_seen'] < latest['first_seen'] else 'other'
+        out += [{'from': previous[after['seen']], 'to': after['seen'], 'old': before['date'], 'new': after['date'], 'notice': notice}
+                for before, after in zip(e['end_changes'], e['end_changes'][1:]) if (before, after) not in counted]
+    return sorted(out, key=lambda m: (m['to'], m['notice'], m['old'], m['new']))
+
+
 def numbers_of(events):
     """Every number under which a page can ask for the package of `events`, as packageMatches in site/lib.js: the numbers of its notices, its current number and the older ones."""
     return {n for e in events for n in (e['NordicArticleNumber'], package_number(e), *e.get('package_aliases', []))}
@@ -109,7 +123,7 @@ def card(events, days, history, end_date_changes, series_start):
             'episodes': [{'first_seen': ep['first_seen'], 'last_seen': ep['last_seen'], 'captures': ep['captures']} for ep in episodes],
             'times': len(episodes), 'gaps': gaps, 'left': left,
             'end': {'changes': len(changes), 'later': len(later), 'earlier': sum(days_between(a, b) < 0 for a, b in changes), 'max_later': max(later, default=0),
-                    'estimate': latest.get('EndingDate') or None, 'current': latest.get('removed_on') is None}}
+                    'over_gap': moves_over_gaps(events, days, history, end_date_changes), 'estimate': latest.get('EndingDate') or None, 'current': latest.get('removed_on') is None}}
 
 
 def notices_changed(events, history, end_date_changes):
@@ -143,6 +157,9 @@ def differences(vnr, c, mine, days, history, end_date_changes):
             or end['later'] + end['earlier'] != end['changes'] or not 0 <= end['max_later'] <= days_between(min(dates), max(dates)) \
             or notices_changed(mine, history, end_date_changes) != sum(bool(counted_changes(e, history, end_date_changes)) for e in now):
         why.append('end_changes')
+    if end['over_gap'] != moves_over_gaps(mine, days, history, end_date_changes) or len(counted) + len(end['over_gap']) != sum(len(e['end_changes']) - 1 for e in mine) \
+            or any((m['from'], m['to']) not in [(g['from'], g['to']) for g in c['gaps']] for m in end['over_gap']):
+        why.append('over_gap')
     return why
 
 
