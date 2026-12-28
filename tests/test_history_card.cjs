@@ -46,7 +46,7 @@ const violates = (text, list) => list.some(r => r.test(text));
 function histTexts(ctx, lang) {
   const t = run(ctx, `copy.${lang}`), out = [];
   run(ctx, `language='${lang}'`);
-  const args = {histTimes: [[1], [2], [14]], histEndNow: [['12 Jan 2027']], histEndLast: [['12 Jan 2027']], histEndNone: [['14']],
+  const args = {histTimes: [[1], [2], [14]], histEndNow: [['12 Jan 2027']], histEndLast: [['12 Jan 2027']], histEndNone: [['14'], ['14', true]],
     histEndChanged: [[1, 1, 0, 1, '14'], [3, 2, 1, 31, '14'], [2, 0, 2, 0, '14']], histLeftLatest: [['3 Oct 2026']], histEndShort: [[3, 2, 1], [1, 1, 0], [1, 1, 0, '15 Sep 2026']], histEndOverGap: ['latest', 'earlier', 'other'].map(n => ['31 Aug 2025', '18 Nov 2024', '31 Aug 2027', '15 Sep 2026', n]), histCoverShort: [[1, '15 Sep', '15 Sep 2026'], [32, '15 Sep', '30 Nov 2026']],
     histCover: [[1, '15 Sep 2026', '15 Sep 2026'], [32, '15 Sep 2026', '30 Nov 2026']], histSeen: [['18 Nov 2024 and 15 Sep–4 Dec 2026']], histNoData: [['18 Nov 2024', '15 Sep 2026']], histEarlier1: [['18 Nov 2024']], histEarlierN: [[3, '18 Nov 2024', '2 Dec 2024']]};
   for (const key of Object.keys(t).filter(k => /^hist[A-Z]/.test(k))) {
@@ -307,10 +307,14 @@ test('an end date that moved over a gap is told with both dates, never as "No ch
     ready(ctx);
     run(ctx, `language='${lang}'`);
     await run(ctx, "loadHistory('437717')");
+    if (c.end.over_gap.length) {
+      assert.doesNotMatch(get('history-slot').innerHTML, /No change seen|ei havaittu/, 'the explanations do not say it either');
+      assert.match(disclosure(get('history-slot').innerHTML), /Only changes between captures at most 14 days apart are counted\. Between those|Vain enintään 14 päivän välein otettujen tilannekuvien väliset muutokset lasketaan\. Näiden/);
+    }
     return visible(get('history-slot').innerHTML).match(/<dl class="hist-facts hist-est">.*?<\/dl>/)[0].replace(/<dt.*?<\/dt>/, '').replace(/<\/dd>/g, '\n').replace(/<[^>]*>/g, '').trim().split('\n');
   };
   const none = {changes: 0, later: 0, earlier: 0, max_later: 0};
-  const en = 'It was 30 Dec 2024 on 18 Nov 2024 and 12 Jan 2027 on 15 Sep 2026. We have no data in between, so we do not know when or how often it moved.';
+  const en = 'The estimate was 30 Dec 2024 on 18 Nov 2024 and 12 Jan 2027 on 15 Sep 2026. We have no data in between, so we do not know when or how often it moved.';
   assert.deepEqual(await card({...none, over_gap: [MOVE]}), ['Estimate now: 12 Jan 2027', en]);
   assert.deepEqual(await card({...none, over_gap: [MOVE]}, 'fi'), ['Arvio nyt: 12.1.2027', 'Arvio oli 30.12.2024 tilannekuvassa 18.11.2024 ja 12.1.2027 tilannekuvassa 15.9.2026. Väliltä ei ole tietoa, joten emme tiedä, milloin tai kuinka monta kertaa se siirtyi.']);
   // With counted changes as well: they came after the gap when a single capture lies before it. With more captures there, that is not certain and not said.
@@ -319,8 +323,8 @@ test('an end date that moved over a gap is told with both dates, never as "No ch
   assert.equal((await card({over_gap: [MOVE]}, 'en', {earlier: {captures: 2, first: '2024-11-18', last: '2024-11-25'}}))[1], 'Changed 3 times (2 later, 1 earlier)');
   // A move of a notice that is not the one of the estimate above it says so.
   const other = notice => card({...none, over_gap: [{...MOVE, new: '2026-12-31', notice}]}).then(lines => lines[1]);
-  assert.match(await other('earlier'), /^In an earlier notice, it was 30 Dec 2024 on 18 Nov 2024 and 31 Dec 2026 on 15 Sep 2026\./);
-  assert.match(await other('other'), /^In another notice, it was 30 Dec 2024/);
+  assert.match(await other('earlier'), /^In an earlier notice, the estimate was 30 Dec 2024 on 18 Nov 2024 and 31 Dec 2026 on 15 Sep 2026\./);
+  assert.match(await other('other'), /^In another notice, the estimate was 30 Dec 2024/);
   // Without a move over a gap nothing changes: separate notices with end dates of their own still say that no change was seen.
   assert.deepEqual(await card(none), ['Estimate now: 12 Jan 2027', 'No change seen']);
   assert.deepEqual(await card({}), ['Estimate now: 12 Jan 2027', 'Changed 3 times (2 later, 1 earlier)']);

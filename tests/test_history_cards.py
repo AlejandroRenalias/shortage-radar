@@ -379,7 +379,9 @@ def reference(snaps, limit=14):
             if not p or (p['DateOfTheNotification'], p['Company']) != (r['DateOfTheNotification'], r['Company']) or p['EndingDate'] == r['EndingDate']:
                 continue
             if step > limit and p['UnavailableFrom'] == r['UnavailableFrom']:
-                out[v]['over'].append((ds[i - 1], ds[i], p['EndingDate'], r['EndingDate']))
+                # The notice of the last listing when every capture up to it has the same notice.
+                same = all(v in at[j] and (at[j][v]['DateOfTheNotification'], at[j][v]['Company']) == (r['DateOfTheNotification'], r['Company']) for j in range(i, ds.index(out[v]['last']) + 1))
+                out[v]['over'].append((ds[i - 1], ds[i], p['EndingDate'], r['EndingDate'], 'latest' if same else 'earlier'))
             if step <= limit:
                 out[v]['deltas'].append((date.fromisoformat(r['EndingDate']) - date.fromisoformat(p['EndingDate'])).days)
     return out
@@ -394,7 +396,7 @@ def compare(snaps):
         r, d = ref[v], ref[v]['deltas']
         assert (c['times'], c['first_seen'], c['episodes'][-1]['last_seen']) == (r['times'], r['first'], r['last']), v
         assert (c['end']['changes'], c['end']['later'], c['end']['earlier'], c['end']['max_later']) == (len(d), sum(x > 0 for x in d), sum(x < 0 for x in d), max([x for x in d if x > 0], default=0)), v
-        assert [(m['from'], m['to'], m['old'], m['new']) for m in c['end']['over_gap']] == r['over'], v
+        assert [(m['from'], m['to'], m['old'], m['new'], m['notice']) for m in c['end']['over_gap']] == r['over'], v
     assert sum(notices for notices in (H.notices_changed(by_vnr[v], history, end_date_changes) for v in found)) == end_date_changes(es, history)['changed']
     return found, ref
 
@@ -423,7 +425,7 @@ def test_the_archive_up_to_25_nov_2026_gives_the_phase_0_numbers():
 
 @pytest.mark.skipif(not (ROOT / 'site/p/00.json').exists() or not (ROOT / 'site/h/00.json').exists(), reason='needs a build (python scripts/build.py); the pages-build job runs it')
 def test_the_published_cards_equal_p_json_and_history_json_for_every_package():
-    cards, mine = {}, {}
+    cards, mine, notices = {}, {}, {}
     for n in range(100):
         shard = json.loads((ROOT / f'site/h/{n:02d}.json').read_text(encoding='utf-8'))
         assert shard['v'] == 1 and all(v[-2:] == f'{n:02d}' for v in shard['packages'])
@@ -431,10 +433,16 @@ def test_the_published_cards_equal_p_json_and_history_json_for_every_package():
         for e in json.loads((ROOT / f'site/p/{n:02d}.json').read_text(encoding='utf-8'))['events']:
             for v in {e['NordicArticleNumber'], e.get('package_vnr', e['NordicArticleNumber']), *e.get('package_aliases', [])}:
                 mine.setdefault(v, []).append((e['first_seen'], e['last_seen']))
+                notices.setdefault(v, []).append(e)
     assert set(cards) == set(mine) and len(cards) > 1500
     assert not [v for v, c in cards.items() if 'withheld' in c]
     for v, c in cards.items():
         assert (c['notices'], c['first_seen'], c['episodes'][-1]['last_seen']) == (len(mine[v]), min(f for f, _ in mine[v]), max(last for _, last in mine[v])), v
+        # Whose end date moved over a gap: the only notice of the last capture is the latest one, and a notice that ended before the others of that capture began is an earlier one.
+        last = [e for e in notices[v] if e['last_seen'] == c['episodes'][-1]['last_seen']]
+        for m in c['end']['over_gap']:
+            owner, = (e for e in notices[v] for a, b in zip(e['end_changes'], e['end_changes'][1:]) if (a['date'], b['seen'], b['date']) == (m['old'], m['to'], m['new']))
+            assert m['notice'] == ('latest' if last == [owner] else 'earlier' if all(e['first_seen'] > owner['last_seen'] for e in last) else m['notice']), v
     history = json.loads((ROOT / 'site/history.json').read_text(encoding='utf-8'))
     current = json.loads((ROOT / 'site/current.json').read_text(encoding='utf-8'))['events']
     assert history['end_changes']['max_gap_days'] == json.loads((ROOT / 'site/h/00.json').read_text(encoding='utf-8'))['max_gap_days']
