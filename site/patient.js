@@ -172,7 +172,9 @@ function answerFor(text, now, past, names, pastFailed = false, near = true) {
   const before = b.map(e => ({state: 'notlisted', e, old: oldNames.has(fold(e.name))})), dated = new Set(before.filter(item => item.old && leftMarket(item.e)).map(({e}) => fold(e.name)));
   // `other`: a listed package of the name, with another strength than the typed one.
   const siblings = oldNames.size ? onePerVnr(now, packageNumber).filter(e => oldNames.has(fold(e.name)) && !a.includes(e)).sort(order) : [];
-  const items = [...registered.filter(item => item.state === 'oldstrength' && !dated.has(fold(item.e.base))), ...a.map(e => ({state: 'shortage', e})), ...siblings.map(e => ({state: 'shortage', e, other: true})), ...before, ...registered.filter(item => item.state === 'registered')];
+  // It leads the answer for the name just as typed. For a name that only begins so, it stands last, after everything that has the typed strength.
+  const old = registered.filter(item => item.state === 'oldstrength' && !dated.has(fold(item.e.base))), leads = ({e}) => !a.length || parsed.parts.some(part => part.words.join(' ') === fold(e.base));
+  const items = [...old.filter(leads), ...a.map(e => ({state: 'shortage', e})), ...siblings.map(e => ({state: 'shortage', e, other: true})), ...before, ...registered.filter(item => item.state === 'registered'), ...old.filter(item => !leads(item)).map(item => ({...item, after: true}))];
   // A package number is looked up in the list and the earlier lists. The name index has no numbers: on a miss the page asks the file of the package (numberRow).
   if (!items.length && vnr) return [{state: pastFailed ? 'vnrunchecked' : 'vnrnotfound'}];
   if (!items.length && near) {
@@ -266,10 +268,10 @@ function groupMarkup(g, doc) {
 // others stand before these.
 function resultsMarkup(items, source = true, from = 0) {
   if (!items.length) return '';
-  const t = copy[language], old = items.filter(item => item.state === 'oldstrength'), cards = items.filter(item => item.state !== 'oldstrength' && !NOT_LISTED.includes(item.state)), others = items.filter(item => NOT_LISTED.includes(item.state));
+  const t = copy[language], old = items.filter(item => item.state === 'oldstrength' && !item.after), after = items.filter(item => item.after), cards = items.filter(item => item.state !== 'oldstrength' && !NOT_LISTED.includes(item.state)), others = items.filter(item => NOT_LISTED.includes(item.state));
   const listed = cards.filter(item => item.state === 'shortage');
   const ask = listed.length ? `<p class="pt-note pt-ask">${esc([listed.some(item => startPassed(item.e)) ? t.startPassed : '', t.ptShortageNext].filter(Boolean).join(' '))}</p>` : '';
-  return (old.length ? oldStrengthMarkup(old, from) : '') + ask + cards.map((item, i) => cardMarkup(item, from + old.length + i)).join('') + (others.length ? notListedMarkup(others, from + old.length + cards.length) : '') + (source ? sourceLine() : '');
+  return (old.length ? oldStrengthMarkup(old, from) : '') + ask + cards.map((item, i) => cardMarkup(item, from + old.length + i)).join('') + (others.length ? notListedMarkup(others, from + old.length + cards.length) : '') + (after.length ? oldStrengthMarkup(after, from + old.length + cards.length + others.length) : '') + (source ? sourceLine() : '');
 }
 function cardMarkup(item, i) {
   if (NOT_LISTED.includes(item.state)) return notListedMarkup([item], i);

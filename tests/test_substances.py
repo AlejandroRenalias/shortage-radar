@@ -506,9 +506,9 @@ def test_the_index_marks_the_strengths_that_no_package_has_now():
     # A package on the list counts although it is off the market.
     pages['M03AX01']['forms'][0]['strengths'][0]['packs'].append({'vnr': '000002'})
     assert '100 U' in substances.strengths_now(register, pages, DAY)['botox']
-    names = {'trade': Counter(['Botox', 'Gone']), 'substances': Counter(), 'strengths': {'Botox': {'100 Allergan-yksikköä', '100 U', '50 U', ''}, 'Gone': {'5 mg'}}}
+    names = {'trade': Counter(['Botox', 'Gone']), 'substances': Counter(), 'strengths': {'Botox': {'100 Allergan-yksikköä', '100 U', '50 U', '50U', ''}, 'Gone': {'5 mg'}}}
     index = build.name_index(names, DAY, {'codes': [], 'names': {}, 'substances': {}, 'strengths': now})
-    assert index['names'][0] == 'Botox|100 Allergan-yksikköä|100 U|50 U' and index['names_old'] == {'0': [1]}
+    assert index['names'][0] == 'Botox|100 Allergan-yksikköä|100 U|50 U|50U' and index['names_old'] == {'0': [1]}
 
 
 @pytest.mark.skipif(not (ROOT / 'site/names.json').exists(), reason='The site is not built')

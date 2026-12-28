@@ -417,8 +417,10 @@ def name_index(names, day='', pages=None):
                 if name in gone:
                     left.setdefault(gone[name], []).append(i)
             out[label] = {date: left[date] for date in sorted(left)}
-        now = pages.get('strengths', {})
-        old = {str(i): [place for place, x in enumerate(row.split('|')[1:]) if x not in now[keys[i]]] for i, row in enumerate(out['names']) if keys[i] in now}
+        # "50/500 mikrog/g" and "50 / 500 mikrog/g" are one text.
+        plain = lambda text: ''.join(text.split()).casefold()
+        now = {name: {plain(x) for x in found} for name, found in pages.get('strengths', {}).items()}
+        old = {str(i): [place for place, x in enumerate(row.split('|')[1:]) if plain(x) not in now[keys[i]]] for i, row in enumerate(out['names']) if keys[i] in now}
         out['names_old'] = {i: places for i, places in old.items() if places}
     return out
 

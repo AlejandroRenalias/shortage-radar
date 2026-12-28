@@ -201,6 +201,10 @@ for (const lang of ['en', 'fi']) test(`a strength that no package has now is not
   // Also when an earlier package of the longer name left the list.
   const again = await (await home({files: {...longer, 'removed.json': {...meta, events: [notice('200010', 'Marevan Forte', '5 mg', 'B01AA03', {removed_on: '2026-11-01', last_seen: '2026-10-31'})]}}, lang})).type('Marevan 5 mg');
   assert.ok(!/kirjoitettu näin|written this way/.test(text(again))); assert.match(shown(again)[0][0], /^Marevan Forte/);
+  // The beginning of two names, one of which has a listed package with the typed strength: that package comes first, and the sentence last.
+  const begun = {'names.json': {...names, names: names.names.map(row => row.replace(/^Estradot\|/, 'Estradot|1 mg|')), names_old: {2: [0]}}, 'boxes.json': undefined};
+  const beside = text(await (await home({files: begun, lang})).type('Estr 1 mg'));
+  assert.ok(beside.includes(said) && beside.includes('Estrofem 1 mg') && beside.indexOf('Estrofem 1 mg') < beside.indexOf(said), beside);
   // A name with nothing on the list has its box too.
   assert.equal(shown(await (await home({files, lang})).type('Marevan 9 mg')).length, 1);
 });

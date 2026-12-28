@@ -33,6 +33,9 @@ test('every name + strength of names.json, in three formats, resolves to itself'
   const canon = s => vm.runInContext('normalizeStrength', env)(s);
   const bad = [];
   let tested = 0;
+  // A strength that only old products of a name have, and that a longer name has now ("Wegovy 1 mg", Wegovy FlexTouch), is answered with the longer name.
+  const old = new Set(Object.entries(index.names_old || {}).flatMap(([i, places]) => { const [name, ...strengths] = index.names[i].split('|'); return places.map(place => `${name}|${strengths[place]}`); }));
+  env.longer = (base, name) => vm.runInContext('nameStarts', env)(base, name);
   const labels = [];
   for (const row of index.names) { const [name, ...strengths] = row.split('|'); if (strengths.length) for (const s of strengths) labels.push([name, s]); else labels.push([name, '']); }
   for (const [name, strength] of labels) {
@@ -42,7 +45,8 @@ test('every name + strength of names.json, in three formats, resolves to itself'
       const items = vm.runInContext('answerFor(q, [], [], index).map(i => ({state: i.state, base: i.e && i.e.base, matched: i.e && i.e.matched}))', env);
       const states = items.map(i => i.state);
       const ok = !states.includes('notfound') && !states.includes('unchecked') && items.some(i => ['registered', 'oldstrength'].includes(i.state) && i.base !== undefined && i.base.toLowerCase().normalize('NFD') === name.toLowerCase().normalize('NFD') && (!strength || canon(i.matched || '') === canon(strength)));
-      if (!ok) bad.push(`${JSON.stringify(q)} -> ${states.join(',')}`);
+      const byLonger = old.has(`${name}|${strength}`) && items.some(i => i.state === 'registered' && i.base && env.longer(i.base, name) && canon(i.matched || '') === canon(strength));
+      if (!ok && !byLonger) bad.push(`${JSON.stringify(q)} -> ${states.join(',')}`);
     }
   }
   console.log(`names.json: ${labels.length} name+strength labels, ${tested} strings tested, ${bad.length} failures`);
