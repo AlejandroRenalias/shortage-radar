@@ -820,12 +820,12 @@ test('history and end-date rendering uses translated dates and states one dated 
 test('pack sizes use the unit and the form is named on its own line', () => {
   setLanguage(context, 'en');
   const tablets = {name:'T', form:'tabletti, kalvopäällysteinen', pack:'98', pack_label:{en:'98 tablets', fi:'98 tablettia'}, atc:'N02'};
-  assert.match(context.pkgCard(tablets, NOW), /<p class="form pkg-spec"><span>98 tablets<\/span><\/p>/);
-  assert.match(context.pkgCard({...tablets, form:'injektioneste, liuos', pack:'5 ml', pack_label:{en:'5 ml', fi:'5 ml'}}, 0), /<p class="form pkg-spec"><span>5 ml<\/span><\/p><p class="pkg-kind"><span>Injection<\/span>/);
+  assert.match(context.pkgCard(tablets, NOW), /<p class="form pkg-spec"><span>98\u00a0tablets<\/span><\/p>/);
+  assert.match(context.pkgCard({...tablets, form:'injektioneste, liuos', pack:'5 ml', pack_label:{en:'5 ml', fi:'5 ml'}}, 0), /<p class="form pkg-spec"><span>5\u00a0ml<\/span><\/p><p class="pkg-kind"><span>Injection<\/span>/);
   assert.match(context.pkgCard({...tablets, form:'purutabletti', pack_label:{en:'30 tablets', fi:'30 tablettia'}}, 0), /<span>Chewable tablet<\/span>/);
   assert.match(context.pkgCard({...tablets, pack_label:undefined}, 0), /<span>98<\/span>/);
   setLanguage(context, 'fi');
-  assert.match(context.pkgCard(tablets, 0), /<span>98 tablettia<\/span>/);
+  assert.match(context.pkgCard(tablets, 0), /<span>98\u00a0tablettia<\/span>/);
   setLanguage(context, 'en');
 });
 
@@ -959,6 +959,9 @@ test('strength is not repeated, never breaks between number and unit, and transl
     setLanguage(context, lang);
     assert.deepEqual(plain(context.formAndPack(octreotide)).filter(Boolean).map(nb), [context.formText(octreotide.form), '10 mg + 2 ml']);
     assert.equal(context.nameWithStrength(octreotide), 'Octreotide ratiopharm');
+    // The English pack label has the unit translated, and that of an earlier build has not.
+    for (const en of ['10 microg + 0.5 ml', '10 mikrog + 0.5 ml']) assert.equal(context.nameWithStrength({name:'Act-Hib', strength:'10 mikrog', pack_label:{en, fi:'10 mikrog + 0,5 ml'}}), 'Act-Hib');
+    assert.equal(nb(context.nameWithStrength({name:'Mircera', strength:'75 mikrog / 0.3 ml', pack_label:{en:'75 microg', fi:'75 mikrog'}})), lang === 'en' ? 'Mircera 75 microg / 0.3 ml' : 'Mircera 75 mikrog / 0,3 ml');
   }
   setLanguage(context, 'en');
   for (const [raw, en] of [['20 mikrog / 24 tuntia', '20 microg / 24 hours'], ['5 mikrog/tunti', '5 microg/hour'], ['24 h', '24 hours'], ['200 Speywood-yksikköä/ml', '200 Speywood-units/ml'], ['3 mg / vuorokausi', '3 mg / day'],
@@ -1186,7 +1189,7 @@ test('the medicine page shows the impact label with the other packages of the gr
   assert.match(substitute, /Other packages in its substitution group meet the check \(1\): the register marks them as on the market and not short, and they are not on the shortage list\. Ask your pharmacy if one is in stock\./);
   assert.match(substitute, /Packages in one group can differ in device, pack size or other ingredients\. The pharmacist checks which one fits you\./);
   assert.match(substitute, /Our reading of Fimea’s basic register, not Fimea’s statement\./);
-  assert.match(substitute, /Seronil 20.mg<\/strong><span>30 capsules<\/span><\/td><td role="cell" class="alt-holder">Orion Corporation<\/td>/);
+  assert.match(substitute, /Seronil 20.mg<\/strong><span>30\u00a0capsules<\/span><\/td><td role="cell" class="alt-holder">Orion Corporation<\/td>/);
   assert.doesNotMatch(substitute, /<strong>Self/);
   const alone = env.impactMarkup({NordicArticleNumber:'111111', atc:'N01', substitution_group:'9999', other_packages_count:0, impact:'no_alternative'}, groups);
   // No row at all: a marketed package can still be missing from both lists (no usable register flag), so the sentence stays qualified.
