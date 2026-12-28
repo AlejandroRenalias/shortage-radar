@@ -1738,8 +1738,16 @@ test('an unknown medicine address shows a helpful state, and the copy of both la
   vm.runInContext("language='fi'; page = {missing: true}", env);
   env.render();
   assert.match(get('medicines').innerHTML, /Lääkettä ei löytynyt/); assert.match(get('medicines').innerHTML, /action="shortages\.html"/);
+  // A well-formed address whose file did not come: the page cannot tell an old address from a file that did not load, so it does not say that there is no such medicine.
+  for (const [lang, both] of [['en', /The address may be old, or the page’s data did not load\./], ['fi', /Osoite voi olla vanha, tai sivun tiedot eivät latautuneet\./]]) {
+    vm.runInContext(`language='${lang}'; medicineId = 'm0123456789ab'`, env);
+    env.render();
+    const html = get('medicines').innerHTML;
+    assert.match(html, both); assert.match(html, /action="shortages\.html"/);
+    assert.doesNotMatch(html, /could not find|does not match|ei löytynyt|ei vastaa/, lang);
+  }
   const en = Object.keys(vm.runInContext('copy.en', context)).filter(k => /^md|_medicines$/.test(k)), fi = Object.keys(vm.runInContext('copy.fi', context)).filter(k => /^md|_medicines$/.test(k));
-  assert.deepEqual(en, fi); assert.equal(en.length, 30);
+  assert.deepEqual(en, fi); assert.equal(en.length, 32);
 });
 
 test('search results open the medicine page when the build made one, else the package page; past shortages keep working', () => {
