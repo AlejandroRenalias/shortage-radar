@@ -14,7 +14,7 @@ import substances
 from form_names import ENGLISH, english_form
 from pages import PAGES, render_pages
 from slices import package_shards
-from substances import brand, build_pages, differences, follow_forms, follow_rows, publish_pages, search_codes, shard_name
+from substances import brand, build_pages, differences, follow_forms, follow_rows, publish_pages, search_codes, shard_name, tell_apart
 from triage import market_state, medicine_name, none_left_since
 
 DAY = '2026-12-22'
@@ -397,12 +397,38 @@ def test_the_rows_of_the_list_have_the_form_of_the_package_files():
     forms = {vnr: row for i in range(100) for vnr, row in read(f'p/{i:02d}.json')['forms'].items()}
     for name, events in (('current.json', read('current.json')['events']), ('removed.json', read('removed.json')['events']), ('summary.json', read('summary.json')['newest'])):
         # One rule for the cards, the follow buttons and the rows: the same words, and the number on the same packages.
-        assert events and [e['NordicArticleNumber'] for e in events if e.get('form_names') != forms[e['NordicArticleNumber']]] == [], name
-    listed = {e['NordicArticleNumber']: e for e in read('current.json')['events']}
-    alike = {}
-    for vnr, e in listed.items():
-        alike.setdefault((e.get('name'), e.get('strength'), json.dumps(e.get('pack_label')), *e['form_names'][:2]), []).append(e['form_names'])
-    assert all(len(row) == 3 for rows in alike.values() if len(rows) > 1 for row in rows), 'two rows of the list with the same text both have the number'
+        # An earlier row can have the number for a reason of its own: another number of the same package looks the same (tell_apart).
+        same = lambda mine, rule: mine == rule or name == 'removed.json' and mine == [*rule[:2], 1]
+        assert events and [e['NordicArticleNumber'] for e in events if not same(e.get('form_names'), forms[e['NordicArticleNumber']])] == [], name
+    for name in ('current.json', 'removed.json'):
+        alike = {}
+        for e in read(name)['events']:
+            alike.setdefault((e.get('name'), e.get('strength'), json.dumps(e.get('pack_label')), *e['form_names'][:2]), []).append(e['form_names'])
+        assert all(len(row) == 3 for rows in alike.values() if len(rows) > 1 for row in rows), f'two rows of {name} with the same text both have the number'
+
+
+def test_two_numbers_of_one_package_that_look_the_same_both_show_the_number_in_the_earlier_rows():
+    row = lambda vnr, names=FILM, **extra: dict({'NordicArticleNumber': vnr, 'name': 'Apixaban Sandoz', 'strength': '2.5 mg', 'pack_label': {'en': '60 tablets', 'fi': '60 tablettia'}, 'form_names': list(names)}, **extra)
+    marked = lambda *rows: [e.get('form_names', [])[2:] for e in tell_apart(list(rows))]
+    assert marked(row('409871'), row('584836')) == [[1], [1]]
+    assert marked(row('409871'), row('584836', name='APIXABAN SANDOZ', strength='2,5 mg')) == [[1], [1]], 'however the notice writes them'
+    # What the row shows tells these apart, and a mark that is there already stays.
+    assert marked(row('1'), row('2', names=DEPOT), row('3', strength='5 mg'), row('4', pack_label={'en': '20 tablets', 'fi': '20 tablettia'}), row('5', name='Eliquis', names=[*FILM, 1])) == [[], [], [], [], [1]]
+    # Rows without the names of the form (no pages by substance) show the number anyway, and rows without a strength or a size do not stop the build.
+    bare = {'NordicArticleNumber': '6', 'name': 'X'}
+    assert tell_apart([bare, bare]) == [bare, bare] and marked(dict(bare, form_names=['', '', 1]), dict(bare, form_names=['', '', 1])) == [[1], [1]]
+
+
+def test_an_old_record_does_not_hide_the_name_the_strength_or_the_pack_size():
+    haemate = pack(name='Haemate', strength='1000 IU', label={'en': '1000 IU + 15 ml', 'fi': '1000 IU + 15 ml'})
+    old = dict(haemate['products'][0], name='HAEMATE', strength='', label={'en': '1000 IU+15ml', 'fi': '1000 IU+15ml'})
+    haemate['products'].insert(0, old)
+    haemate['records'].insert(0, dict(haemate['records'][0], market='0'))
+    assert substances.words_of(haemate, DAY) == ('Haemate', '1000 IU', ('1000 IU + 15 ml', '1000 IU + 15 ml'))
+    # Two records on the market that differ, or two that are not on it, do not settle it.
+    for flag in '10':
+        haemate['records'] = [dict(r, market=flag) for r in haemate['records']]
+        assert substances.words_of(haemate, DAY) == ('HAEMATE / Haemate', '', ('', ''))
 
 
 def test_a_trade_name_leaves_only_when_every_package_on_the_market_does():

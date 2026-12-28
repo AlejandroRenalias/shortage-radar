@@ -5,7 +5,7 @@ The register's text for NOT is the only one that also forbids crushing, so the p
 
 It is one fact about one package. It never says that one package can replace another."""
 from packs import unit_kind
-from triage import market_state
+from triage import counting
 
 UNKNOWN, CAN, SWALLOW, NOT, NOT_DESPITE_LINE = range(5)
 MEANINGS = {
@@ -27,16 +27,11 @@ def said(field):
 
 def splitting(pack, day):
     """The answer for a package of build.register (`packs`), or None when the page says nothing: a medicine for animals, for which the register has no answer, and what is not a tablet, unless
-    it must not be split or crushed. When the records of the package differ, those that are not on the market on `day` do not count beside one that is, as for the form
-    (substances.form_of); the others have to agree, else it is not known."""
+    it must not be split or crushed. When the records of the package differ, those that count (triage.counting) have to agree, else it is not known."""
     products = pack.get('products', [])
     if not products or not all(p['human'] for p in products):
         return None
-    if len({_answer(p) for p in products}) > 1:
-        states = [market_state([record], day) for record in pack.get('records', [])]
-        if 'yes' in states:
-            products = [p for p, state in zip(products, states) if state != 'no']
-    answers = {_answer(p) for p in products}
+    answers = {_answer(p) for p in counting(pack, day)}
     return answers.pop() if len(answers) == 1 else UNKNOWN
 
 

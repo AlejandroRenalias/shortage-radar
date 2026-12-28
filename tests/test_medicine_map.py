@@ -58,6 +58,10 @@ def test_what_cannot_be_placed_is_counted_and_never_guessed():
     two = {'000001': {'old': set(), 'market': 'yes', 'products': [product(strength='25 mg'), product(strength='50 mg', label={'en': '30 tablets', 'fi': '30 tablettia'})]}}
     doc = build_map(days([], []), META, two)
     assert doc['strengths'] == [''] and doc['labels'] == [['', '']]
+    # An old record that is not on the market does not count beside one that is, as on the pages by substance.
+    two['000001']['records'] = [{'market': '0', 'entry': '2020-01-01', 'exit': '2022-01-01'}, {'market': '1', 'entry': '2026-01-01', 'exit': ''}]
+    doc = build_map(days([], []), META, two)
+    assert doc['strengths'] == ['50 mg'] and doc['labels'] == [['30 tablets', '30 tablettia']]
 
 
 def test_a_notice_under_an_old_number_belongs_to_the_pack_that_has_it_now():

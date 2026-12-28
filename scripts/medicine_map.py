@@ -18,7 +18,7 @@ from collections import Counter
 from pathlib import Path
 
 from research import recent_run
-from triage import MAX_NAMED_SUBSTANCES, SALT_WORDS, STEM_WORDS, medicine_name, one_per_vnr
+from triage import MAX_NAMED_SUBSTANCES, SALT_WORDS, STEM_WORDS, counting, medicine_name, one_per_vnr
 
 V = 1
 META_KEYS = ('archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked')
@@ -45,6 +45,12 @@ def one(values):
     """The value that all records give, else ''."""
     values = set(values)
     return values.pop() if len(values) == 1 else ''
+
+
+def words_of(pack, day):
+    """(trade name, strength, (pack size in English, in Finnish)) of a package, by the records that count (triage.counting). A strength or a size on which they differ is ''."""
+    products = counting(pack, day)
+    return (' / '.join(sorted({' '.join(p['name'].split()) for p in products})), one(' '.join(p['strength'].split()) for p in products), one((p['label']['en'], p['label']['fi']) for p in products) or ('', ''))
 
 
 def english_name(names):
@@ -126,7 +132,8 @@ def states_by_pack(captures, owner):
     return listed, unknown
 
 
-def build_map(snapshots, meta, register_packs):
+def build_map(snapshots, meta, register_packs, day=None):
+    """`day`: the day of the build, by which the records of a package count (words_of); without it that of the last capture."""
     captures = recent_run(snapshots)
     owner = owners(register_packs)
     listed, unknown = states_by_pack(captures, owner)
@@ -139,9 +146,8 @@ def build_map(snapshots, meta, register_packs):
         if not code:
             no_code += 1
             continue
-        names = sorted({' '.join(p['name'].split()) for p in products})
-        label = one((p['label']['en'], p['label']['fi']) for p in products) or ('', '')
-        found.append((code, ' / '.join(names), one(' '.join(p['strength'].split()) for p in products), vnr, label, runs(listed.get(vnr, []))))
+        name, strength, label = words_of(pack, day or meta['snapshot_date'])
+        found.append((code, name, strength, vnr, label, runs(listed.get(vnr, []))))
     found.sort(key=lambda p: (p[0], p[1].casefold(), p[2], p[3]))
     # Texts that many packs share are written once, and a pack names them by their place.
     tables = {'names': {}, 'strengths': {}, 'labels': {}}
@@ -174,13 +180,13 @@ def differences(doc, site, register_packs):
     return why
 
 
-def publish_map(site, snapshots, meta, register_packs):
+def publish_map(site, snapshots, meta, register_packs, day=None):
     """Write site/map.json, or nothing when it differs from the published list (reason codes returned, a warning printed). Never raises; an old file is
     removed first."""
     out = Path(site) / 'map.json'
     try:
         out.unlink(missing_ok=True)
-        doc = json.loads(json.dumps(build_map(snapshots, meta, register_packs)))
+        doc = json.loads(json.dumps(build_map(snapshots, meta, register_packs, day)))
         why = differences(doc, site, register_packs)
         if not why:
             temp = out.with_suffix('.tmp')
