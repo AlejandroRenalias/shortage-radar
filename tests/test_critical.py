@@ -510,6 +510,17 @@ def test_timeline_strip_keeps_years_inside_the_plot_at_fixed_text_size():
     assert 'viewBox' not in svg.split('class="eu-strip-svg"')[0].rsplit('<svg', 1)[1]
 
 
+def test_the_history_says_in_the_open_that_leaving_the_list_is_not_supply():
+    """The page counts the notices that are no longer listed. The sentence stands next to that count, not in a text that opens with a click."""
+    from critical_pages import history_block
+    events, products, details = fixture()
+    h = C.history(events, matches_of(events, products, details), [])['A02BC05']
+    for measured in (0, 1):
+        html = history_block('A02BC05', dict(h, measured=measured, days_min=1, days_median=1, days_max=1), '2026-09-15', '2026-11-23')
+        for text in ('Leaving the list does not show that supply returned.', 'Listalta poistuminen ei osoita, että saatavuus on palautunut.'):
+            assert html.count(text) == 1 and html.index(text) < html.index('<details'), text
+
+
 def test_strip_numbers_match_the_visible_and_folded_notices_in_order():
     from critical_pages import history_block
     events, products, details = fixture()
@@ -557,11 +568,11 @@ def test_strip_number_column_grows_with_the_digits_of_the_row_count():
     assert all(x < start for (_, x), start in zip(rows, starts(long)))
 
 
-def test_a_strength_has_english_words_on_the_english_side_only():
+def test_a_strength_has_english_words_on_the_english_side_and_a_decimal_comma_on_the_finnish_side():
     import critical_charts as charts
     import critical_pages as page
     r = dict(match('H01BA02', ['1070']), name='Avamys', strength='27.5 mikrog/suihke', status='ongoing', company='A', start='', end='')
-    en, fi = 'Avamys 27.5 microg/spray', 'Avamys 27.5 mikrog/suihke'
+    en, fi = 'Avamys 27.5 microg/spray', 'Avamys 27,5 mikrog/suihke'
     assert f'<span class="l-en" lang="en">{en}</span><span class="l-fi" lang="fi">{fi}</span>' in page.name_cell(r)
     row = page.list_row(r, 1, {}).replace('\u00a0', ' ')
     assert f'>{en}<' in row and f'>{fi}<' in row and f'Details: {en}, A' in row and f'Lisätiedot: {fi}, A' in row

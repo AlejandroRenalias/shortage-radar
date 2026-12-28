@@ -487,7 +487,7 @@ test('Unfollow removes the package and its change; the last one gives the empty 
   const storage = withStorage(SEED.slice(0, 3), []);
   const page = await myPage({storage, files: filesOf()});
   boxOf(page, '111111').click();
-  const un = page.doc.roots.my.all(e => e.tagName === 'BUTTON' && /^Stop following Alpha 10.mg, Tablet, 30 tablets$/.test(e.attrs['aria-label']))[0];
+  const un = page.doc.roots.my.all(e => e.tagName === 'BUTTON' && /^Stop following Alpha 10.mg, Tablet, 30\u00a0tablets$/.test(e.attrs['aria-label']))[0];
   assert.ok(un, 'the label names the package');
   un.click(); assert.equal(page.doc.activeElement.attrs.id, 'my-title');
   assert.deepEqual(saved(storage).items.map(x => x.vnr), ['222222', '333333']);
@@ -819,7 +819,7 @@ test('Follow button follows the list when another tab changes it', () => {
 test('the markup of the button is in the actions panel, with the one short line and the link', () => {
   const page = medicinePage(storageOf());
   const html = page.run("actionsMarkup('111111')");
-  assert.match(html, /<button type="button" class="btn-quiet follow-btn" id="follow-btn" aria-pressed="false" data-name="Alpha 10.mg, 30 tablets"><span id="follow-word">Follow this package<\/span><small id="follow-form">Tablet<\/small><\/button>/);
+  assert.match(html, /<button type="button" class="btn-quiet follow-btn" id="follow-btn" aria-pressed="false" data-name="Alpha 10.mg, 30\u00a0tablets"><span id="follow-word">Follow this package<\/span><small id="follow-form">Tablet<\/small><\/button>/);
   assert.match(html, /Saved in this browser, no account\. The browser requests/);
   assert.match(html, /<a class="follow-link" id="follow-link" href="my\.html" hidden>My medicines<\/a>/);
   assert.doesNotMatch(html, /pharm-btn/, 'the pharmacy button is the main action near the top of the page, not here');

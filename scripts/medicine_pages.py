@@ -14,7 +14,7 @@ import json
 
 from audit_groups import group_lookup, group_packages, read_register
 from pack_size import CONFIRMED as PACK_SIZE_CONFIRMED, FIELDS as PACK_SIZE_FIELDS
-from triage import one_per_vnr
+from triage import one_per_vnr, package_number, representative
 
 # Event fields that belong to the package page, not to a medicine page: Fimea's substitution group and what we build on it.
 NOT_FOR_MEDICINE_PAGE = ('substitution_group', 'other_packages_count', 'impact', *PACK_SIZE_FIELDS, PACK_SIZE_CONFIRMED)
@@ -25,17 +25,6 @@ def verified_groups(packages, day, listed):
     """The groups that get a medicine page: audit `first_release_candidate` groups, with every group considered for the VNR join."""
     groups = group_packages(packages, day, listed)
     return [g for g in groups if g['first_release_candidate']], groups
-
-
-def package_number(e):
-    return e.get('package_vnr', e['NordicArticleNumber'])
-
-
-def representative(notices):
-    """The notice that stands for a package that left the list: of the most recently seen notices, the one of triage.one_per_vnr.
-    Of equal notices the lowest VNR wins, as in site/lib.js, so the order of the notices does not matter."""
-    last = max(e['last_seen'] for e in notices)
-    return one_per_vnr(sorted((e for e in notices if e['last_seen'] == last), key=lambda e: e['NordicArticleNumber']), package_number)[0]
 
 
 def attach(events, verified, every_group):

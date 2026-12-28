@@ -123,7 +123,7 @@ def test_group_alternatives_equal_the_value_the_ledger_writes(tmp_path, monkeypa
 def test_a_vnr_with_two_register_records_gives_the_same_alternatives_as_the_ledger(tmp_path, monkeypatch):
     register, folder = setup(tmp_path, monkeypatch)
     record = '  <Pakkaus Laakevalmiste-ref="p1"><VNR-numero>012346</VNR-numero><Kaupanolo><Kaupan>1</Kaupan></Kaupanolo><SaatavuushairioTiedot><Saatavuushairio>%s</Saatavuushairio></SaatavuushairioTiedot></Pakkaus>\n'
-    # 012346 is written twice: first flagged short, then available.
+    # 012346 is written twice: first flagged short, then available. Its records disagree, so neither file counts it as an alternative.
     available = record % '0'
     assert available in REGISTER
     text = REGISTER.replace(available, (record % '1') + available, 1)
@@ -131,7 +131,7 @@ def test_a_vnr_with_two_register_records_gives_the_same_alternatives_as_the_ledg
     day = build.helsinki_today()
     rec(day, folder, register)
     ledger_values, counts_values = group_alternatives(folder, day)
-    assert counts_values == ledger_values and counts_values['0042'] == 2
+    assert counts_values == ledger_values and counts_values['0042'] == 1
     row = next(r for r in read(folder, day) if r['type'] == 'group' and r['group'] == '0042')
     assert (row['on_market'], row['listed']) == (3, 1)  # a VNR counts once
 
@@ -340,8 +340,8 @@ def test_a_short_duplicate_of_a_vnr_in_another_holder_gives_the_same_alternative
     day = build.helsinki_today()
     rec(day, folder, register)
     row = next(r for r in read(folder, day) if r['type'] == 'group' and r['group'] == '0042')
-    # Delta Oy's short copy of 012346 is on the market but not an alternative; Alfa Oy's copy is one, so Delta Oy is a holder on the market only.
-    assert row['alternatives'] == 2 and (row['holders_on_market'], row['holders_not_in_shortage']) == (3, 2)
+    # Delta Oy's short copy of 012346 and Alfa Oy's available one disagree: the number is on the market with both holders, and it is not an alternative.
+    assert row['alternatives'] == 1 and (row['holders_on_market'], row['holders_not_in_shortage']) == (3, 1)
     ledger_values, counts_values = group_alternatives(folder, day)
     assert ledger_values == counts_values
 

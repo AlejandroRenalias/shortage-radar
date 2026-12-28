@@ -327,7 +327,7 @@ def history_block(code, h, archive_start, snapshot_date):
     if not h:
         return f'<p>{t("hist.none")}</p>'
     key = 'hist.shortage' if h['count'] == 1 else 'hist.shortages'
-    lines = [f'<p>{t("hist.count", n=num(h["count"]), word=(plain(key, 0), plain(key, 1)), since=day(archive_start), now=num(h["listed_now"]), gone=num(h["gone"]))}</p>']
+    lines = [f'<p>{t("hist.count", n=num(h["count"]), word=(plain(key, 0), plain(key, 1)), since=day(archive_start), now=num(h["listed_now"]), gone=num(h["gone"]))}</p><p class="note">{t("hist.left")}</p>']
     if h['measured']:
         measured = '<p>' + t('hist.measured', m=num(h['measured']), min=days(h['days_min']), med=days(round(h['days_median'])), max=days(h['days_max'])) + '</p>'
     else:

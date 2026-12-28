@@ -103,9 +103,10 @@ _TOKEN = re.compile(r'(\d+(?:\.\d+)?)|(?<![a-z])(mikrog|mcg|µg|μg|mg|g)(?![a-z
 
 def strength_signature(text):
     """(the text with every number as `#` and every mass unit of an amount as `mg`, the numbers, in mg where they are masses); None for no text.
-    Two strengths with the same signature are the same strength. Spaces, the decimal comma and g/mg/mikrog do not matter."""
+    Two strengths with the same signature are the same strength. Spaces, the decimal comma, g/mg/mikrog and KY/IU (international units) do not matter."""
     text = unicodedata.normalize('NFC', text or '').casefold().replace(',', '.')
     text = re.sub(r'(?<![\d.])(\d{1,3})((?: \d{3})+)(?!\d)', lambda m: m[1] + m[2].replace(' ', ''), text)
+    text = re.sub(r'(?<![^\W\d_])ky(?![^\W\d_])', 'iu', text)
     text = _PER_UNIT.sub('', re.sub(r'\s+', '', text))
     if not text:
         return None

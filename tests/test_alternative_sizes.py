@@ -205,6 +205,14 @@ def test_a_listed_pack_without_a_size_code_keeps_an_unconfirmed_package_out(tmp_
     assert classes['100001'] == {'100003': 'unconfirmed'}
 
 
+def test_a_day_without_a_kanta_release_keeps_an_unconfirmed_package_out(tmp_path):
+    # Whether register records disagree is known without Kanta: no class is named, and 100003 is still excluded.
+    tmp_path, products, members, packs = with_records(tmp_path, '100003', ('0', '', ''))
+    release = ps.unusable('no saved release with status ok covers the day')
+    classes = size_classes(release, fixture.LISTED, products, members, build.group_key, unsettled_numbers(packs))
+    assert classes['100001'] == {'100003': 'unconfirmed'} and {c for named in classes.values() for c in named.values()} == {'unconfirmed'}
+
+
 def disputed(tmp_path, xml, listed):
     """(label, size fields, row classes) of the listed number of `listed` with the register `xml`."""
     path = tmp_path / 'register.xml'

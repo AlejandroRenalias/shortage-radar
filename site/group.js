@@ -21,7 +21,7 @@ function validPackage(p) {
 function validEntry(e) {
   if (sameKeys(e, ['withheld'])) return isString(e.withheld) && e.withheld !== '';
   return sameKeys(e, ['heading', 'counts', 'alt_companies', 'packages']) && sameKeys(e.heading, ['substance', 'strength', 'form']) && Object.values(e.heading).every(isString)
-    && sameKeys(e.counts, ['listed', 'alternatives', 'companies']) && Object.values(e.counts).every(isCount)
+    && sameKeys(e.counts, ['listed', 'alternatives', 'companies']) && isCount(e.counts.listed) && isCount(e.counts.companies) && (e.counts.alternatives === null || isCount(e.counts.alternatives))
     && Array.isArray(e.alt_companies) && e.alt_companies.every(isString) && Array.isArray(e.packages) && e.packages.every(validPackage);
 }
 function validShard(d) {
@@ -36,9 +36,9 @@ function groupTitle(h) {
 }
 // The label of the other interchangeable packages found in the data, and where they come from. Facts only.
 function altMarkup(g) {
-  const t = copy[language], n = g.counts.alternatives, label = n === 0 ? t.grpAlt0 : n === 1 ? t.grpAlt1 : t.grpAltMany(n);
+  const t = copy[language], n = g.counts.alternatives, label = n === null ? t.grpAltUnknown : n === 0 ? t.grpAlt0 : n === 1 ? t.grpAlt1 : t.grpAltMany(n);
   const from = n > 0 && g.alt_companies.length === 1 ? `<p class="grp-from">${esc(t.grpAllFrom(g.alt_companies[0]))}</p>` : '';
-  // Two or more: the summary above already says this count, so it is not said again.
+  // Null: every other package that was found has register records that disagree. Two or more: the summary above already says this count, so it is not said again.
   const body = (n < 2 ? `<p class="grp-alt-label">${esc(label)}</p>` : '') + from;
   return body ? `<div class="grp-alt">${body}</div>` : '';
 }

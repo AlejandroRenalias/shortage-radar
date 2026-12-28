@@ -821,12 +821,12 @@ test('history and end-date rendering uses translated dates and states one dated 
 test('pack sizes use the unit and the form is named on its own line', () => {
   setLanguage(context, 'en');
   const tablets = {name:'T', form:'tabletti, kalvopäällysteinen', pack:'98', pack_label:{en:'98 tablets', fi:'98 tablettia'}, atc:'N02'};
-  assert.match(context.pkgCard(tablets, NOW), /<p class="form pkg-spec"><span>98 tablets<\/span><\/p>/);
-  assert.match(context.pkgCard({...tablets, form:'injektioneste, liuos', pack:'5 ml', pack_label:{en:'5 ml', fi:'5 ml'}}, 0), /<p class="form pkg-spec"><span>5 ml<\/span><\/p><p class="pkg-kind"><span>Injection<\/span>/);
+  assert.match(context.pkgCard(tablets, NOW), /<p class="form pkg-spec"><span>98\u00a0tablets<\/span><\/p>/);
+  assert.match(context.pkgCard({...tablets, form:'injektioneste, liuos', pack:'5 ml', pack_label:{en:'5 ml', fi:'5 ml'}}, 0), /<p class="form pkg-spec"><span>5\u00a0ml<\/span><\/p><p class="pkg-kind"><span>Injection<\/span>/);
   assert.match(context.pkgCard({...tablets, form:'purutabletti', pack_label:{en:'30 tablets', fi:'30 tablettia'}}, 0), /<span>Chewable tablet<\/span>/);
   assert.match(context.pkgCard({...tablets, pack_label:undefined}, 0), /<span>98<\/span>/);
   setLanguage(context, 'fi');
-  assert.match(context.pkgCard(tablets, 0), /<span>98 tablettia<\/span>/);
+  assert.match(context.pkgCard(tablets, 0), /<span>98\u00a0tablettia<\/span>/);
   setLanguage(context, 'en');
 });
 
@@ -960,6 +960,9 @@ test('strength is not repeated, never breaks between number and unit, and transl
     setLanguage(context, lang);
     assert.deepEqual(plain(context.formAndPack(octreotide)).filter(Boolean).map(nb), [context.formText(octreotide.form), '10 mg + 2 ml']);
     assert.equal(context.nameWithStrength(octreotide), 'Octreotide ratiopharm');
+    // The English pack label has the unit translated, and that of an earlier build has not.
+    for (const en of ['10 microg + 0.5 ml', '10 mikrog + 0.5 ml']) assert.equal(context.nameWithStrength({name:'Act-Hib', strength:'10 mikrog', pack_label:{en, fi:'10 mikrog + 0,5 ml'}}), 'Act-Hib');
+    assert.equal(nb(context.nameWithStrength({name:'Mircera', strength:'75 mikrog / 0.3 ml', pack_label:{en:'75 microg', fi:'75 mikrog'}})), lang === 'en' ? 'Mircera 75 microg / 0.3 ml' : 'Mircera 75 mikrog / 0,3 ml');
   }
   setLanguage(context, 'en');
   for (const [raw, en] of [['20 mikrog / 24 tuntia', '20 microg / 24 hours'], ['5 mikrog/tunti', '5 microg/hour'], ['24 h', '24 hours'], ['200 Speywood-yksikköä/ml', '200 Speywood-units/ml'], ['3 mg / vuorokausi', '3 mg / day'],
@@ -1187,7 +1190,7 @@ test('the medicine page shows the impact label with the other packages of the gr
   assert.match(substitute, /Other packages in its substitution group meet the check \(1\): the register marks them as on the market and not short, and they are not on the shortage list\. Ask your pharmacy if one is in stock\./);
   assert.match(substitute, /Packages in one group can differ in device, pack size or other ingredients\. The pharmacist checks which one fits you\./);
   assert.match(substitute, /Our reading of Fimea’s basic register, not Fimea’s statement\./);
-  assert.match(substitute, /Seronil 20.mg<\/strong><span>30 capsules<\/span><\/td><td role="cell" class="alt-holder">Orion Corporation<\/td>/);
+  assert.match(substitute, /Seronil 20.mg<\/strong><span>30\u00a0capsules<\/span><\/td><td role="cell" class="alt-holder">Orion Corporation<\/td>/);
   assert.doesNotMatch(substitute, /<strong>Self/);
   const alone = env.impactMarkup({NordicArticleNumber:'111111', atc:'N01', substitution_group:'9999', other_packages_count:0, impact:'no_alternative'}, groups);
   // No row at all: a marketed package can still be missing from both lists (no usable register flag), so the sentence stays qualified.
@@ -1739,8 +1742,16 @@ test('an unknown medicine address shows a helpful state, and the copy of both la
   vm.runInContext("language='fi'; page = {missing: true}", env);
   env.render();
   assert.match(get('medicines').innerHTML, /Lääkettä ei löytynyt/); assert.match(get('medicines').innerHTML, /action="shortages\.html"/);
+  // A well-formed address whose file did not come: the page cannot tell an old address from a file that did not load, so it does not say that there is no such medicine.
+  for (const [lang, both] of [['en', /The address may be old, or the page’s data did not load\./], ['fi', /Osoite voi olla vanha, tai sivun tiedot eivät latautuneet\./]]) {
+    vm.runInContext(`language='${lang}'; medicineId = 'm0123456789ab'`, env);
+    env.render();
+    const html = get('medicines').innerHTML;
+    assert.match(html, both); assert.match(html, /action="shortages\.html"/);
+    assert.doesNotMatch(html, /could not find|does not match|ei löytynyt|ei vastaa/, lang);
+  }
   const en = Object.keys(vm.runInContext('copy.en', context)).filter(k => /^md|_medicines$/.test(k)), fi = Object.keys(vm.runInContext('copy.fi', context)).filter(k => /^md|_medicines$/.test(k));
-  assert.deepEqual(en, fi); assert.equal(en.length, 30);
+  assert.deepEqual(en, fi); assert.equal(en.length, 32);
 });
 
 test('search results open the medicine page when the build made one, else the package page; past shortages keep working', () => {
@@ -1863,6 +1874,36 @@ test('Home and Trends read the old count key in files saved before the rename, a
   assert.match(table, /<td>23 Nov 2026<\/td><td>1<\/td><td>0<\/td><td>2<\/td><td>3<\/td>/);
 });
 
+test('Trends says that the history could not be loaded, never "none" or 0, when the newly critical groups are missing', () => {
+  const [env, get] = pageEnv(['trends.js']), history = [{date: '2026-11-23', gap_days: 1}, {date: '2026-11-24', gap_days: 1}];
+  for (const [lang, error, none] of [['en', 'History could not be loaded.', /No changes found|\b0\b/], ['fi', 'Historiaa ei voitu ladata.', /ei löytynyt muutoksia|\b0\b/]]) {
+    vm.runInContext(`language='${lang}'`, env);
+    for (const newly_critical of [undefined, null, {}]) {
+      env.drawCritical({history, max_gap_days: 14, newly_critical});
+      const said = get('new-crit-list').innerHTML + get('new-crit-method').textContent;
+      assert.equal(said, error); assert.doesNotMatch(said, none);
+    }
+    // An empty list is known: there were none.
+    env.drawCritical({history, max_gap_days: 14, newly_critical: []});
+    assert.ok(get('new-crit-list').innerHTML.includes(vm.runInContext(`copy.${lang}.newCritNone`, env))); assert.match(get('new-crit-method').textContent, /0/);
+    // The whole file missing.
+    get('new-crit-method').textContent = '';
+    vm.runInContext("historyData = undefined; historyFailed = true; drawDates({snapshot_date: '2026-11-24', source_metadata: {}})", env);
+    assert.equal(get('new-crit-method').textContent, error);
+  }
+});
+
+test('the About page explains every impact label that the list can show', () => {
+  // The link "What the impact label means" stands beside the label.
+  const copy = vm.runInContext('copy', context), key = level => 'aboutImpact_' + (level === 'no_alternative' ? 'critical' : level);
+  for (const chip of Object.keys(copy.en).filter(k => k.startsWith('impactChip_'))) {
+    const level = chip.slice('impactChip_'.length);
+    assert.ok(pages['about.html'].includes(`data-i18n="${key(level)}"`), level);
+    // The text begins with the label; "Eläinlääke" is in the plural there.
+    for (const lang of ['en', 'fi']) assert.ok(copy[lang][key(level)].startsWith(level === 'vet' ? copy[lang][chip].slice(0, 8) : copy[lang][chip]), `${lang} ${level}`);
+  }
+});
+
 test('the About page and the footer feedback link exist in English and Finnish', () => {
   const copy = vm.runInContext('copy', context);
   for (const lang of ['en', 'fi']) for (const key of ['aboutShortTitle', 'aboutNot1', 'aboutNot2', 'aboutNot3', 'aboutSrcFimea', 'aboutSrcEma', 'aboutSrcChanged', 'aboutLimTitle', 'feedbackTitle', 'feedbackLink', 'footerFeedback']) assert.ok(copy[lang][key], lang + ' ' + key);
@@ -1928,16 +1969,16 @@ test('the EU critical medicines search finds a row by its verified Finnish subst
 });
 
 test('each home tile count equals the number of rows its link shows, on the real 24 Nov capture, even when the browser date is later', () => {
-  // Real capture rows (data/snapshots/2026-11-24.txt) plus notices on day 14, day 15 and day 40 after the data date.
+  // Real capture rows (data/snapshots/2026-11-24.txt) plus notices that have not started: on day 14, day 15 and day 40 after the data date, and one whose reported start has passed.
   const script = `
 import csv, json, sys
 sys.path.insert(0, 'scripts')
 from pages import render_pages
 from slices import summary
 rows = list(csv.DictReader(open('data/snapshots/2026-11-24.txt', encoding='utf-8'), delimiter=';'))
-current = [{'NordicArticleNumber': r['NordicArticleNumber'], 'UnavailableFrom': r['UnavailableFrom'], 'Company': r['Company'], 'impact': 'substitute' if i % 3 == 0 else 'nogroup'} for i, r in enumerate(rows)]
-for vnr, start in (('900014', '2026-12-08'), ('900015', '2026-12-09'), ('900040', '2027-01-03')):
-    current.append({'NordicArticleNumber': vnr, 'UnavailableFrom': start, 'Company': 'X', 'impact': 'substitute'})
+current = [{'NordicArticleNumber': r['NordicArticleNumber'], 'UnavailableFrom': r['UnavailableFrom'], 'Valid': r['Valid'], 'Company': r['Company'], 'impact': 'substitute' if i % 3 == 0 else 'nogroup'} for i, r in enumerate(rows)]
+for vnr, start in (('900014', '2026-12-08'), ('900015', '2026-12-09'), ('900040', '2027-01-03'), ('900020', '2026-11-20')):
+    current.append({'NordicArticleNumber': vnr, 'UnavailableFrom': start, 'Valid': 'E', 'Company': 'X', 'impact': 'substitute'})
 meta = {'archive_start': '2026-11-21', 'snapshot_date': '2026-11-24', 'source_metadata': {}, 'generated_at': 'x', 'last_checked': None}
 s = summary(current, meta)
 html = render_pages(s['short_now'], s['impact'], None, s['expected_soon'], s['snapshot_date'])['professionals.html']
@@ -1947,8 +1988,8 @@ print(json.dumps({'rows': current, 'summary': {k: s[k] for k in ('total', 'short
   assert.ok(s.expected_soon > 0 && s.short_now > 100);
   assert.ok(s.expected_later >= 2); // the day-15 and day-40 notices, and any real one that far out
   assert.equal(s.short_now + s.expected_soon + s.expected_later, s.total);
-  // Day 14 is in the two-week count, day 15 is not.
-  const inWindow = out.rows.filter(r => r.UnavailableFrom > '2026-11-24' && r.UnavailableFrom <= '2026-12-08').length;
+  // Day 14 is in the two-week count, day 15 is not. A notice that has not started stays in it after its reported start.
+  const inWindow = out.rows.filter(r => (r.UnavailableFrom > '2026-11-24' || r.Valid === 'E') && r.UnavailableFrom <= '2026-12-08').length;
   assert.equal(s.expected_soon, inWindow);
   assert.ok(out.rows.some(r => r.NordicArticleNumber === '900014') && inWindow > 0);
   // The browser clock is two days after the data date.
@@ -2032,7 +2073,7 @@ test('a saved tile link uses the loaded capture date, explains it, and a generic
       assert.doesNotMatch(note, /newer|uudemp/i);
     }
     assert.match(t.tileNoteChanged(vm.runInContext(`dateText('2026-11-24')`, context), vm.runInContext(`dateText('2026-11-26')`, context)), saved);
-    assert.match(t.tileNote('X', 14), lang === 'en' ? /within 2 weeks after that date/ : /2 viikon kuluessa/);
+    assert.match(t.tileNote('X', 14), lang === 'en' ? /had not started, with a reported start up to 2 weeks after that date/ : /ei ollut alkanut ja joiden ilmoitettu alkamispäivä on enintään 2 viikkoa/);
     assert.equal(t.tileNote('X', 0), lang === 'en' ? 'Counted as of X.' : 'Laskettu tilanteessa X.');
   }
   setLanguage(context, 'en');

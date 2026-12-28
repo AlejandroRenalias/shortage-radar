@@ -336,6 +336,31 @@ test('a shard of another build than the page data shows no card (27 captures aga
   assert.equal(await shown(shardOf(), {...pageOf(), generated_at: undefined}), '');
 });
 
+// A package that was listed under an older number first (522222) and is listed under its current one (437717) now. Each number has its own data file, with the notices of the other as linked_events.
+const ALIAS = {package_vnr: '437717', package_aliases: ['522222']};
+const [before, after] = [{...events[0], ...ALIAS, NordicArticleNumber: '522222'}, {...events[1], ...ALIAS}];
+test('a package with an older number shows one and the same history under both numbers', async () => {
+  const pages = {'437717': {...pageOf([after]), linked_events: [before]}, '522222': {...pageOf([before]), linked_events: [after]}}, seen = [];
+  for (const [v, shard] of Object.entries(pages)) {
+    const [ctx, get] = env(() => Promise.resolve({ok: true, json: () => Promise.resolve(shardOf(CARD, v))}));
+    ready(ctx, {v, shard});
+    await run(ctx, `loadHistory('${v}')`);
+    seen.push(get('history-slot').innerHTML);
+    assert.match(seen.at(-1), /First seen on the list<\/dt><dd class="hist-v">18 Nov 2024</, v);
+    assert.doesNotMatch(seen.at(-1), /hist-pharm/, 'the package is on the list: nothing about leaving');
+    // A card of the notices of one number alone, as an older build wrote it, is not the history of the package.
+    assert.equal(run(ctx, `agrees(${JSON.stringify({...CARD, notices: 1})}, shard, historyShard)`), false);
+  }
+  assert.equal(seen[0], seen[1]);
+});
+test('without a card, a notice under the older number still tells of the first capture', async () => {
+  const [ctx, get] = env(() => Promise.resolve({ok: false, status: 503, json: () => Promise.reject(Error('503'))}));
+  ready(ctx, {shard: {...pageOf([after]), linked_events: [{...before, last_seen: '2024-11-18', listed_at_first_capture: true}]}});
+  await run(ctx, "loadHistory('437717')");
+  assert.match(get('history-slot').innerHTML, /Seen on the list: 18 Nov 2024 and 19 Oct–30 Nov 2026\./);
+  assert.match(get('history-slot').innerHTML, /Already on the list in the first capture of the archive\./);
+});
+
 test('a card whose only difference is its estimate shows no card', async () => {
   const changed = mutate((d, c) => { c.end.estimate = '2026-11-30'; });
   assert.equal(await shown(changed, pageOf()), '');

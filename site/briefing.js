@@ -54,7 +54,7 @@ function bfRow(r, facts, value, under) {
   if (under) add(right, el('small', null, under));
   return add(el('li'), add(el('div', 'rs-what'), link, el('span', 'rs-meta', facts.filter(Boolean).join(', '))), right);
 }
-const bfFacts = r => [(r.pack && r.pack[language]) || formText(r.form), r.packs > 1 ? copy[language].rsPacks(numberText(r.packs)) : '', r.company];
+const bfFacts = r => [packText({pack_label: r.pack}) || formText(r.form), r.packs > 1 ? copy[language].rsPacks(numberText(r.packs)) : '', r.company];
 // The lists of a day under the first one, in the order of the page.
 const BF_LISTS = [
   {key: 'new', title: 'factNew', head: 'bfEnd', row: (r, d) => bfRow(r, bfFacts(r), dateText(r.end), r.start > d.date ? copy[language].bfStarts(bfShort(r.start)) : '')},
@@ -95,7 +95,7 @@ function bfMonth(m) {
   }));
 }
 // The packages that leave the market soon, the last ones of their substance first, and those that have just left.
-const bfLeavingRow = r => bfRow(r, [(r.pack && r.pack[language]) || formText(r.form), r.packs > 1 ? copy[language].rsPacks(numberText(r.packs)) : '', r.substance[language], r.end ? copy[language].bfLeavingEnd(dateText(r.end)) : ''], dateText(r.exit));
+const bfLeavingRow = r => bfRow(r, [packText({pack_label: r.pack}) || formText(r.form), r.packs > 1 ? copy[language].rsPacks(numberText(r.packs)) : '', r.substance[language], r.end ? copy[language].bfLeavingEnd(dateText(r.end)) : ''], dateText(r.exit));
 function bfLeavingLists(list) {
   const t = copy[language], last = list.filter(r => r.last), other = list.filter(r => !r.last), shown = last.length ? Math.min(last.length, BF_LAST) : BF_SHOWN;
   const block = (rows, title) => rows.length ? [bfHead(title, t.bfLeavingDate), bfRows(rows.map(bfLeavingRow))] : [];

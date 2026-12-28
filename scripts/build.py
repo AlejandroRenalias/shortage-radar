@@ -179,7 +179,10 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     on the market, not flagged short in the register and not in the current shortage file.
 
     When `members` is a dict, it is filled with {group: [package]} for every package with a substitution group, for the
-    history of the groups and for the list of alternatives on the medicine page.
+    history of the groups and for the list of alternatives on the medicine page. `disputed`: the register records of the number disagree
+    (pack_size.unsettled_numbers), so nothing counts it as an alternative today.
+    `other_packages_count` of a product is the number of available alternatives without the disputed ones. None: it is not known if there is one,
+    because the records disagree on the group of the product itself, or because every alternative that was found is disputed.
     When `details` is a dict, it is filled with {vnr: {'routes', 'eu_flag', 'form_id', 'substances', 'market', 'leaves', 'exit'}} for the wanted VNRs:
     what the critical medicines join and the medicine page need and the other files do not. Exact VNRs use the records whose market dates
     allow them on `day`, or all exact records if none apply. When records disagree, only their shared fields are published.
@@ -267,38 +270,41 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     own_records = {}  # the records that have a VNR as their own, for the market flag of that package
     for c in candidates:
         own_records.setdefault(c[1], []).append({'market': c[3], 'entry': c[5], 'exit': c[6]})
-    if packs is not None:
-        # What the records of each number say about it, to tell whether those that apply on `day` agree (pack_size.py counts only such a number).
-        said = {}
-        for ref, vnr, _, market, shortage, entry, exit_, pack, unit in candidates:
-            product = products.get(ref, {})
-            label = pack_label(pack, unit, product.get('form', ''))
-            said.setdefault(vnr, []).append(({'entry': entry, 'exit': exit_}, (group_key(product), market, shortage, ' '.join(product.get('holder', '').split())),
-                                             (' '.join(product.get('name', '').split()), ' '.join(product.get('strength', '').split()), label['en'], label['fi'])))
-        for i, (c, refs) in enumerate(zip(candidates, candidate_substances)):
-            ref, vnr = c[0], c[1]
-            if (key := vnr or f'#{i}') not in packs:
-                records = own_records[vnr] if vnr else [{'market': c[3], 'entry': c[5], 'exit': c[6]}]
-                packs[key] = {'old': set(), 'products': [], 'market': market_state(records, day), 'records': records}
-                if vnr and len(supply[vnr]) == 1 and None not in supply[vnr]:
-                    packs[key]['supply'] = min(supply[vnr])
-            record = packs[key]
-            record['old'].update(x for x in c[2] if x)
-            # The same date rule as for a listed number: records whose market dates apply, or all if none do.
-            if vnr:
-                applicable = [x for x in said[vnr] if market_dates_apply(x[0], day)] or said[vnr]
-                if len({x[1] for x in applicable}) > 1:
-                    record['agreed'] = False
-                if len({x[2] for x in applicable}) > 1:
-                    record['one_label'] = False
-            product = products.get(ref, {})
-            record['products'].append({'substances': [s for r in refs for s in substances.get(r, []) if s], 'atc': product.get('atc', ''),
-                                       'form': product.get('form', ''), 'form_id': product.get('form_id', ''), 'strength': product.get('strength', ''), 'human': human.get(ref),
-                                       'group': group_key(product) or '', 'name': product.get('name', ''), 'atc_name': product.get('atc_name', ''), 'eu_flag': product.get('eu_flag', ''),
-                                       'label': pack_label(c[7], c[8], product.get('form', '')),
-                                       # The one rule of an available alternative, also for a package without a group.
-                                       'free': bool(vnr) and is_available_alternative({'vnr': vnr, 'old': c[2], 'market': c[3], 'shortage_flag': c[4], 'entry': c[5], 'exit': c[6]},
-                                                                                      current_shortages, day, True)})
+    packs = {} if packs is None else packs
+    # What the records of each number say about it, to tell whether those that apply on `day` agree (pack_size.py counts only such a number).
+    said = {}
+    for ref, vnr, _, market, shortage, entry, exit_, pack, unit in candidates:
+        product = products.get(ref, {})
+        label = pack_label(pack, unit, product.get('form', ''))
+        said.setdefault(vnr, []).append(({'entry': entry, 'exit': exit_}, (group_key(product), market, shortage, ' '.join(product.get('holder', '').split())),
+                                         (' '.join(product.get('name', '').split()), ' '.join(product.get('strength', '').split()), label['en'], label['fi'])))
+    for i, (c, refs) in enumerate(zip(candidates, candidate_substances)):
+        ref, vnr = c[0], c[1]
+        if (key := vnr or f'#{i}') not in packs:
+            records = own_records[vnr] if vnr else [{'market': c[3], 'entry': c[5], 'exit': c[6]}]
+            packs[key] = {'old': set(), 'products': [], 'market': market_state(records, day), 'records': records}
+            if vnr and len(supply[vnr]) == 1 and None not in supply[vnr]:
+                packs[key]['supply'] = min(supply[vnr])
+        record = packs[key]
+        record['old'].update(x for x in c[2] if x)
+        # The same date rule as for a listed number: records whose market dates apply, or all if none do.
+        if vnr:
+            applicable = [x for x in said[vnr] if market_dates_apply(x[0], day)] or said[vnr]
+            if len({x[1] for x in applicable}) > 1:
+                record['agreed'] = False
+            if len({x[2] for x in applicable}) > 1:
+                record['one_label'] = False
+        product = products.get(ref, {})
+        record['products'].append({'substances': [s for r in refs for s in substances.get(r, []) if s], 'atc': product.get('atc', ''),
+                                   'form': product.get('form', ''), 'form_id': product.get('form_id', ''), 'strength': product.get('strength', ''), 'human': human.get(ref),
+                                   'group': group_key(product) or '', 'name': product.get('name', ''), 'atc_name': product.get('atc_name', ''), 'eu_flag': product.get('eu_flag', ''),
+                                   'label': pack_label(c[7], c[8], product.get('form', '')),
+                                   # The one rule of an available alternative, also for a package without a group.
+                                   'free': bool(vnr) and is_available_alternative({'vnr': vnr, 'old': c[2], 'market': c[3], 'shortage_flag': c[4], 'entry': c[5], 'exit': c[6]},
+                                                                                  current_shortages, day, True)})
+    unsettled = unsettled_numbers(packs)
+    for member in (p for packages_of_group in (members or {}).values() for p in packages_of_group):
+        member['disputed'] = member['vnr'] in unsettled
     # Give lookup and actions an alias only when both the old number and its assigned current number identify one register record.
     identities = [{'product': c[0], 'vnr': c[1], 'old': c[2]} for c in candidates]
     relevant = {old for p in identities if p['vnr'] in wanted or p['old'] & wanted for old in p['old']}
@@ -349,7 +355,9 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
         if product['substitution_group'] is None:
             product['other_packages_count'] = None
         else:
-            product['other_packages_count'] = len(available.get(key, set()) - {vnr, current_vnr}) if key else 0
+            others = available.get(key, set()) - {vnr, current_vnr} if key else set()
+            confirmed = others - unsettled
+            product['other_packages_count'] = len(confirmed) if confirmed or not others else None
         if current_vnr in aliases and (vnr == current_vnr or by_old.get(vnr) == current_vnr):
             product.update(package_vnr=current_vnr, package_aliases=aliases[current_vnr])
         result[vnr] = product
@@ -500,6 +508,7 @@ def read_triage_counts():
 def group_lists(current, members, current_vnrs, day=None):
     """{group: {'available': [...], 'short': [...]}} for the groups of current shortages: the other packages on the market,
     split into those that meet the check (triage.is_available_alternative, the rule that sets the impact level) and `short`: those on the list or flagged in the register.
+    One whose register records disagree (`disputed`) is in neither, unless it is on the list: `other_packages_count` does not count it, and a shortage flag in one of its records is not certain.
     Small, so it goes with the medicine pages."""
     day = day or helsinki_today()
     def item(p):
@@ -514,8 +523,8 @@ def group_lists(current, members, current_vnrs, day=None):
     out = {}
     for g in sorted({e['substitution_group'] for e in current if e.get('substitution_group')}):
         packs = sorted((p for p in members.get(g, []) if p['market'] == '1'), key=lambda p: (p['name'].casefold(), p['strength'], p['pack']))
-        out[g] = {'available': [item(p) for p in packs if is_available_alternative(p, current_vnrs, day, True)],
-                  'short': [reason(p) for p in packs if listed(p) or p['short']]}
+        out[g] = {'available': [item(p) for p in packs if is_available_alternative(p, current_vnrs, day, True) and not p.get('disputed')],
+                  'short': [reason(p) for p in packs if listed(p) or p['short'] and not p.get('disputed')]}
     return out
 
 
