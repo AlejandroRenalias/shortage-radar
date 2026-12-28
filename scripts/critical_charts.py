@@ -105,7 +105,7 @@ def group_bars(rows):
 
 
 def named(r):
-    """The name and strength of a package as (English, Finnish). """
+    """The name and strength of a package as (English, Finnish)."""
     strengths = [strength_label(r.get('strength'), language) for language in ('en', 'fi')]
     return tuple(' '.join(x for x in (r.get('name'), s) if x) or f"VNR {r.get('vnr', '')}" for s in strengths)
 

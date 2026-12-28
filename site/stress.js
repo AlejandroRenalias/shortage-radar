@@ -86,8 +86,7 @@ function sxByLot(k, n) {
 const sxThing = n => copy[language]['sxThing_' + sxCount](n);
 const sxMany = n => `${numberText(n)} ${sxThing(n)}`;
 const sxSubstance = a => mapCap(sx.atc[a][language === 'fi' ? 1 : 2]);
-// The Finnish page has the strength as the register writes it.
-const sxName = row => [sxSubstance(row.atc), language === 'fi' ? row.strength : strengthText(row)].filter(Boolean).join(' ');
+const sxName = row => [sxSubstance(row.atc), strengthText(row)].filter(Boolean).join(' ');
 // Under ten, one decimal: the average of few is not nothing.
 const sxMean = x => x > 0 && x < 9.95 ? new Intl.NumberFormat(language === 'fi' ? 'fi-FI' : 'en-GB', {minimumFractionDigits: 1, maximumFractionDigits: 1}).format(x) : numberText(Math.round(x));
 const sxList = (names, most, more) => names.length > most + 1 ? more(names.slice(0, most).join(', '), numberText(names.length - most)) : names.join(', ');

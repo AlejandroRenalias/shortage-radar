@@ -56,7 +56,7 @@ const strengthWords = {tuntia:'hours', tunti:'hour', annosta:'dose', annos:'dose
 const strengthWord = new RegExp(`(?<![\\p{L}])(?:milj\\.\\s*|(?:${Object.keys(strengthWords).sort((a, b) => b.length - a.length).join('|')})(?![\\p{L}]))`, 'giu');
 function strengthText(e) {
   let text=String(e.strength || '').replace(/\s+/g,' ').trim();
-  text = language === 'fi' ? text.replace(/(\d)\.(?=\d)/g,'$1,') : text.replace(/(?<=\d )h(?![\p{L}])/gu,'hours').replace(strengthWord, w => strengthWords[w.toLowerCase()] || (/^milj\./i.test(w) ? 'million ' : w));
+  text = language === 'fi' ? text.replace(/(\d)\.(?=\d)/g,'$1,') : text.replace(/(?<=\d )h(?![\p{L}])/gu,'hours').replace(/(?<=\d)(?=milj)/gi,' ').replace(strengthWord, w => strengthWords[w.toLowerCase()] || (/^milj\./i.test(w) ? 'million ' : w));
   return text.replace(/(\d) (?=[\p{L}%µ])/gu,'$1\u00a0');
 }
 const plainText = s => String(s || '').replace(/\u00a0/g,' ').toLocaleLowerCase();
@@ -344,7 +344,8 @@ const formBroken = form => language === 'fi' || formLang(form) ? hyphenated(form
 const formHtml = (form, text = formBroken(form)) => formLang(form) ? `<span lang="fi">${esc(text)}</span>` : esc(text);
 // The same form, however the register writes it.
 const formKey = ([fi, en]) => fold(en || fi).replace(/\s+/g, ' ').trim();
-function packText(e) { return (e.pack_label && e.pack_label[language]) || e.pack || ''; }
+// A number and its unit do not break apart, as in a strength.
+function packText(e) { return ((e.pack_label && e.pack_label[language]) || e.pack || '').replace(/(\d) (?=(?!x\b)[\p{L}%µ])/gu,'$1\u00a0'); }
 function formAndPack(e) {
   const form=formText(e.form), pack=packText(e);
   // A pack such as "98 tablets" already names the form, so the form is not repeated.

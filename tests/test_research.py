@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # ---- Strength text
 @pytest.mark.parametrize('a, b', [('50 mg', '50mg'), ('0,5 mg/ml', '0.5mg/ml'), ('0,5 mg/ml', '0,50 mg/ml'), ('1 g', '1000 mg'), ('500 mikrog', '0,5 mg'),
-                                  ('100 000 IU', '100000 IU'), ('20/12,5 mg', '20 / 12,5 mg'), ('1 MG', '1 mg')])
+                                  ('100 000 IU', '100000 IU'), ('20/12,5 mg', '20 / 12,5 mg'), ('1 MG', '1 mg'), ('15 000 KY', '15000 IU'), ('1200 mg / 800 KY', '1200 mg / 800 IU')])
 def test_the_same_strength_written_another_way_is_the_same(a, b):
     assert strength_signature(a) == strength_signature(b) and not strengths_differ(a, b)
 

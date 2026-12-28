@@ -20,6 +20,7 @@ UNIT_NOUNS = {
 }
 # Words the register uses inside its own pack text, written for English readers.
 ENGLISH_WORDS = {'annosta': 'doses', 'annos': 'dose', 'suihketta': 'sprays', 'painallusta': 'actuations', 'kpl': 'pcs'}
+ONE = re.compile(r'(?<![\d.,])(?<![\d.,] )1 (dose|spray|actuation)s\b')
 PLAIN_COUNT = re.compile(r'\d+')
 # Sums and multiples such as "11 + 42" or "3 x 28" get a noun only when the form is countable.
 COMPOUND_COUNT = re.compile(r'\d+(?: *[+x] *\d+)+')
@@ -41,7 +42,9 @@ def pack_label(text, unit='', form=''):
     if LETTERS.search(text) and not compound:
         # The register already gives a unit, so keep its wording, with the unit in English as in a strength. "Ja" stands between Finnish words that are not translated.
         english = re.sub(r'[^\W\d_]+', lambda m: ENGLISH_WORDS.get(m.group(0), m.group(0)), text)
-        english = STRENGTH_WORD.sub(lambda m: m.group(0) if m.group(0).lower() == 'ja' else _english(m), english)
+        english = STRENGTH_WORD.sub(lambda m: m.group(0) if m.group(0).lower() == 'ja' else _english(m), MILLION.sub(' ', english))
+        # "50 mikrog.+2 ml" and "10 x 1 annosta" are the words of the register.
+        english = ONE.sub(r'1 \1', english.replace('microg.', 'microg'))
         return {'en': english, 'fi': _number(text, 'fi')}
     if not (PLAIN_COUNT.fullmatch(text) or (compound and noun and unit in ('', 'kpl'))):
         return {'en': text, 'fi': _number(text, 'fi')}
@@ -66,6 +69,10 @@ STRENGTH_WORDS = {'tuntia': 'hours', 'tunti': 'hour', 'annosta': 'dose', 'annos'
 STRENGTH_WORD = re.compile(r'(?<![^\W\d_])(?:milj\.\s*|(?:' + '|'.join(sorted(STRENGTH_WORDS, key=len, reverse=True)) + r')(?![^\W\d_]))', re.IGNORECASE)
 
 
+# "3milj.IU" is "3 million IU".
+MILLION = re.compile(r'(?<=\d)(?=milj)', re.IGNORECASE)
+
+
 def _english(match):
     return STRENGTH_WORDS.get(match.group(0).lower(), 'million ')
 
@@ -76,7 +83,7 @@ def strength_label(strength, lang):
     if lang == 'fi':
         return re.sub(r'(?<=\d)\.(?=\d)', ',', text)
     text = re.sub(r'(?<=\d )h(?![^\W\d_])', 'hours', text)
-    return STRENGTH_WORD.sub(_english, text)
+    return STRENGTH_WORD.sub(_english, MILLION.sub(' ', text))
 
 
 def name_with_strength(name, strength, lang, pack=''):
