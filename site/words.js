@@ -168,7 +168,7 @@ function drawAlarm(kind, found = false) {
 }
 // Whether a listed package is one of the medicines of a group. `names` limits a code with several uses to some of its products, written as a name, a name and strength (and form), or a
 // strength alone; a product ends at a space, so "Xeljanz 1 mg" is not "Xeljanz 1 mg/ml". The same rule as of_product in scripts/word_groups.py.
-// `waiting` has the numbers of the packages that are left out because nobody has checked what they are approved for.
+// `waiting` has the numbers of the packages that are left out: nobody has checked what they are approved for, or only the other kind of packages (prescription or self-care) of the product counts.
 const productOf = e => `${e.name || ''} ${e.strength || ''}`.replace(/\s+/g, ' ').trim();
 function wordHas(g, doc, e) {
   const label = `${productOf(e)} `, among = products => products.some(x => `${label}${e.form || ''} `.startsWith(`${x} `) || (/^\d/.test(x) && label.endsWith(` ${x} `) && !/[+/] $/.test(label.slice(0, -x.length - 1))));
