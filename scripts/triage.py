@@ -186,9 +186,9 @@ def market_state(records, day):
 
 def counting(pack, day):
     """The products of a package whose words count: when one of its records is on the market on `day`, those that are not do not count beside it. Else all of them. What the counting ones do not
-    agree on is not known (medicine_map.one, substances.form_of)."""
+    agree on is not known (medicine_map.one, substances.form_of). Products that cannot be matched with their records all count."""
     products, states = pack.get('products', []), [market_state([record], day) for record in pack.get('records', [])]
-    return [p for p, state in zip(products, states) if state != 'no'] if 'yes' in states else products
+    return [p for p, state in zip(products, states) if state != 'no'] if 'yes' in states and len(states) == len(products) else products
 
 
 def exit_date(records):

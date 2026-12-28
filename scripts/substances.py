@@ -31,7 +31,7 @@ from pathlib import Path
 
 from form_names import english_form
 from leaving import NAME_WORDS, by_substance, codes_of, exit_state, names_of, one_name, others_stay, remains, same_names
-from medicine_map import META_KEYS, STATUS, before_comma, code_english, english_name, one, owners, register_names, runs, states_by_pack, substance_names
+from medicine_map import META_KEYS, STATUS, before_comma, code_english, english_name, one, owners, register_names, runs, states_by_pack, substance_names, words_of
 from research import recent_run, strength_signature
 from splitting import splitting
 from triage import counting, exit_date, market_state, one_per_vnr
@@ -299,12 +299,6 @@ def form_of(pack, day, notices=()):
     if any(market_state([record], day) == 'yes' for record in pack.get('records', [])):
         return settled({clean(p['form']) for p in counting(pack, day)})
     return settled(told & written) or settled(written)
-
-
-def words_of(pack, day):
-    """(trade name, strength, (pack size in English, in Finnish)) of a package, by the records that count (triage.counting). A strength or a size on which they differ is ''."""
-    products = counting(pack, day)
-    return (' / '.join(sorted({clean(p['name']) for p in products})), one(clean(p['strength']) for p in products), one((p['label']['en'], p['label']['fi']) for p in products) or ('', ''))
 
 
 def look_of(name, strength, size, form):

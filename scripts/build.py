@@ -735,7 +735,7 @@ def build():
     # The medicine map (map.json) (medicine_map.py): checked against current.json just written; whatever happens there, the build goes on.
     try:
         from medicine_map import publish_map
-        publish_map(ROOT / 'site', snapshots, meta, register_packs)
+        publish_map(ROOT / 'site', snapshots, meta, register_packs, day)
     except Exception as error:
         print(f'::warning::Medicine map not built: {type(error).__name__}: {ascii(str(error))}')
     # The stress test (stress.json) (stress.py): checked against current.json just written; whatever happens there, the build goes on.
