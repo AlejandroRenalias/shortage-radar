@@ -46,9 +46,15 @@ function validCard(c, h) {
   for (const m of n.over_gap) {
     if (!sameKeys(m, ['from', 'to', 'old', 'new', 'notice']) || !c.gaps.some(g => g.from === m.from && g.to === m.to) || !realDate(m.old) || !realDate(m.new) || m.old === m.new || !['latest', 'earlier', 'other'].includes(m.notice)) return false;
   }
+  // The counted changes, by notice: together they are all of them, and only one notice is the latest.
+  if (!Array.isArray(n.by_notice) || n.by_notice.filter(x => isObject(x) && x.notice === 'latest').length > 1) return false;
+  for (const x of n.by_notice) {
+    if (!sameKeys(x, ['notice', 'changes', 'later', 'earlier']) || !['latest', 'earlier', 'other'].includes(x.notice) || !isCount(x.changes) || !x.changes || !isCount(x.later) || !isCount(x.earlier) || x.later + x.earlier !== x.changes) return false;
+  }
+  if (n.by_notice.length > c.notices || ['changes', 'later', 'earlier'].some(k => n.by_notice.reduce((sum, x) => sum + x[k], 0) !== n[k])) return false;
   const lastMove = n.over_gap.filter(m => m.notice === 'latest').pop();
-  if (n.changes === 0 && lastMove && lastMove.new !== n.estimate) return false;
-  return sameKeys(n, ['changes', 'later', 'earlier', 'max_later', 'over_gap', 'estimate', 'current']) && ['changes', 'later', 'earlier', 'max_later'].every(k => isCount(n[k])) && n.later + n.earlier === n.changes
+  if (!n.by_notice.some(x => x.notice === 'latest') && lastMove && lastMove.new !== n.estimate) return false;
+  return sameKeys(n, ['changes', 'later', 'earlier', 'max_later', 'by_notice', 'over_gap', 'estimate', 'current']) && ['changes', 'later', 'earlier', 'max_later'].every(k => isCount(n[k])) && n.later + n.earlier === n.changes
     && (n.later === 0) === (n.max_later === 0) && (n.estimate === null || realDate(n.estimate)) && n.current === (c.left === null);
 }
 function validHistoryShard(d, v) {
@@ -117,13 +123,16 @@ function historyMarkup(c, d, notice) {
   const estimate = e.estimate ? (e.current ? t.histEndNow : t.histEndLast)(dt(e.estimate)) : '';
   // A move over a gap is not counted, so the card gives both dates. One capture cannot show a move: with a single one before the gap, every counted change came after it.
   const since = e.over_gap.length && cv.earlier && cv.earlier.captures === 1 ? dt(cv.first) : '';
+  // The estimate above is that of the latest notice, so a change of another notice says whose it is. Two earlier notices share a line: two equal lines would read as a mistake.
+  const changed = ['latest', 'earlier', 'other'].map(notice => e.by_notice.filter(x => x.notice === notice)).filter(list => list.length)
+    .map(list => t.histEndShort(...['changes', 'later', 'earlier'].map(k => list.reduce((sum, x) => sum + x[k], 0)), since, list[0].notice, list.length));
   // Notices can have end dates of their own: with more than one, "No change seen" alone would read as one date all along.
-  const moves = (e.changes ? [t.histEndShort(e.changes, e.later, e.earlier, since)] : e.over_gap.length ? [] : [t.histEndNoneShort(c.notices > 1)]).concat(e.over_gap.map(m => t.histEndOverGap(dt(m.old), dt(m.from), dt(m.new), dt(m.to), m.notice)));
+  const moves = (e.changes ? changed : e.over_gap.length ? [] : [t.histEndNoneShort(c.notices > 1)]).concat(e.over_gap.map(m => t.histEndOverGap(dt(m.old), dt(m.from), dt(m.new), dt(m.to), m.notice)));
   const estimateRow = estimate || e.changes || e.over_gap.length ? `<dl class="hist-facts hist-est">${fact(t.histLEnd, estimate || t.tlNoEnd, moves)}</dl>` : '';
   // The range of the archive, short: the year of the first date is left out when both dates share it.
   const short = (iso) => iso.slice(0, 4) === cv.last.slice(0, 4) ? dt(iso).replace(language === 'fi' ? /\.\d{4}$/ : / \d{4}$/, language === 'fi' ? '.' : '') : dt(iso);
   const earlier = cv.earlier ? (cv.earlier.captures === 1 ? t.histEarlier1(dt(cv.earlier.first)) : t.histEarlierN(cv.earlier.captures, dt(cv.earlier.first), dt(cv.earlier.last))) : '';
-  const more = [firstNote, t.histTimesNote].concat([e.changes ? t.histEndChanged(e.changes, e.later, e.earlier, e.max_later, limit, e.over_gap.length > 0, since) : t.histEndNone(limit, e.over_gap.length > 0),
+  const more = [firstNote, t.histTimesNote].concat([e.changes ? t.histEndChanged(e.changes, e.later, e.earlier, e.max_later, limit, e.over_gap.length > 0, since, e.by_notice.length, e.by_notice[0].notice) : t.histEndNone(limit, e.over_gap.length > 0),
     [t.histCover(cv.captures, dt(cv.first), dt(cv.last)), earlier, t.histUnknown].filter(Boolean).join(' ')]).filter(Boolean);
   // The whole card is folded. For a package that left the list, its dated status in the latest capture and the warning stay outside the fold.
   return histSection(`<p class="hist-seen">${esc(seenText(cardRanges(c), c.gaps.concat(removalGap(notice))))}</p><dl class="hist-facts">${facts.join('')}</dl>${estimateRow}`
