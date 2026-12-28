@@ -17,6 +17,8 @@ An ATC code can be of several medicines ("timolol, combinations"). Then the firs
 `ends` is the day on which the last of these packages leaves, given only when every one of them has a date and no other register package that shares the
 substance can be on the market after it (leaving.others_stay).
 
+`split` is whether the tablet can be split (splitting.splitting); a package without it is not a tablet.
+
 `was` has the earlier estimated ends of an ongoing shortage (`moved_ends`), counted over the days of the lines.
 
 The page reads `a/<first three characters of the code>.json`. The files are checked against the published current.json, read back from disk; any difference
@@ -31,6 +33,7 @@ from form_names import english_form
 from leaving import NAME_WORDS, by_substance, codes_of, exit_state, names_of, one_name, others_stay, remains, same_names
 from medicine_map import META_KEYS, STATUS, before_comma, code_english, english_name, one, owners, register_names, runs, states_by_pack, substance_names
 from research import recent_run, strength_signature
+from splitting import splitting
 from triage import exit_date, market_state, one_per_vnr
 
 V = 1
@@ -202,6 +205,9 @@ def build_pages(snapshots, register_packs, notices, known, since, day):
             pack, notice = register_packs[vnr], now.get(vnr)
             label = one((p['label']['en'], p['label']['fi']) for p in pack['products']) or ('', '')
             out = {'vnr': vnr, 'name': names[vnr], 'label': list(label), 'runs': runs(states.get(vnr, []))}
+            split = splitting(pack, day)
+            if split is not None and vnr not in left:
+                out['split'] = split
             if vnr in earlier:
                 out['old'] = earlier[vnr]
             if vnr in known:

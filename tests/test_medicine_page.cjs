@@ -399,3 +399,16 @@ for (const lang of ['en', 'fi']) test(`the top of the page says the same form as
   assert.equal(says(film[0], undefined), lang === 'fi' ? 'Tabletti, kalvopäällysteinen' : '<span lang="fi">Tabletti, kalvopäällysteinen</span>');
   assert.doesNotMatch(page(lang, {...EVENT, form: '<img src=x>'}, GROUPS, {forms: {'011111': ['<img src=x>', '<img src=x>']}}), /<img src=x/);
 });
+
+test('the key facts say whether the tablet can be split, with the source, and nothing without an answer', () => {
+  const row = (lang, n) => { const found = page(lang, EVENT, GROUPS, n === undefined ? {} : {splitting: {'011111': n}}).match(/<div class="fact-split">[\s\S]*?<\/div>/); return found && text(found[0]).trim(); };
+  const source = 'From Fimea’s register. Read the leaflet in the package too.';
+  assert.equal(row('en', 0), `Splitting Not known. Ask your pharmacist. ${source}`);
+  const crush = 'If crushing is not mentioned, the register does not say whether it is allowed.';
+  assert.equal(row('en', 1), `Splitting Can be split into equal doses ${source} ${crush}`);
+  assert.equal(row('en', 2), `Splitting Only to make swallowing easier, not into equal doses ${source} ${crush}`);
+  assert.equal(row('en', 4), `Splitting Has a line, but must not be split ${source} ${crush}`);
+  assert.equal(row('en', 3), `Splitting Must not be split or crushed ${source} If you cannot swallow it whole, ask your pharmacist.`);
+  assert.equal(row('fi', 3), 'Jakaminen Ei saa jakaa eikä murskata Fimean perusrekisteristä. Lue myös pakkausseloste. Jos et pysty nielemään lääkettä kokonaisena, kysy apteekista.');
+  for (const odd of [undefined, null, 7, '1', 'toString']) assert.equal(row('en', odd), null, String(odd));
+});
