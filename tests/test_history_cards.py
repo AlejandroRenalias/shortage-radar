@@ -123,6 +123,32 @@ def test_two_notices_of_one_package_in_a_row_are_one_time(tmp_path):
     assert len(es) == 2 and c['notices'] == 2 and c['times'] == 1 and c['episodes'][0]['captures'] == 3
 
 
+def renumbered(es, new='111111', old=('222222', '333333')):
+    """The events as build.register names them when `new` is the checked current number of the package that was listed under `old` before."""
+    return [dict(e, package_vnr=new, package_aliases=list(old)) if e['NordicArticleNumber'] in (new, *old) else e for e in es]
+
+
+OLD_THEN_NEW = [('2026-01-01', [row('222222', '2026-02-01')]), ('2026-01-05', [row('222222', '2026-03-01')]), ('2026-01-09', [row('444444')]), ('2026-01-13', [row('111111', '2026-05-01'), row('444444')])]
+
+
+def test_a_package_listed_under_an_older_number_has_one_history(tmp_path):
+    es, history = events(parsed(tmp_path, OLD_THEN_NEW))
+    found, withheld, packages = H.cards(renumbered(es), history, end_date_changes)
+    assert withheld == {} and set(found) == set(packages) == {'111111', '444444'}
+    c = found['111111']
+    assert (c['notices'], c['times'], c['first_seen'], c['first_capture'], c['left']) == (2, 2, '2026-01-01', 'archive', None)
+    assert c['end'] == {'changes': 1, 'later': 1, 'earlier': 0, 'max_later': 28, 'estimate': '2026-05-01', 'current': True}
+    # Without the checked number they are two packages.
+    assert set(H.cards(es, history, end_date_changes)[0]) == {'111111', '222222', '444444'}
+
+
+def test_the_older_number_that_left_does_not_say_that_the_package_left(tmp_path):
+    # Both numbers are listed at first, and then only the current one: also under the older number the package is on the list.
+    es, history = events(parsed(tmp_path, [('2026-01-01', [row('111111'), row('222222')]), ('2026-01-05', [row('111111')])]))
+    c = H.cards(renumbered(es), history, end_date_changes)[0]['111111']
+    assert c['left'] is None and c['times'] == 1 and c['episodes'][0]['captures'] == 2
+
+
 def test_coverage_comes_from_the_captures(tmp_path):
     days = ['2024-11-18', '2026-09-15', '2026-09-23', '2026-10-06']
     assert H.coverage(days) == {'captures': 3, 'first': '2026-09-15', 'last': '2026-10-06', 'earlier': {'captures': 1, 'first': '2024-11-18', 'last': '2024-11-18'}}
@@ -162,6 +188,25 @@ def test_a_clean_build_publishes_every_card_with_the_shape_the_page_reads(tmp_pa
     assert sorted(shard) == ['archive_start', 'built', 'coverage', 'max_gap_days', 'packages', 'snapshot_date', 'v'] and shard['built'] == META['generated_at']
     assert shard['packages']['111111']['times'] == 2 and shard['packages']['111111']['end']['later'] == 1
     assert sorted(p.name for p in (site / 'h').glob('*.json')) == [f'{n:02d}.json' for n in range(100)]
+
+
+def test_the_card_stands_under_every_number_of_the_package(tmp_path):
+    es, history = events(parsed(tmp_path, OLD_THEN_NEW))
+    es = renumbered(es)
+    site = published_of(es, history, tmp_path)
+    assert H.publish_cards(site, es, history, META, end_date_changes) == {'cards': 4, 'withheld': 0}
+    card = lambda n: json.loads((site / 'h' / f'{n[-2:]}.json').read_text(encoding='utf-8'))['packages'][n]
+    # 333333 is an older number without a notice of its own: the page opens the package from it too.
+    assert card('111111') == card('222222') == card('333333') and card('111111')['notices'] == 2 and card('444444')['notices'] == 1
+
+
+def test_a_withheld_card_is_withheld_under_every_number(tmp_path):
+    es, history = events(parsed(tmp_path, OLD_THEN_NEW))
+    es = renumbered(es)
+    site = published_of(es, history, tmp_path, lambda shards: [e.update(EndingDate='2030-01-01') for e in shards['11']['events']])
+    assert H.publish_cards(site, es, history, META, end_date_changes) == {'cards': 1, 'withheld': 1}
+    for n in ('111111', '222222', '333333'):
+        assert json.loads((site / 'h' / f'{n[-2:]}.json').read_text(encoding='utf-8'))['packages'][n] == {'withheld': 'estimate'}
 
 
 def test_a_card_that_differs_from_p_json_is_withheld_alone(tmp_path):
@@ -341,20 +386,18 @@ def test_the_archive_up_to_25_nov_2026_gives_the_phase_0_numbers():
 
 @pytest.mark.skipif(not (ROOT / 'site/p/00.json').exists() or not (ROOT / 'site/h/00.json').exists(), reason='needs a build (python scripts/build.py); the pages-build job runs it')
 def test_the_published_cards_equal_p_json_and_history_json_for_every_package():
-    cards, notices, first, last = {}, {}, {}, {}
+    cards, mine = {}, {}
     for n in range(100):
         shard = json.loads((ROOT / f'site/h/{n:02d}.json').read_text(encoding='utf-8'))
         assert shard['v'] == 1 and all(v[-2:] == f'{n:02d}' for v in shard['packages'])
         cards.update(shard['packages'])
         for e in json.loads((ROOT / f'site/p/{n:02d}.json').read_text(encoding='utf-8'))['events']:
-            v = e['NordicArticleNumber']
-            notices[v] = notices.get(v, 0) + 1
-            first[v] = min(first.get(v, e['first_seen']), e['first_seen'])
-            last[v] = max(last.get(v, e['last_seen']), e['last_seen'])
-    assert set(cards) == set(notices) and len(cards) > 1500
+            for v in {e['NordicArticleNumber'], e.get('package_vnr', e['NordicArticleNumber']), *e.get('package_aliases', [])}:
+                mine.setdefault(v, []).append((e['first_seen'], e['last_seen']))
+    assert set(cards) == set(mine) and len(cards) > 1500
     assert not [v for v, c in cards.items() if 'withheld' in c]
     for v, c in cards.items():
-        assert (c['notices'], c['first_seen'], c['episodes'][-1]['last_seen']) == (notices[v], first[v], last[v]), v
+        assert (c['notices'], c['first_seen'], c['episodes'][-1]['last_seen']) == (len(mine[v]), min(f for f, _ in mine[v]), max(last for _, last in mine[v])), v
     history = json.loads((ROOT / 'site/history.json').read_text(encoding='utf-8'))
     current = json.loads((ROOT / 'site/current.json').read_text(encoding='utf-8'))['events']
     assert history['end_changes']['max_gap_days'] == json.loads((ROOT / 'site/h/00.json').read_text(encoding='utf-8'))['max_gap_days']

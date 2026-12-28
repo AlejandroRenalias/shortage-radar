@@ -56,10 +56,10 @@ function validHistoryShard(d, v) {
 // The card must come from the same build as the page's own data file (same build time and data date) and describe the same notices, with the same last estimate.
 function agrees(c, page, h) {
   if (!isObject(page) || !Array.isArray(page.events) || typeof page.generated_at !== 'string' || page.generated_at === '' || h.built !== page.generated_at || h.snapshot_date !== page.snapshot_date) return false;
-  const mine = page.events.filter(e => e.NordicArticleNumber === vnr);
+  const mine = packageEvents(page).filter(e => packageMatches(e, vnr)).sort((a, b) => a.NordicArticleNumber.localeCompare(b.NordicArticleNumber));
   if (!mine.length || mine.length !== c.notices) return false;
   const first = mine.map(e => e.first_seen).sort()[0], last = mine.map(e => e.last_seen).sort().pop();
-  const [latest] = onePerVnr(mine.filter(e => e.last_seen === last));
+  const [latest] = onePerVnr(mine.filter(e => e.last_seen === last), packageNumber);
   return c.first_seen === first && c.episodes[c.episodes.length - 1].last_seen === last && (c.left === null) === mine.some(e => !e.removed_on) && c.end.estimate === (latest.EndingDate || null);
 }
 // A date without its year, for the first end of a range inside one year: "15.9." / "15 Sep".
@@ -88,7 +88,7 @@ const histSection = inner => `<section class="panel history" aria-labelledby="hi
 function noticeHistory(found) {
   const e = found.events[0];
   if (!e) return '';
-  const first = e.listed_at_first_capture ? e : packageEvents(shard).find(x => x.NordicArticleNumber === e.NordicArticleNumber && x.listed_at_first_capture);
+  const first = e.listed_at_first_capture ? e : packageEvents(shard).find(x => packageNumber(x) === packageNumber(e) && x.listed_at_first_capture);
   if (!(first || found.state === 'left' || (e.gaps && e.gaps.length))) return '';
   const spansOf = x => x.spans && x.spans.length ? x.spans : [{first_seen: x.first_seen, last_seen: x.last_seen}];
   // When the first capture belongs to an older notice, its first run of captures and its gaps are named with the shown notice's own.
@@ -130,7 +130,7 @@ function fillHistory() {
   if (!slot || !shard || !historySettled) return;
   const c = historyShard && validVnr(vnr) ? historyShard.packages[vnr] : null, found = lookup(vnr, shard);
   const notice = found.events[0];
-  slot.innerHTML = c && notice?.NordicArticleNumber === vnr && agrees(c, shard, historyShard) ? historyMarkup(c, historyShard, notice) : noticeHistory(found);
+  slot.innerHTML = c && notice && agrees(c, shard, historyShard) ? historyMarkup(c, historyShard, notice) : noticeHistory(found);
 }
 // The register's full view of the package, folded at the end of the page.
 function detailsMarkup(e) {

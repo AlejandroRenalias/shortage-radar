@@ -57,6 +57,19 @@ def one_per_vnr(notices, number=lambda e: e['NordicArticleNumber']):
     return [e for _, e in chosen.values()]
 
 
+def package_number(e):
+    """The number of the package that a notice is about: the current one when the notice has an older number that build.register has checked (`package_vnr`),
+    else its own. site/lib.js packageNumber is the same rule."""
+    return e.get('package_vnr', e['NordicArticleNumber'])
+
+
+def representative(notices):
+    """The notice that stands for a package that left the list: of the most recently seen notices, the one of triage.one_per_vnr.
+    Of equal notices the lowest VNR wins, as in site/lib.js, so the order of the notices does not matter."""
+    last = max(e['last_seen'] for e in notices)
+    return one_per_vnr(sorted((e for e in notices if e['last_seen'] == last), key=lambda e: e['NordicArticleNumber']), package_number)[0]
+
+
 def holder_name(text):
     return ' '.join((text or '').split())
 
