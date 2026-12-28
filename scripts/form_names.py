@@ -1,6 +1,6 @@
 """English names of the pharmaceutical forms of Fimea's register, which writes them in Finnish.
 
-The English texts follow the Standard Terms of the EDQM (European Directorate for the Quality of Medicines). A form that is not in the table has no
+The English texts follow the Standard Terms of the EDQM (European Directorate for the Quality of Medicines), and for older names Fimea's own list. A form that is not in the table has no
 English name here: the page then shows the Finnish text, marked as Finnish, and never a form that is only near it.
 Forms with one English name are one form on the pages (`form_key` in substances.py), so two forms that Fimea's own list (data/critical/forms.csv) names apart have two names here.
 """
@@ -229,6 +229,42 @@ ENGLISH = {
     'kudosliimamatriksi': 'Sealant matrix',
     'liuos ihopistotestiin': 'Solution for skin-prick test',
     'valmisteyhdistelmä radioaktiivista lääkettä varten': 'Kit for radiopharmaceutical preparation',
+    # Older names of the register that have no Standard Term of their own in the table above: the English names of Fimea's own list (data/critical/forms.csv).
+    'annosjauhe': 'Single-dose oral powder',
+    'annosrakeet': 'Single-dose granules',
+    'depotkapseli, pehmeä': 'Prolonged-release capsule, soft',
+    'emätinvoide, creme': 'Vaginal cream',
+    'esisekoite lääkerehua varten': 'Premix for medicated feed',
+    'infuusiokuiva-aine': 'Powder for infusion',
+    'infuusiokuiva-aine konsentraattiliuosta varten': 'Powder for concentrate for solution for infusion',
+    'infuusioneste': 'Intravenous infusion',
+    'inhalaatioaerosoli': 'Inhalation aerosol',
+    'inhalaatiohöyry, liuos': 'Inhalation vapour, solution',
+    'inhalaationeste': 'Inhalation liquid',
+    'injektio/infuusiokuiva-aine': 'Powder for injection/parenteral infusion',
+    'injektiokuiva-aine': 'Powder for injection',
+    'intramammaarisuspensio': 'Intramammary suspension',
+    'jauhe mikstuuraa varten': 'Powder for oral liquid',
+    'kuiva-aine, kylmäkuivattu, ja liuotin, injektionestettä varten, emulsio': 'Lyophilisate and solvent for emulsion for injection',
+    'kuiva-aine, kylmäkuivattu, ja liuotin, injektionestettä varten, suspensio': 'Lyophilisate and solvent for suspension for injection',
+    'linimentti': 'Liniment',
+    'liuos iholle ja päänahkaan': 'Solution for skin and scalp',
+    'mikstuura': 'Oral liquid',
+    'nenäaerosoli': 'Nasal spray',
+    'nenäsumute': 'Nasal spray',
+    'oraaliliuos, kerta-annosampulli': 'Oral solution in single-dose ampoule',
+    'oraalipasta': 'Oral paste',
+    'paikallisantiseptiliuos': 'Antiseptic solution for local use',
+    'paikallisvaleluliuos': 'Spot-on solution',
+    'pilleri': 'Pill',
+    'rakeet mikstuuraa varten': 'Granules for oral liquid',
+    'silmätipat': 'Eye drops',
+    'sumute iholle, suspensio': 'Cutaneous spray, suspension',
+    'suspensio oraalisuspensiota varten': 'Suspension for oral suspension',
+    'tipat': 'Oral drops',
+    'voideshampoo': 'Cream shampoo',
+    'voideside': 'Impregnated dressing',
+    'voidesukka': 'Ointment sock',
 }
 
 

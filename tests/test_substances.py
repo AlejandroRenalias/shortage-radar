@@ -598,6 +598,21 @@ def test_only_forms_that_fimea_gives_one_english_name_share_one_here():
     assert english_form('Rakeet entero-oraalisuspensiota varten, annospussi') != english_form('enterorakeet oraalisuspensiota varten, annospussi')
 
 
+def test_an_older_name_of_a_form_has_the_english_name_of_fimea():
+    # Written out, so that a change of the table or of Fimea's list is seen.
+    for form, english in (('Mikstuura', 'Oral liquid'), ('paikallisantiseptiliuos', 'Antiseptic solution for local use'), ('nenäsumute', 'Nasal spray'), ('tipat', 'Oral drops'), ('voidesukka', 'Ointment sock')):
+        assert english_form(form) == english
+    assert english_form('uusi muoto') == '', 'a form that is in neither list keeps its Finnish text'
+
+
+@pytest.mark.skipif(not BUILT, reason='the site is not built')
+def test_a_form_without_an_english_name_is_not_in_the_list_of_fimea():
+    with (ROOT / 'data/critical/forms.csv').open(encoding='utf-8') as file:
+        fimea = {' '.join(row['name_fi'].split()).casefold() for row in csv.DictReader(file)}
+    rows = [row for path in sorted((ROOT / 'site/p').glob('*.json')) for row in json.loads(path.read_text(encoding='utf-8'))['forms'].values()]
+    assert rows and {row[0] for row in rows if row[0] and not row[1] and ' '.join(row[0].split()).casefold() in fimea} == set()
+
+
 def test_a_package_that_only_a_notice_has_gets_its_form_from_the_notice():
     row = {'name': 'Ketipinor', 'strength': '25 mg', 'pack_label': {'en': '100 tablets', 'fi': '100 tablettia'}}
     gone, other = notice('000009', form='tabletti', **row), notice('000008', form='depottabletti', **row)
