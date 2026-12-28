@@ -4,7 +4,7 @@
 - Other interchangeable packages: the medicine page list of the group (`build.group_lists`, the same list as in p/NN.json), unchanged. When two entries
   have the same VNR the first one stays (presentation only).
 - The medicine page lists are read back from the published p/NN.json, so the page and p/ cannot come from two computations (two days).
-- Counts: the number of listed packages (VNRs), `other_packages_count` of current.json, and the number of different companies among the alternative rows.
+- Counts: the number of listed packages (VNRs), `other_packages_count` of current.json (null: not known, build.register), and the number of different companies among the alternative rows.
 The page reads `g/NN.json`, NN being the last two digits of the group code (100 files, as with `p/NN.json`). A group with no current notice is in no file.
 `group_shards` compares every published field of a page with its sources and withholds a group that differs ({"withheld": reason} in its own shard); it never fails the build.
 """
@@ -85,7 +85,7 @@ def differences(events, entries, page):
         why.append('alternative_rows')
     if page['alt_companies'] != sorted({i['company'] for i in first if i['company']}, key=str.casefold) or page['counts']['companies'] != len(page['alt_companies']):
         why.append('companies')
-    if {e['other_packages_count'] for e in events} != {page['counts']['alternatives']} or len(alt) != page['counts']['alternatives']:
+    if {e['other_packages_count'] for e in events} != {page['counts']['alternatives']} or len(alt) != (page['counts']['alternatives'] or 0):
         why.append('count')
     # The package that p/NN.json marks as on the list must be the package of the notice, field for field.
     for i in (i for i in entries['short'] if i.get('listed')):

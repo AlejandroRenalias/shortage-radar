@@ -1862,6 +1862,17 @@ test('Home and Trends read the old count key in files saved before the rename, a
   assert.match(table, /<td>23 Nov 2026<\/td><td>1<\/td><td>0<\/td><td>2<\/td><td>3<\/td>/);
 });
 
+test('the About page explains every impact label that the list can show', () => {
+  // The link "What the impact label means" stands beside the label.
+  const copy = vm.runInContext('copy', context), key = level => 'aboutImpact_' + (level === 'no_alternative' ? 'critical' : level);
+  for (const chip of Object.keys(copy.en).filter(k => k.startsWith('impactChip_'))) {
+    const level = chip.slice('impactChip_'.length);
+    assert.ok(pages['about.html'].includes(`data-i18n="${key(level)}"`), level);
+    // The text begins with the label; "Eläinlääke" is in the plural there.
+    for (const lang of ['en', 'fi']) assert.ok(copy[lang][key(level)].startsWith(level === 'vet' ? copy[lang][chip].slice(0, 8) : copy[lang][chip]), `${lang} ${level}`);
+  }
+});
+
 test('the About page and the footer feedback link exist in English and Finnish', () => {
   const copy = vm.runInContext('copy', context);
   for (const lang of ['en', 'fi']) for (const key of ['aboutShortTitle', 'aboutNot1', 'aboutNot2', 'aboutNot3', 'aboutSrcFimea', 'aboutSrcEma', 'aboutSrcChanged', 'aboutLimTitle', 'feedbackTitle', 'feedbackLink', 'footerFeedback']) assert.ok(copy[lang][key], lang + ' ' + key);

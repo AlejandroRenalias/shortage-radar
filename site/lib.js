@@ -480,7 +480,7 @@ function impactCount(counts, level) {
 }
 function impactOf(e) {
   const named = impactName(e.impact);
-  // `unknown`: the register does not establish the group. Empty fields alone do not imply this.
+  // `unknown`: the register does not establish the group, or the only other packages found have register records that disagree. Empty fields alone do not imply this.
   if (IMPACT_LEVELS.includes(named) || named === 'unknown') return named;
   return isVet(e) ? 'vet' : !e.substitution_group ? 'nogroup' : e.other_packages_count > 0 ? 'substitute' : 'no_alternative';
 }

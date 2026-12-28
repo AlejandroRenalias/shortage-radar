@@ -62,7 +62,7 @@ test('each row states the same-size count, and the company only when it is certa
   assert.deepEqual(page.cell('100007'), ['Pack size cannot be compared']);
   assert.deepEqual(page.cell('100008'), ['Same size: at least 1 interchangeable pack']);
   assert.deepEqual(page.cell('100012'), ['Same size: 1 interchangeable pack']);   // a confirmed single one, no company count
-  assert.deepEqual(page.cell('100009'), ['Substitution group unknown']);
+  assert.deepEqual(page.cell('100009'), ['Not known if there is an interchangeable package']);
   assert.deepEqual(page.cell('100010'), ['Veterinary']);
   assert.match(page.html(), /<span class="size-zero">Same size: no interchangeable pack/);
   assert.match(page.html(), /<th scope="col">Interchangeable packs<\/th>/);

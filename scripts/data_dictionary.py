@@ -30,6 +30,8 @@ REGISTER = ('Empty or missing: the register has no value, the VNR is not in the 
             'Tyhjä tai puuttuu: rekisterissä ei ole arvoa, VNR ei ole rekisterissä tai rekisterin tietueet ovat siitä eri mieltä, eikä arvoa anneta.')
 NO_GROUP = ('Empty when the register gives no group, when its records for the VNR disagree on the group, or when the VNR is not in the register.',
             'Tyhjä, kun rekisterissä ei ole ryhmää, rekisterin tietueet ovat ryhmästä eri mieltä tai VNR ei ole rekisterissä.')
+NO_COUNT = ('Empty when the register gives no group, when its records for the VNR disagree on the group or its records disagree for every other package found, or when the VNR is not in the register.',
+            'Tyhjä, kun rekisterissä ei ole ryhmää, rekisterin tietueet ovat ryhmästä tai jokaisesta löytyneestä muusta pakkauksesta eri mieltä tai VNR ei ole rekisterissä.')
 CURRENT = ('Only on notices that are still listed. Missing on notices that have left the list.',
            'Vain listalla vielä olevissa ilmoituksissa. Puuttuu listalta poistuneista.')
 # A size that cannot be told is the value `unknown` of alternative_pack_size; the counts are blank then.
@@ -66,16 +68,16 @@ def F(name, kind, meaning, blank=FILLED, values='', optional=False):
 IMPACT = 'substitute · no_alternative · nogroup · vet · unknown'
 SIZE_VALUES = 'same_size · other_size_only · none · unknown'
 IMPACT_MEANING = ('Shortage Radar’s own label, not a Fimea field. substitute: an interchangeable package is found in the data. no_alternative: none is found. '
-                  'nogroup: no substitution group. vet: veterinary medicine. unknown: the register does not have the package, or its records for it disagree on the group. It does not tell pharmacy stock.',
+                  'nogroup: no substitution group. vet: veterinary medicine. unknown: the register does not have the package, its records for it disagree on the group, or its records disagree for every other package found. It does not tell pharmacy stock.',
                   'Saatavuustutkan oma luokitus, ei Fimean kenttä. substitute: aineistosta löytyy vaihtokelpoinen pakkaus. no_alternative: ei löydy. '
-                  'nogroup: ei vaihtokelpoisuusryhmää. vet: eläinlääke. unknown: rekisterissä ei ole pakkausta tai sen tietueet ovat ryhmästä eri mieltä. Se ei kerro apteekin varastosta.')
+                  'nogroup: ei vaihtokelpoisuusryhmää. vet: eläinlääke. unknown: rekisterissä ei ole pakkausta, sen tietueet ovat ryhmästä eri mieltä tai jokaisen löytyneen muun pakkauksen tietueet ovat keskenään eri mieltä. Se ei kerro apteekin varastosta.')
 SIZE_MEANING = ('Whether an alternative of the same pack size is found (Kela’s substitution codes). other_size_only does not mean that the package cannot be substituted. unknown: it cannot be told.',
                 'Löytyykö samankokoinen vaihtopakkaus (Kelan substituutiokoodit). other_size_only ei tarkoita, ettei pakkausta voi vaihtaa. unknown: ei voida päätellä.')
 SAME = ('Interchangeable packages of the same pack size, found in the data.', 'Samankokoiset vaihtokelpoiset pakkaukset aineistossa.')
 OTHER = ('Interchangeable packages of another pack size.', 'Muun kokoiset vaihtokelpoiset pakkaukset.')
 HOLDERS = ('Marketing authorisation holders among the same-size alternatives.', 'Samankokoisten vaihtopakkausten myyntiluvan haltijoiden määrä.')
-OTHERS = ('Other packages in the substitution group that the register lists as on the market and not short, and that are not on the shortage list. It does not tell pharmacy stock.',
-          'Muut saman vaihtokelpoisuusryhmän pakkaukset, jotka rekisterin mukaan ovat kaupan eivätkä ole puutteessa eivätkä saatavuushäiriölistalla. Ei kerro apteekin varastosta.')
+OTHERS = ('Other packages in the substitution group that the register lists as on the market and not short, and that are not on the shortage list. A package whose register records disagree is not counted. It does not tell pharmacy stock.',
+          'Muut saman vaihtokelpoisuusryhmän pakkaukset, jotka rekisterin mukaan ovat kaupan eivätkä ole puutteessa eivätkä saatavuushäiriölistalla. Pakkausta, jonka rekisteritietueet ovat eri mieltä, ei lasketa. Ei kerro apteekin varastosta.')
 VNR = ('Nordic article number of the package: six digits. Keep the leading zeros.', 'Pakkauksen pohjoismainen tuotenumero (VNR): kuusi numeroa. Säilytä etunollat.')
 VALID = ('K: the shortage has started. E: it has not started yet.', 'K: häiriö on alkanut. E: häiriö ei ole vielä alkanut.')
 START = ('Start of the shortage, as the company reported it.', 'Häiriön alkamispäivä yrityksen ilmoituksen mukaan.')
@@ -111,7 +113,7 @@ SHORTAGES_CSV = [
     F('estimated end date', 'date', END),
     F('notification date', 'date', NOTIFIED),
     F('veterinary', 'code', ('yes: veterinary medicine (ATC code starts with Q). no: any other ATC code.', 'yes: eläinlääke (ATC-koodi alkaa Q:lla). no: muu ATC-koodi.'), NO_ATC, 'yes · no'),
-    F('other packages on market', 'int', OTHERS, NO_GROUP),
+    F('other packages on market', 'int', OTHERS, NO_COUNT),
     F('substitution group', 'code', GROUP, NO_GROUP),
     F('impact', 'code', IMPACT_MEANING, FILLED, IMPACT),
     F('source credit', 'text', SOURCE_CREDIT),
@@ -186,8 +188,8 @@ DATA_JSON = [
     F('events[].package_vnr', 'vnr', ('Current VNR of a package that has had other numbers.', 'Nykyinen VNR pakkaukselle, jolla on ollut muita numeroita.'), ALIAS_BLANK, optional=True),
     F('events[].package_aliases', 'list', ('The earlier numbers of that package that passed the checks of the register join. An old number that is in the source can be missing here.', 'Saman pakkauksen aiemmat numerot, jotka läpäisivät rekisteriliitoksen tarkistukset. Lähteessä oleva vanha numero voi puuttua tästä.'), ALIAS_BLANK, optional=True),
     F('events[].package_aliases[]', 'vnr', ('An earlier VNR of the package.', 'Pakkauksen aiempi VNR.'), FILLED, optional=True),
-    F('events[].other_packages_count', 'int', OTHERS, ('null: the VNR is in the register, but its records for it disagree on the group. 0: the package has no group, or the VNR is not in the register (the impact is then unknown). Missing on notices that have left the list.',
-                                                       'null: VNR on rekisterissä, mutta sen tietueet ovat ryhmästä eri mieltä. 0: pakkauksella ei ole ryhmää tai VNR ei ole rekisterissä (vaikutus on silloin unknown). Puuttuu listalta poistuneista ilmoituksista.')),
+    F('events[].other_packages_count', 'int', OTHERS, ('null: the VNR is in the register, but its records for it disagree on the group, or its records disagree for every other package found. 0: the package has no group, or the VNR is not in the register (the impact is then unknown). Missing on notices that have left the list.',
+                                                       'null: VNR on rekisterissä, mutta sen tietueet ovat ryhmästä eri mieltä tai jokaisen löytyneen muun pakkauksen tietueet ovat keskenään eri mieltä. 0: pakkauksella ei ole ryhmää tai VNR ei ole rekisterissä (vaikutus on silloin unknown). Puuttuu listalta poistuneista ilmoituksista.')),
     F('events[].impact', 'code', IMPACT_MEANING, CURRENT, IMPACT),
     F('events[].medicine', 'text', ('Medicine name for people, from the active substances.', 'Lääkkeen yleiskielinen nimi vaikuttavien aineiden mukaan.'),
       ('Empty when no name can be made: the register has no active substance names for the package, or more than two. Missing on notices that have left the list.', 'Tyhjä, kun nimeä ei voi muodostaa: rekisterissä ei ole pakkauksen vaikuttavien aineiden nimiä tai niitä on yli kaksi. Puuttuu listalta poistuneista ilmoituksista.')),
@@ -454,7 +456,7 @@ LEDGER = [
     F('vnr', 'vnr', VNR),
     F('group', 'code', GROUP, ('Empty: the register gives no group. null: the register does not have the VNR, or its records for it disagree on the group.', 'Tyhjä: rekisterissä ei ole ryhmää. null: rekisterissä ei ole VNR-numeroa tai sen tietueet ovat ryhmästä eri mieltä.')),
     F('impact', 'code', (IMPACT_MEANING[0] + ' Old rows say critical for no_alternative.', IMPACT_MEANING[1] + ' Vanhoilla riveillä critical tarkoittaa no_alternative.'), FILLED, IMPACT + ' · critical'),
-    F('alternatives', 'int', OTHERS, ('null when there is no group or the group is not known (group null).', 'null, jos ryhmää ei ole tai ryhmää ei tiedetä (group on null).')),
+    F('alternatives', 'int', OTHERS, ('null when there is no group, when the group is not known (group null), and when impact is unknown.', 'null, jos ryhmää ei ole, jos ryhmää ei tiedetä (group on null) ja jos vaikutus on unknown.')),
     F('register_date', 'date', ('Date of the register used.', 'Käytetyn rekisterin päivä.')),
     F('shortages_sha256', 'text', ('SHA-256 of the shortage file used.', 'Käytetyn häiriötiedoston SHA-256.')),
     F('register_sha256', 'text', ('SHA-256 of the register file used.', 'Käytetyn rekisteritiedoston SHA-256.')),
@@ -470,7 +472,7 @@ _ONLY_COMPANY = ('Only in company rows.', 'Vain company-riveillä.')
 _ONLY_GROUP = ('Only in group rows.', 'Vain group-riveillä.')
 COUNTS = [
     F('date', 'date', ('Day of the row.', 'Rivin päivä.')),
-    F('type', 'code', ('What the row counts. unknown: a listed VNR whose impact is unknown: the register does not have it, or its records for it disagree on the group.', 'Mitä rivi laskee. unknown: listalla oleva VNR, jonka vaikutus on unknown: rekisterissä ei ole sitä tai sen tietueet ovat ryhmästä eri mieltä.'), FILLED, 'company · group · unknown'),
+    F('type', 'code', ('What the row counts. unknown: a listed VNR whose impact is unknown: the register does not have it, its records for it disagree on the group, or its records disagree for every other package found.', 'Mitä rivi laskee. unknown: listalla oleva VNR, jonka vaikutus on unknown: rekisterissä ei ole sitä, sen tietueet ovat ryhmästä eri mieltä tai jokaisen löytyneen muun pakkauksen tietueet ovat keskenään eri mieltä.'), FILLED, 'company · group · unknown'),
     F('register_date', 'date', ('Date of the register used.', 'Käytetyn rekisterin päivä.')),
     F('listed', 'int', ('Packages on the shortage list. A VNR that the register does not have is in no company row.', 'Saatavuushäiriölistalla olevat pakkaukset. VNR, jota rekisterissä ei ole, ei ole missään company-rivissä.'), IN_COMPANY_GROUP),
     F('on_market', 'int', ('Packages on the market. Not a stock count. In company rows: packages of the holder that the register flags as on the market, each VNR once. In group rows: packages of the group whose market dates allow them on that day; when a package has no entry date, its marked-as-marketed flag decides.',
@@ -482,9 +484,9 @@ COUNTS = [
     F('on_market_human', 'int', ('On the market, for people.', 'Kaupan olevat ihmislääkepakkaukset.'), _ONLY_COMPANY),
     F('on_market_vet', 'int', ('On the market, veterinary.', 'Kaupan olevat eläinlääkepakkaukset.'), _ONLY_COMPANY),
     F('group', 'code', GROUP, _ONLY_GROUP),
-    F('alternatives', 'int', ('The value of the ledger rows of the day for the group: ' + OTHERS[0][0].lower() + OTHERS[0][1:], 'Päivittäisen kirjanpidon saman päivän ryhmän rivien arvo: ' + OTHERS[1][0].lower() + OTHERS[1][1:]), _ONLY_GROUP),
+    F('alternatives', 'int', ('The value of the ledger rows of the day for the group: ' + OTHERS[0][0].lower() + OTHERS[0][1:], 'Päivittäisen kirjanpidon saman päivän ryhmän rivien arvo: ' + OTHERS[1][0].lower() + OTHERS[1][1:]), ('Only in group rows. null when the register’s records disagree for every other package found.', 'Vain group-riveillä. null, kun rekisterin tietueet ovat eri mieltä jokaisesta löytyneestä muusta pakkauksesta.')),
     F('holders_on_market', 'int', ('Different holders with a package of the group on the market, counted as in on_market. A package without a named holder adds none.', 'Eri haltijat, joilla on ryhmän pakkaus kaupan, laskettuna kuten on_market. Pakkaus ilman nimettyä haltijaa ei lisää haltijoita.'), ('Only in group rows. Missing in earlier days: not recorded.', 'Vain group-riveillä. Puuttuu aiemmilta päiviltä: ei tallennettu.')),
-    F('holders_not_in_shortage', 'int', ('Different holders with a package of the group that meets the rule of alternatives: on the market, not flagged short in the register and not on the shortage list. A package without a named holder adds none.', 'Eri haltijat, joilla on ryhmän pakkaus, joka täyttää vaihtoehtojen ehdon: kaupan, ei rekisterissä puutteeksi merkitty eikä saatavuushäiriölistalla. Pakkaus ilman nimettyä haltijaa ei lisää haltijoita.'), ('Only in group rows. Missing in earlier days: not recorded.', 'Vain group-riveillä. Puuttuu aiemmilta päiviltä: ei tallennettu.')),
+    F('holders_not_in_shortage', 'int', ('Different holders with a package of the group that meets the rule of alternatives: on the market, not flagged short in the register and not on the shortage list. A package whose register records disagree is not counted, and one without a named holder adds none.', 'Eri haltijat, joilla on ryhmän pakkaus, joka täyttää vaihtoehtojen ehdon: kaupan, ei rekisterissä puutteeksi merkitty eikä saatavuushäiriölistalla. Pakkausta, jonka rekisteritietueet ovat eri mieltä, ei lasketa, eikä pakkaus ilman nimettyä haltijaa lisää haltijoita.'), ('Only in group rows. null when alternatives is null. Missing in earlier days: not recorded.', 'Vain group-riveillä. null, kun alternatives on null. Puuttuu aiemmilta päiviltä: ei tallennettu.')),
     F('vnr', 'vnr', VNR, ('Only in unknown rows.', 'Vain unknown-riveillä.'), optional=True),
 ]
 

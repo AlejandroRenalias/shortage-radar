@@ -9,6 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from build import group_lists, register
 import group_pages
+from triage import UNKNOWN, level
 from group_pages import differences, group_page, group_shards, publish_groups, shard_name
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -50,7 +51,7 @@ def same_everywhere(events, lists, shards, withheld, code='0001'):
         assert (p['name'], p['strength'], p['pack_label'], p['company']) == (e['name'], e['strength'], e['pack_label'], e['Company'])
     entries = {(i['vnr'], i['name'], i['company']) for i in lists[code]['available']}
     assert {(p['vnr'], p['name'], p['company']) for p in alt} <= entries and {p['vnr'] for p in alt} == {v for v, _, _ in entries}
-    assert len({p['vnr'] for p in alt}) == len(alt) == page['counts']['alternatives'] == events[0]['other_packages_count']
+    assert page['counts']['alternatives'] == events[0]['other_packages_count'] and len({p['vnr'] for p in alt}) == len(alt) == (page['counts']['alternatives'] or 0)
     return page
 
 
@@ -91,7 +92,8 @@ def test_two_register_records_of_one_vnr(tmp_path):
     packs = [package('100001', 'a'), package('100002', 'a'), package('100002', 'a'), package('100003', 'a', short='1'), package('100003', 'a')]
     events, lists, shards, withheld = outputs(tmp_path, packs, [product('a', '0001')], ['100001'])
     page = same_everywhere(events, lists, shards, withheld)
-    assert [p['vnr'] for p in page['packages']] == ['100001', '100002', '100003']
+    # The two records of 100002 say the same. Those of 100003 do not agree on the shortage flag: it is not counted or named as an alternative.
+    assert [p['vnr'] for p in page['packages']] == ['100001', '100002'] and page['counts']['alternatives'] == 1
 
 
 def test_duplicate_records_with_different_market_dates_in_either_order(tmp_path):
@@ -104,35 +106,47 @@ def test_duplicate_records_with_different_market_dates_in_either_order(tmp_path)
 def test_reversed_exact_vnr_fixture(tmp_path):
     """Both rows can apply. The group is shared, but the name is unresolved and the group page is withheld in either order."""
     prods = [product('a', '0001', 'Listed'), product('f', '0001', 'A Flagged', company='Flagged Co'), product('z', '0001', 'Z Eligible', company='Eligible Co')]
+    prods += [product('b', '0002', 'Own'), product('c', '0002', 'Other', company='Other Co')]
+    other = [package('200001', 'b'), package('200002', 'c')]
     z0, a1 = package('100001', 'z', market='0'), package('100001', 'f', market='1', short='1')
     for order in ([z0, a1], [a1, z0]):
-        events, _, shards, withheld = outputs(tmp_path, order + [package('100005', 'a')], prods, ['100001'])
-        event, = events
+        events, lists, shards, withheld = outputs(tmp_path, order + [package('100005', 'a')] + other, prods, ['100001', '200001'])
+        # The build goes on, and every other group is the same as without it.
+        assert shards['02'] == outputs(tmp_path, other, prods, ['200001'])[2]['02']
+        same_everywhere([e for e in events if e['substitution_group'] == '0002'], lists, shards, {}, '0002')
+        event, = [e for e in events if e['substitution_group'] == '0001']
         assert event['current_vnr'] == '100001' and event['substitution_group'] == '0001'
         assert 'name' not in event
         assert withheld == {'0001': 'listed_package'} and shards['01']['groups']['0001'] == {'withheld': withheld['0001']}
 
 
 def test_duplicate_records_with_different_names_and_holders_in_either_order(tmp_path):
-    """100002 has two records, A Flagged (short, sorts first) and Z Eligible: the page shows the alternative the medicine list shows."""
+    """100002 is the only other package and has two records, A Flagged (short) and Z Eligible: it is not known if there is an alternative, and none is named."""
     prods = [product('a', '0001', 'Listed'), product('f', '0001', 'A Flagged', company='Flagged Co'), product('z', '0001', 'Z Eligible', company='Eligible Co')]
     flagged, eligible = package('100002', 'f', short='1', entry='2020-01-01'), package('100002', 'z', short='0', entry='2020-01-01')
     for order in ([flagged, eligible], [eligible, flagged]):
         events, lists, shards, withheld = outputs(tmp_path, [package('100001', 'a')] + order, prods, ['100001'])
         page = same_everywhere(events, lists, shards, withheld)
-        assert [(p['name'], p['company']) for p in page['packages'] if p['alt']] == [('Z Eligible', 'Eligible Co')]
+        assert page['counts'] == {'listed': 1, 'alternatives': None, 'companies': 0} and level(events[0]) == UNKNOWN
+        # Nor is it named as one with a shortage flag: only one of its records says so. On the shortage list itself, it is.
+        assert [p['vnr'] for p in lists['0001']['short']] == ['100001']
+        assert {p['vnr'] for p in outputs(tmp_path, [package('100001', 'a')] + order, prods, ['100001', '100002'])[1]['0001']['short']} == {'100001', '100002'}
+        # With a package whose records agree beside it, only that one is counted and named.
+        page = same_everywhere(*outputs(tmp_path, [package('100001', 'a'), package('100003', 'a')] + order, prods, ['100001']))
+        assert page['counts']['alternatives'] == 1 and [p['vnr'] for p in page['packages'] if p['alt']] == ['100003']
 
 
-def test_alias_only_duplicate_withholds_the_group_and_changes_nothing_else(tmp_path):
-    """The notice 100001 is only an old VNR of A Flagged (no record of its own) and 100002 has a second record Z Eligible: the register gives main's outputs that
-    disagree. The build goes on, the group is withheld, and every other group is the same as without it."""
+def test_alias_only_duplicate_is_not_its_own_alternative_and_changes_nothing_else(tmp_path):
+    """The notice 100001 is only an old VNR of A Flagged (no record of its own) and 100002 has a second record Z Eligible: 100002 is the listed package itself, so it is not named as
+    another one. Every other group is the same as without it."""
     prods = [product('a', '0001', 'Listed'), product('f', '0001', 'A Flagged', company='Flagged Co'), product('z', '0001', 'Z Eligible', company='Eligible Co'),
              product('b', '0002', 'Own'), product('c', '0002', 'Other', company='Other Co')]
     other = [package('200001', 'b'), package('200002', 'c')]
     flagged, eligible = package('100002', 'f', short='1', entry='2020-01-01', old='100001'), package('100002', 'z', short='0', entry='2020-01-01')
     for order in ([flagged, eligible], [eligible, flagged]):
         events, lists, shards, withheld = outputs(tmp_path, order + other, prods, ['100001', '200001'])
-        assert list(withheld) == ['0001'] and shards['01']['groups']['0001'] == {'withheld': withheld['0001']}
+        page = same_everywhere([e for e in events if e['substitution_group'] == '0001'], lists, shards, withheld)
+        assert page['counts']['alternatives'] == 0
         alone = outputs(tmp_path, other, prods, ['200001'])
         assert shards['02'] == alone[2]['02']
         same_everywhere([e for e in events if e['substitution_group'] == '0002'], lists, shards, {}, '0002')

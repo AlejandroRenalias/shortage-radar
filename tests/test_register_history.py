@@ -19,6 +19,7 @@ import register_check
 import register_history as history
 import validate_daily
 from source_age import register_date
+from triage import is_available_alternative
 from test_counts import REGISTER
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -480,11 +481,19 @@ def test_a_rebuilt_day_gives_the_ledger_and_the_counts_that_were_written_from_th
     snapshot = next(p for p in ledger.snapshot_candidates(ledger_day, snapshots) if ledger.sha256(p) == written[0]['shortages_sha256'])
     fields = ('vnr', 'group', 'impact', 'alternatives', 'register_date')
     written = [dict(r, impact=ledger.canonical_impact(r['impact'])) for r in written]
-    assert [[r[f] for f in fields] for r in ledger.rows_for(ledger_day, rows, path, snapshot)] == [[r[f] for f in fields] for r in written]
+    # These days were written when a package whose register records disagree was still counted as an alternative. That is the only difference: with the disputed
+    # packages of the group added, every row is the written one. On these days it is one package of one group.
+    vnrs, members = {r['NordicArticleNumber'] for r in rows}, {}
+    build.register(path, vnrs, vnrs, members=members, day=ledger_day)
+    free = {group: [p for p in packs if is_available_alternative(p, vnrs, ledger_day, True)] for group, packs in members.items() if group in {r['group'] for r in written}}
+    disputed = {group: {p['vnr'] for p in packs if p['disputed']} for group, packs in free.items()}
+    assert {group: found for group, found in disputed.items() if found} == {'2108': {'080877'}}
+    again = [dict(r, alternatives=(r['alternatives'] or 0) + len(disputed[r['group']])) if disputed.get(r['group']) else r for r in ledger.rows_for(ledger_day, rows, path, snapshot)]
+    assert [[r[f] for f in fields] for r in again] == [[r[f] for f in fields] for r in written]
     # The counts look at every package of a holder, also at those that no shortage notice can name.
     saved = [json.loads(x) for x in (ROOT / f'data/ledger/counts/{ledger_day}.jsonl').read_text(encoding='utf-8').splitlines()]
     # A row that was saved before a field was added does not have it.
-    again = counts.rows_for(ledger_day, rows, path, written)
+    again = [dict(r, holders_not_in_shortage=counts.holder_count(free[r['group']])) if disputed.get(r.get('group')) else r for r in counts.rows_for(ledger_day, rows, path, written)]
     assert len(again) == len(saved) and [{k: new.get(k) for k in old} for new, old in zip(again, saved)] == saved
     # The daily checks that need the register run on the copy, and only when it is compared with the record.
     status = {r.number: r.status for r in validate_daily.run(ledger_day, register_path=path, digest=history.source_sha256)}
