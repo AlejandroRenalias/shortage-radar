@@ -1013,3 +1013,192 @@ test('other names of an illness and a word for a cream find their group', {skip:
   // No cream is approved for hives, so a word for one finds nothing.
   for (const text of ['hives cream', 'nokkosihottumavoide']) assert.deepEqual(found(text, built), [], text);
 });
+
+
+// ---- what the pages say while the words load slowly, when they failed, and when they come late
+// The limit of 20 seconds for the words ends only when a test says so, and does not keep the tests running.
+const limits = [], realTimeout = globalThis.setTimeout;
+globalThis.setTimeout = (fn, ms, ...more) => ms === 20000 ? (limits.push(fn), {}) : realTimeout(fn, ms, ...more);
+const LATE = {en: {was: '<p class="state past-note" role="status">1 package that was on the list earlier matches this search.</p>', were: '2 packages that were on the list earlier match this search.', loaded: 'The list has loaded.', choose: 'Tap your medicine, then “Add”.', word: 'To add a medicine, type its name.'},
+  fi: {was: '<p class="state past-note" role="status">Hakuun sopii 1 pakkaus, joka oli listalla aiemmin.</p>', were: 'Hakuun sopii 2 pakkausta, jotka olivat listalla aiemmin.', loaded: 'Lista on ladattu.', choose: 'Napauta lääkettäsi ja valitse ”Lisää”.', word: 'Lisää lääke kirjoittamalla sen nimi.'}};
+
+for (const [lang, text] of Object.entries(WORD_STATES)) {
+  test(`${lang}: without the everyday words, earlier packages that match are told in a line that is read aloud`, async () => {
+    const page = await listFor('?q=goneby', {lang, words: null, removed: EARLIER});
+    assert.equal(page.count, text.none);
+    assert.ok(page.list.startsWith(LATE[lang].was), page.list.slice(0, 200));
+    const two = await listFor('?q=goneby', {lang, words: null, removed: [...EARLIER, {...EARLIER[0], NordicArticleNumber: '400002'}]});
+    assert.ok(two.list.includes(LATE[lang].were), two.list.slice(0, 200));
+    // With the words read, the count line says it.
+    assert.ok(!(await listFor('?q=goneby', {lang, removed: EARLIER})).list.includes(LATE[lang].was));
+  });
+
+  test(`${lang}: without the everyday words, the packages that a filter hides are told in a line that is read aloud`, async () => {
+    const page = await listFor('?q=burana&status=soon', {lang, words: null});
+    assert.ok(page.list.startsWith(`<p class="state" role="status">${text.hidden}`), page.list.slice(0, 200));
+  });
+
+  test(`${lang}: while the everyday words load, packages that do not have the typed text as their name are not told as the whole answer`, async () => {
+    for (const [query, name] of [['herpes', false], ['sumatrip', false], ['imigran', true], ['Sumatriptan', true], ['imigran 30 mg', true], ['500001', true]]) {
+      const {gate, open} = gated(), page = await listFor(`?q=${query}`, {lang, gate, words: SEARCH_WORDS(), list: SEARCHES}), count = page.count;
+      assert.ok(page.vnrs.length, query);
+      assert.equal(count.endsWith(`. ${text.loading}`), !name, `${query}: ${count}`);
+      open();
+      assert.ok(!(await page.shown()).count.includes(text.loading), query);
+    }
+    assert.equal((await listFor('?q=herpes', {lang, gate: gated().gate, words: SEARCH_WORDS(), list: SEARCHES})).count, `${text.one}. ${text.loading}`);
+  });
+
+  test(`${lang}: the shortage list waits 20 seconds for the everyday words, and still uses them when they come later`, async () => {
+    for (const [query, before, late, after] of [['migreeni', text.loading, text.none, /2/], ['herpes', `${text.one}. ${text.loading}`, `${text.one}. ${text.beside}`, /1/]]) {
+      const {gate, open} = gated(), page = await listFor(`?q=${query}`, {lang, gate, words: SEARCH_WORDS(), list: SEARCHES});
+      assert.equal(page.count, before);
+      limits.at(-1)();
+      assert.equal((await page.shown()).count, late);
+      open();
+      const read = await page.shown();
+      assert.match(read.count, after);
+      assert.ok(!read.count.includes(text.beside), read.count);
+      assert.equal(read.requests.filter(x => x === 'words.json').length, 1);
+    }
+  });
+
+  test(`${lang}: the home page waits 20 seconds for the everyday words, and still uses them when they come later`, async () => {
+    for (const query of ['verenpaine', 'migreeni']) {
+      let open;
+      const page = await homePage({lang, words: new Promise(resolve => { open = () => resolve(HOME.words()); })}), before = await page.type(query);
+      assert.ok(before.loading || before.html.startsWith(HOME_LOADING[lang]), query);
+      limits.at(-1)();
+      const late = await page.shown();
+      assert.ok(late.html.startsWith(HOME_NOTE[lang]) && !late.loading, late.html.slice(0, 200));
+      open();
+      const read = await page.shown();
+      assert.ok(!read.html.includes(HOME_NOTE[lang]) && read.asked === 1);
+      if (query === 'migreeni') assert.match(read.html, /^<section class="pt-group"/);
+    }
+  });
+
+  test(`${lang}: a screen reader is told that the list has loaded when only the line that it is loading goes`, async () => {
+    let open;
+    const page = await homePage({lang, words: new Promise(resolve => { open = () => resolve(HOME.words()); })}), said = () => vm.runInContext("$('pt-said').textContent", page.env);
+    assert.ok((await page.type('famvir')).html.startsWith(HOME_LOADING[lang]));
+    assert.equal(said(), '');
+    open();
+    await page.shown();
+    assert.equal(said(), LATE[lang].loaded);
+  });
+
+  test(`${lang}: "Add" saves the beginning of a name only when the everyday words are read and it is none of them`, async () => {
+    // "Fungi" is a word of a group and the beginning of the only medicine Fungizone.
+    const medicines = HOME.words().medicines, groups = [{id: 'fungus', fi: 'Sienilääkkeet', en: 'Antifungals', fi_words: ['fungi'], en_words: ['fungi'], rows: [0]}], words = HOME.words({medicines, groups});
+    const open = async given => {
+      const page = await homePage({lang, words: given}), saved = [];
+      page.files['names.json'] = {...HOME.names, names: ['Fungizone|50 mg'], name_pages: [-1], animals: []};
+      page.files['boxes.json'] = {...HOME.boxes, pages: {J02AA01: ['amfoterisiini', 'amphotericin', '', 0, {}, [['Fungizone', 0, '50 mg', '0']], []]}};
+      page.env.localStorage.setItem = (key, value) => { if (key === 'sr-names-v1') saved.push(JSON.parse(value).items[0].name); };
+      return {...page, saved, add: text => { page.env.text = text; vm.runInContext('readQuery(text, true, true)', page.env); return page.shown(); }};
+    };
+    let arrive;
+    const gate = new Promise(resolve => { arrive = () => resolve(words); }), waits = await open(gate), first = await waits.add('fungi');
+    assert.match(flat(first.html), /Fungizone/);
+    assert.deepEqual(waits.saved, []);
+    arrive();
+    const group = (await waits.shown()).html;
+    assert.ok(group.includes(LATE[lang].word) && !group.includes(LATE[lang].choose), group.slice(0, 200));
+    assert.deepEqual(waits.saved, []);
+    // Without the words it is a choice, and when they come after all, the note is that of a word.
+    const failed = await open(null);
+    assert.ok((await failed.add('fungi')).html.includes(LATE[lang].choose));
+    assert.deepEqual(failed.saved, []);
+    failed.files['words.json'] = words;
+    const again = (await failed.type('fungi')).html;
+    assert.ok(again.includes(LATE[lang].word) && !again.includes(LATE[lang].choose), again.slice(0, 200));
+    // A name typed in full is added at once, and the beginning of a name when the words have come and it is none of them.
+    const full = await open(new Promise(() => {}));
+    await full.add('fungizone');
+    assert.deepEqual(full.saved, ['Fungizone']);
+    let settle;
+    const part = await open(new Promise(resolve => { settle = () => resolve(words); }));
+    await part.add('fungiz');
+    assert.deepEqual(part.saved, []);
+    settle();
+    await part.shown();
+    assert.deepEqual(part.saved, ['Fungizone']);
+  });
+}
+
+test('a text that can be a mistyped word of an emergency waits for the words after the limit too, and has its message when they fail', async () => {
+  for (const lang of ['en', 'fi']) {
+    let fail;
+    const page = await homePage({lang, words: new Promise((_, reject) => { fail = () => reject(Error('words.json')); })}), alarm = () => vm.runInContext("$('urgent').innerHTML", page.env);
+    await page.type('strokw');
+    limits.at(-1)();
+    assert.deepEqual([(await page.shown()).loading, alarm()], [true, '']);
+    fail();
+    await page.shown();
+    assert.match(alarm(), /112/);
+    const {gate} = gated(), list = await listFor('?q=chest%20pian', {lang, gate}), slow = await listFor('?q=heart%20attakc', {lang, gate});
+    limits.at(-1)();
+    assert.equal((await slow.shown()).count, WORD_STATES[lang].loading);
+    assert.equal(list.count, WORD_STATES[lang].loading);
+  }
+});
+
+test('the count line is written once for each letter while the words keep failing, and again for another search with the same count', async () => {
+  const page = await listFor('?q=migr', {words: null, list: SEARCHES});
+  let writes = 0, text = page.count;
+  Object.defineProperty(page.get('result-count'), 'textContent', {get: () => text, set: value => { text = value; writes++; }});
+  for (const query of ['migre', 'migree', 'migreen', 'migreeni']) assert.equal((await page.type(query)).count, WORD_STATES.en.none);
+  assert.equal(writes, 4);
+  for (const query of ['famvir', 'imigran']) assert.equal((await page.type(query)).count, '1 package. Search by illness does not work now.');
+  assert.equal(writes, 6);
+});
+
+test('a box with just the typed name has no line that the list is loading above it, so it does not move when the words come', async () => {
+  for (const lang of ['fi', 'en']) for (const [typed, line] of [['Crestor', false], ['Crest', true]]) {
+    let open;
+    const page = await homePage({lang, words: new Promise(resolve => { open = () => resolve(HOME.words()); })});
+    page.files['names.json'] = {...HOME.names, names: ['Crestor|5 mg'], name_pages: [-1], animals: []};
+    page.files['boxes.json'] = {...HOME.boxes, pages: {C10AA07: ['rosuvastatiini', 'rosuvastatin', '', 0, {}, [['Crestor', 0, '5 mg', '0']], []]}};
+    const {html} = await page.type(typed);
+    assert.match(flat(html), /Crestor/);
+    assert.equal(html.startsWith(HOME_LOADING[lang]), line, typed);
+    open();
+    if (!line) assert.equal((await page.shown()).html, html);
+  }
+});
+
+test('the home page asks again for words of another build at the next search, and the note stays until they are read', async () => {
+  let open;
+  const page = await homePage({words: HOME_BAD['another build']});
+  assert.ok((await page.type('kipu')).html.startsWith(HOME_NOTE.en));
+  page.files['words.json'] = new Promise(resolve => { open = () => resolve(HOME.words()); });
+  const again = await page.type('migreeni');
+  assert.ok(again.html.startsWith(HOME_NOTE.en) && !again.loading);
+  open();
+  const read = await page.shown();
+  assert.match(read.html, /^<section class="pt-group"/);
+  await page.type('herpes');
+  assert.equal((await page.shown()).asked, 2);
+});
+
+test('with the i18n.js of an earlier build the shortage list and the home page show no missing text', async t => {
+  const NEW = ['withoutFilters', 'wordsDown', 'noNameOnList', 'noNameNote', 'earlierMatches', 'ptLoaded'], original = fs.readFileSync;
+  t.mock.method(fs, 'readFileSync', (file, ...more) => original(file, ...more) + (file === 'site/i18n.js' ? `\nfor (const texts of Object.values(copy)) for (const key of ${JSON.stringify(NEW)}) delete texts[key];` : ''));
+  for (const [lang, text] of Object.entries(WORD_STATES)) {
+    const states = [[`?q=${text.word}`, {}, text.filtered], ['?q=burana', {}, text.one], ['?q=burana&status=soon', {}, text.filtered], ['?q=goneby', {removed: EARLIER}, text.filtered]];
+    for (const [search, more, count] of states) {
+      const page = await listFor(search, {lang, words: null, ...more});
+      assert.equal(page.count, count, search);
+      assert.doesNotMatch(page.list, /undefined|<p class="state"><\/p>/, search);
+      if (search.includes('status')) assert.ok(page.list.includes('id="clear-inline"'));
+      if (more.removed) assert.match(page.list, /Goneby/);
+    }
+    let open;
+    const home = await homePage({lang, words: new Promise(resolve => { open = () => resolve(HOME.words()); })});
+    await home.type('famvir');
+    open();
+    await home.shown();
+    assert.equal(vm.runInContext("$('pt-said').textContent", home.env), '');
+  }
+});
