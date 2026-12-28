@@ -771,6 +771,7 @@
  "V01AA11": ["Alutard SQ 553 Koira, epiteelit", "ALUTARD SQ 555 Kissa, epiteelit"]
 },
 "allergy-tablet": {
+ "R01BA52": ["Acriseu 8 mg / 60 mg", "Aerinaze 2.5 mg / 120 mg", "Cirrus 5 mg / 120 mg"],
  "R06AE07": ["Cetimax 10 mg", "Cetirizin Sandoz 10 mg", "Cetirizin-ratiopharm 10 mg", "Heinix 10 mg", "Histec 10 mg", "Zyrtec 1 mg/ml", "Zyrtec 10 mg", "Zyrtec 10 mg/ml"],
  "R06AE09": ["Levocetirizin Ratiopharm 5 mg", "Levocetirizin Stada 5 mg", "Nocedan 5 mg", "Xyzal 5 mg"],
  "R06AX13": ["Loratadin Ratiopharm 10 mg", "Loratadine Accord 10 mg"],
