@@ -275,10 +275,16 @@ let namesStarted = false, namesFailed = false, pastFailed = false;
 // The everyday words load with the name index, and again at the next search when they failed. Without them, or from another build than the list, the search answers names
 // only and says so in every answer, until they are read: it does not say "loading" again while they are asked for once more.
 let wordDoc = null, wordsLoading = false, wordsFailed = false;
+// Only the waiting has a limit, not the request: on a slow connection the words are still used when they come. All files of a first search are about 0.5 MB as they are sent, which takes about
+// 10 seconds at 400 kbit/s (slow 3G). Twice that, so that a connection that works seldom sees the note. The shortage list has the same limit (shortages.js).
+const WORDS_WAIT = 20000;
+let wordsSlow = false;
 function ensureWords() {
-  if (wordDoc || wordsLoading) return;
+  if (wordsLoading || (wordDoc && (!currentBuild || sameBuild(currentBuild, wordDoc)))) return;
+  if (wordDoc) wordsFailed = true;   // words of another build are the same as none
   wordsLoading = true;
-  fetchJson('words.json').then(d => { wordDoc = wordValid(d) ? d : null; }).catch(() => {}).then(() => { wordsLoading = false; wordsFailed = !wordDoc; render(); });
+  const timer = setTimeout(() => { wordsSlow = true; render(); }, WORDS_WAIT);
+  fetchJson('words.json').then(d => { wordDoc = wordValid(d) ? d : null; }).catch(() => {}).then(() => { clearTimeout(timer); wordsLoading = wordsSlow = false; wordsFailed = !wordDoc; render(); });
 }
 function ensureNames() {
   ensureWords();
@@ -348,6 +354,8 @@ function fill(box, html, top = '') {
   filled.set(box, [html, top]);
   if (was !== html) { box.innerHTML = top + html; return; }
   if (above) box.firstElementChild.remove();
+  // A screen reader is not told of a line that goes. An older i18n.js has no text for it.
+  if (above && !top && !wordsLoading) say(copy[language].ptLoaded || '');
   if (top) box.insertAdjacentHTML('afterbegin', top);
 }
 // ---- The boxes of this device: the names that were added here, and the packages followed on their own pages, which open My medicines; those with a change first.
@@ -437,6 +445,7 @@ function addBox(item) {
 function say(text) { const said = $('pt-said'); if (said) said.textContent = text; }
 function boxTap(e) {
   const button = e.target.closest && e.target.closest('button'), data = button ? button.dataset : {};
+  if (data.bxOpen || data.bxAdd || data.bxMore) adding = false;   // the visitor goes on without the answer to Add
   if (data.bxOpen) { opening = bxOpen !== data.bxOpen; bxOpen = opening ? data.bxOpen : ''; focusOn = button.id; render(); }
   if (data.bxAdd && answerItems.has(data.bxAdd)) { addBox(answerItems.get(data.bxAdd)); render(); }
   if (data.bxRemove) {
@@ -502,7 +511,8 @@ function drawAnswer() {
   // The boxes are waited for: the same names first as cards and then as boxes would move under a finger. A package number has its card at once, but adding it also needs them.
   if (bxState === 'loading' && (adding || !typedNumber(query))) { $('loading').hidden = false; fill(box, ''); $('pt-more-row').hidden = true; return; }
   // Cards never wait for the everyday words, nor does an answer without the name index. Another answer without a card does, because the text can be such a word; a number cannot.
-  const waiting = wordsLoading && !wordsFailed && !typedNumber(query);
+  // After WORDS_WAIT nothing waits for them any more, but for a text that can be a mistyped word of an emergency: it has its message when the words are read or have failed.
+  const waiting = wordsLoading && !wordsFailed && !typedNumber(query) && !(wordsSlow && (urgent || !nearUrgent(query)));
   if (waiting && registerNames && !items.some(item => item.e)) { $('loading').hidden = false; fill(box, ''); $('pt-more-row').hidden = true; return; }
   const asked = groups.length || items.some(item => item.e) || splitAnswer(items).boxes.length ? null : formAnswer(words), text = asked ? asked.text : query;
   if (asked) items = asked.items;
@@ -517,7 +527,8 @@ function drawAnswer() {
   const page = own ? substanceHref(named.atc) : items.some(item => ['shortage', 'notlisted'].includes(item.state)) ? pageFor(items, registerNames) : '';
   const all = page ? `<p class="pt-all"><a href="${esc(page)}">${esc(own ? copy[language].ptPacksOf(named.name) : copy[language].sbAll)}</a></p>` : '';
   if (groups.length) {
-    if (adding) { adding = false; addNote = 'bxWord'; }
+    // The words can come after a note that asks to choose a medicine.
+    if (adding || (addNote && addNote !== 'followFull')) { adding = false; addNote = 'bxWord'; }
     // The medicines behind the word come first. Medicine names that begin with it ("cold", Coldrex) stay under a fold, which is open when a medicine is called just what was typed ("Kihomato"). A notice
     // that may be about the typed name is told before all.
     const names = items.filter(item => item.e), unsure = items.filter(item => item.state === 'nameuncertain'), typed = fold(query.trim()), called = names.some(({state, e}) => (state !== 'registered' || e.trade) && !e.animal && !isVet(e) && fold(e.base || e.name) === typed);
@@ -532,16 +543,20 @@ function drawAnswer() {
   const labels = alarm || wordAlone(query, words) ? [] : items.length === 1 && ['suggest', 'notfound', 'unchecked'].includes(items[0].state) ? suggestedLabels(items[0].labels || [], nearGroups(query, words)) : [];
   if (labels.length) items = [{state: 'suggest', labels}];
   const {boxes, rest} = asked || splitAnswer(items);
-  if (adding) {
+  // Until the words are read, only a name that is typed in full is added: "fungi" is the beginning of Fungizone, and a word for the medicines for fungal infections.
+  const typedInFull = Boolean(typedNumber(text)) || boxes.some(x => x.exact);
+  if (adding && (typedInFull || !waiting)) {
     adding = false;
-    const item = boxToAdd(boxes, items, text);
+    const item = words || typedInFull ? boxToAdd(boxes, items, text) : null;
     if (item && addBox(item)) { draw(); return; }
     if (!item) addNote = !boxes.length && !items.some(x => x.e) ? '' : bxState !== 'ready' ? 'bxDown' : boxes.length ? 'bxChoose' : 'bxCannot';
   }
   // Above names that are not on the list the page says that it is loading: "Other migraine preparations: Not on the list" is not the answer to "migreeni". It says so in the answer, so that a
   // screen reader tells it too. An older i18n.js that a browser kept has only the longer text of the note.
-  const onList = items.some(item => item.state === 'shortage') || boxes.some(({item}) => bxFacts(item).on), line = text => `<p class="pt-note">${esc(text)}</p>`;
-  const top = waiting ? (onList ? '' : line(copy[language].ptLoading)) : !words && (wordsFailed || !wordsLoading) ? line(copy[language].wordsDown || copy[language].ptWordsDown) : '';
+  // A box with just the typed name is the answer, so there is no such line above it, and the box does not move when the words come.
+  // An "Add" that waits for the words has the line too, and an animal medicine is an answer to its own name only.
+  const answered = !adding && (items.some(({state, e}) => state === 'shortage' && (!isVet(e) || fold(e.base || e.name) === fold(query.trim()))) || boxes.some(({item, exact}) => exact || bxFacts(item).on)), line = text => `<p class="pt-note">${esc(text)}</p>`;
+  const top = waiting ? (answered ? '' : line(copy[language].ptLoading)) : !words && (wordsFailed || wordsSlow || !wordsLoading) ? line(copy[language].wordsDown || copy[language].ptWordsDown) : '';
   const why = whyNot();
   if (boxes.length) {
     const t = copy[language], limit = Math.ceil(shown / SHOWN) * SHOWN_BOXES, saved = new Set(bxRead().items.map(bxKey)), typed = fold(text.trim());

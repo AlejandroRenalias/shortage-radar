@@ -553,6 +553,16 @@
  "M04AA03": ["ADENURIC 120 mg", "ADENURIC 80 mg", "Febuxostat Krka 120 mg", "Febuxostat Krka 80 mg"],
  "M04AC01": ["Colrefuz 500 mikrog"]
 },
+"gout-attack": {
+ "H02AB01": ["Celeston Chronodose (3+3) mg/ml"],
+ "H02AB04": ["Depo-Medrol 40 mg/ml", "Solu-Medrol 1 g", "Solu-Medrol 125 mg", "Solu-Medrol 40 mg", "Solu-Medrol 500 mg"],
+ "L04AC08": ["Ilaris 150 mg/ml"],
+ "M01AE01": ["Burana 600 mg", "Burana 800 mg", "Ibumax 600 mg", "Ibumax 800 mg", "Ibumetin 600 mg", "Ibuxin 600 mg", "Ibuxin 800 mg"],
+ "M01AE02": ["Miranax 550 mg", "Naprometin 500 mg", "Napromex 500 mg", "Naproxen Krka 550 mg", "Pronaxen 25 mg/ml", "Pronaxen 500 mg"],
+ "M01AE03": ["Keto 100 mg"],
+ "M01AH05": ["Arcoxia 120 mg", "Arcoxia 30 mg", "Arcoxia 60 mg", "Arcoxia 90 mg", "Etoricoxib Krka 120 mg", "Etoricoxib Krka 30 mg", "Etoricoxib Krka 60 mg", "Etoricoxib Krka 90 mg", "Etoricoxib Orion 120 mg", "Etoricoxib Orion 30 mg", "Etoricoxib Orion 60 mg", "Etoricoxib Orion 90 mg", "Etoricoxib Ratiopharm 120 mg", "Etoricoxib Ratiopharm 30 mg", "Etoricoxib Ratiopharm 60 mg", "Etoricoxib Ratiopharm 90 mg", "Etoricoxib Sandoz 60 mg", "Etoricoxib Stada 120 mg", "Etoricoxib Stada 30 mg", "Etoricoxib Stada 60 mg", "Etoricoxib Stada 90 mg", "Etoricoxib Strides 60 mg", "Etoricoxib Viatris 120 mg", "Etoricoxib Viatris 30 mg", "Etoricoxib Viatris 90 mg"],
+ "M04AC01": ["Colrefuz 500 mikrog"]
+},
 "osteoporosis": {
  "A14AB01": ["Deca-Durabolin 50 mg/ml"],
  "H05AA02": ["Forsteo 20 mikrog / 80 mikrol", "Movymia 20 mikrog / 80 mikrol", "Sondelbay 20 mikrog / 80 mikrol"],
@@ -1089,6 +1099,16 @@
  "J02AX05": ["Mycamine 100 mg", "Mycamine 50 mg"],
  "J02AX06": ["Anidulafungin Reig Jofre 100 mg", "Ecalta 100 mg"]
 },
+"fungus-cream": {
+ "D01AA02": ["Pimafucin 2 %"],
+ "D01AC01": ["Canesten 10 mg/g"],
+ "D01AC02": ["Daktarin 2 %"],
+ "D01AC08": ["Nizoral 2 %", "Nizoral 20 mg/ml"],
+ "D01AC10": ["Canespor 10 mg/g"],
+ "D01AC20": ["Daktacort 20 mg/g + 10 mg/g", "Pevisone 1 mg/g + 10 mg/g"],
+ "D01AE15": ["Fungorin 1 %", "Lamisil 1 %", "Lamisil Dermgel 1 %", "Lamisil Solo 1 %", "Terbistada 10 mg/g"],
+ "D07CA01": ["Pimafucort"]
+},
 "foot-fungus": {
  "D01AA02": ["Pimafucin 2 %"],
  "D01AC01": ["Canesten 10 mg/g"],
@@ -1405,6 +1425,25 @@
  "L04AF02": ["Olumiant 2 mg", "Olumiant 4 mg"],
  "L04AF03": ["RINVOQ 15 mg", "RINVOQ 30 mg", "RINVOQ 45 mg"]
 },
+"eczema-cream": {
+ "D07AA02": ["Hydrocortison 0.5 %", "Hydrocortison 1 %", "Hydrocortison 10 mg/ml", "Hydrocortison 2.5 %", "Hydrocortison-ratiopharm 1 %"],
+ "D07AB02": ["Bucort 0.1 %", "Locoid 0.1 %", "Locoid Crelo 0.1 %", "Locoid Lipid 0.1 %"],
+ "D07AB08": ["Apolar 0.1 %"],
+ "D07AC01": ["Bemetson 0.1 %"],
+ "D07AC13": ["Demoson 1 mg/g", "Elocon 0.1 %", "Ovixan 1 mg/g"],
+ "D07AC14": ["Advantan 0.1 %"],
+ "D07AD01": ["Dermovat 0.5 mg/g"],
+ "D07BA04": ["Sibicort 10 mg/g + 10 mg/g"],
+ "D07BB04": ["Duocort 1 mg/g + 10 mg/g"],
+ "D07CA01": ["Fucidin-Hydrocortison", "Fucidin-Hydrocortison 20 mg/g + 10 mg/g", "Terracort"],
+ "D07CC01": ["Fucicort 20 mg/g + 1 mg/g", "Fucicort Lipid 20 mg/g + 1 mg/g"],
+ "D07XA01": ["Pantyson 10 mg/g + 20 mg/g"],
+ "D07XC01": ["Diprosalic 0.5 mg/g + 30 mg/g"],
+ "D11AH01": ["Protopic 0.03 %", "Protopic 0.1 %", "Tacrolimus Accord 0.03 %", "Tacrolimus Accord 0.1 %"],
+ "D11AH02": ["Elidel 10 mg/g"],
+ "D11AH09": ["Opzelura 15 mg/g"],
+ "D11AH11": ["Anzupgo 20 mg/g"]
+},
 "psoriasis": {
  "D05AX02": ["Calcipotriol Sandoz 0.05 mg/g"],
  "D05AX52": ["Calcipotriol/Betamethasone Sandoz 50 / 500 mikrog/g", "Daivobet 50 / 500 mikrog/g", "Enstilar 50 mikrog/g + 0.5 mg/g"],
@@ -1434,6 +1473,16 @@
  "L04AD01": ["Ciqorin 100 mg", "Ciqorin 25 mg", "Ciqorin 50 mg", "Sandimmun Neoral 100 mg", "Sandimmun Neoral 100 mg/ml", "Sandimmun Neoral 25 mg", "Sandimmun Neoral 50 mg"],
  "L04AF07": ["SOTYKTU 6 mg"],
  "L04AX03": ["Injexate 10 mg", "Injexate 15 mg", "Injexate 17.5 mg", "Injexate 20 mg", "Injexate 22.5 mg", "Injexate 25 mg", "Injexate 50 mg/ml", "Injexate 7.5 mg", "Jylamvo 2 mg/ml", "Metoject 50 mg/ml", "Metoject Pen 10 mg", "Metoject Pen 12.5 mg", "Metoject Pen 15 mg", "Metoject Pen 17.5 mg", "Metoject Pen 20 mg", "Metoject Pen 22.5 mg", "Metoject Pen 25 mg", "Metoject Pen 27.5 mg", "Metoject Pen 30 mg", "Metoject Pen 7.5 mg", "Nordimet 10 mg", "Nordimet 12.5 mg", "Nordimet 15 mg", "Nordimet 17.5 mg", "Nordimet 20 mg", "Nordimet 22.5 mg", "Nordimet 25 mg", "Nordimet 7.5 mg", "Trexan 10 mg", "Trexan 2.5 mg", "Trexan 25 mg/ml"]
+},
+"psoriasis-cream": {
+ "D05AX02": ["Calcipotriol Sandoz 0.05 mg/g"],
+ "D05AX52": ["Calcipotriol/Betamethasone Sandoz 50 / 500 mikrog/g", "Daivobet 50 / 500 mikrog/g", "Enstilar 50 mikrog/g + 0.5 mg/g"],
+ "D07AA02": ["Hydrocortison 0.5 %", "Hydrocortison 1 %", "Hydrocortison 2.5 %", "Hydrocortison-ratiopharm 1 %"],
+ "D07AB02": ["Bucort 0.1 %", "Locoid 0.1 %", "Locoid Crelo 0.1 %", "Locoid Lipid 0.1 %"],
+ "D07AC01": ["Bemetson 0.1 %", "Betnovat Scalp 1 mg/ml"],
+ "D07AC13": ["Demoson 1 mg/g", "Elocon 0.1 %", "Ovixan 1 mg/g"],
+ "D07AD01": ["Clobex 500 mikrog/g", "Dermovat 0.5 mg/g", "Dermovat Scalp 0.5 mg/ml"],
+ "D07XC01": ["Diprosalic 0.5 mg/g + 20 mg/g", "Diprosalic 0.5 mg/g + 30 mg/g"]
 },
 "acne": {
  "D10AD01": ["Avitcid 0.025 %", "Avitcid 0.05 %"],
@@ -1758,7 +1807,9 @@
 },
 "hair-loss": {
  "D11AX01": ["Minoxidil Orion 50 mg/ml", "Rogaine 50 mg/g", "Rogaine 50 mg/ml", "Tricovivax 50 mg/ml"],
- "D11AX10": ["Propecia 1 mg", "Prosterid 1 mg"],
+ "D11AX10": ["Propecia 1 mg", "Prosterid 1 mg"]
+},
+"patchy-hair-loss": {
  "H02AB01": ["Celeston Chronodose (3+3) mg/ml"],
  "H02AB04": ["Depo-Medrol 40 mg/ml"],
  "L04AF02": ["Olumiant 2 mg", "Olumiant 4 mg"],
