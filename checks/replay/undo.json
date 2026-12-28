@@ -68,7 +68,7 @@
   "id": "unconfirmed-alternative-counted",
   "check": "agreeing",
   "edits": [
-    ["site/medicine.js", "const confirmedCount = (e, excluded) => (e.other_packages_count || 0) - excluded;", "const confirmedCount = (e, excluded) => (e.other_packages_count || 0);"]
+    ["site/medicine.js", "  const checked = rows.filter(row => !row.short).length;\n", "  const checked = rows.filter(row => !row.short).length;\n  e = {...e, other_packages_count: (e.other_packages_count || 0) + all.length - rows.length};\n"]
   ]
 },
 {
@@ -602,11 +602,10 @@
   "check": "loading",
   "only": ["shortages.html"],
   "edits": [
-    ["site/shortages.js", "words = d; wordsState = 'ready'; }).catch(() => { wordsState = 'failed'; wordsFailed = true; }).then(draw);", "words = d; wordsState = 'ready'; draw(); }).catch(() => { wordsState = 'failed'; wordsFailed = true; });"],
-    ["site/shortages.js", "  // Before the everyday words are read, a search that finds no package by name has no answer yet: the text can be a word like \"migraine\", with packages on the list.\n  // The count line then says that they are loading. When they failed it says that beside the count, or what was not found, also above earlier packages with the letters of the word in their names.\n  const missed = Boolean(filters.q) && !found.length, waiting = missed && !words && !wordsFailed, down = Boolean(filters.q) && !words && wordsFailed;\n  const fallback = missed && !activeFilters() && alarm !== 'sugar';\n", "  const fallback = !found.length && Boolean(filters.q) && !activeFilters() && alarm !== 'sugar';\n"],
-    ["site/shortages.js", "  // Without the words, a filter that hides packages found by name is told with their number (an older i18n.js has none of these texts).\n  const hidden = down && missed && limited ? filterPackages(rows, {q: filters.q}, now).length : 0;\n", ""],
-    ["site/shortages.js", "$('result-count').textContent = waiting ? t.ptLoading : !down ? counted : !missed ? [counted, t.wordsDown].filter(Boolean).join('. ') : hidden || !t.noNameOnList ? t.ptWordsDown : `${t.noNameOnList} ${t.wordsDown}`;", "$('result-count').textContent = counted;"],
-    ["site/shortages.js", "const none = waiting ? '' : hidden ? `<p class=\"state\">${t.withoutFilters ? esc(t.withoutFilters(hidden)) : ''}${clearButton}</p>` : down ? (t.noNameNote ? `<p class=\"state\">${esc(t.noNameNote)}</p>` : '') + status : limited ?", "const none = limited ?"]
+    ["site/shortages.js", "words = d; wordsState = 'ready'; }).catch(() => { wordsState = 'failed'; wordsFailed = true; }).then(() => { clearTimeout(timer); wordsSlow = false; draw(); });", "words = d; wordsState = 'ready'; draw(); }).catch(() => { wordsState = 'failed'; wordsFailed = true; }).then(() => clearTimeout(timer));"],
+    ["site/shortages.js", "  const line = waiting ? t.ptLoading : part ? `${counted}. ${t.ptLoading}` : !down ? counted : !missed ? [counted, t.wordsDown].filter(Boolean).join('. ') : hidden || !t.noNameOnList ? t.ptWordsDown : `${t.noNameOnList} ${t.wordsDown}`", "  const line = counted"],
+    ["site/shortages.js", "  const none = waiting ? '' : hidden ? `<p class=\"state\" role=\"status\">${t.withoutFilters ? esc(t.withoutFilters(hidden)) : ''}${clearButton}</p>` : down ? (t.noNameNote ? `<p class=\"state\">${esc(t.noNameNote)}</p>` : '') + status : ", "  const none = "],
+    ["site/shortages.js", "  const were = down && earlier.length && t.earlierMatches ? `<p class=\"state past-note\" role=\"status\">${esc(t.earlierMatches(earlier.length))}</p>` : '';", "  const were = '';"]
   ]
 },
 {
@@ -614,9 +613,8 @@
   "check": "loading",
   "only": ["index.html"],
   "edits": [
-    ["site/patient.js", "  // Above names that are not on the list the page says that it is loading: \"Other migraine preparations: Not on the list\" is not the answer to \"migreeni\". It says so in the answer, so that a\n  // screen reader tells it too. An older i18n.js that a browser kept has only the longer text of the note.\n  const onList = items.some(item => item.state === 'shortage') || boxes.some(({item}) => bxFacts(item).on), line = text => `<p class=\"pt-note\">${esc(text)}</p>`;\n  const top = waiting ? (onList ? '' : line(copy[language].ptLoading)) : !words && (wordsFailed || !wordsLoading) ? line(copy[language].wordsDown || copy[language].ptWordsDown) : '';\n", ""],
-    ["site/patient.js", " + sourceLine(), top);", " + sourceLine());"],
-    ["site/patient.js", "  fill(box, why + note + all + resultsMarkup(items.slice(0, shown)), top);", "  const down = !words && items.length === 1 && ['suggest', 'notfound'].includes(items[0].state) ? `<p class=\"pt-note\">${esc(copy[language].ptWordsDown)}</p>` : '';\n  fill(box, why + note + down + all + resultsMarkup(items.slice(0, shown)));"]
+    ["site/patient.js", "  const top = waiting ? (answered ? '' : line(copy[language].ptLoading)) : !words && (wordsFailed || wordsSlow || !wordsLoading) ? line(copy[language].wordsDown || copy[language].ptWordsDown) : '';", "  const top = '', down = !words && items.length === 1 && ['suggest', 'notfound'].includes(items[0].state) ? `<p class=\"pt-note\">${esc(copy[language].ptWordsDown)}</p>` : '';"],
+    ["site/patient.js", "  fill(box, why + note + all + resultsMarkup(items.slice(0, shown)), top);", "  fill(box, why + note + down + all + resultsMarkup(items.slice(0, shown)));"]
   ]
 },
 {
@@ -719,7 +717,7 @@
     ["site/lib.js", "// The words of a follow button for a screen reader: all that the button shows, in one piece (WCAG 2.5.3, Label in Name), and then what else tells the package from the others.\nconst followLabel = (word, shown, rest) => `${word} ${shown.replace(/\\u00ad/g, '')}${rest ? `: ${rest}` : ''}`;\nconst followRest = (e, vnr = '') => [nameWithStrength(e) || e.name, packText(e), vnr ? copy[language].mdVnr(vnr) : ''].filter(Boolean).join(', ');\n", ""],
     ["site/medicine.js", "data-name=\"${esc(followRest(e))}\"", "data-name=\"${esc(packageSpec(e, own, vnr))}\""],
     ["site/medicine.js", "followLabel($('follow-word').textContent, $('follow-form').textContent, button.dataset.name)", "`${$('follow-word').textContent}: ${button.dataset.name}`"],
-    ["site/substance.js", "what = followRest({name: p.name, strength, pack_label: {en: p.label[0], fi: p.label[1]}}, twin ? p.vnr : '')", "what = packageSpec({name: p.name, strength, pack_label: {en: p.label[0], fi: p.label[1]}}, {form, twin}, p.vnr)"],
+    ["site/substance.js", "what = followRest({name: p.name, strength, pack_label}, twin ? p.vnr : '')", "what = packageSpec({name: p.name, strength, pack_label}, {form, twin}, p.vnr)"],
     ["site/substance.js", "followLabel(word, b.lastElementChild.textContent, b.dataset.name)", "`${word}: ${b.dataset.name}`"]
   ]
 },
@@ -728,7 +726,7 @@
   "check": "searching",
   "edits": [
     ["site/lib.js", "  const number = numberTyped(query.trim());\n  if (number && packageMatches(e, number)) return true;\n", "  const number = query.trim();\n  if (/^\\d{6}$/.test(number) && packageMatches(e, number)) return true;\n"],
-    ["site/lib.js", "  const names=noticeForm(e).form, form=[e.form, e.form && formText(e.form), ...names, e.pack_label?.fi, e.pack_label?.en].join(' '), long=words.some(word=>formHas(form, word));\n  const bare=word=>word.replace(/[,.;]+$/, ''), isForm=word=>formHas(form, word) || (long ? fold(names.join(' ')).split(/[^\\p{L}]+/u) : names.map(fold)).includes(bare(word));\n", "  const form=[e.form, e.form && formText(e.form), e.pack_label?.fi, e.pack_label?.en].join(' '), isForm=word=>formHas(form, word);\n"]
+    ["site/lib.js", "  const names=noticeForm(e).form, form=[e.form, e.form && formText(e.form), ...names, e.pack_label?.fi, e.pack_label?.en].join(' '), long=words.some(word=>formHas(form, word));\n  const bare=word=>word.replace(/[,.;]+$/, ''), isForm=word=>formHas(form, word) || formSaid(fold(names[0] || e.form), word) > 0 || (long ? fold(names.join(' ')).split(/[^\\p{L}]+/u) : names.map(fold)).includes(bare(word));\n", "  const form=[e.form, e.form && formText(e.form), e.pack_label?.fi, e.pack_label?.en].join(' '), isForm=word=>formHas(form, word);\n"]
   ]
 },
 {
@@ -740,18 +738,20 @@
     ["site/lib.js", "strengthWords[w.toLowerCase()] || (/^milj\\./i.test(w) ? 'million ' : w));", "strengthWords[w.toLowerCase()]);"],
     ["scripts/packs.py", "'vuorokautta': 'day', 'vuorokausi': 'day',\n                  'mikrogrammaa': 'microg', 'mikrol': 'microl', 'mikrolitra': 'microlitre', 'mikromol': 'micromol', 'milj': 'million', 'miljoona': 'million', 'miljoonaa': 'million', 'ky': 'IU', 'ja': 'and',\n                  'suihke': 'spray', 'inhalaatio': 'inhalation', 'painallus': 'actuation', 'käyttökerta': 'actuation', 'pumpun': 'pump', 'tippa': 'drop', 'vapautunut': 'delivered',\n                  'solua': 'cells', 'soluja': 'cells', 'elinkykyisiä': 'viable', 'solupalloa': 'spheroids', 'mikropalloa': 'microspheres', 'viruspartikkelia': 'viral particles', 'vektorigenomia': 'vector genomes', 'genomikopiota': 'genome copies',\n                  'hepariini': 'heparin', 'glukoosi': 'glucose', 'kalsium': 'calcium', 'kalium': 'potassium', 'fosfaatti': 'phosphate'}\n", "'vuorokautta': 'day', 'vuorokausi': 'day'}\n"],
     ["scripts/packs.py", "STRENGTH_WORD = re.compile(r'(?<![^\\W\\d_])(?:milj\\.\\s*|(?:' + '|'.join(sorted(STRENGTH_WORDS, key=len, reverse=True)) + r')(?![^\\W\\d_]))', re.IGNORECASE)\n", "STRENGTH_WORD = re.compile(r'(?<![^\\W\\d_])(' + '|'.join(STRENGTH_WORDS) + r')(?![^\\W\\d_])', re.IGNORECASE)\n"],
-    ["scripts/packs.py", "STRENGTH_WORDS[m.group(0).lower()] if m.group(0).lower() in STRENGTH_WORDS else 'million ', text)", "STRENGTH_WORDS[m.group(1).lower()], text)"],
     ["scripts/critical_charts.py", "from packs import strength_label\n", ""],
-    ["scripts/critical_charts.py", "    \"\"\"The name and strength of a package as (English, Finnish). The Finnish text has the strength as the register writes it.\"\"\"\n    strengths = strength_label(r.get('strength'), 'en'), r.get('strength')\n    return tuple(' '.join(x for x in (r.get('name'), s) if x) or f\"VNR {r.get('vnr', '')}\" for s in strengths)\n", "    \"\"\"The name and strength of a package, the same text for both languages.\"\"\"\n    name = ' '.join(x for x in (r.get('name'), r.get('strength')) if x) or f\"VNR {r.get('vnr', '')}\"\n    return name, name\n"],
+    ["scripts/critical_charts.py", "    \"\"\"The name and strength of a package as (English, Finnish).\"\"\"\n    strengths = [strength_label(r.get('strength'), language) for language in ('en', 'fi')]\n    return tuple(' '.join(x for x in (r.get('name'), s) if x) or f\"VNR {r.get('vnr', '')}\" for s in strengths)\n", "    \"\"\"The name and strength of a package, the same text for both languages.\"\"\"\n    name = ' '.join(x for x in (r.get('name'), r.get('strength')) if x) or f\"VNR {r.get('vnr', '')}\"\n    return name, name\n"],
     ["scripts/critical.py", "from packs import strength_label\n", ""],
     ["scripts/critical.py", "(m['name'], strength_label(m['strength'], 'en'))", "(m['name'], m['strength'])"],
-    ["site/stress.js", "// The Finnish page has the strength as the register writes it.\n", ""],
-    ["site/stress.js", "[sxSubstance(row.atc), language === 'fi' ? row.strength : strengthText(row)]", "[sxSubstance(row.atc), row.strength]"]
+    ["site/stress.js", "[sxSubstance(row.atc), strengthText(row)]", "[sxSubstance(row.atc), row.strength]"]
   ]
 },
 {
   "id": "open-list-part-loading",
-  "still_there": {"check": "loading", "file": "shortages.html", "rule": "answers-too-soon", "message": "words.json slow: answers a search before the file is there and changes the answer later, without a word about loading"}
+  "check": "loading",
+  "only": ["shortages.html"],
+  "edits": [
+    ["site/shortages.js", "part = loading && !missed && !namedAsTyped(found, filters.q.trim());", "part = false;"]
+  ]
 },
 {
   "id": "open-home-part-loading",
@@ -759,7 +759,11 @@
 },
 {
   "id": "open-count-line-repeats",
-  "still_there": {"check": "loading", "file": "shortages.html", "rule": "announced-again", "message": "words.json slow: writes the same words again into a line that a screen reader reads out, when the file is there"}
+  "check": "loading",
+  "only": ["shortages.html"],
+  "edits": [
+    ["site/shortages.js", "  if (key !== countKey) { countKey = key; $('result-count').textContent = line; }", "  $('result-count').textContent = line;"]
+  ]
 },
 {
   "id": "open-add-before-words",
@@ -779,11 +783,19 @@
 },
 {
   "id": "open-pack-unit-finnish",
-  "still_there": {"check": "rendered", "file": "index.html", "rule": "marked-language", "message": "a Finnish word on an English page has no lang=\"fi\""}
+  "check": "rendered",
+  "only": ["index.html"],
+  "edits": [
+    ["scripts/packs.py", "        english = STRENGTH_WORD.sub(lambda m: m.group(0) if m.group(0).lower() == 'ja' else _english(m), MILLION.sub(' ', english))\n", ""]
+  ]
 },
 {
   "id": "open-decimal-point",
-  "still_there": {"check": "rendered", "file": "critical-*.html", "rule": "decimal-separator", "message": "a number has the decimal separator of the other language (fi)"}
+  "check": "rendered",
+  "only": ["critical-*.html"],
+  "edits": [
+    ["scripts/critical_charts.py", "strengths = [strength_label(r.get('strength'), language) for language in ('en', 'fi')]", "strengths = strength_label(r.get('strength'), 'en'), r.get('strength')"]
+  ]
 },
 {
   "id": "open-stale-allowance",
@@ -791,7 +803,11 @@
 },
 {
   "id": "open-substance-finnish",
-  "still_there": {"check": "rendered", "file": "substance.html", "rule": "marked-language", "message": "a Finnish word on an English page has no lang=\"fi\""}
+  "check": "rendered",
+  "only": ["substance.html"],
+  "edits": [
+    ["scripts/medicine_map.py", "    return english if own.casefold() == finnish.casefold() else ''\n", "    return ''\n"]
+  ]
 },
 {
   "id": "open-focus-lost",

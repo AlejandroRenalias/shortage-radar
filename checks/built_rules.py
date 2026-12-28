@@ -77,19 +77,26 @@ class Site:
 
     @cached_property
     def listed_days(self):
-        """{package: the days on which a list has it}, under the number of the notice, the number that the package has now and its older ones."""
-        out, older = defaultdict(set), defaultdict(set)
-        for e in self.events:
-            older[self.owner[e['NordicArticleNumber']]].update(e.get('package_aliases', []))
+        """{package: the days on which a list has it}, under the number of the notice and under the number that the package has now."""
+        out = defaultdict(set)
         for day, rows in self.lists.items():
             for number in rows:
-                now = self.owner.get(number, number)
-                for one in {number, now, *older.get(now, ())}:
-                    out[one].add(day)
+                out[number].add(day)
+                out[self.owner.get(number, number)].add(day)
         return out
 
-    def is_listed(self, number):
-        return self.days[-1] in self.listed_days.get(number, ())
+    @cached_property
+    def card_days(self):
+        """The same for the history cards, where an older number has the card of its package. Everywhere else it has the days of its own notices only."""
+        days = self.listed_days
+        return days | {number: days[self.owner[e['NordicArticleNumber']]] for e in self.events for number in (e['NordicArticleNumber'], *e.get('package_aliases', []))}
+
+    def days_in(self, file, number):
+        """The days on which the lists have the package that this file calls `number`."""
+        return (self.card_days if file == 'h/*.json' else self.listed_days).get(number, set())
+
+    def is_listed(self, number, file=''):
+        return self.days[-1] in self.days_in(file, number)
 
     def between(self, first, last):
         return [d for d in self.days if first <= d <= last]
@@ -142,6 +149,18 @@ def every_listed_package_is_in_the_lists_of_the_site(s):
         yield 'removed.json', 'says that a listed package has left the list', number
 
 
+def cards_of(shard):
+    """[(number, history card)] of the cards that are there. In place of a card that does not agree with its sources the build writes the reason."""
+    return [(number, card) for number, card in shard['packages'].items() if 'withheld' not in card]
+
+
+@rule
+def no_history_card_is_withheld(s):
+    for file, shard in s.shards('h'):
+        for number in sorted(shard['packages'].keys() - dict(cards_of(shard)).keys()):
+            yield file, 'a history card is left out because it does not agree with its sources', f"{number}: {shard['packages'][number]['withheld']}"
+
+
 def marks(s):
     """(file, package number, whether the file says that it is on the list now)"""
     for file, shard in s.shards('g'):
@@ -171,7 +190,7 @@ def marks(s):
     for p in day_map['packs'] if day_map else []:
         yield 'map.json', p[0], len(day_map['days']) in p[5][1::3]
     for file, shard in s.shards('h'):
-        for number, card in shard['packages'].items():
+        for number, card in cards_of(shard):
             yield file, number, card['left'] is None
     for match in s.json('critical.json')['matches']:
         yield 'critical.json', match['vnr'], True
@@ -270,7 +289,7 @@ def register_of(root):
 
 @cache
 def read_register(root):
-    """({package number: [(day of entry, day of leaving, (group, name, strength, holder, pack size, on the market, short))]}, one for each record,
+    """({package number: [(day of entry, day of leaving, (group, name, strength, holder, pack size, on the market, short), its older numbers)]}, one for each record,
     {package number: the substances of its records, each as the set of its words}). Read as text: the file has 225 MB."""
     text = (root / 'data/source/register.xml').read_text(encoding='utf-8')
     packages, products = text[:text.rindex('</Pakkaus>')].split('</Pakkaus>'), text[text.index('<Laakevalmiste '):text.rindex('</Laakevalmiste>')].split('</Laakevalmiste>')
@@ -281,15 +300,21 @@ def read_register(root):
         if number := value(r, 'VNR-numero'):
             names[number] |= {substance[x] for x in re.findall(r'<Pakkaus_Laakeaine Laakeaine-ref="([^"]+)"', r) if substance.get(x)}
             product = re.search(r'Laakevalmiste-ref="([^"]+)"', r)
-            out[number].append((value(r, 'Kauppaantulopaiva'), value(r, 'Kaupastapoistumispaiva'), (*about.get(product[1], ('',) * 4), value(r, 'Pakkauskokoteksti'), value(r, 'Kaupan'), value(r, 'Saatavuushairio'))))
+            out[number].append((value(r, 'Kauppaantulopaiva'), value(r, 'Kaupastapoistumispaiva'), (*about.get(product[1], ('',) * 4), value(r, 'Pakkauskokoteksti'), value(r, 'Kaupan'), value(r, 'Saatavuushairio')),
+                                re.findall(r'<VanhaVNR>([^<]+)</VanhaVNR>', r)))
     return dict(out), dict(names)
+
+
+def applies(record, day):
+    """Whether the market dates of a register record allow it on `day`."""
+    entry, leaving = record[:2]
+    return not (entry and (entry > day or leaving and entry <= leaving <= day))
 
 
 @cache
 def disputed(root, day):
     """The numbers whose records of `day` disagree. What the site cannot know about them it leaves out, on purpose."""
-    applies = lambda r: not (r[0] and (r[0] > day or r[1] and r[0] <= r[1] <= day))
-    return {number for number, records in register_of(root).items() if len({r[2] for r in ([r for r in records if applies(r)] or records)}) > 1}
+    return {number for number, records in register_of(root).items() if len({r[2] for r in ([r for r in records if applies(r, day)] or records)}) > 1}
 
 
 @rule
@@ -401,7 +426,7 @@ def every_file_says_the_same_about_who_is_listed(s):
     for file, number, listed in marks(s):
         if listed is None:
             yield file, 'the marks of a row are not as many as its package numbers', number
-        elif listed != s.is_listed(number):
+        elif listed != s.is_listed(number, file):
             yield file, 'says of a package that it is listed, and it is not' if listed else 'says of a listed package that it is not listed', number
 
 
@@ -415,11 +440,11 @@ def days_of_the_lines_are_the_days_of_the_lists(s):
     for file, shard in s.shards('a'):
         rows += [(file, p['vnr'], shard['days'], of_runs(shard['days'], p['runs'])) for page in shard['pages'].values() for p in packs_of(page)]
     for file, shard in s.shards('h'):
-        for number, card in shard['packages'].items():
+        for number, card in cards_of(shard):
             said = {d for x in card['episodes'] for d in s.between(x['first_seen'], x['last_seen'])}
             rows.append((file, number, [d for d in s.days if d >= card['first_seen']], said))
     for file, number, days, said in rows:
-        true = s.listed_days.get(number, set()) & set(days)
+        true = s.days_in(file, number) & set(days)
         if wrong := sorted(said ^ true):
             yield file, 'does not have the days on which the lists have a package', f'{number} on {wrong[0]}'
         if any(days_between(a, b) > s.longest_gap for a, b in zip(days, days[1:])) and file != 'h/*.json':
@@ -428,9 +453,9 @@ def days_of_the_lines_are_the_days_of_the_lists(s):
 
 @rule
 def the_counts_are_the_number_of_packages(s):
-    def expect(file, what, said, true):
+    def expect(file, what, said, true, about=''):
         if said != true:
-            yield file, f'{what} is not the number that its rows or the lists give', f'{said}, not {true}'
+            yield file, f'{what} is not the number that its rows or the lists give', f'{about}{said}, not {true}'
     total, ongoing = len(s.today), sum(v == 'K' for v in s.today.values())
     home, week, history = s.json('summary.json'), s.json('week.json'), {h['date']: h['count'] for h in s.json('history.json')['history']}
     yield from expect('summary.json', 'total', home['total'], total)
@@ -460,17 +485,16 @@ def the_counts_are_the_number_of_packages(s):
         yield from expect('r/summary.json', 'packages that left', c['left'], len(left))
         yield from expect('r/summary.json', 'rows of new packages', sum(r['packs'] for r in c['new_rows']) + c['new_unlisted'], len(new))
         yield from expect('r/summary.json', 'rows of packages that left', sum(r['packs'] for r in c['left_rows']) + c['left_unlisted'], len(left))
-    # "Not known" (null) is right in one case only: the group has no other package, apart from those whose register records disagree.
-    unsure = {r[2][0] for number in disputed(s.root, s.days[-1]) if not s.is_listed(number) for r in register_of(s.root)[number] if r[2][5] == '1'}
+    # "Not known" (null) is right in one case, and has to stand there: the group has no other package, apart from those whose register records disagree.
+    # A package that is on the list under an older number is no other package without a shortage.
+    unsure = {r[2][0] for number in disputed(s.root, s.days[-1]) for r in register_of(s.root)[number] if applies(r, s.days[-1]) and r[2][5:] == ('1', '0') and not any(map(s.is_listed, (number, *r[3])))}
     for file, shard in s.shards('g'):
         for name, group in shard['groups'].items():
             rows = group.get('packages')
             if rows is None:
                 continue
-            others = sum(p['alt'] for p in rows)
-            if group['counts']['alternatives'] is None and not others and name in unsure:
-                others = None
-            yield from expect(file, 'counts', group['counts'], {'listed': sum(p['listed'] for p in rows), 'alternatives': others, 'companies': len({p['company'] for p in rows if p['alt']})})
+            others = sum(p['alt'] for p in rows) or (None if name in unsure else 0)
+            yield from expect(file, 'counts', group['counts'], {'listed': sum(p['listed'] for p in rows), 'alternatives': others, 'companies': len({p['company'] for p in rows if p['alt']})}, f'group {name}: ')
     counts, by_type = s.json('critical.json')['counts'], Counter((m['status'], m['match_type']) for m in s.json('critical.json')['matches'])
     yield from expect('critical.json', 'counts', {(status, kind): n for status in ('ongoing', 'upcoming') for kind, n in counts[status].items() if n}, dict(by_type))
 

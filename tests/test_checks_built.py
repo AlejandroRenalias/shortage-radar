@@ -88,6 +88,7 @@ def change_of(rule):
         'a_notice_is_listed_only_on_days_when_a_list_has_it': {'data.json': left_long_ago},
         'every_listed_package_is_in_the_lists_of_the_site': {'shortages.csv': lambda text: text[:text.rstrip().rindex('\n')] + '\n'},
         'every_file_says_the_same_about_who_is_listed': {shard_of[listed]: lambda d: pack(d, listed).pop('on')},
+        'no_history_card_is_withheld': {f'h/{listed[-2:]}.json': lambda d: d['packages'].update({listed: {'withheld': 'dates'}})},
         'days_of_the_lines_are_the_days_of_the_lists': {shard_of[listed]: lambda d: pack(d, listed).update(runs=[0, 1, 1])},
         'the_counts_are_the_number_of_packages': {'summary.json': lambda d: d.update(total=d['total'] + 1)},
         'a_change_is_dated_only_between_two_near_lists': {'feed.xml': lambda text: re.sub(r'(/new</id>.*?<updated>)[\d-]{10}', r'\g<1>2026-10-01', text, count=1, flags=re.S)},
@@ -111,11 +112,11 @@ def change_of(rule):
 def test_each_rule_finds_a_broken_site(rule, tmp_path, as_built, monkeypatch):
     changes, free = change_of(rule)
     if rule == 'a_disputed_package_is_never_a_sure_one':
-        record = ('2020-01-01', '', ('0001', 'A', '1 mg', 'B', '10', '1', '0'))
-        monkeypatch.setattr(built_rules, 'register_of', lambda root: {free: [record, (*record[:2], ('0001', 'A', '2 mg', 'B', '10', '1', '0'))]})
+        record = ('2020-01-01', '', ('0001', 'A', '1 mg', 'B', '10', '1', '0'), [])
+        monkeypatch.setattr(built_rules, 'register_of', lambda root: {free: [record, (*record[:2], ('0001', 'A', '2 mg', 'B', '10', '1', '0'), [])]})
     if rule == 'the_last_package_shares_its_substance_with_no_other':
         records, names = built_rules.read_register(BUILT)
-        one, other = {number: [('2020-01-01', '', ('', number, '', '', '10', '1', '0'))] for number in ('000001', '000002')}, {'000001': {frozenset(('sodium', 'radarate'))}, '000002': {frozenset(('radarate', 'sodium'))}}
+        one, other = {number: [('2020-01-01', '', ('', number, '', '', '10', '1', '0'), [])] for number in ('000001', '000002')}, {'000001': {frozenset(('sodium', 'radarate'))}, '000002': {frozenset(('radarate', 'sodium'))}}
         monkeypatch.setattr(built_rules, 'read_register', lambda root: ({**records, **one}, {**names, **other}))
     found = built_rules.findings(broken(tmp_path, changes))
     # The site has some of these faults already, so the numbers of a kind that is there are compared too.
@@ -139,16 +140,39 @@ def test_a_history_card_under_an_older_number_is_that_of_the_package(tmp_path, l
 
 
 @built
-@pytest.mark.parametrize('markets, listed, right', [('11', False, True), ('10', False, True), ('1', False, False), ('00', False, False), ('11', True, False)])
-def test_a_group_may_say_not_known_only_when_its_other_package_is_disputed(tmp_path, monkeypatch, markets, listed, right):
-    """`markets`: what each register record of the other package says about the market. Two records name two companies, so they disagree."""
+@pytest.mark.parametrize('says', [None, 0])
+@pytest.mark.parametrize('markets, listed, unknown', [('11', '', True), ('10', '', True), ('1', '', False), ('00', '', False), ('11', 'now', False), ('11', 'older', False)])
+def test_a_group_says_not_known_when_its_other_package_is_disputed_and_only_then(tmp_path, monkeypatch, markets, listed, unknown, says):
+    """`markets`: what each register record of the other package says about the market. Two records name two companies, so they disagree. `listed`: the number under which it is on the list. The findings about other groups are of the real register."""
     alone = lambda group: group.get('packages') and not any(p['alt'] for p in group['packages'])
     file, name = first((f'g/{path.name}', name) for path in sorted((BUILT / 'site/g').glob('*.json')) for name, group in json.loads(path.read_text(encoding='utf-8'))['groups'].items() if alone(group))
-    other = first(built_rules.Site(BUILT).today) if listed else '000001'
-    monkeypatch.setattr(built_rules, 'register_of', lambda root: {other: [('2020-01-01', '', (name, 'A', '1 mg', f'company {i}', '10', market, '0')) for i, market in enumerate(markets)]})
-    site = built_rules.Site(broken(tmp_path, {file: lambda d: d['groups'][name]['counts'].update(alternatives=None)}))
-    found = [where for f, _, where in built_rules.the_counts_are_the_number_of_packages(site) if f == 'g/*.json']
-    assert bool(found) is not right, found
+    on_list = first(built_rules.Site(BUILT).today)
+    other, older = on_list if listed == 'now' else '000001', [on_list] if listed == 'older' else []
+    monkeypatch.setattr(built_rules, 'register_of', lambda root: {other: [('2020-01-01', '', (name, 'A', '1 mg', f'company {i}', '10', market, '0'), older) for i, market in enumerate(markets)]})
+    site = built_rules.Site(broken(tmp_path, {file: lambda d: d['groups'][name]['counts'].update(alternatives=says)}))
+    found = [where for f, _, where in built_rules.the_counts_are_the_number_of_packages(site) if f == 'g/*.json' and where.startswith(f'group {name}: ')]
+    assert bool(found) is ((says is None) is not unknown), found
+
+
+@built
+def test_a_notice_under_an_older_number_keeps_its_own_days(tmp_path):
+    """The package goes on under a newer number, but the notice left the list: only the history card of the older number has the days of the package."""
+    today = built_rules.Site(BUILT).days[-1]
+    def older(d):
+        """The first notice becomes that of a listed package under an older number that no list has."""
+        e, now = first(d['events'], lambda e: e['removed_on']), first(d['events'], lambda e: e['removed_on'] is None and (e.get('package_vnr') or e['NordicArticleNumber']) == e['NordicArticleNumber'])
+        e.update(NordicArticleNumber='000001', package_vnr=now['NordicArticleNumber'], first_seen=today, last_seen=today, removed_on=None, spans=[{'first_seen': today, 'last_seen': today}])
+    site = built_rules.Site(broken(tmp_path, {'data.json': older}))
+    assert site.is_listed('000001', 'h/*.json') and not site.is_listed('000001')
+    assert '000001' in {where.split()[0] for file, _, where in built_rules.a_notice_is_listed_only_on_days_when_a_list_has_it(site) if file == 'data.json'}
+
+
+@built
+def test_a_card_that_is_left_out_does_not_stop_the_other_rules(tmp_path):
+    listed = first(e['NordicArticleNumber'] for e in built_rules.Site(BUILT).json('current.json')['events'])
+    before = {(f['rule'], f['message']) for f in built_rules.findings(BUILT)}
+    found = {(f['rule'], f['message']) for f in built_rules.findings(broken(tmp_path, {f'h/{listed[-2:]}.json': lambda d: d['packages'].update({listed: {'withheld': 'dates'}})}))}
+    assert {rule for rule, _ in found - before} == {'no_history_card_is_withheld'}, found - before
 
 
 @built

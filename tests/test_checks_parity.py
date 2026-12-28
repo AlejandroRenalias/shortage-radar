@@ -70,6 +70,21 @@ def test_another_difference_of_a_rule_with_a_known_one_is_new(rules, tmp_path):
     assert more == {'name_with_strength'}
 
 
+@pytest.mark.parametrize('link, same', [('7', True), ('14', False)])
+def test_what_is_soon_may_change_when_the_link_of_the_home_page_changes_too(tmp_path, monkeypatch, link, same):
+    site = tmp_path / 'site'
+    site.mkdir()
+    for path in (ROOT / 'site').glob('*.js'):
+        shutil.copy(path, site)
+    text = (site / 'lib.js').read_text(encoding='utf-8')
+    assert 'const SOON_DAYS = 14;' in text
+    (site / 'lib.js').write_text(text.replace('const SOON_DAYS = 14;', 'const SOON_DAYS = 7;'), encoding='utf-8')
+    assert parity.soon_link() == '14'
+    monkeypatch.setattr(parity.slices, 'SOON_DAYS', 7)
+    monkeypatch.setattr(parity, 'soon_link', lambda: link)
+    assert bool(parity.differences([r for r in parity.rules() if r.python in ('summary', 'SOON_DAYS')], site)) is not same
+
+
 def test_two_functions_of_one_name_without_a_comparison_are_found(rules, tmp_path):
     for name, text in (('site/a.js', 'const dayLimit = 3;\nfunction groupKey(a) {}\nconst day = 1;\n'), ('scripts/a.py', 'DAY_LIMIT = 3\nDAY = 1\n\n\ndef group_key(a):\n    return a\n')):
         (tmp_path / name).parent.mkdir()

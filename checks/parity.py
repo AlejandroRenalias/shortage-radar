@@ -133,9 +133,14 @@ def notices():
     return [{'UnavailableFrom': start, 'EndingDate': '2027-02-01', 'Valid': valid, 'Company': 'A'} for start in DAYS for valid in 'KE']
 
 
+def soon_link():
+    """The number of days in the link of the home page to the packages whose shortage starts soon. A visitor gets that list, so the count beside the link has to be of the same days."""
+    return re.search(r'status=soon&within=(\d+)', (ROOT / 'scripts/pages.py').read_text(encoding='utf-8'))[1]
+
+
 def current_lists():
-    """[the packages of a list, its data date]: started, not started and without a start, and starts around the limit of two weeks."""
-    starts = ['', *((date(2026, 12, 5) + timedelta(days=n)).isoformat() for n in (-30, -1, 0, 1, 13, 14, 15, 60))]
+    """[the packages of a list, its data date]: started, not started and without a start, and starts around the limit of what is soon."""
+    starts = ['', *((date(2026, 12, 5) + timedelta(days=n)).isoformat() for n in (-30, -1, 0, 1, slices.SOON_DAYS - 1, slices.SOON_DAYS, slices.SOON_DAYS + 1, 60))]
     rows = [{'NordicArticleNumber': f'{100000 + i}', 'UnavailableFrom': start, 'EndingDate': '2027-03-01', 'Valid': valid, 'Company': 'A', 'atc': 'A01AA01', 'form': 'tabletti', 'substitution_group': '0001', 'other_packages_count': 1}
             for i, (start, valid) in enumerate(itertools.product(starts, 'KE'))]
     return [[rows, '2026-12-05'], *([[e], '2026-12-05'] for e in rows)]
@@ -215,7 +220,7 @@ def rules():
              'e => { const x = endShown(e, "estimate"); return [x.exit, x.label === copy.en.leftLabel]; }'),
         Rule('notice_html', 'statusOf', [[e, day] for e in notices() for day in DAYS], lambda x: 'grp-off' in pilot_pages.notice_html(*x), '([e, day]) => statusOf(e, Date.parse(day)) === "soon"'),
         Rule('summary', 'filterPackages', current_lists(), lambda x: [(found := slices.summary(x[0], {'snapshot_date': x[1]}))['short_now'], found['expected_soon'], found['expected_soon'] + found['expected_later']],
-             '([rows, day]) => [{status: "now"}, {status: "soon", within: "14"}, {status: "soon"}].map(f => filterPackages(rows, f, Date.parse(day)).length)'),
+             f'([rows, day]) => [{{status: "now"}}, {{status: "soon", within: "{soon_link()}"}}, {{status: "soon"}}].map(f => filterPackages(rows, f, Date.parse(day)).length)'),
         Rule('SOON_DAYS', 'SOON_DAYS', [0], lambda _: slices.SOON_DAYS, '() => SOON_DAYS'),
         Rule('STALE_DAYS', 'STALE_DAYS', [0], lambda _: source_age.STALE_DAYS, '() => STALE_DAYS'),
         Rule('stale_reasons', 'staleSources', banners, lambda m: [[r['file'], r['date']] for r in source_age.stale_reasons(m['source_metadata'], date(2026, 12, 5))],
