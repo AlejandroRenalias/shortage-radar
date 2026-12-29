@@ -381,7 +381,9 @@ def name_index(names, day='', pages=None):
     `pages` (substances.search_codes) adds the page that a name opens: `codes` has the ATC codes, and `name_pages` and `substance_pages` a place in it for each row of the
     two lists, -1 for a name without a page. The titles of the pages are names too, so that each page is found by its own title. `leaving` has, for the row of a
     trade name of which every package on the market leaves it, the last of the dates; `animals` the rows of the names that only animal medicines have. `names_left` and
-    `substances_left` have the rows of the names of which no package is on the market, by the date of leaving ('' without one): {date: [rows]} (substances.gone_names)."""
+    `substances_left` have the rows of the names of which no package is on the market, by the date of leaving ('' without one): {date: [rows]} (substances.gone_names).
+    `names_old` has, for the row of a trade name with packages now, the places of the strengths that none of them has in these words: {row: [places]} (substances.strengths_now).
+    It does not say that such a strength is gone: "100 U" of an old product can be what a package of today writes as "100 Allergan-yksikköä", and the register does not tell."""
     def unique(counter):
         best = {}
         for name, n in sorted(counter.items(), key=lambda item: (-item[1], item[0])):
@@ -415,6 +417,11 @@ def name_index(names, day='', pages=None):
                 if name in gone:
                     left.setdefault(gone[name], []).append(i)
             out[label] = {date: left[date] for date in sorted(left)}
+        # "50/500 mikrog/g" and "50 / 500 mikrog/g" are one text.
+        plain = lambda text: ''.join(text.split()).casefold()
+        now = {name: {plain(x) for x in found} for name, found in pages.get('strengths', {}).items()}
+        old = {str(i): [place for place, x in enumerate(row.split('|')[1:]) if plain(x) not in now[keys[i]]] for i, row in enumerate(out['names']) if keys[i] in now}
+        out['names_old'] = {i: places for i, places in old.items() if places}
     return out
 
 

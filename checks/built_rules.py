@@ -384,6 +384,14 @@ def the_names_and_the_words_lead_to_pages(s):
         for p in packs_of(page):
             if ' '.join(p['name'].split()).casefold() in gone and not p.get('on') and not p.get('leaves'):
                 yield 'names.json', 'says that no package of a name is on the market, and the medicine page has one', f"{p['name']} on {code}"
+    # A strength that is said to be only on old products is not one that a package on a medicine page has.
+    plain = lambda text: ''.join(text.split()).casefold()
+    now = {(plain(p['name']), plain(strength['strength'])) for page in pages.values() for form in page['forms'] for strength in form['strengths'] for p in strength['packs']}
+    for i, places in names.get('names_old', {}).items():
+        name, *strengths = names['names'][int(i)].split('|')
+        for place in places:
+            if (plain(name), plain(strengths[place])) in now:
+                yield 'names.json', 'says that no package has a strength, and the medicine page has one', f'{name} {strengths[place]}'
     for i, m in enumerate(words['medicines']):
         packs = packs_of(pages[m[0]]) if m[0] in pages else []
         if str(i) not in words['names'] and (m[5], m[6]) != (sum(bool(p.get('on')) for p in packs), len(packs)):  # `names`: medicines of which a group has some products only

@@ -504,6 +504,22 @@ def test_the_index_has_the_rows_of_the_names_by_their_date():
     assert index['names'] == ['A|5 mg', 'B', 'C', 'D'] and index['names_left'] == {'': [2], '2021-04-09': [0, 3]} and index['substances_left'] == {'2020-01-01': [0]}
 
 
+def test_the_index_marks_the_strengths_that_no_package_has_now():
+    def sold(name, strength, market='1'):
+        return pack(name=name, strength=strength, market=market)
+    register = {'000001': sold('Botox', '100 Allergan-yksikköä'), '000002': sold('Botox', '100 U', '0'), '000003': sold('Botox', '50 U', '?'), '000004': sold('Gone', '5 mg', '0'), '000005': sold('Unclear', '1 mg', '?')}
+    pages = {'M03AX01': {'forms': [{'strengths': [{'packs': [{'vnr': '000001'}]}]}]}}
+    now = substances.strengths_now(register, pages, DAY)
+    # A package of which the register does not say whether it is on the market can be on it. A name without a package on a page has nothing to show.
+    assert now == {'botox': {'100 Allergan-yksikköä', '50 U'}}
+    # A package on the list counts although it is off the market.
+    pages['M03AX01']['forms'][0]['strengths'][0]['packs'].append({'vnr': '000002'})
+    assert '100 U' in substances.strengths_now(register, pages, DAY)['botox']
+    names = {'trade': Counter(['Botox', 'Gone']), 'substances': Counter(), 'strengths': {'Botox': {'100 Allergan-yksikköä', '100 U', '50 U', '50U', ''}, 'Gone': {'5 mg'}}}
+    index = build.name_index(names, DAY, {'codes': [], 'names': {}, 'substances': {}, 'strengths': now})
+    assert index['names'][0] == 'Botox|100 Allergan-yksikköä|100 U|50 U|50U' and index['names_old'] == {'0': [1]}
+
+
 @pytest.mark.skipif(not (ROOT / 'site/names.json').exists(), reason='The site is not built')
 def test_the_built_index_never_calls_a_listed_or_a_leaving_name_gone():
     names, removed = (json.loads((ROOT / f'site/{file}.json').read_text(encoding='utf-8')) for file in ('names', 'removed'))

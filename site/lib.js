@@ -219,7 +219,7 @@ function editDistance(a, b, max) {
 }
 // ---- Labels: a typed name with an optional strength ("Panadol 500 mg"), and tolerant matching on names.
 // ONE function writes strength text in a single form: normalizeStrength. The register's strengths (the name index and the packages of the lists) and the typed text all pass through it, so
-// "50 mg/g", "50mg/g" and "50 MG / G" are one strength, and so are "0.03 mg / 3 mg" and "0,03mg/3mg" and "0.3 mg/annos" and "0.3MG/ANNOS": case, spaces, decimal comma or point and the spelling of a unit (UNIT_SPELLINGS and WORD_SPELLINGS: the micro sign, and the English words the page shows) are the only differences it removes.
+// "50 mg/g", "50mg/g" and "50 MG / G" are one strength, and so are "0.03 mg / 3 mg" and "0,03mg/3mg" and "0.3 mg/annos" and "0.3MG/ANNOS": case, spaces, decimal comma or point and the spelling of a unit (UNIT_SPELLINGS and WORD_SPELLINGS: the micro sign, and the English words the page shows) and last zeros ("2.10 mg") are the only differences it removes.
 // A strength matches exactly (same numbers, same units, but see unitReadings for the typed word "yksikköä") or not at all; a number without a unit ("400") matches the first number of a strength ("400 mg") and nothing longer ("4" does not match "400 mg" or "2.5 mg").
 // One spelling for the units a strength can be written with: Fimea's words, the English words strengthText shows and the micro sign. Takes folded text.
 const UNIT_SPELLINGS = [[/[µμ]g/g, 'mikrog'], [/(?<![a-z])(?:mcg|microg|mikrogrammaa)(?![a-z])/g, 'mikrog'], [/(?<![a-z])(?:tuntia|tunti|hours|hour)(?![a-z])/g, 'h'], [/(?<![a-z])(?:annosta|annos|dose)(?![a-z])/g, 'annos'], [/(?<![a-z])(?:yksikkoa|yksikko|units|unit)(?![a-z])/g, 'yksikko'], [/(?<![a-z])(?:vuorokautta|vuorokausi|day)(?![a-z])/g, 'vrk']];
@@ -232,11 +232,12 @@ const WORD_SPELLINGS = new Map([['mikrol', 'microl'], ['mikrolitra', 'microlitre
 const WORD = [...WORD_SPELLINGS.keys()].sort((a, b) => b.length - a.length).map(w => w.replace('.', '\\.')).join('|'), ONE_WORD = new RegExp(WORD, 'g'), WORD_RUN = new RegExp(`(?<![a-z])(?:${WORD})+(?![a-z])`, 'g');
 const canonWords = s => s.replace(WORD_RUN, run => run.replace(ONE_WORD, w => WORD_SPELLINGS.get(w)));
 const canonUnits = s => UNIT_SPELLINGS.reduce((text, [from, to]) => text.replace(from, to), s);
+// "2.10 mg" is the number 2.1 and "1.0 mg" is 1, as `strength_signature` of scripts/research.py reads it. Three decimals stay: "10,000" can be ten thousand.
 // Kept like fold: the name index has the same strengths thousands of times.
 const strengthCache = new Map();
 const normalizeStrength = s => {
   let key = strengthCache.get(s);
-  if (key === undefined) { key = foldNumbers(canonWords(canonUnits(fold(s)).replace(/\s+/g, ''))); if (strengthCache.size < 100000) strengthCache.set(s, key); }
+  if (key === undefined) { key = foldNumbers(canonWords(canonUnits(fold(s)).replace(/\s+/g, ''))).replace(/(?<![\d.])(\d+)\.(\d{1,2})(?![\d.])/g, (_, whole, part) => { const rest = part.replace(/0+$/, ''); return rest ? `${whole}.${rest}` : whole; }); if (strengthCache.size < 100000) strengthCache.set(s, key); }
   return key;
 };
 // A typed text is split into the words of a name and a strength at every word: the first k words are the name and the rest is the strength (the strength of a homeopathic product

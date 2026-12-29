@@ -61,6 +61,16 @@ def first(rows, test=lambda x: True):
     return next(x for x in rows if test(x))
 
 
+@built
+def test_a_strength_of_today_is_not_called_old(tmp_path, as_built):
+    found = set()
+    def wrong(d):
+        d['names_old'] = {str(i): list(range(row.count('|'))) for i, row in enumerate(d['names']) if '|' in row}
+    for f in built_rules.findings(broken(tmp_path, {'names.json': wrong})):
+        found.add((f['file'], f['message']))
+    assert any(file == 'names.json' and message.startswith('says that no package has a strength') for file, message in found)
+
+
 def change_of(rule):
     """{file: change} that breaks one rule."""
     site = built_rules.Site(BUILT)

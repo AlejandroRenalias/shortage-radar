@@ -399,6 +399,21 @@ def leaving_names(register_packs, day):
     return {name: max(found) for name, found in dates.items() if all(found)}
 
 
+def strengths_now(register_packs, pages, day):
+    """{trade name in lower case: the strengths that its packages have now, as the register writes them}, for the names that have a package on a page. A package counts when it is on a page or when
+    the register does not say that it is off the market; of its records, those that count (triage.counting). Every other strength of the name is only on old products (`names_old` of build.name_index)."""
+    shown = {p['vnr'] for page in pages.values() for p in packs_of(page)}
+    out, on_page = {}, set()
+    for vnr, pack in register_packs.items():
+        if vnr in shown or pack['market'] != 'no':
+            for product in counting(pack, day):
+                name = clean(product['name']).casefold()
+                out.setdefault(name, set()).add(clean(product['strength']))
+                if vnr in shown:
+                    on_page.add(name)
+    return {name: found for name, found in out.items() if name in on_page}
+
+
 def gone_names(register_packs, day, withdrawn=()):
     """({trade name in lower case: date}, {substance name: date}) of the names of which the register has no package on the market. The date is the last on which a package of
     the name left, and '' when none was ever on the market or the register does not settle it: a package whose records differ on the date, or the date CLEAN_UP. A name with a
@@ -551,7 +566,7 @@ def publish_pages(site, snapshots, meta, register_packs, notices, known, since, 
             if unnamed:
                 print(f'forms with no English name in form_names.py: {ascii(", ".join(unnamed))}')
             rows = follow_rows(pages, register_packs, day)
-            return dict(codes, page_names={code: [page['fi'], page['en'], *([page['brand']] if page['brand'] else [])] for code, page in pages.items()}, leaving=leaving_names(register_packs, day), gone=gone_names(register_packs, day, withdrawn), rows=rows, forms=follow_forms(register_packs, events, day, rows))
+            return dict(codes, page_names={code: [page['fi'], page['en'], *([page['brand']] if page['brand'] else [])] for code, page in pages.items()}, leaving=leaving_names(register_packs, day), gone=gone_names(register_packs, day, withdrawn), strengths=strengths_now(register_packs, pages, day), rows=rows, forms=follow_forms(register_packs, events, day, rows))
     except Exception as error:
         why = ['error']
         print(f'::warning::Medicine pages by substance, error: {type(error).__name__}: {ascii(str(error))}')

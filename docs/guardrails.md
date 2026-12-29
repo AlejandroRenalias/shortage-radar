@@ -13,7 +13,7 @@ Checks in CI that stop kinds of faults, not single bugs. They come from the faul
 | `daily` | `python checks/daily.py` | A daily job or a deploy that fails, loses data or accepts bad data, on later days and with sources that do not answer |
 | `visitor` | `python checks/loading.py` | A page that says something false, or nothing, when a file is missing, late, broken or from another build, and text that is lost because it was typed too early |
 | `visitor` | `python checks/rendered.py` | Text that is cut off, covered or broken, a page wider than the window, a control that cannot be seen or reached, a missing safety sentence, a Finnish word on an English page that is not marked |
-| `visitor` | `python checks/searching.py` | A package that is on the list and that a search does not find, a number that is read as another one |
+| `visitor` | `python checks/searching.py` | A package that is on the list and that a search does not find, an answer about an old strength that hides a listed package, a number that is read as another one |
 | `visitor` | `python checks/agreeing.py` | Two pages that give another status, date or number for the same package, and two packages that nobody can tell apart |
 
 To run them:

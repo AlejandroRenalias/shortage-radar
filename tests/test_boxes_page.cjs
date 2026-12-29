@@ -165,6 +165,57 @@ test('two pages with the same name and no other tie are also apart', async () =>
   assert.deepEqual(shown(page.get('pt-results').innerHTML).map(x => x[0]), ['Warfarin Tablet', 'Warfarin Cream']);
 });
 
+for (const lang of ['en', 'fi']) test(`a strength that no package has now is not said to be off the list, and the packages of the name stand beside it (${lang})`, async () => {
+  // Estradot has 25 and 50 mikrog/24 h now, with one on the list. "50 U" is only on an old product. Marevan has nothing on the list.
+  const files = {'names.json': {...names, names: names.names.map(row => row.replace(/^Estradot\|/, 'Estradot|50 U|').replace(/^Marevan\|/, 'Marevan|9 mg|')), names_old: {2: [0], 4: [0]}}};
+  const said = lang === 'fi' ? 'Nimellä Estradot ei ole nyt kaupan pakkausta, jonka vahvuus on kirjoitettu näin.' : 'No Estradot package on the market now has its strength written this way.';
+  const absent = lang === 'fi' ? 'Ei Fimean listalla nyt.' : 'Not on Fimea’s list now.', band = lang === 'fi' ? /1\/2 listalla/ : /1 of 2 on the list/;
+  for (const typed of ['Estradot 50 U', 'estradot 50u']) {
+    const page = await home({files, lang}), html = await page.type(typed);
+    assert.ok(text(html).includes(said), text(html)); assert.ok(!text(html).includes(absent)); assert.equal(shown(html).length, 1); assert.match(shown(html)[0][3], band);
+    assert.ok(html.indexOf(said) < html.indexOf('my-boxes'));
+    // It is not what was typed, so it is a choice.
+    await page.add(typed); assert.equal(page.saved(), undefined);
+  }
+  // With the form too it says the same, and does not show the listed package as if it had the typed strength.
+  const formed = await (await home({files, lang})).type(lang === 'fi' ? 'Estradot 50 U laastari' : 'Estradot 50 U transdermal patch');
+  assert.ok(text(formed).includes(said)); assert.match(shown(formed)[0][3], band);
+  // A strength of today is answered as before.
+  const now = await (await home({files, lang})).type('Estradot 50 mikrog/24 h'); assert.ok(!text(now).includes(said)); assert.equal(shown(now).length, 1);
+  // Without the boxes the listed package has its card.
+  const down = text(await (await home({files: {...files, 'boxes.json': undefined}, lang})).type('Estradot 50 U'));
+  assert.ok(down.includes(said) && !down.includes(absent)); assert.match(down, lang === 'fi' ? /Fimean listalla on saatavuushäiriö|häiriö/i : /Fimea lists a shortage\./);
+  // An older package that left the list does not hide the listed one either.
+  const past = {...files, 'removed.json': {...meta, events: [notice('200009', 'Estradot', '50 U', 'G03CA03', {removed_on: '2026-11-01', last_seen: '2026-10-31'})]}};
+  const both = await (await home({files: past, lang})).type('Estradot 50 U'), folded = html => text(html.replace(/<details[\s\S]*?<\/details>/g, ''));
+  assert.match(shown(both)[0][3], band); assert.ok(folded(both).includes(said)); assert.match(folded(both), /2026/);
+  // With a date of leaving the market the notice of the package is the answer, before the box, and there is no hint that it is another spelling.
+  past['removed.json'].events[0].left_market = '2026-11-15';
+  const gone = await (await home({files: past, lang})).type('Estradot 50 U');
+  assert.ok(!text(gone).includes(said)); assert.match(folded(gone), lang === 'fi' ? /Poistunut kaupasta 15\.11\.2026/ : /Not on the market since 15 Nov 2026/); assert.match(shown(gone)[0][3], band);
+  // A longer name that has the strength now is the answer: Marevan Forte is in the box of Marevan too.
+  const longer = {'names.json': {...names, names: [...names.names], names_old: {4: [1]}}};
+  longer['names.json'].names[4] = 'Marevan|3 mg|5 mg';
+  const forte = await (await home({files: longer, lang})).type('Marevan 5 mg');
+  assert.ok(!/kirjoitettu näin|written this way/.test(text(forte))); assert.match(shown(forte)[0][0], /^Marevan Forte/);
+  // A longer name of another medicine is not the answer for the shorter one: both are there.
+  const apart = {...longer, 'boxes.json': boxes()}; apart['names.json'] = {...longer['names.json'], name_pages: [0, 0, 1, 1, 2, 3, 3, -1, 6, -1]};
+  assert.match(text(await (await home({files: apart, lang})).type('Marevan 5 mg')), /kirjoitettu näin|written this way/);
+  // Also when an earlier package of the longer name left the list.
+  const again = await (await home({files: {...longer, 'removed.json': {...meta, events: [notice('200010', 'Marevan Forte', '5 mg', 'B01AA03', {removed_on: '2026-11-01', last_seen: '2026-10-31'})]}}, lang})).type('Marevan 5 mg');
+  assert.ok(!/kirjoitettu näin|written this way/.test(text(again))); assert.match(shown(again)[0][0], /^Marevan Forte/);
+  // The beginning of two names, one of which has a listed package with the typed strength: that package comes first, and the sentence last.
+  const begun = {'names.json': {...names, names: names.names.map(row => row.replace(/^Estradot\|/, 'Estradot|1 mg|')), names_old: {2: [0]}}, 'boxes.json': undefined};
+  const beside = text(await (await home({files: begun, lang})).type('Estr 1 mg'));
+  assert.ok(beside.includes(said) && beside.includes('Estrofem 1 mg') && beside.indexOf('Estrofem 1 mg') < beside.indexOf(said), beside);
+  assert.ok(beside.indexOf(said) < beside.lastIndexOf('Estradot 50'), beside);
+  // Without the boxes and without a listed package the answer still says that it is not about a pharmacy, and links to the packages.
+  const alone = await (await home({files: {...files, 'boxes.json': undefined}, lang})).type('Marevan 9 mg');
+  assert.ok(text(alone).includes(lang === 'fi' ? 'Tämä ei kerro, onko lääkettä apteekissa.' : 'This does not show if the pharmacy has it.') && /substance\.html\?atc=B01AA03/.test(alone), text(alone));
+  // A name with nothing on the list has its box too.
+  assert.equal(shown(await (await home({files, lang})).type('Marevan 9 mg')).length, 1);
+});
+
 test('Add never saves a medicine with another name than the typed one', async () => {
   const more = {N03AB05: ['fosfenytoiini', 'fosphenytoin', '', 0, {}, [['Pro-Oldmed', 1, '75 mg', '0']], []], N05AA01: ['toinen', 'another', '', 0, {}, [['Oldname Plus', 1, '5 mg', '0'], ['Cardio Aspi', 1, '5 mg', '0']], []]};
   const files = {...withPages(more), 'names.json': {...names, names: [...names.names, 'Oldname|5 mg'], name_pages: [...names.name_pages, -1]}};
