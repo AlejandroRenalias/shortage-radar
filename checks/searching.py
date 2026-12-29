@@ -71,21 +71,22 @@ def as_written(number, i):
 
 
 def old_strengths(names, pages):
-    """The texts "name strength" of the register index whose name has a package on the list and whose strength no package of the name, or of a longer one, has on its medicine page. An old product can have the strength of a
+    """The texts "name strength" of the register index whose name has a package on the list and whose strength no package of the name, or of a longer one of the same medicine, has on its medicine page. An old product can have the strength of a
     package of today in other words, so an answer about the old one alone would hide a listed package."""
     # Only the decimal mark, spaces and last zeros ("2.10 mg") are read alike. A "0.5 g" beside "500 mg" stays a text to ask, because the search does not read them as one.
     plain = lambda text: re.sub(r'(?<![\d.])(\d+)\.(\d{1,2})(?![\d.])', lambda m: f'{m[1]}.{m[2]}'.rstrip('0').rstrip('.'), re.sub(r'\s+', '', text.casefold().replace(',', '.')))
-    now, listed = defaultdict(set), set()
-    for page in pages:
+    now, codes, listed = defaultdict(set), defaultdict(set), set()
+    for code, page in pages.items():
         for form in page.get('forms', []):
             for strength in form['strengths']:
                 for pack in strength['packs']:
                     name = pack['name'].casefold()
-                    now[name].add(plain(strength['strength']))
+                    now[name, code].add(plain(strength['strength']))
+                    codes[name].add(code)
                     if pack.get('on'):
                         listed.add(name)
     rows = [row.split('|') for row in names]
-    return [f'{name} {strength}'[:100] for name, *strengths in rows if name.casefold() in listed for strength in strengths if not any(plain(strength) in found for other, found in now.items() if other == name.casefold() or other.startswith((f'{name.casefold()} ', f'{name.casefold()}-')))]
+    return [f'{name} {strength}'[:100] for name, *strengths in rows if name.casefold() in listed for strength in strengths if not any(plain(strength) in found for (other, code), found in now.items() if code in codes[name.casefold()] and (other == name.casefold() or other.startswith((f'{name.casefold()} ', f'{name.casefold()}-'))))]
 
 
 def shown_in(answer):
@@ -208,7 +209,7 @@ class Search:
         typed = {kind: {p['vnr']: re.sub(r'\s+', ' ', make(p)).strip()[:100] for p in human} for kind, make in texts.items()}
         titles = {code: (page['fi'] if lang == 'fi' else page['en']) for code, page in self.titles.items()}
         titles = {code: title[:1].upper() + title[1:] for code, title in titles.items() if title}
-        old = old_strengths((check_pages.read_json(self.site / 'names.json') or {}).get('names', []), self.titles.values())
+        old = old_strengths((check_pages.read_json(self.site / 'names.json') or {}).get('names', []), self.titles)
         written = {p['vnr']: as_written(p['vnr'], i) for i, p in enumerate(human)}
         on_the_list = lambda kind: [t for k, some in typed.items() if k in kind for t in some.values()]
         # Packages that left the list: with the older lists the page can say so, and must say what it does not mean.

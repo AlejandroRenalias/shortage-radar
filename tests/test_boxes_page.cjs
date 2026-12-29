@@ -198,6 +198,9 @@ for (const lang of ['en', 'fi']) test(`a strength that no package has now is not
   longer['names.json'].names[4] = 'Marevan|3 mg|5 mg';
   const forte = await (await home({files: longer, lang})).type('Marevan 5 mg');
   assert.ok(!/kirjoitettu näin|written this way/.test(text(forte))); assert.match(shown(forte)[0][0], /^Marevan Forte/);
+  // A longer name of another medicine is not the answer for the shorter one: both are there.
+  const apart = {...longer, 'boxes.json': boxes()}; apart['names.json'] = {...longer['names.json'], name_pages: [0, 0, 1, 1, 2, 3, 3, -1, 6, -1]};
+  assert.match(text(await (await home({files: apart, lang})).type('Marevan 5 mg')), /kirjoitettu näin|written this way/);
   // Also when an earlier package of the longer name left the list.
   const again = await (await home({files: {...longer, 'removed.json': {...meta, events: [notice('200010', 'Marevan Forte', '5 mg', 'B01AA03', {removed_on: '2026-11-01', last_seen: '2026-10-31'})]}}, lang})).type('Marevan 5 mg');
   assert.ok(!/kirjoitettu näin|written this way/.test(text(again))); assert.match(shown(again)[0][0], /^Marevan Forte/);
@@ -205,6 +208,10 @@ for (const lang of ['en', 'fi']) test(`a strength that no package has now is not
   const begun = {'names.json': {...names, names: names.names.map(row => row.replace(/^Estradot\|/, 'Estradot|1 mg|')), names_old: {2: [0]}}, 'boxes.json': undefined};
   const beside = text(await (await home({files: begun, lang})).type('Estr 1 mg'));
   assert.ok(beside.includes(said) && beside.includes('Estrofem 1 mg') && beside.indexOf('Estrofem 1 mg') < beside.indexOf(said), beside);
+  assert.ok(beside.indexOf(said) < beside.lastIndexOf('Estradot 50'), beside);
+  // Without the boxes and without a listed package the answer still says that it is not about a pharmacy, and links to the packages.
+  const alone = await (await home({files: {...files, 'boxes.json': undefined}, lang})).type('Marevan 9 mg');
+  assert.ok(text(alone).includes(lang === 'fi' ? 'Tämä ei kerro, onko lääkettä apteekissa.' : 'This does not show if the pharmacy has it.') && /substance\.html\?atc=B01AA03/.test(alone), text(alone));
   // A name with nothing on the list has its box too.
   assert.equal(shown(await (await home({files, lang})).type('Marevan 9 mg')).length, 1);
 });

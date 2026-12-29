@@ -160,8 +160,8 @@ function answerFor(text, now, past, names, pastFailed = false, near = true) {
   const match = e => { const now = e.now && labelMatch(e.now, parsed), m = now || labelMatch(e, parsed); return {e, m, old: Boolean(e.now && !now && m && m.strength)}; };
   const shown = new Set(a.map(e => fold(e.name)));
   const matched = candidates(entries.trade, parsed).map(match).filter(x => x.m).sort((x, y) => x.e.animal - y.e.animal || x.e.name.localeCompare(y.e.name, language));
-  // A longer name can have the strength now ("Wegovy 1 mg", Wegovy FlexTouch): the box of the shorter name holds it too, so the strength is not old.
-  const today = [...a, ...matched.filter(x => !x.old && x.e.atc && !x.e.left).map(x => x.e)], trade = matched.filter(x => x.old ? !shown.has(fold(x.e.name)) && !today.some(e => nameStarts(e.name, x.e.name)) : !taken.has(fold(x.e.name)));
+  // A longer name can have the strength now ("Wegovy 1 mg", Wegovy FlexTouch): that is the answer, when both names are of one medicine. Aspirin and Aspirin Cardio are not.
+  const today = [...a, ...matched.filter(x => !x.old && x.e.atc && !x.e.left).map(x => x.e)], trade = matched.filter(x => x.old ? !shown.has(fold(x.e.name)) && !today.some(e => e.atc === x.e.atc && nameStarts(e.name, x.e.name)) : !taken.has(fold(x.e.name)));
   // A substance is shown only when nothing else matched the label exactly.
   const substances = a.length || b.length || trade.length ? [] : onePerPage(candidates(entries.substances, parsed).map(match).filter(x => x.m), q);
   // A page with listed packages: the row of the substance does not say "not on the list", it sends to the page.
@@ -172,9 +172,10 @@ function answerFor(text, now, past, names, pastFailed = false, near = true) {
   const before = b.map(e => ({state: 'notlisted', e, old: oldNames.has(fold(e.name))})), dated = new Set(before.filter(item => item.old && leftMarket(item.e)).map(({e}) => fold(e.name)));
   // `other`: a listed package of the name, with another strength than the typed one.
   const siblings = oldNames.size ? onePerVnr(now, packageNumber).filter(e => oldNames.has(fold(e.name)) && !a.includes(e)).sort(order) : [];
-  // It leads the answer for the name just as typed. For a name that only begins so, it stands last, after everything that has the typed strength.
+  // It leads the answer for the name just as typed. For a name that only begins so, it stands last, after everything that has the typed strength, with the listed packages of the name after it.
   const old = registered.filter(item => item.state === 'oldstrength' && !dated.has(fold(item.e.base))), leads = ({e}) => !a.length || parsed.parts.some(part => part.words.join(' ') === fold(e.base));
-  const items = [...old.filter(leads), ...a.map(e => ({state: 'shortage', e})), ...siblings.map(e => ({state: 'shortage', e, other: true})), ...before, ...registered.filter(item => item.state === 'registered'), ...old.filter(item => !leads(item)).map(item => ({...item, after: true}))];
+  const later = new Set(old.filter(item => !leads(item)).map(item => fold(item.e.base))), late = ({e}) => later.has(fold(e.base || e.name)), others = siblings.map(e => ({state: 'shortage', e, other: true}));
+  const items = [...old.filter(leads), ...a.map(e => ({state: 'shortage', e})), ...others.filter(item => !late(item)), ...before, ...registered.filter(item => item.state === 'registered'), ...[...old, ...others].filter(late).map(item => ({...item, after: true}))];
   // A package number is looked up in the list and the earlier lists. The name index has no numbers: on a miss the page asks the file of the package (numberRow).
   if (!items.length && vnr) return [{state: pastFailed ? 'vnrunchecked' : 'vnrnotfound'}];
   if (!items.length && near) {
@@ -268,10 +269,12 @@ function groupMarkup(g, doc) {
 // others stand before these.
 function resultsMarkup(items, source = true, from = 0) {
   if (!items.length) return '';
-  const t = copy[language], old = items.filter(item => item.state === 'oldstrength' && !item.after), after = items.filter(item => item.after), cards = items.filter(item => item.state !== 'oldstrength' && !NOT_LISTED.includes(item.state)), others = items.filter(item => NOT_LISTED.includes(item.state));
-  const listed = cards.filter(item => item.state === 'shortage');
+  const t = copy[language], old = items.filter(item => item.state === 'oldstrength' && !item.after), after = items.filter(item => item.after && item.state === 'oldstrength'), late = items.filter(item => item.after && item.state !== 'oldstrength'), cards = items.filter(item => !item.after && item.state !== 'oldstrength' && !NOT_LISTED.includes(item.state)), others = items.filter(item => NOT_LISTED.includes(item.state));
+  const listed = [...cards, ...late].filter(item => item.state === 'shortage');
   const ask = listed.length ? `<p class="pt-note pt-ask">${esc([listed.some(item => startPassed(item.e)) ? t.startPassed : '', t.ptShortageNext].filter(Boolean).join(' '))}</p>` : '';
-  return (old.length ? oldStrengthMarkup(old, from) : '') + ask + cards.map((item, i) => cardMarkup(item, from + old.length + i)).join('') + (others.length ? notListedMarkup(others, from + old.length + cards.length) : '') + (after.length ? oldStrengthMarkup(after, from + old.length + cards.length + others.length) : '') + (source ? sourceLine() : '');
+  return (old.length ? oldStrengthMarkup(old, from) : '') + ask + cards.map((item, i) => cardMarkup(item, from + old.length + i)).join('') + (others.length ? notListedMarkup(others, from + old.length + cards.length) : '') + (after.length ? oldStrengthMarkup(after, from + old.length + cards.length + others.length) : '')
+    + late.map((item, i) => cardMarkup(item, from + old.length + cards.length + others.length + after.length + i)).join('')
+    + (source && old.length + after.length && !others.length ? `<p class="pt-note">${esc(t.ptNotListedNote)}</p>` : '') + (source ? sourceLine() : '');
 }
 function cardMarkup(item, i) {
   if (NOT_LISTED.includes(item.state)) return notListedMarkup([item], i);
@@ -412,7 +415,8 @@ function splitAnswer(items, text = query, fits = null) {
   if (!boxes.length) return {boxes, rest: items};
   const has = item => isOld(item) ? false : covers(item), covers = ({state, e}) => state === 'shortage' ? boxes.some(({item}) => bxRowsOf(item).some(r => (r[4] || []).includes(packageNumber(e))))
     : !leftMarket(e) && !e.animal && !isVet(e) && boxes.some(({item}) => item.name ? nameStarts(e.base || e.name, item.name) : item.atc === e.atc);
-  return {boxes, rest: items.filter(item => item.e && !has(item)).map(item => own.includes(item) ? {...item, lead: true} : item)};
+  // When no box has the typed strength, a row that has it is not folded away.
+  return {boxes, rest: items.filter(item => item.e && !has(item)).map(item => own.includes(item) || !found.length ? {...item, lead: true} : item)};
 }
 // The words of a form in a text: [which of the words are of the form], the most telling first. The whole name of a form counts first, as the pages write it, and else the words that a form has. A word can be
 // of the name of the medicine and of a form too ("Apogo Pen", a pen), so what is left has to be a name. A short word ("kova", "in") counts only beside a longer one of the same form, or as the whole name of
@@ -619,7 +623,7 @@ function drawAnswer() {
   // A name that was never on the list has the page behind its own row.
   // The typed name of a substance has its page above the results, by its name, unless its own row already links there.
   const named = typedSubstance(text, registerNames), own = named && !(items.length === 1 && items[0].state === 'registered' && items[0].e.atc === named.atc);
-  const page = own ? substanceHref(named.atc) : items.some(item => ['shortage', 'notlisted'].includes(item.state)) ? pageFor(items, registerNames) : '';
+  const page = own ? substanceHref(named.atc) : items.some(item => ['shortage', 'notlisted', 'oldstrength'].includes(item.state)) ? pageFor(items, registerNames) : '';
   const all = page ? `<p class="pt-all"><a href="${esc(page)}">${esc(own ? copy[language].ptPacksOf(named.name) : copy[language].sbAll)}</a></p>` : '';
   if (groups.length) {
     // The words can come after a note that asks to choose a medicine.
