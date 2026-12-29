@@ -715,7 +715,7 @@ def build():
         print(f'::warning::Calendars not built: {type(error).__name__}: {ascii(str(error))}')
     # A package that left the list and has left the market, or leaves it: the search says when, as it does for a name.
     left_market, leaves_market = left_dates(register_packs, day)
-    (ROOT / 'site/removed.json').write_text(json.dumps(dict(meta, events=tell_apart([dict(with_form(r), **{k: v for k, v in (('substance_fi', search_words.get(r['NordicArticleNumber'])), ('left_market', left_market.get(r['NordicArticleNumber'])), ('leaves', leaves_market.get(r['NordicArticleNumber']))) if v}) for r in removed_index(es)])), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    (ROOT / 'site/removed.json').write_text(json.dumps(dict(meta, events=tell_apart([dict(with_page(with_form(r)), **{k: v for k, v in (('substance_fi', search_words.get(r['NordicArticleNumber'])), ('left_market', left_market.get(r['NordicArticleNumber'])), ('leaves', leaves_market.get(r['NordicArticleNumber']))) if v}) for r in removed_index(es)])), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     home = summary(current, meta)
     home['newest'] = [with_form(e) for e in home['newest']]
     (ROOT / 'site/summary.json').write_text(json.dumps(home, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')

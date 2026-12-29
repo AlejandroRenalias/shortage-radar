@@ -392,6 +392,15 @@ def test_the_built_pages_and_the_search_agree():
 
 
 @pytest.mark.skipif(not BUILT, reason='the site is not built')
+def test_the_rows_of_the_list_have_the_titles_of_their_medicine_page():
+    read = lambda path: json.loads(path.read_text(encoding='utf-8'))
+    titles = {p['vnr']: [page['fi'], page['en'], *([page['brand']] if page['brand'] else [])] for path in (ROOT / 'site/a').glob('*.json') for page in read(path)['pages'].values() for p in substances.packs_of(page)}
+    for name in ('current.json', 'removed.json'):
+        rows = [e for e in read(ROOT / 'site' / name)['events'] if e['NordicArticleNumber'] in titles]
+        assert rows and [e['NordicArticleNumber'] for e in rows if e.get('page_names') != titles[e['NordicArticleNumber']]] == [], name
+
+
+@pytest.mark.skipif(not BUILT, reason='the site is not built')
 def test_the_rows_of_the_list_have_the_form_of_the_package_files():
     read = lambda name: json.loads((ROOT / 'site' / name).read_text(encoding='utf-8'))
     forms = {vnr: row for i in range(100) for vnr, row in read(f'p/{i:02d}.json')['forms'].items()}

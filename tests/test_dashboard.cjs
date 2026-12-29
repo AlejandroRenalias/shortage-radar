@@ -241,7 +241,9 @@ test('the list search finds a package by the whole title of its medicine page', 
   for (const q of ['Hyytymistekijä VIII', 'hyytymistekijä  viii ', 'Coagulation factor VIII', 'nuwiq']) assert.equal(hit(q, factor), true, q);
   // Not a part of it, and nothing for a package without a page.
   for (const q of ['Coagulation factor', 'factor VIII', 'Coagulation factor VIII 500 IU']) assert.equal(hit(q, factor), false, q);
-  assert.equal(hit('Coagulation factor VIII', {...factor, page_names: undefined}), false); assert.equal(hit('', {...factor, name: '', page_names: ['', '']}), hit('', {...factor, name: ''}));
+  assert.equal(hit('Coagulation factor VIII', {...factor, page_names: undefined}), false);
+  const prasugrel = {name: 'Prasugrel Stada', substances: 'Prasugrel', page_names: ['prasugreeli', 'Prasugrel', 'Efient']};
+  assert.equal(hit('Prasugrel (Efient)', prasugrel), true); assert.equal(hit('Prasugrel (Plavix)', prasugrel), false); assert.equal(hit('Efient', prasugrel), false);
 });
 
 test('an everyday word stands for every form that it means, and for no other', () => {

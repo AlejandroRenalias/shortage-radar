@@ -551,7 +551,7 @@ def publish_pages(site, snapshots, meta, register_packs, notices, known, since, 
             if unnamed:
                 print(f'forms with no English name in form_names.py: {ascii(", ".join(unnamed))}')
             rows = follow_rows(pages, register_packs, day)
-            return dict(codes, page_names={code: [page['fi'], page['en']] for code, page in pages.items()}, leaving=leaving_names(register_packs, day), gone=gone_names(register_packs, day, withdrawn), rows=rows, forms=follow_forms(register_packs, events, day, rows))
+            return dict(codes, page_names={code: [page['fi'], page['en'], *([page['brand']] if page['brand'] else [])] for code, page in pages.items()}, leaving=leaving_names(register_packs, day), gone=gone_names(register_packs, day, withdrawn), rows=rows, forms=follow_forms(register_packs, events, day, rows))
     except Exception as error:
         why = ['error']
         print(f'::warning::Medicine pages by substance, error: {type(error).__name__}: {ascii(str(error))}')

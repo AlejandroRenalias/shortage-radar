@@ -165,9 +165,10 @@ function typedPack(query) {
 // The package number of a text that is only that, as it is on a box or on a page ("371305", "37 13 05", "VNR 371305"), or ''.
 const numberTyped = text => /^(?:vnr[\s.:-]*)?\d(?:[\s-]?\d){5}$/i.test(text) ? text.replace(/\D/g, '') : '';
 // A pack size is read only when the whole text finds nothing, and then the package must have it.
-// The whole title of the medicine page finds its packages, in both languages: a title like "Macrogol, combinations" is in no other field. A part of it is searched like any other text.
+// The whole title of the medicine page finds its packages, in both languages: a title like "Macrogol, combinations" is in no other field. The page shows it with a brand too ("Prasugrel (Efient)"). A part of it is searched like any other text.
 function searchMatches(e, query) {
-  if ((e.page_names || []).some(name => name && searchText(name) === searchText(query.trim()))) return true;
+  const [fi, en, brand] = e.page_names || [], typed = searchText(query.trim());
+  if (fi && [fi, en].some(name => typed === searchText(name) || (brand && typed === searchText(`${name} (${brand})`)))) return true;
   if (textMatches(e, query)) return true;
   const pack = typedPack(query);
   return Boolean(pack) && [e.pack_label?.fi, e.pack_label?.en, e.pack].some(text => text && packKey(text) === pack.key) && textMatches(e, pack.text);
