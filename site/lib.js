@@ -173,15 +173,15 @@ function searchMatches(e, query) {
   return typedEnds(query).some(([head, end]) => keys.includes(end) && textMatches(e, head));
 }
 // A pack text that is not a number of tablets or millilitres ("500 IU + 2,5 ml", "100 U"), typed after the name just as the row shows it: every beginning of the text with the rest of it. The rest has to be the whole pack
-// text of the package; only spaces and the decimal mark can differ. A count or a volume is left to typedPack: a "100" alone is more likely a strength ("Ketipinor 100"). What stands before "x", "/" or "+" belongs
+// text of the package; only spaces, the decimal mark, "×" for "x" and a comma before it (the site itself writes "Nuwiq 500 IU, 500 IU + 2.5 ml") can differ. A count or a volume is left to typedPack: a "100" alone is more likely a strength ("Ketipinor 100"). What stands before "x", "/" or "+" belongs
 // to the amount after it, so "5 x 100 U" is not read as "100 U".
-const PACK_AMOUNT = /[+()/]|\d(?:mg|mikrog|iu|ky|u)(?![a-z])/, PACK_OPEN = /(?:[/+×–-]|(?:^|[\s\d])x)$/i;
-const plainPack = text => searchText(text).replace(/\s+/g, '');
+const PACK_AMOUNT = /[+()/]|\d(?:mg|mikrog|iu|ky|u|microg|microl|mikrol)(?![a-z])/, PACK_OPEN = /(?:[/+×–-]|(?:^|[\s\d])x)$/i;
+const plainPack = text => searchText(text).replace(/\s+/g, '').replace(/×/g, 'x');
 let endsTyped = [null, []];
 function typedEnds(query) {
   if (endsTyped[0] !== query) {
     const words = String(query).trim().split(/\s+/).slice(0, 40);
-    endsTyped = [query, words.slice(1).map((_, i) => [words.slice(0, i + 1).join(' '), plainPack(words.slice(i + 1).join(' '))]).filter(([head, end]) => /^\d/.test(end) && !PACK_OPEN.test(head))];
+    endsTyped = [query, words.slice(1).map((_, i) => [words.slice(0, i + 1).join(' ').replace(/\s*[,;]$/, ''), plainPack(words.slice(i + 1).join(' '))]).filter(([head, end]) => /^[(\d]/.test(end) && !PACK_OPEN.test(head))];
   }
   return endsTyped[1];
 }

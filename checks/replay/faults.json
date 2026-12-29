@@ -112,7 +112,7 @@
 {"id": "open-add-before-words", "fixed_in": "open", "kind": "loading", "set": "held-out", "needs_a_person": false, "fault": "\"Add\" saves a similar name while the word file loads."},
 {"id": "open-earlier-rows-same", "fixed_in": "open", "kind": "counting", "set": "held-out", "needs_a_person": false, "fault": "Two earlier packages have the same text on the shortage list."},
 {"id": "open-label-finnish", "fixed_in": "open", "kind": "language", "set": "held-out", "needs_a_person": false, "fault": "Labels in plain text on English pages have a Finnish form name."},
-{"id": "open-pack-size-search", "fixed_in": "open", "kind": "search", "set": "held-out", "needs_a_person": false, "fault": "A search with the pack size of a card finds nothing."},
+{"id": "open-pack-size-search", "fixed_in": 219, "kind": "search", "set": "held-out", "needs_a_person": false, "fault": "A search with the pack size of a card finds nothing."},
 {"id": "open-pack-unit-finnish", "fixed_in": 209, "kind": "language", "set": "held-out", "needs_a_person": false, "fault": "Four pack sizes on English pages have a Finnish unit."},
 {"id": "open-decimal-point", "fixed_in": 209, "kind": "language", "set": "held-out", "needs_a_person": false, "fault": "Finnish pages of the critical medicines write strengths with a decimal point."},
 {"id": "open-stale-allowance", "fixed_in": "open", "kind": "tests", "set": "held-out", "needs_a_person": false, "fault": "The list of allowed losses keeps entries that let later losses through."},
