@@ -140,7 +140,6 @@
 {"check": "searching", "file": "shortages.html", "rule": "a-listed-package-is-found", "message": "a search for its name and pack size does not show the package", "count": 1350},
 {"check": "searching", "file": "shortages.html", "rule": "a-listed-package-is-found", "message": "a search for its name and strength does not show the package", "count": 24},
 {"check": "searching", "file": "shortages.html", "rule": "a-listed-package-is-found", "message": "a search for its name, strength and form does not show the package", "count": 24},
-{"check": "searching", "file": "shortages.html", "rule": "a-listed-package-is-found", "message": "a search for the title of its medicine page shows none of its packages", "count": 109},
 {"check": "searching", "file": "shortages.html", "rule": "a-number-is-found", "message": "a strength that a row shows finds no row", "count": 10},
 {"check": "source", "file": "tests/test_assets.py", "rule": "timed-test", "message": "this test fails when the machine is slow", "count": 1},
 {"check": "source", "file": "tests/test_register_history.py", "rule": "timed-test", "message": "this test fails when the machine is slow", "count": 1},

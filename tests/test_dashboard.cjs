@@ -235,6 +235,15 @@ test('the list search takes a pack size and an everyday word for the form, and o
   assert.equal(hit('NovoRapid 10 x 3 ml', pens), false);
 });
 
+test('the list search finds a package by the whole title of its medicine page', () => {
+  const [env] = patientEnv(), hit = (q, e) => vm.runInContext(`searchMatches(${JSON.stringify(e)}, ${JSON.stringify(q)})`, env);
+  const factor = {name: 'Nuwiq', strength: '500 IU', substances: 'Simoctocog alfa', atc: 'B02BD02', page_names: ['hyytymistekijä VIII', 'Coagulation factor VIII']};
+  for (const q of ['Hyytymistekijä VIII', 'hyytymistekijä  viii ', 'Coagulation factor VIII', 'nuwiq']) assert.equal(hit(q, factor), true, q);
+  // Not a part of it, and nothing for a package without a page.
+  for (const q of ['Coagulation factor', 'factor VIII', 'Coagulation factor VIII 500 IU']) assert.equal(hit(q, factor), false, q);
+  assert.equal(hit('Coagulation factor VIII', {...factor, page_names: undefined}), false); assert.equal(hit('', {...factor, name: '', page_names: ['', '']}), hit('', {...factor, name: ''}));
+});
+
 test('an everyday word stands for every form that it means, and for no other', () => {
   const [env] = patientEnv(), said = (form, word) => vm.runInContext(`formSaid(fold(${JSON.stringify(form)}), ${JSON.stringify(word)})`, env);
   for (const word of ['pills', 'pilleriä', 'tabs']) for (const [form, n] of [['resoribletti', 1], ['tabletti, kalvopäällysteinen', 1], ['emätinpuikko, tabletti', 0], ['inhalaatiojauhe, kapseli, kova', 0], ['geeli', 0]]) assert.equal(said(form, word), n, `${word}: ${form}`);
