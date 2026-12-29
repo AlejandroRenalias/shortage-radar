@@ -2,6 +2,7 @@
 import asyncio
 import json
 import os
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -120,6 +121,13 @@ def test_a_file_of_an_older_build():
     assert older(mixed) == {'mixed-builds'} and not older(mixed, data=['current.json'])
     assert not older(['Shortages', 'Earlier lists did not load.', *GOOD[1:4], 'About'])  # the same as without the file
     assert older(GOOD, saved={'follow': 'old'}) == {'older-is-saved'} and older(mixed, missing=None, saved={'follow': 'old'}) == {'older-is-saved'}
+    # A line for a screen reader, which is there on a slow machine only, does not tell two builds apart. Every other sentence does.
+    without = ['Shortages', 'Earlier lists are not shown.', *GOOD[1:4], 'About']
+    for spoken in loading.SPOKEN:
+        assert not older([*without, spoken], missing=without) and not older(without, missing=[*without, spoken]) and not older([*GOOD, spoken])
+        assert older([*mixed, spoken]) == {'mixed-builds'}
+    script = (loading.ROOT / 'site/i18n.js').read_text(encoding='utf-8')
+    assert re.findall(r'ptLoaded: "([^"]*)"', script) == list(loading.SPOKEN)
 
 
 # ---- In a browser: a small page with one data file
