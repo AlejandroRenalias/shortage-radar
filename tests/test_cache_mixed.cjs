@@ -96,6 +96,25 @@ test('D5: a week.json or history.json saved before they had a build time is not 
   assert.equal(get('chart').innerHTML, '');
 });
 
+test('a week.json or history.json without one of its parts shows no number, and the page says that it did not load', async () => {
+  const without = (d, key) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== key));
+  for (const key of ['from', 'days', 'new', 'left', 'count_from', 'count_to']) {
+    const files = trendsFiles(fresh.summary, without(fresh.week, key), fresh.history), {get} = await open('trends.js', {page: 'trends', files});
+    assert.deepEqual([get('week').hidden, get('week-window').textContent, get('week-facts').innerHTML], [false, en.weekError, ''], key);
+    assert.match(get('chart').innerHTML, /<svg/);
+    const pros = await open('home.js', {page: 'professionals', files});
+    assert.ok(!/NaN|undefined/.test(pros.get('facts').innerHTML) && pros.get('facts').innerHTML.includes(en.factTotal), key);
+  }
+  for (const key of ['history', 'max_gap_days', 'first_capture_count']) {
+    const {get} = await open('trends.js', {page: 'trends', files: trendsFiles(fresh.summary, fresh.week, without(fresh.history, key))});
+    assert.equal(get('chart').innerHTML, '', key);
+    for (const id of ['history-note', 'end-changes-note', 'new-crit-method']) assert.equal(get(id).textContent, en.historyError, `${key} ${id}`);
+  }
+  // No capture to compare with is no fault: the page has no week then.
+  const {get} = await open('trends.js', {page: 'trends', files: trendsFiles(fresh.summary, null, fresh.history)});
+  assert.deepEqual([get('week').hidden, get('week-window').textContent], [true, '']);
+});
+
 test('D5: the week panel closes with the count of week.json itself, and files of one build show everything', async () => {
   const {get} = await open('trends.js', {page: 'trends', files: trendsFiles({...fresh.summary, total: 999}, fresh.week, fresh.history)});
   assert.ok(get('week-facts').innerHTML.includes(en.weekTotalNote('756', '757', '23 Nov 2026')), get('week-facts').innerHTML);

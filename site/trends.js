@@ -1,5 +1,5 @@
 // Trends: the count over time, this week, groups, the longest shortages and the end dates that changed.
-let data, historyData, weekData, historyFailed = false, chartWidth = 0;
+let data, historyData, weekData, historyFailed = false, weekFailed = false, chartWidth = 0;
 function bars(id, counts, limit) {
   const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, limit), max = entries[0]?.[1] || 1;
   $(id).innerHTML = entries.map(([name, n]) => `<tr><th scope="row">${esc(name)}<svg class="tr-bar" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect width="${(n / max * 100).toFixed(1)}" height="10"/></svg></th><td class="pg-n">${numberText(n)}</td></tr>`).join('');
@@ -83,8 +83,9 @@ function drawTable(history) {
   $('chart-table').innerHTML = `<table class="tr-table"><thead><tr><th scope="col">${esc(t.thDate)}</th><th scope="col">${esc(t.thCount)}</th><th scope="col">${esc(t.thSource)}</th></tr></thead><tbody>${history.slice().reverse().map(h => `<tr><td>${esc(dateText(h.date))}</td><td>${numberText(h.count)}</td><td>${esc(h.imported ? t.importedSource : t.savedSource)}</td></tr>`).join('')}</tbody></table>`;
 }
 // `mixed`: the week file is from another build than the page's counts, so none of its numbers are shown.
-function drawWeek(w, mixed) {
+function drawWeek(w, mixed, failed) {
   const t = copy[language], n = numberText; $('feed-link').href = language === 'fi' ? 'feed-fi.xml' : 'feed.xml';
+  if (failed) { $('week').hidden = false; $('week-window').textContent = t.weekError || t.historyError; $('week-facts').innerHTML = ''; return; }
   if (!w) { $('week').hidden = true; return; }
   if (mixed) { $('week').hidden = false; $('week-window').textContent = t.mixedBuild; $('week-facts').innerHTML = ''; return; }
   const from = dateText(w.from); $('week').hidden = false;
@@ -112,6 +113,8 @@ function drawCritical(h) {
   const levels = rec.some(r => r.unknown) ? [...IMPACT_LEVELS, 'unknown'] : IMPACT_LEVELS;
   $('triage-record').innerHTML = rec.length ? `<p class="note">${esc(t.triageRecNote(dateText(rec[0].date)))}</p><h3>${esc(t.triageRecTitle)}</h3><div class="tr-scroll" tabindex="0"><table class="tr-table tr-record"><thead><tr><th scope="col">${esc(t.thDate)}</th>${levels.map(k => `<th scope="col">${esc(t['impact_' + k])}</th>`).join('')}</tr></thead><tbody>${rec.slice().reverse().map(r => `<tr><td>${esc(dateText(r.date))}</td>${levels.map(k => `<td>${numberText(impactCount(r, k))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '';
 }
+// Whether history.json has what the chart, its table and the note are made from. Without it the page says that the history could not be loaded.
+const historyValid = h => Boolean(h) && Array.isArray(h.history) && h.history.length > 0 && h.history.every(x => x && parsedDate(x.date) && Number.isInteger(x.count)) && Number.isInteger(h.max_gap_days) && Number.isInteger(h.first_capture_count);
 function drawDates(d) {
   $('data-date').textContent = copy[language].dataDate(dateText(d.snapshot_date));
   renderCitation(d);
@@ -133,13 +136,13 @@ function renderData() {
   drawDates(d);
   const now = todayUTC(), longest = d.longest.filter(e => parsedDate(e.UnavailableFrom) && parsedDate(e.UnavailableFrom).valueOf() <= now).slice(0, 5);
   $('longest-list').innerHTML = longest.map(e => `<tr><td><a class="tr-name" href="medicine.html?vnr=${esc(e.NordicArticleNumber)}">${esc(nameWithStrength(e) || t.unavailable)}</a><small>${esc([packText(e), e.Company].filter(Boolean).join(', '))}</small><small>${esc(t.since)} ${esc(dateText(e.UnavailableFrom))}</small></td><td class="pg-n">${esc(t.days(daysBetween(parsedDate(e.UnavailableFrom).valueOf(), now)).replace(/ /g, '\u00a0'))}</td></tr>`).join('');
-  drawWeek(weekData, !!weekData && !sameBuild(d, weekData)); bars('atc', atc, 30);
+  drawWeek(weekData, !!weekData && !sameBuild(d, weekData), weekFailed); bars('atc', atc, 30);
 }
 if (typeof document !== 'undefined' && document.documentElement.dataset && document.documentElement.dataset.page === 'trends') {
   start(renderData); wireCitation();
   loadSummary().then(d => { data = d; renderChrome(d); renderData(); requestAnimationFrame(() => {
-    fetchJson('history.json').then(h => { historyData = h; renderData(); }).catch(() => { historyFailed = true; renderData(); });
-    fetchJson('week.json').then(w => { weekData = w; renderData(); }).catch(() => {});
+    fetchJson('history.json').then(h => { if (!historyValid(h)) throw Error('history.json'); historyData = h; renderData(); }).catch(() => { historyFailed = true; renderData(); });
+    fetchJson('week.json').then(w => { if (!weekValid(w)) throw Error('week.json'); weekData = w; renderData(); }).catch(() => { weekData = null; weekFailed = true; renderData(); });
   }); }).catch(showLoadError);
   let resizeTimer; addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (historyData && $('chart').clientWidth !== chartWidth) renderData(); }, 200); });
   markReady();
