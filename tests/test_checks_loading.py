@@ -110,8 +110,8 @@ def test_the_files_that_a_fault_is_about(kind, path, applies):
     assert loading.Fault(kind, 'a.json').applies('http://127.0.0.1/', f'http://127.0.0.1/{path}') is applies
 
 
-def older(now, missing=('Shortages', 'Earlier lists did not load.', *GOOD[1:4], 'About'), saved=None, data=('current.json', 'removed.json')):
-    good = visit(GOOD)
+def older(now, missing=('Shortages', 'Earlier lists did not load.', *GOOD[1:4], 'About'), saved=None, data=('current.json', 'removed.json'), whole=GOOD):
+    good = visit(list(whole))
     return {rule for rule, *_ in loading.judge_older(good, visit(GOOD, saved={'follow': 'new'}), visit(now, saved=saved or {'follow': 'new'}), missing and visit(list(missing)), list(data))}
 
 
@@ -125,6 +125,7 @@ def test_a_file_of_an_older_build():
     without = ['Shortages', 'Earlier lists are not shown.', *GOOD[1:4], 'About']
     for spoken in loading.SPOKEN:
         assert not older([*without, spoken], missing=without) and not older(without, missing=[*without, spoken]) and not older([*GOOD, spoken])
+        assert not older(GOOD, whole=[*GOOD, spoken]) and older(mixed, whole=[*GOOD, spoken]) == {'mixed-builds'}
         assert older([*mixed, spoken]) == {'mixed-builds'}
     script = (loading.ROOT / 'site/i18n.js').read_text(encoding='utf-8')
     assert re.findall(r'ptLoaded: "([^"]*)"', script) == list(loading.SPOKEN)
