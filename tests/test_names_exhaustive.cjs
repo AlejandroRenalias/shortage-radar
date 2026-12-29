@@ -33,16 +33,21 @@ test('every name + strength of names.json, in three formats, resolves to itself'
   const canon = s => vm.runInContext('normalizeStrength', env)(s);
   const bad = [];
   let tested = 0;
-  const labels = [];
+  // A strength that only old products of a name have, and that a longer name has now ("Wegovy 1 mg", Wegovy FlexTouch), is answered with the longer name.
+  const old = new Set(Object.entries(index.names_old || {}).flatMap(([i, places]) => { const [name, ...strengths] = index.names[i].split('|'); return places.map(place => `${name}|${strengths[place]}`); }));
+  env.longer = (base, name) => vm.runInContext('nameStarts', env)(base, name);
+  const labels = [], pageOf = new Map(index.names.map((row, i) => [row.split('|')[0], index.codes[index.name_pages[i]]]));
   for (const row of index.names) { const [name, ...strengths] = row.split('|'); if (strengths.length) for (const s of strengths) labels.push([name, s]); else labels.push([name, '']); }
   for (const [name, strength] of labels) {
     for (const q of formats(name, strength)) {
       tested++;
       env.q = q;
-      const items = vm.runInContext('answerFor(q, [], [], index).map(i => ({state: i.state, base: i.e && i.e.base, matched: i.e && i.e.matched}))', env);
-      const states = items.map(i => i.state);
-      const ok = !states.includes('notfound') && !states.includes('unchecked') && items.some(i => i.state === 'registered' && i.base !== undefined && i.base.toLowerCase().normalize('NFD') === name.toLowerCase().normalize('NFD') && (!strength || canon(i.matched || '') === canon(strength)));
-      if (!ok) bad.push(`${JSON.stringify(q)} -> ${states.join(',')}`);
+      const items = vm.runInContext('answerFor(q, [], [], index).map(i => ({state: i.state, base: i.e && i.e.base, matched: i.e && i.e.matched, atc: i.e && i.e.atc}))', env);
+      const states = items.map(i => i.state), isOld = old.has(`${name}|${strength}`);
+      // Only such a strength is said to be on no package of today.
+      const ok = !states.includes('notfound') && !states.includes('unchecked') && items.some(i => (i.state === 'registered' || (isOld && i.state === 'oldstrength')) && i.base !== undefined && i.base.toLowerCase().normalize('NFD') === name.toLowerCase().normalize('NFD') && (!strength || canon(i.matched || '') === canon(strength)));
+      const byLonger = isOld && items.some(i => i.state === 'registered' && i.base && i.atc === pageOf.get(name) && env.longer(i.base, name) && canon(i.matched || '') === canon(strength));
+      if (!ok && !byLonger) bad.push(`${JSON.stringify(q)} -> ${states.join(',')}`);
     }
   }
   console.log(`names.json: ${labels.length} name+strength labels, ${tested} strings tested, ${bad.length} failures`);
@@ -62,7 +67,7 @@ test('every package on the shortage list shows its shortage card when searched b
       const items = vm.runInContext('answerFor(q, rows, [], index).map(i => ({state: i.state, vnr: i.e && i.e.NordicArticleNumber, base: i.e && i.e.base}))', env);
       const shortage = items.some(i => i.state === 'shortage' && i.vnr === e.NordicArticleNumber);
       // The same label never also reads as "not on the list" (a register card for this name) or as unknown.
-      const wrong = items.some(i => i.state === 'notfound' || i.state === 'unchecked' || i.state === 'suggest' || (i.state === 'registered' && i.base && i.base.toLowerCase() === e.name.toLowerCase()));
+      const wrong = items.some(i => i.state === 'notfound' || i.state === 'unchecked' || i.state === 'suggest' || (['registered', 'oldstrength'].includes(i.state) && i.base && i.base.toLowerCase() === e.name.toLowerCase()));
       if (!shortage || wrong) bad.push(`${JSON.stringify(q)} (${e.NordicArticleNumber}) -> ${items.map(i => i.state).join(',')}`);
     }
   }

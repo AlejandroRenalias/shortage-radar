@@ -1234,5 +1234,17 @@
     "kind": "warning",
     "text": "Muuttui 1 kerran (1 myöhemmäksi, 0 aikaisemmaksi)",
     "reason": "The only change was one of an earlier notice, and the line stood under the estimate of the latest one, which did not move. It now says whose change it is: \"Aiemmassa ilmoituksessa: muuttui 1 kerran (1 myöhemmäksi, 0 aikaisemmaksi)\"."
+  },
+  {
+    "page": "index.html?q=A%20T%2010",
+    "kind": "warning",
+    "text": "Ei Fimean listalla nyt.",
+    "reason": "The row of Tadalafil Accord 10 mg said this about a strength that only an old product has, while the name has packages now. It now says that no package of the name has its strength written this way."
+  },
+  {
+    "page": "index.html?q=A%20T%2010",
+    "kind": "warning",
+    "text": "Not on Fimea’s list now.",
+    "reason": "The row of Tadalafil Accord 10 mg said this about a strength that only an old product has, while the name has packages now. It now says that no package of the name has its strength written this way."
   }
 ]
