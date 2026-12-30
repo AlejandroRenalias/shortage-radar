@@ -520,10 +520,12 @@ function altRows(e, group) {
   }
   return [...rows.values()];
 }
+// The name in a row. A long one with several substances breaks after a slash, not inside a word.
+const rowName = p => esc(nameWithStrength(p) || p.name).replace(/\/(?=\p{L})/gu, '/<wbr>');
 function altTable(rows, caption, more, price = null, limit = 5) {
   const t = copy[language];
   const priceCell = p => !price ? '' : isPrice(price.prices[p.vnr]) ? `<td role="cell" class="alt-price" data-price>${esc(euro(price.prices[p.vnr]))}</td>` : `<td role="cell" class="alt-price price-unknown" data-price>${esc(t.priceUnknown)}</td>`;
-  const tr = ({p, short}) => `<tr role="row"><td role="cell" class="alt-pack"><strong>${esc(nameWithStrength(p) || p.name)}</strong>${packText(p) ? `<span>${esc(packText(p))}</span>` : ''}</td>`
+  const tr = ({p, short}) => `<tr role="row"><td role="cell" class="alt-pack"><strong>${rowName(p)}</strong>${packText(p) ? `<span>${esc(packText(p))}</span>` : ''}</td>`
     + `<td role="cell" class="alt-holder">${esc(p.company)}</td><td role="cell" class="alt-state"><span class="st ${altSign(p, short)}">${esc(short ? altReason(p, t) : t.altNoReport)}</span></td>`
     + priceCell(p) + `<td role="cell" class="alt-link">${short ? '' : stockLink(p, t.checkStock)}</td></tr>`;
   const head = x => `<th role="columnheader" scope="col">${esc(x)}</th>`;
@@ -581,7 +583,7 @@ const pricesMarkup = (e, groups, {classes = {}, price = null} = {}) => priceMark
 // This package as the first row above the others, so that its price and state can be compared with theirs.
 function ownRow(e, status, price) {
   const t = copy[language], own = price && price.prices[e.NordicArticleNumber], sign = {now: 'short', soon: 'soon'}[status] || 'ok';
-  return `<div class="alt-own is-${sign}"><strong>${esc(nameWithStrength(e) || e.name)}</strong>${isPrice(own) ? `<span class="alt-price" data-price>${esc(euro(own))}</span>` : ''}`
+  return `<div class="alt-own is-${sign}"><strong>${rowName(e)}</strong>${isPrice(own) ? `<span class="alt-price" data-price>${esc(euro(own))}</span>` : ''}`
     + `<span class="own-pack">${esc([packText(e), t.priceThis].filter(Boolean).join('. '))}</span><span class="st ${sign}">${esc(statusLabel(status))}</span></div>`;
 }
 // Can the pharmacy give a substitute? One line of counts, the packages of the group by pack size, what the check means, and the explanations folded.

@@ -291,6 +291,11 @@ test('the table is split by pack size; a row without a known class is never unde
   assert.equal(sections(page('fi', EVENT, GROUPS, {pack_sizes: undefined, market: undefined}))[0].rows.length, 3);
 });
 
+test('a long name in a row breaks after a slash, and a strength does not', () => {
+  const html = page('en', {...EVENT, name: 'Amlo/Valsa <b>', strength: '10 mg/5 ml'}, {'0042': {available: [item('022222', 'Testo/Sterol')], short: []}});
+  assert.match(html, /<strong>Testo\/<wbr>Sterol/); assert.match(html, /<strong>Amlo\/<wbr>Valsa &lt;b&gt;/);
+});
+
 test('a long section folds after five rows', () => {
   const many = {'0042': {available: Array.from({length: 9}, (_, i) => item(String(100000 + i), 'N' + i)), short: []}};
   const html = panel(page('en', EVENT, many, {pack_sizes: {}}));
