@@ -167,8 +167,24 @@ const numberTyped = text => /^(?:vnr[\s.:-]*)?\d(?:[\s-]?\d){5}$/i.test(text) ? 
 // A pack size is read only when the whole text finds nothing, and then the package must have it.
 function searchMatches(e, query) {
   if (textMatches(e, query)) return true;
-  const pack = typedPack(query);
-  return Boolean(pack) && [e.pack_label?.fi, e.pack_label?.en, e.pack].some(text => text && packKey(text) === pack.key) && textMatches(e, pack.text);
+  const pack = typedPack(query), labels = [e.pack_label?.fi, e.pack_label?.en, e.pack].filter(Boolean);
+  if (pack && labels.some(text => packKey(text) === pack.key) && textMatches(e, pack.text)) return true;
+  const keys = labels.map(plainPack).filter(key => PACK_AMOUNT.test(key));
+  return typedEnds(query).some(([head, end]) => keys.includes(end) && textMatches(e, head));
+}
+// A pack text that is not a number of tablets or millilitres ("500 IU + 2,5 ml", "100 U"), typed after the name just as the row shows it: every beginning of the text with the rest of it. The rest has to be the whole pack
+// text of the package; only spaces, the decimal mark, "×" for "x" and a comma before it (the site itself writes "Nuwiq 500 IU, 500 IU + 2.5 ml") can differ. A count or a volume is left to typedPack: a "100" alone is more likely a strength ("Ketipinor 100"). What stands before "x", "/" or "+" belongs
+// to the amount after it, so "5 x 100 U" is not read as "100 U".
+const PACK_AMOUNT = /[+()/]|\d(?:mg|mikrog|iu|ky|u|microg|microl|mikrol)(?![a-z])/, PACK_OPEN = /(?:[/+×–-]|(?:^|[\s\d])x)$/i;
+// Two numbers with a space between them stay two: "50 0 IU" is not "500 IU".
+const plainPack = text => searchText(text).replace(/(?<!\d)\s+|\s+(?!\d)/g, '').replace(/×/g, 'x');
+let endsTyped = [null, []];
+function typedEnds(query) {
+  if (endsTyped[0] !== query) {
+    const words = String(query).trim().split(/\s+/).slice(0, 40);
+    endsTyped = [query, words.slice(1).map((_, i) => [words.slice(0, i + 1).join(' ').replace(/\s*[,;]$/, ''), plainPack(words.slice(i + 1).join(' '))]).filter(([head, end]) => /^[(\d]/.test(end) && !PACK_OPEN.test(head))];
+  }
+  return endsTyped[1];
 }
 function textMatches(e, query) {
   const number = numberTyped(query.trim());
