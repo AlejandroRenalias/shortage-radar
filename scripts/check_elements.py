@@ -38,7 +38,7 @@ SAFETY_KEYS = (
     'sbNote', 'sbNotSame', 'split_0', 'split_2', 'split_3', 'split_4', 'splitSource', 'splitWhole', 'splitCrush', 'splitAsk', 'sbEndsText', 'sbEndedText', 'sbEndsAsk', 'sbEndedAsk', 'sbNf', 'sbUnavailable',
     # Medicine, group and history pages, My medicines
     'medUnknown', 'tlNoEnd', 'tlEarlierNote', 'whatText', 'whatTextRest', 'whatTextVet', 'whatUrgent', 'noStock',
-    'estCanChange', 'altPrices', 'altNoReport', 'sizeSameNote', 'sizeOtherNote', 'sizeOtherAsk', 'altSumNone', 'altSumNogroup', 'altSumNoRegister', 'altNote',
+    'estCanChange', 'estSame', 'othNone', 'altPrices', 'altNoReport', 'sizeSameNote', 'sizeOtherNote', 'sizeOtherAsk', 'altSumNone', 'altSumNogroup', 'altSumNoRegister', 'altNote',
     'linkStockNote', 'linkInfoNote', 'impactText_substitute', 'impactText_no_alternative', 'impactText_nogroup', 'impactText_unknown', 'impactText_vet',
     'histLeftNote', 'histFirstArchive', 'histFirstSeries', 'histTimesNote', 'histUnknown', 'mdReading', 'mdPackagesNote', 'mdLeftNote', 'grpStock',
     'grpWithheld', 'followNote', 'calNote', 'calPrivacy', 'calMissing', 'pharmNotShown', 'myChNote', 'myStorage',

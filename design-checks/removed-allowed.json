@@ -1266,90 +1266,6 @@
     "reason": "The only such packages of the week had got a new number and are still on the list, so they are not among those that left. The line comes back when a package without a strength leaves."
   },
   {
-    "page": "medicine.html*",
-    "kind": "button",
-    "text": "Earlier estimates (*)",
-    "reason": "The earlier estimates are no longer behind a fold: the chart shows each of them in view."
-  },
-  {
-    "page": "medicine.html*",
-    "kind": "button",
-    "text": "Aiemmat arviot (*)",
-    "reason": "The earlier estimates are no longer behind a fold: the chart shows each of them in view."
-  },
-  {
-    "page": "medicine.html*",
-    "kind": "warning",
-    "text": "The company has moved the end date. Each date shows when we first saw that estimate.",
-    "reason": "The chart of the estimates has its own sentence: each line starts on the day an estimate was first seen. That the company changed its estimate is said under the date."
-  },
-  {
-    "page": "medicine.html*",
-    "kind": "warning",
-    "text": "Yritys on siirtänyt päättymispäivää. Jokaisen päivän kohdalla näkyy, milloin näimme arvion ensimmäisen kerran.",
-    "reason": "The chart of the estimates has its own sentence: each line starts on the day an estimate was first seen. That the company changed its estimate is said under the date."
-  },
-  {
-    "page": "medicine.html*",
-    "kind": "warning",
-    "text": "* days until the estimate",
-    "reason": "The page said the days to the estimate in the timeline and in the key facts. It now says them once, beside the date."
-  },
-  {
-    "page": "medicine.html*",
-    "kind": "warning",
-    "text": "* päivää arvioon",
-    "reason": "The page said the days to the estimate in the timeline and in the key facts. It now says them once, beside the date."
-  },
-  {
-    "page": "medicine.html*",
-    "kind": "warning",
-    "text": "* days ago",
-    "reason": "The page said the days since the reported start in the timeline and in the key facts. It now says them once, in the key facts."
-  },
-  {
-    "page": "medicine.html*",
-    "kind": "warning",
-    "text": "* päivää sitten",
-    "reason": "The page said the days since the reported start in the timeline and in the key facts. It now says them once, in the key facts."
-  },
-  {
-    "page": "medicine.html*",
-    "kind": "warning",
-    "text": "Dashed line: reported time that the data does not confirm yet.",
-    "reason": "The line of an upcoming shortage is gone. The page opens with the reported start and says that the list reports an upcoming shortage."
-  },
-  {
-    "page": "medicine.html*",
-    "kind": "warning",
-    "text": "Katkoviiva: ilmoitettu aika, jota aineisto ei vielä vahvista.",
-    "reason": "The line of an upcoming shortage is gone. The page opens with the reported start and says that the list reports an upcoming shortage."
-  },
-  {
-    "page": "medicine.html*",
-    "kind": "warning",
-    "text": "Dotted line: no data for this time.",
-    "reason": "The dotted line is gone. A sentence under the chart gives the days that were not observed."
-  },
-  {
-    "page": "medicine.html*",
-    "kind": "warning",
-    "text": "Pisteviiva: tältä ajalta ei ole tietoa.",
-    "reason": "The dotted line is gone. A sentence under the chart gives the days that were not observed."
-  },
-  {
-    "page": "medicine.html*",
-    "kind": "warning",
-    "text": "Marked on the market in the register* This does not show pharmacy stock.",
-    "reason": "The two sentences no longer stand together: the register's mark is in the package details, and the sentence about pharmacy stock is under the date."
-  },
-  {
-    "page": "medicine.html*",
-    "kind": "warning",
-    "text": "Perusrekisteri*: merkitty kaupan olevaksi. Sivu ei näytä apteekkien varastotietoja.",
-    "reason": "The two sentences no longer stand together: the register's mark is in the package details, and the sentence about pharmacy stock is under the date."
-  },
-  {
     "page": "shortages.html*",
     "kind": "warning",
     "text": "Every package Fimea lists as short or soon to be short. Open a package to see its timeline.",
@@ -1363,51 +1279,123 @@
   },
   {
     "page": "medicine.html*",
-    "kind": "warning",
-    "text": "1 day until the estimate",
-    "reason": "The page said the days to the estimate in the timeline and in the key facts. It now says them once, beside the date."
+    "kind": "button",
+    "text": "Earlier estimates (*)",
+    "reason": "The earlier estimates are no longer behind a fold: the card shows each of them."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "button",
+    "text": "Aiemmat arviot (*)",
+    "reason": "The earlier estimates are no longer behind a fold: the card shows each of them."
   },
   {
     "page": "medicine.html*",
     "kind": "warning",
-    "text": "1 päivä arvioon",
-    "reason": "The page said the days to the estimate in the timeline and in the key facts. It now says them once, beside the date."
+    "text": "The company has moved the end date. Each date shows when we first saw that estimate.",
+    "reason": "The heading in the card says how many times the estimate moved, and each estimate says when it was seen."
   },
   {
     "page": "medicine.html*",
     "kind": "warning",
-    "text": "1 day ago",
-    "reason": "The page said the days since the reported start in the timeline and in the key facts. It now says them once, in the key facts."
+    "text": "Yritys on siirtänyt päättymispäivää. Jokaisen päivän kohdalla näkyy, milloin näimme arvion ensimmäisen kerran.",
+    "reason": "The heading in the card says how many times the estimate moved, and each estimate says when it was seen."
   },
   {
     "page": "medicine.html*",
     "kind": "warning",
-    "text": "1 päivä sitten",
-    "reason": "The page said the days since the reported start in the timeline and in the key facts. It now says them once, in the key facts."
+    "text": "* until the estimate",
+    "reason": "The page no longer counts the days. The line of dates and the list in the card give the start, today and the estimated end as dates."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "warning",
+    "text": "* arvioon",
+    "reason": "The page no longer counts the days. The line of dates and the list in the card give the start, today and the estimated end as dates."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "warning",
+    "text": "* ago",
+    "reason": "The page no longer counts the days. The line of dates and the list in the card give the start, today and the estimated end as dates."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "warning",
+    "text": "* sitten",
+    "reason": "The page no longer counts the days. The line of dates and the list in the card give the start, today and the estimated end as dates."
   },
   {
     "page": "medicine.html*",
     "kind": "warning",
     "text": "*Ask your pharmacist or prescriber what options are possible.",
-    "reason": "The line about packages of the same size is gone from the status, because the packages stand right under it. The advice stays once, under Read more of the interchangeable packages."
+    "reason": "The line about packages of the same size is gone from the status, because the answer on other packages stands beside it. The advice stays once, under Read more of the interchangeable packages."
   },
   {
     "page": "medicine.html*",
     "kind": "warning",
     "text": "*Kysy apteekista tai lääkkeen määrääjältä, mitkä vaihtoehdot ovat mahdollisia.",
-    "reason": "The line about packages of the same size is gone from the status, because the packages stand right under it. The advice stays once, under Read more of the interchangeable packages."
+    "reason": "The line about packages of the same size is gone from the status, because the answer on other packages stands beside it. The advice stays once, under Read more of the interchangeable packages."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "warning",
+    "text": "Dashed line: reported time that the data does not confirm yet.",
+    "reason": "The words under the date say that the list reports an upcoming shortage; with bars, a sentence says that the dashed line is the time still ahead."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "warning",
+    "text": "Katkoviiva: ilmoitettu aika, jota aineisto ei vielä vahvista.",
+    "reason": "The words under the date say that the list reports an upcoming shortage; with bars, a sentence says that the dashed line is the time still ahead."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "warning",
+    "text": "Dotted line: no data for this time.",
+    "reason": "The dotted line is gone. A sentence in the card gives the days that were not observed."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "warning",
+    "text": "Pisteviiva: tältä ajalta ei ole tietoa.",
+    "reason": "The dotted line is gone. A sentence in the card gives the days that were not observed."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "warning",
+    "text": "Marked on the market in the register* This does not show pharmacy stock.",
+    "reason": "The two sentences no longer stand together: the register's mark is in the package details, and the sentence about pharmacy stock is under the stock button."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "warning",
+    "text": "Perusrekisteri*: merkitty kaupan olevaksi. Sivu ei näytä apteekkien varastotietoja.",
+    "reason": "The two sentences no longer stand together: the register's mark is in the package details, and the sentence about pharmacy stock is under the stock button."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "warning",
+    "text": "This does not show pharmacy stock.",
+    "reason": "The sentence now names the site (\"Shortage Radar does not show pharmacy stock\") and stands under the stock button."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "warning",
+    "text": "Sivu ei näytä apteekkien varastotietoja.",
+    "reason": "The sentence now names the site (\"Shortage Radar does not show pharmacy stock\") and stands under the stock button."
   },
   {
     "page": "medicine.html*",
     "kind": "warning",
     "text": "The estimate date has passed",
-    "reason": "The page said it in the timeline and in the key facts. It now says it once: in the key facts, or under the date when the estimate is the large date."
+    "reason": "The page said it in the timeline and in the key facts. It now says it once, under the large date."
   },
   {
     "page": "medicine.html*",
     "kind": "warning",
     "text": "Arviopäivä on ohi",
-    "reason": "The page said it in the timeline and in the key facts. It now says it once: in the key facts, or under the date when the estimate is the large date."
+    "reason": "The page said it in the timeline and in the key facts. It now says it once, under the large date."
   },
   {
     "page": "medicine.html*",
@@ -1425,12 +1413,24 @@
     "page": "medicine.html*",
     "kind": "warning",
     "text": "Fimea’s list reports an upcoming shortage of this package. The reported start date has passed. The data does not confirm that the shortage has started. The estimate can change.",
-    "reason": "The first three sentences stand under the date as before. That the estimate can change is now said with the estimate, in the key facts."
+    "reason": "Every sentence is still under the date; the estimated end now stands before the last one."
   },
   {
     "page": "medicine.html*",
     "kind": "warning",
     "text": "Fimean listalla on ilmoitus tämän pakkauksen tulevasta saatavuushäiriöstä. Ilmoitettu alkamispäivä on ohi. Aineisto ei vahvista, että häiriö on alkanut. Arvio voi muuttua.",
-    "reason": "The first three sentences stand under the date as before. That the estimate can change is now said with the estimate, in the key facts."
+    "reason": "Every sentence is still under the date; the estimated end now stands before the last one."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "warning",
+    "text": "Saved in this browser, no account. The browser requests public package data based on your list.",
+    "reason": "The note shows under Follow as soon as the package is followed, with the link to the list."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "warning",
+    "text": "Seurantalista tallentuu tähän selaimeen. Et tarvitse tiliä. Jos seuraat, selain pyytää sivuston palvelimelta julkisia pakkaustietotiedostoja listasi perusteella.",
+    "reason": "The note shows under Follow as soon as the package is followed, with the link to the list."
   }
 ]

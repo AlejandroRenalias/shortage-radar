@@ -41,7 +41,7 @@ test('the addresses use six digits with leading zeros, and there is none without
   assert.equal(run(ctx, "farmastoUrl(' 8641 ')"), 'https://www.farmasto.fi/search?q=008641');
   for (const none of ["''", 'undefined', 'null', "'  '", "'000000'", '0', "'1234567'", "'12a456'", "'-12345'", "'12 456'", "'123456&x=1'"]) {
     for (const f of ['apteekkiUrl', 'farmastoUrl']) assert.equal(run(ctx, `${f}(${none})`), '', `${f}(${none})`);
-    assert.equal(run(ctx, `primaryAction(${none}, false)`), '', `primaryAction ${none}`);
+    assert.doesNotMatch(run(ctx, `primaryAction(${none}, false)`), /<a |<button|Apteekki/, `primaryAction ${none}`);
     assert.doesNotMatch(run(ctx, `actionsMarkup(${none})`), /farmasto/, `actionsMarkup ${none}`);
     assert.equal(run(ctx, `stockLink({vnr: ${none}, name: 'X'})`), '', `stockLink ${none}`);
   }

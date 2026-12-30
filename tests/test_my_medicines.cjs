@@ -819,7 +819,7 @@ test('Follow button follows the list when another tab changes it', () => {
 test('the markup of the button has the one short line and the link', () => {
   const page = medicinePage(storageOf());
   const html = page.run('followMarkup()');
-  assert.match(html, /<button type="button" class="btn-quiet follow-btn" id="follow-btn" aria-pressed="false" data-name="Alpha 10.mg, 30\u00a0tablets"><span id="follow-word">Follow this package<\/span><small id="follow-form">Tablet<\/small><\/button>/);
+  assert.match(html, /<button type="button" class="link-btn follow-btn" id="follow-btn" aria-pressed="false" data-name="Alpha 10.mg, 30\u00a0tablets"><span id="follow-word">Follow this package<\/span><small id="follow-form" class="sr-only">Tablet<\/small><\/button>/);
   assert.match(html, /Saved in this browser, no account\. The browser requests/);
   assert.match(html, /<a class="follow-link" id="follow-link" href="my\.html" hidden>My medicines<\/a>/);
 });

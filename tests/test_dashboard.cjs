@@ -1318,7 +1318,7 @@ test('a package that left the list shows when it was listed, not days until the 
   assert.doesNotMatch(html, /until the estimate|so far|Today/);
   assert.match(env.timelineMarkup({...gone, listed_at_first_capture:true}, true), /Already on the list in our first capture on 3 Nov 2026; last listed 18 Nov 2026\./);
   const hero = env.heroMarkup(gone, 'left');
-  assert.match(hero, /<p class="hero-status">No longer on the list<\/p>/); assert.match(hero, /<p class="hero-lead">Last listed<\/p><p class="hero-date">18 November 2026<\/p>/); assert.match(hero, /last listed on 18 Nov 2026/);
+  assert.match(hero, /<p class="hero-status">No longer on the list<\/p>/); assert.match(hero, /<p class="hero-date">18 November 2026<\/p>/); assert.match(hero, /last listed on 18 Nov 2026/);
   assert.doesNotMatch(hero, /from now|estimate can change/);
   vm.runInContext("language='fi'", env);
   assert.match(env.timelineMarkup(gone, true), /Listalla tilannekuvissamme 3\.11\.2026–18\.11\.2026\./);

@@ -815,9 +815,11 @@ html[data-page="medicine"]{font-size:18px;line-height:1.55}
 [data-page="medicine"] .read-more>summary,[data-page="medicine"] .hist-more>summary{display:list-item;min-height:0;padding:12px 0;font-size:1rem;font-weight:700;color:var(--link)}
 .med-flow{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;padding-bottom:var(--gap-5)}
 .med-flow>*{min-width:0}
-.med-flow>.back{justify-self:start;margin-top:var(--gap-2)}
-/* The head: name, strength and pack, form and group. No box: a rule under it starts the date. */
-.med-head{margin-top:var(--gap-1)}
+.med-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 var(--gap-3);margin-top:var(--gap-2)}
+.med-top .data-dated{margin:0;font-size:.95rem;color:var(--muted)}
+/* The head: name, strength, pack and number, then the form. Follow is a link at its right end, under it on a phone. */
+.med-head{margin-top:var(--gap-2)}
+@media (min-width:720px){.med-head{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--gap-5)}.med-title{min-width:0}}
 .med-head h1{font-size:2.35rem;line-height:1.15;margin:0 0 var(--gap-1);overflow-wrap:anywhere}
 /* On a phone the name scales with the width, so the longest single word of a real name (Hydrochlorothiazide) fits one line at 320 px and above; a name breaks at spaces and after a slash, inside a word only when even that does not fit. */
 .sb{display:none}
@@ -827,80 +829,99 @@ html[data-page="medicine"]{font-size:18px;line-height:1.55}
 @media (max-width:640px){.med-name{font-size:clamp(1.4rem,min(7vw,1.25rem + 2.4vw),3rem)}}
 .med-head .pkg-spec,.med-head .pkg-kind{display:block;margin:0}
 .med-head .pkg-spec{font-size:1.25rem;color:var(--ink);line-height:1.4}
-.med-head .pkg-spec>span:not(:last-child)::after{content:","}
-.med-head .pkg-kind{font-size:1rem;margin-top:var(--s1);color:var(--muted)}
+/* A rule before each part but the first of a line: those at the left edge are clipped */
+.med-head .pkg-spec{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 0;margin-left:-13px;clip-path:inset(0 0 0 13px)}
+.med-head .pkg-spec>span:first-child{font-weight:700}
+.med-head .pkg-spec>span{padding:0 11px 0 12px;border-left:1px solid var(--line-strong)}
+.med-head .pkg-spec>span.spec-vnr{font-size:1rem;font-weight:400;color:var(--muted)}
+.med-head .pkg-kind{display:block;font-size:1rem;margin-top:var(--s1);color:var(--muted)}
 .med-head .pkg-kind>span:not(:last-child)::after{content:"."}
-/* The date that the page opens with, and the key facts beside it */
-.med-hero{margin-top:var(--gap-4);padding-top:var(--gap-3);border-top:2px solid var(--ink)}
+/* The card with the dates beside what to do. No other sheets: space, headings and thin rules tell the parts apart. */
+[data-page="medicine"] .panel{background:none;border:0;border-radius:0;padding:0;margin-top:var(--gap-5)}
+.med-two{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap-5);margin-top:var(--gap-4)}
+.med-side{min-width:0}
+[data-page="medicine"] .med-side>*{margin:0}
+[data-page="medicine"] .med-side>*+*{margin-top:var(--gap-4);padding-top:var(--gap-3);border-top:1px solid var(--line)}
+@media (min-width:960px){.med-two{grid-template-columns:minmax(0,9fr) minmax(0,4fr);align-items:start;gap:38px}.med-side{padding-top:var(--gap-2)}}
+.med-hero{min-width:0;padding:var(--gap-4) var(--gap-3);border-radius:var(--r);background:var(--surface)}
+@media (min-width:720px){.med-hero{padding:30px 34px}}
 .med-hero p{margin:0}
-.med-hero .hero-status{display:flex;align-items:center;gap:10px;font-family:var(--head);font-size:1.15rem;font-weight:700;line-height:1.3;color:var(--ink)}
+.hero-top{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:var(--s1) var(--gap-3)}
+.med-hero .hero-status{display:flex;align-items:center;gap:10px;font-size:1.15rem;font-weight:700;line-height:1.3;color:var(--ink)}
 .med-hero:is(.is-now,.is-soon) .hero-status::before{content:"";flex:none;width:10px;height:10px;border-radius:50%;background:var(--short-mark)}
-.med-hero.is-now .hero-status{color:var(--short-ink)}
+.med-hero.is-now .hero-status{color:var(--red)}
 .med-hero.is-soon .hero-status{color:var(--soon-ink)}
 .med-hero.is-soon .hero-status::before{background:var(--soon-mark)}
-.med-hero .hero-lead{margin-top:var(--gap-2);font-size:1.05rem}
-/* One line at every width: the longest date is "30. marraskuuta 2026" */
-.med-hero .hero-date{max-width:none;margin:2px 0 0 -.03em;font-family:var(--head);font-size:clamp(1.5rem,9.4vw,4.9rem);font-weight:600;line-height:1.1;letter-spacing:-.02em;color:var(--ink)}
-html[lang="fi"] .med-hero .hero-date{font-size:clamp(1.4rem,8.2vw,4.4rem)}
-@media (min-width:960px) and (max-width:1199px){.med-hero .hero-date{font-size:3.4rem}html[lang="fi"] .med-hero .hero-date{font-size:3.1rem}}
-html[data-page="medicine"] .med-hero .hero-date.is-text{margin:var(--gap-2) 0 0;font-size:clamp(1.7rem,6vw,2.6rem);line-height:1.2;letter-spacing:0}
+.med-hero .hero-updated{font-size:.95rem;color:var(--muted)}
+.med-hero .hero-date{max-width:none;margin-top:var(--gap-3);font-family:var(--head);font-size:clamp(1.5rem,8vw,2.6rem);font-weight:600;line-height:1.15;color:var(--ink)}
+html[lang="fi"] .med-hero .hero-date{font-size:clamp(1.2rem,6.4vw,2.6rem)}
+.med-hero .hero-date.is-text{font-size:clamp(1.4rem,6vw,2rem);line-height:1.25}
 .med-hero .hero-says{margin-top:var(--gap-2);font-size:1.05rem;line-height:1.5}
-.med-hero .hero-says strong{font-weight:700}
-.med-hero .hero-line{margin-top:var(--gap-1)}
-.med-hero .hero-note{margin-top:var(--gap-1);font-size:.9rem;line-height:1.5;color:var(--muted)}
-.hero-side{margin-top:var(--gap-3)}
-.med-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--s4);margin:0;border-bottom:1px solid var(--line)}
-.med-facts>div{min-width:0;padding:10px 0;border-top:1px solid var(--line)}
-.med-facts>div:last-child:nth-child(odd){grid-column:1/-1}
-.med-facts dt{font-size:.9rem;line-height:1.45;color:var(--muted)}
-.med-facts dd{margin:0;font-size:1.1rem;font-weight:700;line-height:1.35;color:var(--ink);overflow-wrap:anywhere}
-.med-facts dd.fact-note{font-size:.9rem;font-weight:400;line-height:1.45}
-@media (min-width:960px){
-  .med-hero{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:56px}
-  .hero-side{margin-top:0}
-  .med-facts{grid-template-columns:minmax(0,1fr)}
+.med-hero .hero-line{margin-top:var(--gap-1);font-size:.95rem;line-height:1.5;color:var(--muted)}
+/* The line of dates. A dot stands over its words, so the two never part; the pieces of the line are drawn by the points. On a phone the list below has the dates. */
+.trk{display:none;margin:var(--gap-4) 0 0;padding:0;list-style:none}
+@media (min-width:720px){
+  .trk{display:grid;grid-template-columns:auto auto;justify-content:stretch}
+  .trk-2{grid-template-columns:minmax(max-content,2fr) auto minmax(max-content,8fr)}
+  .trk-3{grid-template-columns:minmax(max-content,3fr) auto minmax(max-content,7fr)}
+  .trk-4{grid-template-columns:minmax(max-content,4fr) auto minmax(max-content,6fr)}
+  .trk-5{grid-template-columns:minmax(max-content,5fr) auto minmax(max-content,5fr)}
+  .trk-6{grid-template-columns:minmax(max-content,6fr) auto minmax(max-content,4fr)}
+  .trk-7{grid-template-columns:minmax(max-content,7fr) auto minmax(max-content,3fr)}
+  .trk-8{grid-template-columns:minmax(max-content,8fr) auto minmax(max-content,2fr)}
 }
-/* How the estimate has moved: a line for each estimate on one scale, and today as a dotted line through all of them */
-.story{margin-top:var(--gap-5)}
-[data-page="medicine"] main :is(.story,.what,.impact-panel) h2{font-size:1.35rem;margin-bottom:var(--gap-1)}
-.story-note{margin:0;font-size:.9rem;line-height:1.5;color:var(--muted)}
-.story-chart{position:relative;margin:var(--gap-3) 0 var(--gap-2);padding-top:28px}
-.story-chart ol{position:relative;margin:0;padding:0;list-style:none}
-.story-chart svg{display:block;width:100%;overflow:visible}
-[data-page="medicine"] .story-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:var(--s1) var(--s3);max-width:none;padding:11px 0}
-.story-line{grid-column:1/-1;grid-row:2}
-.story-date{grid-row:1;font-size:1rem;white-space:nowrap}
-.story-date s{color:var(--muted)}
-.story-date strong{font-size:1.1rem;font-weight:700}
-.story-seen{grid-column:2;grid-row:1;font-size:.9rem;color:var(--muted)}
-.story-row>span:not(.story-line){background:var(--paper)}
-.story-chart>.story-today{position:absolute;top:0;left:0;width:100%;height:100%}
-.story-today line{stroke:var(--ink);stroke-width:2;stroke-dasharray:2 4}
-.story-today text{font-family:var(--font);font-size:16px;fill:var(--ink)}
-.story-bar{fill:#a89d86}
-.story-end{fill:var(--line-strong)}
+.trk li{position:relative;padding:26px var(--gap-2) 0;text-align:center}
+.trk li:first-child{padding-left:0;text-align:left}
+.trk li:last-child{padding-right:0;text-align:right}
+.trk-dot{position:absolute;top:0;left:50%;width:14px;height:14px;margin-left:-7px;border:3px solid var(--ink);border-radius:50%;background:var(--ink)}
+.trk li:first-child .trk-dot{left:0;margin-left:0}
+.trk li:last-child .trk-dot{left:auto;right:0}
+.trk-end .trk-dot{border-color:var(--line-strong);background:var(--surface)}
+.is-now .trk-today .trk-dot{border-color:var(--red);background:var(--red)}
+.is-soon .trk-start .trk-dot{border-color:var(--soon-mark);background:var(--surface)}
+:is(.trk-in,.trk-out){position:absolute;top:6px;left:0;right:50%;border-top:3px dashed var(--line-strong)}
+.trk-out{left:50%;right:0}
+.trk li:first-child .trk-out,.trk li:last-child .trk-in{left:0;right:0}
+:is(.trk-in,.trk-out).is-solid{border-top-style:solid}
+.is-now :is(.trk-in,.trk-out).is-solid{border-color:var(--red)}
+.trk-label{display:block;font-size:.95rem;color:var(--muted)}
+.trk strong{font-size:1.1rem;font-weight:700}
+/* How the estimate has moved: bars on a wide screen, a list on a phone */
+.story{margin-top:var(--gap-4);padding-top:var(--gap-3);border-top:1px solid var(--line)}
+[data-page="medicine"] main :is(.story,.med-side,.impact-panel) h2{margin:0 0 var(--gap-1);font-size:1.35rem;line-height:1.3}
+[data-page="medicine"] main .story h2{font-size:1.2rem}
+.med-hero .story-note{font-size:.95rem;line-height:1.5;color:var(--muted)}
+.story :is(ol){margin:var(--gap-3) 0 0;padding:0;list-style:none}
+.story-list+.story-note{margin-top:var(--gap-2)}
+.story-bars,.story-key{display:none}
+.story-item{position:relative;padding:0 0 var(--gap-3) 30px;line-height:1.4}
+.story-item:last-child{padding-bottom:0}
+.story-item::before{content:"";position:absolute;left:0;top:4px;z-index:1;width:14px;height:14px;border:2px solid var(--line-strong);border-radius:50%;background:var(--surface)}
+.story-item:not(:last-child)::after{content:"";position:absolute;left:6px;top:4px;bottom:-4px;border-left:2px solid var(--line)}
+.story-item strong{display:block;font-size:1.1rem;font-weight:700}
+.story-item span{font-size:.95rem;color:var(--muted)}
+.is-now>strong{color:var(--red)}
+.is-soon>strong{color:var(--soon-ink)}
+.story-item.is-now::before{border-color:var(--red);background:var(--red)}
+.story-item.is-soon::before{border-color:var(--soon-mark);background:var(--soon-mark)}
+@media (min-width:720px){
+  .story-bars,.med-hero .story-key{display:block}
+  .story-list{display:none}
+  .story.is-short{margin-top:var(--gap-3);padding:0;border:0}
+  .story-row{display:grid;grid-template-columns:10.5rem minmax(0,1fr) 7rem;align-items:center;gap:var(--gap-2);padding:5px 0}
+  .story-name small{display:block;font-size:.9rem;color:var(--muted)}
+  .story-name{font-size:.95rem;line-height:1.3}
+  .story-line{display:block;width:100%}
+  .story-date{text-align:right;font-weight:700}
+  .med-hero .story-key{margin-top:var(--gap-2)}
+}
+.story-bar{fill:#bcae92}
 .story-row.is-now .story-bar{fill:var(--red)}
 .story-row.is-soon .story-bar{fill:var(--soon-mark)}
-.story-row:is(.is-now,.is-soon) .story-end{fill:var(--ink)}
-@media (min-width:720px){
-  [data-page="medicine"] .story-row{grid-template-columns:150px minmax(0,1fr) 150px;align-items:center;column-gap:var(--gap-4);padding:8px 0}
-  .story-line,.story-date,.story-seen{grid-row:1}
-  .story-seen{grid-column:1}
-  .story-line{grid-column:2}
-  .story-date{grid-column:3}
-  .story-chart>.story-today{left:174px;width:calc(100% - 348px)}
-}
-/* What to do beside the other packages. No sheets: space and headings tell the parts apart. */
-[data-page="medicine"] .panel{background:none;border:0;border-radius:0;padding:0;margin-top:var(--gap-5)}
-.med-others{min-width:0}
-[data-page="medicine"] .what-split{margin-top:var(--gap-3);padding-top:var(--gap-2);border-top:1px solid var(--line)}
-[data-page="medicine"] .what-split h3{margin:0;font-size:1.05rem}
+[data-page="medicine"] #packages{scroll-margin-top:var(--gap-3)}
+#packages:focus{outline:none}
 .what-split p{margin:0}
 .what-split strong{font-weight:700}
-@media (min-width:960px){
-  .med-two:not(.is-left){display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:64px;margin-top:var(--gap-5)}
-  [data-page="medicine"] .med-two:not(.is-left) .panel{margin-top:0}
-}
 /* Interchangeable packages: the counts in one line, what the check means, then real tables */
 .impact-panel .impact{padding:0;border:0;font-size:1rem;line-height:1.5;color:var(--ink)}
 .alt-checked{margin:var(--gap-2) 0 0;font-size:.9rem;line-height:1.6;color:var(--muted)}
@@ -927,6 +948,17 @@ html[data-page="medicine"] .med-hero .hero-date.is-text{margin:var(--gap-2) 0 0;
 .alt-price{order:-1;margin-left:auto;font-weight:700;white-space:nowrap}
 .alt-price.price-unknown{max-width:8.5em;font-size:.9rem;font-weight:400;white-space:normal;text-align:right;color:var(--muted)}
 .alt-table .stock-link{min-height:44px;margin:-6px 0;white-space:nowrap;font-size:.9rem}
+/* With room, one line for each package: name and size, holder, state, stock link, price */
+@media (min-width:960px){
+  .alt-table tr,.alt-own{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,3fr) minmax(0,3fr) 8.5rem 6rem;gap:0 var(--gap-3);align-items:center}
+  .alt-own strong{grid-column:1;order:0}
+  .alt-own .own-pack{grid-column:1;grid-row:2}
+  .alt-own .st{grid-column:3;grid-row:1/3}
+  .alt-own .alt-price{grid-column:5;grid-row:1/3;order:0}
+  .alt-pack,.alt-table .alt-price{order:0}
+  .alt-link{grid-column:4;grid-row:1}
+  .alt-table .alt-price{grid-column:5;grid-row:1;text-align:right}
+}
 /* The square carries the colour, so the state is plain words here */
 .impact-panel :is(.alt-table,.alt-own) .st{padding:0;background:none;line-height:1.5}
 .impact-panel :is(.alt-table,.alt-own) .st::before{content:none}
@@ -939,18 +971,18 @@ html[data-page="medicine"] .med-hero .hero-date.is-text{margin:var(--gap-2) 0 0;
 .group-link{margin:var(--gap-2) 0 0}
 .group-link a{display:inline-flex;align-items:center;min-height:44px}
 /* The main action and the view for the counter, under the advice */
-.primary-action{display:flex;flex-wrap:wrap;gap:var(--gap-2);margin:var(--gap-4) 0 0}
-@media (max-width:599px){.primary-action>*{flex:1 1 100%}}
-.stock-note{margin:var(--gap-2) 0 0;font-size:.9rem;line-height:1.5;color:var(--muted)}
+.primary-action{display:grid;gap:var(--gap-2);margin:var(--gap-3) 0 0}
+.stock-note{margin:var(--gap-2) 0;font-size:.9rem;line-height:1.5;color:var(--muted)}
 .hist-seen{margin:0 0 var(--s3)}
 .ext-link{display:inline-block;padding:10px 0;line-height:1.4}
 .ext-link .uicon{display:inline;margin-left:6px;vertical-align:-2px}
 .path-note{margin:0;font-size:.85rem;line-height:1.5;color:var(--muted)}
-.hero-side .follow{margin:var(--gap-3) 0 0;padding:0;border:0;gap:var(--s2)}
-[data-page="medicine"] .hero-side .follow-btn{width:100%}
-[data-page="medicine"] .hero-side .follow-btn[aria-pressed="true"]{color:var(--ink);border-color:var(--ink);background:var(--mint)}
-[data-page="medicine"] .hero-side .follow-btn:disabled{color:var(--muted);border-color:var(--line)}
-.hero-side .follow-note{flex:1 1 100%;max-width:none}
+.med-head .follow{flex:none;margin:0;padding:0;border:0;gap:0}
+[data-page="medicine"] .follow-btn{display:inline-block;font-weight:700}
+.link-btn.follow-btn[aria-pressed="true"]{border:0;background:none;color:var(--ink)}
+.link-btn.follow-btn:disabled{border:0;background:none;text-decoration:none}
+.med-head .follow-note{flex:1 1 100%}
+@media (min-width:720px){.med-head .follow{flex-direction:column;align-items:flex-end;max-width:20rem;text-align:right}.med-head .follow-note{flex:none}}
 .side-link{margin:var(--gap-2) 0 0}
 .link-btn{font:inherit;min-height:44px;padding:0;border:0;background:none;color:var(--link);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .link-btn:hover{text-decoration-thickness:2px}
