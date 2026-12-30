@@ -2,7 +2,7 @@
 
 The packages are those whose notice had that estimated end in the first capture of the month (`from`). Each is in one list by its newest capture:
 - same, later, earlier: the same shortage period (periods.py) is still on the list, with that date or another one.
-- renewed: that period ended and another notice of the package is on the list.
+- renewed: that period ended and another notice of the package is on the list, by its number then or by its new one.
 - left: the package is not on the list. That does not show that supply returned: Fimea removes a notice by itself after its estimated end.
 
 From the SWITCH_DAY of a month its own last day is followed, before it that of the month before, so that the result stays for two weeks. No block is
@@ -12,7 +12,7 @@ from datetime import date, timedelta
 
 from periods import notice_key
 from research import recent_run
-from triage import one_per_vnr
+from triage import one_per_vnr, package_number
 
 SWITCH_DAY = 15
 STATES = ('same', 'later', 'earlier', 'renewed', 'left')
@@ -44,8 +44,8 @@ def month_end(events, snapshots):
     for e in events:
         if e['first_seen'] <= day and not (e['removed_on'] and e['removed_on'] <= day):
             then[(e['NordicArticleNumber'], value_on(e['start_changes'], day), e['DateOfTheNotification'], e['Company'])] = e
-    for e in one_per_vnr([e for e in events if not e['removed_on']]):
-        now[e['NordicArticleNumber']] = e
+    for e in one_per_vnr([e for e in events if not e['removed_on']], package_number):
+        now[package_number(e)] = e
     out = {name: [] for name in STATES}
     for row in one_per_vnr(notices):
         if row['EndingDate'] != end:
@@ -53,8 +53,9 @@ def month_end(events, snapshots):
         e = then[notice_key(row)]
         if not e['removed_on']:
             out['same' if e['EndingDate'] == end else 'later' if e['EndingDate'] > end else 'earlier'].append(e)
-        elif e['NordicArticleNumber'] in now:
-            out['renewed'].append(now[e['NordicArticleNumber']])
+        elif package_number(e) in now:
+            if now[package_number(e)] not in out['renewed']:   # two numbers of one package are one
+                out['renewed'].append(now[package_number(e)])
         else:
             out['left'].append(e)
     return dict({'end': end, 'from': day}, **out) if any(out.values()) else None

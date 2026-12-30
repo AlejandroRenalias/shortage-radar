@@ -40,6 +40,13 @@ def test_a_package_that_came_back_with_the_same_notice_has_another_period():
     assert made(('2026-12-01', [notice('000001'), notice('000002')]), ('2026-12-08', [notice('000002')]), ('2026-12-16', [notice('000001'), notice('000002')])) == {'same': ['000002'], 'renewed': ['000001']}
 
 
+def test_a_package_that_got_a_new_number_is_on_the_list():
+    captures = [('2026-12-02', [notice('000001'), notice('000002'), notice('000003')]), ('2026-12-16', [notice('000009', notified='2026-12-10', end='2027-06-30')])]
+    es = [dict(e, package_vnr='000009', package_aliases=['000001', '000002']) if e['NordicArticleNumber'] != '000003' else e for e in events(captures)[0]]
+    out = month_end(es, captures)
+    assert [(e['NordicArticleNumber'], e['EndingDate']) for e in out['renewed']] == [('000009', '2027-06-30')] and [e['NordicArticleNumber'] for e in out['left']] == ['000003']
+
+
 def test_a_package_with_two_notices_is_followed_by_the_one_that_stands_for_it():
     two = [notice('000001', end='2027-03-01', notified='2026-11-20'), notice('000001')]
     assert made(('2026-12-03', two), ('2026-12-16', two)) is None
