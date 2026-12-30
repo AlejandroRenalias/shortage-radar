@@ -926,43 +926,60 @@ html[lang="fi"] .med-hero .hero-date{font-size:clamp(1.2rem,6.4vw,2.6rem)}
 .alt-checked{margin:var(--gap-2) 0 0;font-size:.9rem;line-height:1.6;color:var(--muted)}
 .alt-note,.alt-stock{margin:0 0 var(--gap-2);font-size:.9rem;line-height:1.5;color:var(--muted)}
 .alt-stock{margin:var(--s1) 0 0}
-/* Each package is a row at every width: a square (red on the list, amber starts later, pale neither), the name and its price, the pack size and holder, the state and the stock link */
-[data-page="medicine"] .alt-table{font-size:1rem;line-height:1.4}
-.alt-table,.alt-table tbody{display:block}
-.alt-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.alt-table tr,.alt-own{position:relative;display:flex;flex-wrap:wrap;align-items:baseline;column-gap:var(--s3);padding:var(--s3) 0 var(--s3) 32px;border-top:1px solid var(--line)}
-.alt-table tr:last-child{border-bottom:1px solid var(--line)}
-.alt-table td{display:block;max-width:none;padding:0}
-.alt-table tr::before,.alt-own::before{content:"";position:absolute;left:0;top:17px;width:18px;height:18px;background:#ddd2ba;border:1px solid var(--line-strong)}
-.alt-table tr:has(.st.short)::before,.alt-own.is-short::before{background:var(--red);border-color:var(--red)}
-.alt-table tr:has(.st.soon)::before,.alt-own.is-soon::before{background:none;border:2px solid var(--soon-mark)}
-.alt-own{margin-top:var(--gap-2);border-bottom:1px solid var(--line)}
+/* The name, the pack size, the holder and the state, at every width */
 :is(.alt-pack,.alt-own) strong{font-weight:700;color:var(--ink)}
-.alt-own>:is(.own-pack,.st),.alt-holder{flex:1 1 100%}
-.alt-pack,.alt-own strong{order:-2;flex:1 1 60%;min-width:0;overflow-wrap:anywhere}
-.alt-holder{overflow-wrap:anywhere}
+.alt-pack,.alt-holder,.alt-own strong{overflow-wrap:anywhere}
 .alt-pack strong,.alt-pack span{display:block}
-.alt-pack span,.alt-holder,.own-pack{font-size:.9rem;color:var(--muted)}
-.alt-state{flex:1 1 auto;font-size:.9rem}
-.alt-price{order:-1;margin-left:auto;font-weight:700;white-space:nowrap}
-.alt-price.price-unknown{max-width:8.5em;font-size:.9rem;font-weight:400;white-space:normal;text-align:right;color:var(--muted)}
-.alt-table .stock-link{min-height:44px;margin:-6px 0;white-space:nowrap;font-size:.9rem}
-/* With room, one line for each package: name and size, holder, state, stock link, price */
-@media (min-width:960px){
-  .alt-table tr,.alt-own{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,3fr) minmax(0,3fr) 8.5rem 6rem;gap:0 var(--gap-3);align-items:center}
-  .alt-own strong{grid-column:1/3;order:0}
-  .alt-own .own-pack{grid-column:1/3;grid-row:2}
-  .alt-own .st{grid-column:3;grid-row:1/3}
-  .alt-own .alt-price{grid-column:5;grid-row:1/3;order:0}
-  .alt-pack,.alt-table .alt-price{order:0}
-  .alt-link{grid-column:4;grid-row:1}
-  .alt-table .alt-price{grid-column:5;grid-row:1;text-align:right}
+.alt-price{white-space:nowrap}
+.alt-price.price-unknown{white-space:normal;color:var(--muted)}
+.alt-table .stock-link{min-height:44px;white-space:nowrap}
+[data-page="medicine"] .alt-table td{max-width:none}
+/* Below 960 px a list: a square (red on the list, amber starts later, pale neither), the name and its price, the pack size and holder, the state and the stock link */
+@media (max-width:959px){
+  [data-page="medicine"] .alt-table{font-size:1rem;line-height:1.4}
+  .alt-table,.alt-table tbody{display:block}
+  .alt-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .alt-table tr,.alt-own{position:relative;display:flex;flex-wrap:wrap;align-items:baseline;column-gap:var(--s3);padding:var(--s3) 0 var(--s3) 32px;border-top:1px solid var(--line)}
+  .alt-table tr:last-child{border-bottom:1px solid var(--line)}
+  .alt-table td{display:block;padding:0}
+  .alt-table tr::before,.alt-own::before{content:"";position:absolute;left:0;top:17px;width:18px;height:18px;background:#ddd2ba;border:1px solid var(--line-strong)}
+  .alt-table tr:has(.st.short)::before,.alt-own.is-short::before{background:var(--red);border-color:var(--red)}
+  .alt-table tr:has(.st.soon)::before,.alt-own.is-soon::before{background:none;border:2px solid var(--soon-mark)}
+  .alt-own{margin-top:var(--gap-2);border-bottom:1px solid var(--line)}
+  .alt-own>:is(.own-pack,.st),.alt-holder{flex:1 1 100%}
+  .alt-pack,.alt-own strong{order:-2;flex:1 1 60%;min-width:0}
+  .alt-pack span,.alt-holder,.own-pack{font-size:.9rem;color:var(--muted)}
+  .alt-state{flex:1 1 auto;font-size:.9rem}
+  .alt-price{order:-1;margin-left:auto;font-weight:700}
+  .alt-price.price-unknown{max-width:8.5em;font-size:.9rem;font-weight:400;text-align:right}
+  .alt-table .stock-link{margin:-6px 0;font-size:.9rem}
+  /* The square carries the colour, so the state is plain words here */
+  .impact-panel :is(.alt-table,.alt-own) .st{padding:0;background:none;line-height:1.5}
+  .impact-panel :is(.alt-table,.alt-own) .st::before{content:none}
+  .impact-panel :is(.alt-table,.alt-own) .st.ok{color:var(--ink)}
 }
-/* The square carries the colour, so the state is plain words here */
-.impact-panel :is(.alt-table,.alt-own) .st{padding:0;background:none;line-height:1.5}
-.impact-panel :is(.alt-table,.alt-own) .st::before{content:none}
-.impact-panel :is(.alt-table,.alt-own) .st.ok{color:var(--ink)}
+/* From 960 px a table with column headings on a sheet of its own, with what the check means above it */
+@media (min-width:960px){
+  [data-page="medicine"] .impact-panel:has(.alt-table){display:flex;flex-direction:column;padding:30px 34px;border-radius:var(--r);background:var(--surface)}
+  .impact-panel:has(.alt-table)>:is(h2,.impact,.alt-checked){order:-1}
+  [data-page="medicine"] main .impact-panel:has(.alt-table) h2{font-size:1.6rem}
+  .impact-panel:has(.alt-table) .impact{font-size:1.1rem;font-weight:700}
+  [data-page="medicine"] .alt-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:1rem;line-height:1.4}
+  .alt-table th{padding:var(--s2) var(--s3) var(--s2) 0;border-bottom:2px solid var(--line);text-align:left;font-size:.9rem;font-weight:700;color:var(--muted)}
+  .alt-table td{padding:var(--s4) var(--s3) var(--s4) 0;border-bottom:1px solid var(--line);vertical-align:top}
+  .alt-table :is(th,td):last-child{width:10.5rem;padding-right:0}
+  .alt-table th:first-child{width:30%}
+  .alt-table th.alt-price{width:7rem}
+  .alt-table .stock-link{margin:-11px 0}
+  .alt-own{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 var(--gap-2);margin-top:var(--gap-3);padding:var(--s3) var(--s4);border-radius:var(--r);background:var(--paper)}
+  .alt-own .alt-price{order:1;margin-left:auto;font-weight:700}
+  .alt-table+.alt-stock{margin-top:var(--gap-2)}
+  /* A dot and coloured words, without a tint: many rows can have the same state */
+  .impact-panel :is(.alt-table,.alt-own) :is(.st.short,.st.soon){padding:0 0 0 16px;background:none;line-height:1.45}
+  .impact-panel :is(.alt-table,.alt-own) :is(.st.short,.st.soon)::before{left:0}
+}
 [data-page="medicine"] .impact-panel h3{margin:var(--gap-3) 0 var(--gap-1);font-size:1.05rem}
+@media (min-width:960px){[data-page="medicine"] .impact-panel:has(.alt-table) h3{margin-top:var(--gap-4);font-size:1.25rem}}
 [data-page="medicine"] .alts-more>summary{display:flex;align-items:center;gap:var(--s2);min-height:48px;list-style:none;font-weight:700;color:var(--link)}
 [data-page="medicine"] .alts-more>summary::-webkit-details-marker{display:none}
 [data-page="medicine"] .alts-more>summary::after{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg)}
