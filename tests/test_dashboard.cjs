@@ -255,6 +255,8 @@ test('"yksikköä" in a typed strength finds each kind of unit, and "U" and "IU"
   for (const [have, typed] of [['1 milj. IU', '1 milj. yksikköä'], ['1 milj. IU', '1 miljoona yksikköä'], ['3500 anti-Xa IU', '3500 anti-Xa yksikköä'], ['10000 IU anti-Xa/ml', '10000 yksikköä/ml'], ['10000 IU anti-Xa/ml', '10000 yksikköä anti-Xa/ml'], ['1440 ELISA U', '1440 yksikköä'], ['1000 IU FVIII / 2400 IU VWF', '1000 yksikköä FVIII / 2400 yksikköä VWF'], ['(300 IU + 150 IU) / 0.48 ml', '(300 yksikköä + 150 yksikköä) / 0,48 ml']]) assert.equal(fits(have, typed), true, typed);
   // A million is not lost.
   for (const [have, typed] of [['1 milj. IU', '1 yksikköä'], ['1 IU', '1 milj. yksikköä'], ['1 MIU', '1 yksikköä'], ['1 KIU', '1 yksikköä']]) assert.equal(fits(have, typed), false, `${typed}: ${have}`);
+  // A last zero is no other number; a number with three decimals can be thousands.
+  assert.deepEqual(JSON.parse(vm.runInContext("JSON.stringify(['2.10 mg', '2,1 mg', '10,000 IU', '2.05 mg', '20 mg', '1.00 mg'].map(normalizeStrength))", env)), ['2.1mg', '2.1mg', '10.000iu', '2.05mg', '20mg', '1mg']);
   // The boxes stay apart: the units of two medicines with botulinum toxin are not the same.
   assert.equal(vm.runInContext("new Set(['100 U', '100 yksikköä', '100 Allergan-yksikköä', '100 IU'].map(normalizeStrength)).size", env), 4);
   const pen = {name: 'Humalog', strength: '100 U/ml', substances: 'Insulin lispro', substance_fi: 'lisproinsuliini', atc: 'A10AB04', Company: 'Lilly', NordicArticleNumber: '1', form: 'injektioneste, liuos'};

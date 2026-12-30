@@ -33,6 +33,12 @@ def test_the_ways_to_write_a_number():
     assert searching.shown_in({'rows': [{'links': ['medicine.html?vnr=012345', 'substance.html?atc=A01&vnr=543210', 'about.html']}]}) == {'012345', '543210'}
 
 
+def test_the_strengths_that_only_old_products_have():
+    form = lambda *rows: {'forms': [{'strengths': [{'strength': strength, 'packs': [{'name': name, 'on': on}]} for name, strength, on in rows]}]}
+    pages = {'M03AX01': form(('Botox', '100 Allergan-yksikköä', 1), ('Botox', '2.5 mg', 0)), 'N02CC01': form(('Imigran', '20 mg', 0)), 'B01AC06': form(('Botox Cardio', '5 mg', 0))}
+    assert searching.old_strengths(['BOTOX|100 Allergan-yksikköä|100 U|2,5mg|2.50 mg|0.0025 g|5 mg', 'Imigran|25 mg', 'Oldmed|5 mg'], pages) == ['BOTOX 100 U', 'BOTOX 0.0025 g', 'BOTOX 5 mg']
+
+
 def test_the_order_that_the_rows_are_in():
     rows = [{'cells': [['Burana', '3.1.2026', '1.2.2026']]}, {'cells': [['Aspirin', '2.2.2026', None]]}, {'cells': [['Codeine', '1.12.2026', '3.1.2026'], ['Codeine', '5.12.2026', '4.1.2026']]}]
     assert searching.seen_order(rows, 1) == {1}
@@ -52,7 +58,7 @@ const date = x => { const [d, m, y] = x.split('.'); return fi ? x : `${d} ${'Jan
 const day = x => x.split('.').reverse().map(n => n.padStart(2, '0')).join('-');
 const matches = (r, q) => q.split(/\\s+/).every(w => (r.name + ' ' + r.strength + ' ' + r.form + ' ' + r.pack).toLowerCase().split(/\\s+/).some(x => x.startsWith(w))) || plain(r.name + r.strength).startsWith(plain(q)) || q.replace(/\\D/g, '') === r.vnr || q.toLowerCase() === r.title.toLowerCase();
 const home = q => {
-  const hit = rows.find(r => matches(r, q.toLowerCase()));
+  const hit = rows.find(r => matches(r, q.toLowerCase())) || rows.find(r => q === `${r.name} 99 U`);
   if (hit) return `<article><h2>${hit.name}</h2><p>${status(hit)}</p><p>${date(hit.start)}</p><p>${date(hit.end)}</p><p>${about}</p></article>`;
   const near = rows.find(r => q.length > 4 && r.name.toLowerCase().startsWith(q.slice(0, 3).toLowerCase()));
   return near ? `<p>Did you mean</p><ul><li><button data-pt-query="${near.name}">${near.name}</button></li></ul>` : `<p>${fi ? 'Emme löytäneet nimeä.' : 'We did not find this name.'}</p>`;
@@ -74,8 +80,9 @@ def make(folder, mistakes):
     (folder / 'a').mkdir()
     (folder / 'current.json').write_text(json.dumps({'snapshot_date': '2026-12-26', 'events': MEDICINES}), encoding='utf-8')
     (folder / 'removed.json').write_text('{"events": []}', encoding='utf-8')
+    (folder / 'names.json').write_text(json.dumps({'names': ['Buranaxin|25 mg|99 U']}), encoding='utf-8')
     (folder / 'words.json').write_text(json.dumps({'fi': 'tabletti', 'en': 'tablet'}), encoding='utf-8')
-    titles = {'M01AE01': {'fi': 'ibuprofeeni', 'en': 'Ibuprofen'}, 'N02BA01': {'fi': 'asetyylisalisyylihappo', 'en': 'Acetylsalicylic acid'}, 'R05DA04': {'fi': 'kodeiini', 'en': 'Codeine'}}
+    titles = {'M01AE01': {'fi': 'ibuprofeeni', 'en': 'Ibuprofen', 'forms': [{'strengths': [{'strength': '25 mg', 'packs': [{'name': 'Buranaxin', 'on': 1}]}]}]}, 'N02BA01': {'fi': 'asetyylisalisyylihappo', 'en': 'Acetylsalicylic acid'}, 'R05DA04': {'fi': 'kodeiini', 'en': 'Codeine'}}
     (folder / 'a/01.json').write_text(json.dumps({'pages': titles}), encoding='utf-8')
     rows = "[" + ', '.join(f"{{vnr: '{e['NordicArticleNumber']}', name: '{e['name']}', strength: '{e['strength']}', form: '{e['form']}' === 'liuos' ? (fi ? 'Liuos' : 'Solution') : fi ? 'Tabletti' : 'Tablet', pack: '{e['pack_label']['en']}', start: '{e['start']}', end: '{e['end']}', title: fi ? '{titles[e['atc']]['fi']}' : '{titles[e['atc']]['en']}'}}" for e in MEDICINES) + ']'
     script = SCRIPT
@@ -89,6 +96,7 @@ def make(folder, mistakes):
 
 SEARCHING = {
     'the space between name and strength': ([("|| plain(r.name + r.strength).startsWith(plain(q)) ", ''), ('q.length > 4', 'q.length > 4 && !/[0-9]/.test(q)')], 'index.html a-listed-package-is-found'),
+    'an old strength': ([(' || rows.find(r => q === `${r.name} 99 U`)', '')], 'index.html an-old-strength-hides-no-package'),
     'a strength in the list': ([("r.name + ' ' + r.strength + ' ' + r.form", "r.name + ' ' + r.form")], 'shortages.html a-listed-package-is-found'),
     'a number with spaces': ([("q.replace(/\\D/g, '') === r.vnr", 'q === r.vnr')], 'index.html a-number-is-read-as-it-is-written'),
     'a title': ([('|| q.toLowerCase() === r.title.toLowerCase()', '')], 'index.html a-page-is-found-by-its-title'),
