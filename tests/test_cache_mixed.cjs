@@ -104,6 +104,7 @@ test('a week.json or history.json without one of its parts shows no number, and 
     assert.match(get('chart').innerHTML, /<svg/);
     const pros = await open('home.js', {page: 'professionals', files});
     assert.ok(!/NaN|undefined/.test(pros.get('facts').innerHTML) && pros.get('facts').innerHTML.includes(en.factTotal), key);
+    assert.equal(pros.get('facts-since').textContent, en.weekError, key);
   }
   for (const key of ['history', 'max_gap_days', 'first_capture_count']) {
     const {get} = await open('trends.js', {page: 'trends', files: trendsFiles(fresh.summary, fresh.week, without(fresh.history, key))});
@@ -123,6 +124,7 @@ test('a week.json or history.json without one of its parts shows no number, and 
   // No capture to compare with is no fault: the page has no week then.
   const {get} = await open('trends.js', {page: 'trends', files: trendsFiles(fresh.summary, null, fresh.history)});
   assert.deepEqual([get('week').hidden, get('week-window').textContent], [true, '']);
+  assert.equal((await open('home.js', {page: 'professionals', files: trendsFiles(fresh.summary, null, fresh.history)})).get('facts-since').textContent, '');
 });
 
 test('D5: the week panel closes with the count of week.json itself, and files of one build show everything', async () => {
