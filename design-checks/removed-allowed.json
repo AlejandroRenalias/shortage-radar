@@ -1378,5 +1378,41 @@
     "kind": "warning",
     "text": "*Kysy apteekista tai lääkkeen määrääjältä, mitkä vaihtoehdot ovat mahdollisia.",
     "reason": "The line about packages of the same size is gone from the status, because the packages stand right under it. The advice stays once, under Read more of the interchangeable packages."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "warning",
+    "text": "The estimate date has passed",
+    "reason": "The page said it in the timeline and in the key facts. It now says it once: in the key facts, or under the date when the estimate is the large date."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "warning",
+    "text": "Arviopäivä on ohi",
+    "reason": "The page said it in the timeline and in the key facts. It now says it once: in the key facts, or under the date when the estimate is the large date."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "warning",
+    "text": "The reported start date has passed",
+    "reason": "The short label of the timeline is gone. The same words stand as a sentence under the date."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "warning",
+    "text": "Ilmoitettu alkamispäivä on ohi",
+    "reason": "The short label of the timeline is gone. The same words stand as a sentence under the date."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "warning",
+    "text": "Fimea’s list reports an upcoming shortage of this package. The reported start date has passed. The data does not confirm that the shortage has started. The estimate can change.",
+    "reason": "The first three sentences stand under the date as before. That the estimate can change is now said with the estimate, in the key facts."
+  },
+  {
+    "page": "medicine.html*",
+    "kind": "warning",
+    "text": "Fimean listalla on ilmoitus tämän pakkauksen tulevasta saatavuushäiriöstä. Ilmoitettu alkamispäivä on ohi. Aineisto ei vahvista, että häiriö on alkanut. Arvio voi muuttua.",
+    "reason": "The first three sentences stand under the date as before. That the estimate can change is now said with the estimate, in the key facts."
   }
 ]
