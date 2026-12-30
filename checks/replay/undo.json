@@ -779,7 +779,10 @@
 },
 {
   "id": "open-pack-size-search",
-  "still_there": {"check": "searching", "file": "shortages.html", "rule": "a-listed-package-is-found", "message": "a search for its name and pack size does not show the package"}
+  "check": "searching",
+  "edits": [
+    ["site/lib.js", "  return typedEnds(query).some(([head, end]) => keys.includes(end) && textMatches(e, head));\n", "  return false;\n"]
+  ]
 },
 {
   "id": "open-pack-unit-finnish",

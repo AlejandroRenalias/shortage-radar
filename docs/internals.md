@@ -257,6 +257,7 @@ The same `site/` folder is published twice. Canonical addresses, feeds, the site
 
 **Known limits of the list search.**
 - A substance with a strength does not say which ingredient has that strength: "naloxone 10 mg" finds a "10 mg / 5 mg" package where 10 mg is the other ingredient.
+- A pack text that is not a count or a volume ("500 IU + 2,5 ml", "100 U") finds the package only as a whole and at the end of the text (`typedEnds` in `site/lib.js`): "Nuwiq 500 IU + 2,5" finds nothing.
 - The English labels "Allergan-units" and "Speywood-units" are not found by the list search; the Finnish spelling and the name are.
 
 **A package number on the home page.** A six-digit search is looked up in the current list and in `removed.json`. The number can be typed as on a box or a page ("37 13 05", "Vnr 371305"). `names.json` has no package numbers, so on a miss the page asks the file of the package (`p/NN.json`, `packs`): a package of the substance pages gets a "not on the list" row with a link to its page, and any other number says only that it was not found in the shortage list or the earlier lists saved here, never that the register does not have it. When `removed.json` did not load, the card says the number could not be checked.

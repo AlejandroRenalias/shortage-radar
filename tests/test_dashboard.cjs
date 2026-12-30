@@ -233,6 +233,24 @@ test('the list search takes a pack size and an everyday word for the form, and o
   const pens = {name: 'NovoRapid', strength: '100 U/ml', form: 'injektioneste, liuos, sylinteriampulli', form_names: ['injektioneste, liuos, sylinteriampulli', 'Solution for injection in cartridge'], pack_label: {en: '5 x 3 ml', fi: '5 x 3 ml'}};
   for (const q of ['NovoRapid 5 x 3 ml', 'novorapid 5x3ml', 'NovoRapid kynä', 'NovoRapid pen']) assert.equal(hit(q, pens), true, q);
   assert.equal(hit('NovoRapid 10 x 3 ml', pens), false);
+  // A pack text that is not a count, as the row shows it: only the whole text of the package itself.
+  const nuwiq = {name: 'Nuwiq', strength: '500 IU', substances: 'Simoctocog alfa', pack_label: {en: '500 IU + 2.5 ml', fi: '500 IU + 2,5 ml'}, pack: '500 IU + 2.5 ml'};
+  for (const q of ['Nuwiq 500 IU + 2,5 ml', 'nuwiq 500 IU + 2.5 ml', 'Nuwiq 500IU+2,5ml', 'simoctocog 500 IU + 2,5 ml', 'Nuwiq 500 IU 500 IU + 2,5 ml']) assert.equal(hit(q, nuwiq), true, q);
+  for (const q of ['Nuwiq 1000 IU + 2,5 ml', 'Nuwiq 500 IU + 5 ml', 'Nuwiq 500 IU + 2,5', 'Botox 500 IU + 2,5 ml', '500 IU + 2,5 ml', 'Nuwiq 250 IU 500 IU + 2,5 ml', 'Nuwiq 50 0 IU + 2,5 ml', 'Nuwiq 5 00 IU + 2,5 ml', 'Nuwiq 500 IU + 2,5 m l 5']) assert.equal(hit(q, nuwiq), false, q);
+  assert.equal(hit('Nuwiq 1 000 IU + 2,5 ml', {...nuwiq, strength: '1000 IU', pack: '1000 IU + 2.5 ml', pack_label: undefined}), true);
+  const botox = {name: 'Botox', strength: '100 Allergan-yksikköä', pack_label: {en: '100 U', fi: '100 U'}};
+  assert.equal(hit('Botox 100 U', botox), true); assert.equal(hit('Botox 200 U', botox), false); assert.equal(hit('Botox 100 IU', botox), false); assert.equal(hit('Botox 5 x 100 U', botox), false); assert.equal(hit('Botox 5x 100 U', botox), false); assert.equal(hit('Botox 50 / 100 U', botox), false);
+  // A comma before it, as in the texts of the site itself, "×" for "x", a size that begins with a bracket, and microlitres.
+  for (const q of ['Botox, 100 U', 'Botox; 100 U', 'Botox , 100 U']) assert.equal(hit(q, botox), true, q);
+  assert.equal(hit('Botox, 5 x 100 U', botox), false);
+  const own = (text, q) => hit(q, {...botox, pack: text, pack_label: {en: text, fi: text}});
+  assert.equal(own('2 x 100 mg', 'Botox 2 × 100 mg'), true); assert.equal(own('2 x 100 mg', 'Botox 2×100 mg'), true); assert.equal(own('2 x 100 mg', 'Botox 100 mg'), false);
+  assert.equal(own('(500IU+500IU) +5 ml', 'Botox (500IU+500IU) +5 ml'), true); assert.equal(own('90 mikrol', 'Botox 90 mikrol'), true);
+  // A number alone is not a pack size after a name, and the end of a longer size or strength is not the size.
+  for (const q of ['Ketipinor 100', 'Ketipinor 10 x 100 tablets']) assert.equal(hit(q, {...depot, pack: '100'}), false, q);
+  const vial = {name: 'Oxaliplatin Accord', strength: '5 mg/ml', form: 'infuusiokonsentraatti, liuosta varten', pack: '10 ml', pack_label: {en: '10 ml', fi: '10 ml'}};
+  assert.equal(hit('Oxaliplatin Accord 10 ml', vial), true);
+  for (const q of ['Oxaliplatin Accord 5 x 10 ml', 'Oxaliplatin Accord 5 mg / 10 ml']) assert.equal(hit(q, vial), false, q);
 });
 
 test('an everyday word stands for every form that it means, and for no other', () => {
