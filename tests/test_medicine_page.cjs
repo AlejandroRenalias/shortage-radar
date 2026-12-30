@@ -20,7 +20,7 @@ const text = html => html.replace(/<[^>]+>/g, ' ').replace(/[  ]/g, ' ').repl
 const day = n => new Date(Date.parse(new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Helsinki'}).format(new Date())) + n * 86400000).toISOString().slice(0, 10);
 
 const EVENT = {NordicArticleNumber: '011111', name: 'Testol', strength: '5 mg', form: 'tabletti', atc: 'N02BE01', Company: 'Firma Oy', substitution_group: '0042', impact: 'substitute',
-  Valid: 'K', UnavailableFrom: day(-10), EndingDate: day(30), first_seen: '2026-01-02', last_seen: '2026-11-30', removed_on: null, spans: [], gaps: [],
+  Valid: 'K', UnavailableFrom: day(-10), EndingDate: day(30), first_seen: '2026-01-02', first_seen_after: '2025-12-30', last_seen: '2026-11-30', removed_on: null, spans: [], gaps: [],
   other_packages_count: 2, alternative_pack_size: 'same_size', same_size_alternatives: 1, other_size_alternatives: 1, same_size_holders: 1,
   end_changes: [{date: day(10), seen: '2026-01-02'}, {date: day(30), seen: '2026-02-02'}]};
 const item = (vnr, name, extra = {}) => ({vnr, name, strength: '5 mg', pack_label: {en: '30 tablets', fi: '30 tablettia'}, company: name + ' Oy', ...extra});
@@ -29,7 +29,7 @@ const CLASSES = {'022222': 'same', '033333': 'other', '044444': 'same'};
 
 function page(lang, event = EVENT, groups = GROUPS, shard = {}) {
   const [ctx, get] = env(lang);
-  ctx.data = {events: [event], groups, snapshot_date: '2026-11-30', generated_at: 'x', market: {'011111': 'yes'}, pack_sizes: {'011111': CLASSES},
+  ctx.data = {events: [event], groups, snapshot_date: '2026-11-30', generated_at: 'x', max_gap_days: 14, market: {'011111': 'yes'}, pack_sizes: {'011111': CLASSES},
     source_metadata: {register_date: '2026-11-29', kanta: {used: true, version: '2026.024', valid_from: '2026-12-01', valid_to: '2026-12-14'}}, ...shard};
   run(ctx, `vnr='${event.NordicArticleNumber}'; shard=data; render()`);
   return get('medicine').innerHTML;
@@ -103,6 +103,8 @@ test('the card has the date that matters for each kind of notice, and says what 
   assert.equal(says({market_exit: day(60)})[0], long('en', at), 'on the market after the estimate: the estimate stays');
   // Off the list: the last listing, and nothing about the estimate.
   assert.deepEqual(says({removed_on: '2026-12-01'}), ['30 November 2026', 'This package was last listed on 30 Nov 2026. Leaving the list does not show that supply returned.']);
+  // Without an estimate the page says so also under another date.
+  for (const change of [{Valid: 'E', UnavailableFrom: day(5)}, {market_exit: day(20)}, {removed_on: '2026-12-01'}]) assert.match(says({...change, EndingDate: '', end_changes: []})[1], /The company has not given an end date\.$/);
   // The date of the notice, only when there is one.
   assert.match(page('en', {...EVENT, Updated: '2026-11-29'}), /<p class="hero-updated">Notice updated 29 Nov 2026<\/p>/);
   assert.doesNotMatch(hero(page('en')), /hero-updated|undefined/);
@@ -163,7 +165,17 @@ test('where nobody looked, the page does not say that it knows every move or the
   assert.match(text(story(page('en', event))), /The estimate moved at least once/);
   assert.ok(text(story(page('en', event))).includes(`Not observed between ${short('en', gap.from)} and ${short('en', gap.to)}.`));
   const early = page('en', {...event, gaps: [], listed_at_first_capture: true});
-  assert.match(text(story(early)), /The estimate moved at least once/); assert.match(bars(early)[0].words, /^First we saw /); assert.doesNotMatch(story(early), /First estimate/);
+  assert.match(text(story(early)), /The estimate moved at least once/); assert.match(bars(early)[0].words, /^First recorded seen /); assert.doesNotMatch(story(early), /First estimate/);
+  // First seen after a stretch without captures; a file that does not tell the limit; and the limit itself, which is still short.
+  const two = change => page('en', {...EVENT, ...change});
+  for (const html of [two({first_seen_after: '2025-06-01'}), two({first_seen_after: null}), page('en', EVENT, GROUPS, {max_gap_days: undefined})]) { assert.match(story(html), /moved at least once/); assert.match(bars(html)[0].words, /^First recorded/); }
+  assert.match(story(two({first_seen_after: '2025-12-19'})), /The estimate moved once/); assert.match(story(two({first_seen_after: '2025-12-18'})), /moved at least once/);
+  // Taken back and given again with the same date is a change; what a wide screen shows nowhere else stays in the list.
+  const again = two({end_changes: [{date: day(30), seen: '2026-01-02'}, {date: '', seen: '2026-02-02'}, {date: day(30), seen: '2026-03-02'}]});
+  assert.doesNotMatch(story(again), /We have not seen the estimate change/);
+  assert.match(two({EndingDate: '', end_changes: [{date: day(30), seen: '2026-01-02'}, {date: '', seen: '2026-02-02'}]}), /story-list is-only/); assert.match(two({UnavailableFrom: ''}), /story-list is-only/); assert.doesNotMatch(two({}), /is-only/);
+  // An upcoming notice whose start has passed: the dashed line is not only time ahead.
+  assert.doesNotMatch(story(two({Valid: 'E', UnavailableFrom: day(-5)})), /still ahead/); assert.match(story(two({Valid: 'E', UnavailableFrom: day(5)})), /still ahead/);
   // One estimate: what we saw, not that the company never changed it. No bars, and the list has the two dates.
   const one = page('en', {...EVENT, end_changes: EVENT.end_changes.slice(1)});
   assert.equal(bars(one).length, 0); assert.match(text(story(one)), /We have not seen the estimate change\./); assert.equal(items(one).length, 2);

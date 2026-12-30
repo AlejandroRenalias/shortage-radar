@@ -267,7 +267,6 @@ select{font:inherit;min-height:48px;width:100%;border:2px solid var(--line-stron
 .impact{margin:0;padding:var(--s3) var(--s4);border-top:1px solid var(--line);color:var(--text);font-size:.9375rem;line-height:1.4;overflow-wrap:anywhere}
 .list-note{max-width:78ch;margin:0 0 var(--s4);padding:var(--s3) 0;border-block:1px solid var(--line);font-size:.9375rem;line-height:1.45}
 .list-note p{margin:0}.list-note p+p{margin-top:var(--s2)}
-/* The table of other packages: columns on a wide screen, one block for each package on a phone. */
 .alts-more summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:400;color:var(--green-ink)}
 
 [hidden]{display:none!important}
@@ -819,7 +818,7 @@ html[data-page="medicine"]{font-size:18px;line-height:1.55}
 .med-top .data-dated{margin:0;font-size:.95rem;color:var(--muted)}
 /* The head: name, strength, pack and number, then the form. Follow is a link at its right end, under it on a phone. */
 .med-head{margin-top:var(--gap-2)}
-@media (min-width:720px){.med-head{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--gap-5)}.med-title{min-width:0}}
+@media (min-width:720px){.med-head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--gap-1) var(--gap-5)}.med-title{max-width:100%}.med-head .follow{margin:0 0 0 auto}}
 .med-head h1{font-size:2.35rem;line-height:1.15;margin:0 0 var(--gap-1);overflow-wrap:anywhere}
 /* On a phone the name scales with the width, so the longest single word of a real name (Hydrochlorothiazide) fits one line at 320 px and above; a name breaks at spaces and after a slash, inside a word only when even that does not fit. */
 .sb{display:none}
@@ -906,7 +905,7 @@ html[lang="fi"] .med-hero .hero-date{font-size:clamp(1.2rem,6.4vw,2.6rem)}
 .story-item.is-soon::before{border-color:var(--soon-mark);background:var(--soon-mark)}
 @media (min-width:720px){
   .story-bars,.med-hero .story-key{display:block}
-  .story-list{display:none}
+  .story-list:not(.is-only){display:none}
   .story.is-short{margin-top:var(--gap-3);padding:0;border:0}
   .story-row{display:grid;grid-template-columns:10.5rem minmax(0,1fr) 7rem;align-items:center;gap:var(--gap-2);padding:5px 0}
   .story-name small{display:block;font-size:.9rem;color:var(--muted)}
@@ -977,7 +976,7 @@ html[lang="fi"] .med-hero .hero-date{font-size:clamp(1.2rem,6.4vw,2.6rem)}
 .ext-link{display:inline-block;padding:10px 0;line-height:1.4}
 .ext-link .uicon{display:inline;margin-left:6px;vertical-align:-2px}
 .path-note{margin:0;font-size:.85rem;line-height:1.5;color:var(--muted)}
-.med-head .follow{flex:none;margin:0;padding:0;border:0;gap:0}
+.med-head .follow{flex:none;margin-top:0;padding:0;border:0;gap:0}
 [data-page="medicine"] .follow-btn{display:inline-block;font-weight:700}
 .link-btn.follow-btn[aria-pressed="true"]{border:0;background:none;color:var(--ink)}
 .link-btn.follow-btn:disabled{border:0;background:none;text-decoration:none}

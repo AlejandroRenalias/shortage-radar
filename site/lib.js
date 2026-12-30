@@ -825,8 +825,6 @@ function captureSentences(e, t) {
   if (e.removed_after_gap && e.removed_on) out.push(t.tlGap(d(e.last_seen), d(e.removed_on)));
   return out;
 }
-// "2 days ago" under a date that is labelled "Reported start"; the day itself is "Today".
-const agoText = (days, t) => days ? t.daysAgo(days) : t.tlToday;
 // One track with markers in time order and the actual dates next to each marker.
 // `opts.bare` gives the track and notes without a panel and title, for a page that draws several timelines; `opts.level` is the heading level of its earlier estimates.
 function timelineMarkup(e, archive, opts = {}) {

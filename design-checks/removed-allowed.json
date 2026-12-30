@@ -1305,25 +1305,25 @@
     "page": "medicine.html*",
     "kind": "warning",
     "text": "* until the estimate",
-    "reason": "The page no longer counts the days. The line of dates and the list in the card give the start, today and the estimated end as dates."
+    "reason": "The page does not count the days since the start or until the estimate any more; it counts only the days past an estimate. The line of dates and the list in the card give the start, today and the estimated end as dates."
   },
   {
     "page": "medicine.html*",
     "kind": "warning",
     "text": "* arvioon",
-    "reason": "The page no longer counts the days. The line of dates and the list in the card give the start, today and the estimated end as dates."
+    "reason": "The page does not count the days since the start or until the estimate any more; it counts only the days past an estimate. The line of dates and the list in the card give the start, today and the estimated end as dates."
   },
   {
     "page": "medicine.html*",
     "kind": "warning",
     "text": "* ago",
-    "reason": "The page no longer counts the days. The line of dates and the list in the card give the start, today and the estimated end as dates."
+    "reason": "The page does not count the days since the start or until the estimate any more; it counts only the days past an estimate. The line of dates and the list in the card give the start, today and the estimated end as dates."
   },
   {
     "page": "medicine.html*",
     "kind": "warning",
     "text": "* sitten",
-    "reason": "The page no longer counts the days. The line of dates and the list in the card give the start, today and the estimated end as dates."
+    "reason": "The page does not count the days since the start or until the estimate any more; it counts only the days past an estimate. The line of dates and the list in the card give the start, today and the estimated end as dates."
   },
   {
     "page": "medicine.html*",
@@ -1341,13 +1341,13 @@
     "page": "medicine.html*",
     "kind": "warning",
     "text": "Dashed line: reported time that the data does not confirm yet.",
-    "reason": "The words under the date say that the list reports an upcoming shortage; with bars, a sentence says that the dashed line is the time still ahead."
+    "reason": "The words under the date say that the list reports an upcoming shortage and, once the start has passed, that the data does not confirm that it has started. With bars, a sentence explains the dashed line while all of it is time ahead."
   },
   {
     "page": "medicine.html*",
     "kind": "warning",
     "text": "Katkoviiva: ilmoitettu aika, jota aineisto ei vielä vahvista.",
-    "reason": "The words under the date say that the list reports an upcoming shortage; with bars, a sentence says that the dashed line is the time still ahead."
+    "reason": "The words under the date say that the list reports an upcoming shortage and, once the start has passed, that the data does not confirm that it has started. With bars, a sentence explains the dashed line while all of it is time ahead."
   },
   {
     "page": "medicine.html*",
