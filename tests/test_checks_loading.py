@@ -2,6 +2,7 @@
 import asyncio
 import json
 import os
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -109,8 +110,8 @@ def test_the_files_that_a_fault_is_about(kind, path, applies):
     assert loading.Fault(kind, 'a.json').applies('http://127.0.0.1/', f'http://127.0.0.1/{path}') is applies
 
 
-def older(now, missing=('Shortages', 'Earlier lists did not load.', *GOOD[1:4], 'About'), saved=None, data=('current.json', 'removed.json')):
-    good = visit(GOOD)
+def older(now, missing=('Shortages', 'Earlier lists did not load.', *GOOD[1:4], 'About'), saved=None, data=('current.json', 'removed.json'), whole=GOOD):
+    good = visit(list(whole))
     return {rule for rule, *_ in loading.judge_older(good, visit(GOOD, saved={'follow': 'new'}), visit(now, saved=saved or {'follow': 'new'}), missing and visit(list(missing)), list(data))}
 
 
@@ -120,6 +121,16 @@ def test_a_file_of_an_older_build():
     assert older(mixed) == {'mixed-builds'} and not older(mixed, data=['current.json'])
     assert not older(['Shortages', 'Earlier lists did not load.', *GOOD[1:4], 'About'])  # the same as without the file
     assert older(GOOD, saved={'follow': 'old'}) == {'older-is-saved'} and older(mixed, missing=None, saved={'follow': 'old'}) == {'older-is-saved'}
+    # A line for a screen reader, which is there on a slow machine only, does not tell two builds apart. Every other sentence does.
+    without = ['Shortages', 'Earlier lists are not shown.', *GOOD[1:4], 'About']
+    for spoken in loading.SPOKEN:
+        assert not older([*without, spoken], missing=without) and not older(without, missing=[*without, spoken]) and not older([*GOOD, spoken])
+        assert not older(GOOD, whole=[*GOOD, spoken]) and older(mixed, whole=[*GOOD, spoken]) == {'mixed-builds'}
+        assert older([*mixed, spoken]) == {'mixed-builds'}
+        # Nor does it make a small file, of which half of the page is, the main one.
+        assert older(['Current notice', 'Stale history', spoken], missing=['Current notice'], whole=['Current notice', 'Fresh history', spoken]) == {'mixed-builds'}
+    script = (loading.ROOT / 'site/i18n.js').read_text(encoding='utf-8')
+    assert re.findall(r'ptLoaded: "([^"]*)"', script) == list(loading.SPOKEN)
 
 
 # ---- In a browser: a small page with one data file
