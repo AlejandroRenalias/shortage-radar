@@ -46,17 +46,16 @@ def month_end(events, snapshots):
             then[(e['NordicArticleNumber'], value_on(e['start_changes'], day), e['DateOfTheNotification'], e['Company'])] = e
     for e in one_per_vnr([e for e in events if not e['removed_on']], package_number):
         now[package_number(e)] = e
-    # A package that was on the list under two numbers is followed by one that is still there, if there is one.
-    numbers, rows = package_numbers(events), one_per_vnr(notices)
+    numbers, out = package_numbers(events), {name: [] for name in STATES}
     package = lambda row: numbers[row['NordicArticleNumber']]
-    stays = [row for row in rows if not then[notice_key(row)]['removed_on']]
-    still = {package(row) for row in stays}
-    chosen = {id(row) for row in one_per_vnr(stays, package) + one_per_vnr([row for row in rows if package(row) not in still], package)}
-    out = {name: [] for name in STATES}
-    for row in rows:
-        if id(row) not in chosen or row['EndingDate'] != end:
+    for row in one_per_vnr(notices, package):
+        if row['EndingDate'] != end:
             continue
         e = then[notice_key(row)]
+        if e['removed_on']:
+            # A package that was on the list under two numbers is followed by the other one, when that one had the same end and is still there.
+            others = [then[notice_key(r)] for r in notices if package(r) == package(row) and r['NordicArticleNumber'] != row['NordicArticleNumber'] and r['EndingDate'] == end]
+            e = next((x for x in others if not x['removed_on']), e)
         if not e['removed_on']:
             out['same' if e['EndingDate'] == end else 'later' if e['EndingDate'] > end else 'earlier'].append(e)
         elif package_number(e) in now:

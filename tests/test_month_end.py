@@ -58,6 +58,9 @@ def test_a_package_on_the_list_under_two_numbers_is_followed_once():
     assert len(followed(both, old, new)['same']) == 1 and len(followed(both)['left']) == 1
     # The one that went was notified later, and still the package is followed by the one that stayed.
     assert followed([notice('000001', notified='2026-11-20'), new], new) == {'same': ['000009']}
+    # The other number had another end: the notice that ended is followed, as with two notices of one number.
+    late = dict(notice('000009', end='2027-03-01', notified='2026-10-01'), Valid='E')
+    assert followed([old, late], late) == {'renewed': ['000009']}
 
 
 def test_a_package_with_two_notices_is_followed_by_the_one_that_stands_for_it():

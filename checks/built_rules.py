@@ -507,10 +507,20 @@ def the_counts_are_the_number_of_packages(s):
     yield from expect('critical.json', 'counts', {(status, kind): n for status in ('ongoing', 'upcoming') for kind, n in counts[status].items() if n}, dict(by_type))
 
 
+@cache
+def newer_numbers(root):
+    """{older number: the numbers whose records name it}, of the register itself."""
+    out = defaultdict(set)
+    for number, records in register_of(root).items():
+        for older in {x for r in records for x in r[3]}:
+            out[older].add(number)
+    return dict(out)
+
+
 def package_of(s, number):
-    """The number that the package of this notice has now, when a register record with that number names the other one as its older number; else the number itself."""
-    now = s.owner.get(number, number)
-    return now if any(number in r[3] for r in register_of(s.root).get(now, [])) else number
+    """The number that the package of this notice has now. A number with a record of its own, or that the records of two packages name, stands for itself."""
+    newer = newer_numbers(s.root).get(number, set())
+    return min(newer) if len(newer) == 1 and number not in register_of(s.root) else number
 
 
 def changed(s, before, after):

@@ -118,12 +118,14 @@ def change_of(rule):
 
 
 def test_a_new_number_that_the_register_confirms_is_no_change(monkeypatch):
-    # 000001 is now 000009 and the register says so. The site says the same of 000002 and 000008, and the register does not.
+    # 000001 is now 000009 and the register says so, also when the site does not. 000002 has a record of its own, and two packages name 000003.
     lists = {'2026-12-01': dict.fromkeys(['000001', '000002', '000003'], 'K'), '2026-12-02': dict.fromkeys(['000009', '000008', '000004'], 'K')}
     record = lambda *old: [('', '', ('',) * 7, [*old])]
-    monkeypatch.setattr(built_rules, 'register_of', lambda root: {'000009': record('000001'), '000008': record()})
-    site = types.SimpleNamespace(root=None, lists=lists, longest_gap=14, owner={'000001': '000009', '000002': '000008'}, between=lambda a, b: sorted(lists))
+    monkeypatch.setattr(built_rules, 'register_of', lambda root: {'000009': record('000001'), '000008': record('000002', '000003'), '000002': record(), '000004': record('000003')})
+    built_rules.newer_numbers.cache_clear()
+    site = types.SimpleNamespace(root=None, lists=lists, longest_gap=14, owner={}, between=lambda a, b: sorted(lists))
     assert built_rules.changed(site, '2026-12-01', '2026-12-02') == ({'000008', '000004'}, {'000002', '000003'})
+    built_rules.newer_numbers.cache_clear()
 
 
 @built
