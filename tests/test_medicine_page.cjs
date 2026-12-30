@@ -1,4 +1,4 @@
-// The medicine page: the order of its parts, the one-line summary of the alternatives for each pack-size answer, the table split by pack size,
+// The medicine page: the order of its parts, the date it opens with, the chart of the estimates, the one-line summary of the alternatives for each pack-size answer, the table split by pack size,
 // the market line and the folded texts. The last test reads the built data and is skipped when it is not there.
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
@@ -39,21 +39,20 @@ const summary = html => text(panel(html).match(/<p class="impact [\s\S]*?<\/p>/)
 // The panel's text before anything folded.
 const sections = html => panel(html).split('<h3>').slice(1).map(part => ({title: part.split('</h3>')[0], rows: [...part.split('<p class="alt-stock">')[0].matchAll(/<td role="cell" class="alt-pack"><strong>([^<]*)</g)].map(m => m[1].replace(/ /g, ' '))}));
 
-test('the parts come in order: package, status, timeline, advice, main action, alternatives, key facts, other actions, history, details', () => {
+test('the parts come in order: package, date, key facts, follow, chart, advice, main action, other packages, closed rows', () => {
   for (const lang of ['en', 'fi']) {
-    // A recent register date, so the page is not called old and has its pharmacy button.
-    const html = page(lang, EVENT, GROUPS, {source_metadata: {register_date: day(0)}});
-    assert.match(html, /<\/div><\/article><section class="panel timeline"/, 'the timeline comes right after the status box');
-    const marks = ['class="med-head"', 'class="data-dated"', 'class="status-end"', 'class="status-line"', 'class="market-line"', 'id="tl-title"', 'id="what-title"', 'class="btn stock-btn"', 'id="pharm-btn"', 'class="stock-note"', 'id="impact-title"', 'class="top-dates', 'id="follow-btn"', 'id="copy-page"', 'class="ext-link"', 'id="history-slot"', 'class="panel det"', 'class="source-note"'];
+    // A recent register date, so the page is not called old and has its pharmacy button; today is inside the period of the prices.
+    const html = page(lang, EVENT, GROUPS, {source_metadata: {register_date: day(0)}, prices: {'011111': 500, '022222': 600}, price_period: {from: day(-1), to: day(1)}});
+    const marks = ['class="med-head"', 'class="hero-status"', 'class="hero-date"', 'class="hero-says"', 'class="data-dated"', 'class="no-stock"', 'class="med-facts"', 'id="follow-btn"', 'id="story-title"', 'id="what-title"', 'class="btn stock-btn"', 'id="pharm-btn"', 'class="stock-note"', 'id="impact-title"', 'class="alt-own', 'id="price-title"', 'id="det-title"', 'id="history-slot"', 'id="cal"', 'id="copy-page"', 'class="ext-link"', 'class="source-note"'];
     const at = marks.map(m => html.indexOf(m));
     assert.ok(at.every(x => x > 0), `${lang}: ${at}`);
     assert.deepEqual(at.slice().sort((a, b) => a - b), at, lang);
     for (const once of ['id="what-title"', 'id="pharm-btn"', 'id="follow-btn"', 'id="copy-page"']) assert.equal(html.split(once).length - 1, 1, `${lang}: ${once}`);
-    const actions = html.match(/<section class="actions"[\s\S]*?<\/section>/)[0];
-    assert.doesNotMatch(actions, /pharm-btn/);
     const advice = text(html.match(/<section class="panel what"[\s\S]*?<\/section>/)[0].split('<details')[0]);
     for (const part of lang === 'fi' ? ['Kysy apteekista, onko', 'ota heti yhteys apteekkiin tai lääkäriin', 'numeroon 112'] : ['Ask your pharmacy if', 'contact your pharmacy or doctor now', 'call 112']) assert.ok(advice.includes(part), part);
     assert.doesNotMatch(html, /<details[^>]* open/);
+    // The page's security rules allow no inline styles.
+    assert.doesNotMatch(html, / style="/);
   }
 });
 
@@ -80,56 +79,112 @@ test('the calendar of the package: its address, what it does not do, and what ha
   assert.equal(get('cal-status').textContent, 'https://example.org/copy/c/en/011111.ics');
 });
 
-test('the key facts show the reported start, the company estimate, the VNR and the ATC code in the top card', () => {
-  const top = page('fi').match(/<dl class="top-dates[^"]*">[\s\S]*?<\/dl>/)[0];
-  assert.deepEqual([...top.matchAll(/<dt>([^<]*)<\/dt>/g)].map(m => m[1]), ['Ilmoitettu alkamispäivä', 'Yrityksen arvioima päättyminen', 'VNR', 'ATC']);
-  assert.match(top, /<div class="fact-code"><dt>VNR<\/dt><dd>011111<\/dd><\/div><div class="fact-code"><dt>ATC<\/dt><dd>N02BE01<\/dd><\/div>/);
+const hero = html => html.match(/<section class="med-hero[\s\S]*?<\/section>/)[0];
+const opens = html => [...hero(html).matchAll(/<p class="hero-(lead|date|says)[^"]*">([\s\S]*?)<\/p>/g)].map(m => text(m[2]).trim());
+const facts = html => [...html.match(/<dl class="med-facts">[\s\S]*?<\/dl>/)[0].matchAll(/<div><dt>([^<]*)<\/dt><dd>([^<]*)</g)].map(m => [m[1], m[2]]);
+const short = (lang, iso) => lang === 'fi' ? iso.split('-').reverse().map(Number).join('.') : new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'}).format(Date.parse(iso)).replace('Sept', 'Sep');
+const long = (lang, iso) => new Intl.DateTimeFormat(lang === 'fi' ? 'fi-FI' : 'en-GB', {day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'}).format(Date.parse(iso));
+
+test('the page opens with the date that matters for each kind of notice, and what is known about it', () => {
+  const at = day(30), first = day(10);
+  assert.deepEqual(opens(page('en')), ['The company estimates that it ends on', long('en', at), `30 days from now. The company has changed its estimate before. The first one we recorded was ${short('en', first)}. The estimate can change.`]);
+  assert.deepEqual(opens(page('fi')), ['Yritys arvioi, että häiriö päättyy', long('fi', at), `30 päivän kuluttua. Yritys on muuttanut arviotaan aiemmin. Ensimmäinen havaitsemamme arvio oli ${short('fi', first)}. Arvio voi muuttua.`]);
+  const says = change => opens(page('en', {...EVENT, ...change}));
+  // One estimate: the page says what we saw, not that the company never changed it.
+  assert.match(says({end_changes: [{date: at, seen: '2026-01-02'}]})[2], /We have not seen the estimate change\. The estimate can change\.$/);
+  assert.match(says({EndingDate: day(1)})[2], /^1 day from now\./);
+  assert.match(says({EndingDate: day(0)})[2], /^Today\./);
+  // Past, with no countdown and no claim that supply returned.
+  const late = says({EndingDate: day(-3), last_seen: day(0)});
+  assert.equal(late[0], 'The company estimated that it would end on');
+  assert.match(late[2], /^3 days past the estimate\. .*(Still listed|has passed)/);
+  assert.doesNotMatch(late.join(' '), /from now/);
+  // No estimate: words in place of a date.
+  const none = says({EndingDate: '', end_changes: []});
+  assert.deepEqual(none, ['The company has not given an end date.']);
+  // Upcoming: the reported start, without a countdown.
+  const soon = says({Valid: 'E', UnavailableFrom: day(5)});
+  assert.deepEqual(soon.slice(0, 2), ['Reported start', long('en', day(5))]);
+  assert.match(soon[2], /^Fimea’s list reports an upcoming shortage/);
+  assert.doesNotMatch(soon.join(' '), /from now/);
+  assert.match(says({Valid: 'E', UnavailableFrom: day(-5)})[2], /The reported start date has passed\. The data does not confirm that the shortage has started\./);
+  // Off the list: the last listing, no estimate.
+  const left = says({removed_on: '2026-12-01'});
+  assert.deepEqual(left.slice(0, 2), ['Last listed', '30 November 2026']);
+  assert.match(left[2], /Leaving the list does not show that supply returned\./);
+  assert.doesNotMatch(left.join(' '), /estimate|from now/);
+  // A package that leaves the market before it could come back: that date stands in place of the estimate, as on the list and the home page.
+  assert.deepEqual(says({market_exit: day(20)}).slice(0, 2), ['By Fimea’s register, this package leaves the market on', long('en', day(20))]);
+  assert.deepEqual(says({market_exit: day(-20), market_left: true}).slice(0, 2), ['By Fimea’s register, this package left the market on', long('en', day(-20))]);
+  assert.equal(says({market_exit: day(60)})[1], long('en', at), 'on the market after the estimate: the estimate stays');
 });
 
-test('a narrow screen does not show the dates twice: with a start and an estimate the key facts keep only the codes there', () => {
-  const dl = event => page('fi', event).match(/<dl class="top-dates[^"]*">[\s\S]*?<\/dl>/)[0];
-  const timeline = event => text(page('fi', event).match(/<section class="panel timeline"[\s\S]*?<\/section>/)[0]);
-  const fi = iso => iso.split('-').reverse().map(Number).join('.');
-  for (const event of [EVENT, {...EVENT, removed_on: '2026-12-01'}]) {
-    const html = dl(event);
-    assert.match(html, /^<dl class="top-dates dates-in-timeline">/);
-    assert.deepEqual([...html.matchAll(/<div class="([^"]*)"><dt>([^<]*)</g)].map(m => [m[1], m[2]]),
-      [['date-cell', 'Ilmoitettu alkamispäivä'], ['date-cell', 'Yrityksen arvioima päättyminen'], ['fact-code', 'VNR'], ['fact-code', 'ATC']]);
-    // What the narrow screen hides, the timeline above has: both dates.
-    for (const date of [event.UnavailableFrom, event.EndingDate]) assert.ok(timeline(event).includes(fi(date)), date);
-  }
-  assert.ok(timeline(EVENT).includes('Tänään'));
-  // Without an estimate (or a start) the timeline does not have all of them, so nothing is hidden.
-  for (const change of [{EndingDate: ''}, {UnavailableFrom: ''}]) assert.match(dl({...EVENT, ...change, end_changes: []}), /^<dl class="top-dates">/);
-  const css = fs.readFileSync('site/style.css', 'utf8');
-  assert.match(css, /@media \(max-width:959px\)\{\s*\.top-dates\.dates-in-timeline\{[^}]*\}\s*\.top-dates\.dates-in-timeline>\.date-cell\{display:none\}/);
-  assert.equal(css.split('date-cell').length - 1, 1, 'hidden only below the width that has the side column');
+test('the key facts have the dates that the page did not open with, then the number with the ATC code', () => {
+  const start = short('fi', EVENT.UnavailableFrom), end = short('fi', EVENT.EndingDate), number = ['Pakkausnumero (VNR)', '011111'];
+  const of = change => facts(page('fi', {...EVENT, ...change}));
+  assert.deepEqual(of({}), [['Ilmoitettu alkamispäivä', start], number]);
+  assert.deepEqual(of({EndingDate: '', end_changes: []}), [['Ilmoitettu alkamispäivä', start], number]);
+  assert.deepEqual(of({Valid: 'E', UnavailableFrom: day(5)}), [['Yrityksen arvioima päättyminen', end], number]);
+  for (const change of [{removed_on: '2026-12-01'}, {market_exit: day(20)}]) assert.deepEqual(of(change), [['Ilmoitettu alkamispäivä', start], ['Yrityksen arvioima päättyminen', end], number]);
+  assert.match(page('fi'), /<dd class="fact-note">ATC N02BE01<\/dd>/);
 });
 
-test('the status box states the estimate, and the page says once that it can change', () => {
-  const box = (lang, change = {}) => text(page(lang, {...EVENT, ...change}).match(/<div class="status-box">[\s\S]*?<\/div>/)[0].replace(/<\/?span>/g, '')).trim();
-  const date = iso => iso.split('-').reverse().map(Number).join('.');
-  assert.ok(box('fi').startsWith(`Ilmoitettu häiriö Yrityksen arvioima päättyminen: ${date(day(30))} Samassa koossa: 1 vaihtopakkaus · Yhdeltä yritykseltä Fimean listalla on ilmoitus tämän pakkauksen saatavuushäiriöstä. Arvio voi muuttua.`), box('fi'));
-  assert.match(box('en'), /^Reported shortage Company’s estimated end: .+ Fimea reports a shortage of this package\. The estimate can change\./);
-  const none = box('en', {EndingDate: '', end_changes: []});
-  assert.match(none, /The company has not given an end date\./);
-  assert.doesNotMatch(none, /can change/);
-  assert.match(box('en', {EndingDate: day(-3), last_seen: day(0)}), /Still listed|has passed/);
-  // A notice that left the list: its last listing, no estimate.
-  assert.doesNotMatch(box('en', {removed_on: '2026-12-01'}), /estimated end|can change/);
-  assert.match(text(page('en')), /Data dated 30 Nov 2026/);
+const story = html => (html.match(/<section class="story"[\s\S]*?<\/section>/) || [''])[0];
+const rowsOf = html => [...story(html).matchAll(/<li class="story-row([^"]*)">([\s\S]*?)<\/li>/g)].map(m => ({kind: m[1].trim(), words: text(m[2]).trim(), bar: (m[2].match(/class="story-bar" x="([\d.]+)%" width="([\d.]+)%"/) || []).slice(1).map(Number), end: Number(m[2].match(/<svg x="([\d.]+)%"/)[1])}));
+
+test('the chart has one line for each estimate, from the day it was seen to its date, on one scale', () => {
+  const event = {...EVENT, end_changes: [{date: day(0), seen: day(-100)}, {date: day(100), seen: day(-50)}], EndingDate: day(100)};
+  const html = page('en', event), rows = rowsOf(html);
+  assert.deepEqual(rows.map(r => [r.bar, r.end]), [[[0, 50], 50], [[25, 75], 100]]);
+  assert.match(story(html), /<line x1="50%" x2="50%"/);
+  assert.deepEqual(rows.map(r => r.kind), ['', 'is-now']);
+  assert.match(rows[0].words, new RegExp(`Earlier estimate: ${short('en', day(0))}$`));
+  assert.match(rows[1].words, new RegExp(`^Since .*Current estimate: ${short('en', day(100))}$`));
+  assert.match(story(html), /<s>[^<]*<\/s>/);
+  assert.equal(rowsOf(page('en', {...event, Valid: 'E', UnavailableFrom: day(5)}))[1].kind, 'is-soon');
+  // One estimate has not moved, so there is nothing to draw.
+  assert.equal(story(page('en', {...EVENT, end_changes: EVENT.end_changes.slice(1)})), '');
+  assert.equal(story(page('en', {...EVENT, end_changes: undefined})), '');
 });
 
-test('the market line says what the register marks, dated when its date is not the data date, and the page says once that it does not show stock', () => {
-  const line = (lang, state, extra = {}) => text(page(lang, EVENT, GROUPS, {market: state ? {'011111': state} : {}, ...extra}).match(/<span class="market-line">[\s\S]*?<\/span>/)[0]).trim();
+test('the chart draws nothing over days without captures, and never a line back in time', () => {
+  const gap = {from: day(-300), to: day(-100), days: 200};
+  const event = {...EVENT, EndingDate: day(100), gaps: [gap], end_changes: [{date: day(-250), seen: day(-300)}, {date: day(0), seen: day(-100)}, {date: day(100), seen: day(-50)}]};
+  const html = page('en', event);
+  assert.equal(rowsOf(html).length, 2, 'the estimate from before the gap is not a line');
+  assert.ok(text(story(html)).includes(`Not observed between ${short('en', gap.from)} and ${short('en', gap.to)}.`));
+  assert.ok(opens(html)[2].includes(`The first one we recorded was ${short('en', day(-250))}.`), 'it is named in words');
+  assert.equal(story(page('en', {...event, end_changes: event.end_changes.slice(0, 2)})), '');
+  // An estimate that had passed when it was first seen has only its end mark.
+  const [old] = rowsOf(page('en', {...event, gaps: [], end_changes: [{date: day(-60), seen: day(-50)}, {date: day(100), seen: day(-10)}]}));
+  assert.deepEqual([old.bar, old.end], [[], 0]);
+  // Off the list: the mark is the last listing, and no estimate is the current one.
+  const left = page('en', {...event, last_seen: day(-1), removed_on: day(0)});
+  assert.match(story(left), /Last listed, /); assert.doesNotMatch(story(left), /Today|Current estimate|is-now/);
+  assert.match(rowsOf(left)[1].words, /Last estimate/);
+});
+
+test('this package stands above the others with its own state and price', () => {
+  const own = (change = {}, shard = {}) => (page('en', {...EVENT, ...change}, GROUPS, shard).match(/<div class="alt-own[\s\S]*?<\/div>/) || [''])[0];
+  assert.match(own(), /^<div class="alt-own is-short">/);
+  assert.match(text(own()), /Testol 5 mg .*This package.*Reported shortage/);
+  assert.doesNotMatch(own(), /€/);
+  assert.match(own({Valid: 'E', UnavailableFrom: day(5)}), /is-soon[\s\S]*Reported as upcoming/);
+  assert.match(own({}, {prices: {'011111': 500}, price_period: {from: day(-1), to: day(1)}}), /<span class="alt-price" data-price>€5\.00<\/span>/);
+  assert.equal((page('en', {...EVENT, impact: 'nogroup', substitution_group: '', alternative_pack_size: 'unknown'}, {}).match(/alt-own/) || []).length, 0, 'nothing to compare with');
+});
+
+test('the market line says what the register marks: under the date unless it is on the market, then in the details; the page says once that it does not show stock', () => {
+  const line = (lang, state, extra = {}) => text(page(lang, EVENT, GROUPS, {market: state ? {'011111': state} : {}, ...extra}).match(/<(span|p) class="(?:note )?market-line">[\s\S]*?<\/\1>/)[0]).trim();
   assert.equal(line('fi', 'yes'), 'Perusrekisteri 29.11.2026: merkitty kaupan olevaksi.');
-  // One sentence for the whole page, in the status box, whatever the register says and also when there is no table.
+  for (const state of ['yes', 'no', '']) assert.equal(hero(page('en', EVENT, GROUPS, {market: {'011111': state}})).includes('market-line'), state !== 'yes', state);
+  // One sentence for the whole page, under the date, whatever the register says and also when there is no table.
   for (const [lang, sentence] of [['fi', 'Sivu ei näytä apteekkien varastotietoja.'], ['en', 'This does not show pharmacy stock.']]) {
     for (const event of [EVENT, {...EVENT, removed_on: '2026-12-01'}, {...EVENT, atc: 'QN02BE01', impact: 'vet'}]) {
       for (const state of ['yes', 'no', '']) {
         const html = page(lang, event, GROUPS, {market: state ? {'011111': state} : {}});
         assert.equal(html.split(sentence).length - 1, 1, `${lang} ${state}`);
-        assert.ok(html.indexOf('class="status-box"') < html.indexOf(sentence) && html.indexOf(sentence) < html.indexOf('class="top-dates'), 'in the status box');
+        assert.ok(hero(html).includes(sentence), 'under the date');
         assert.doesNotMatch(text(html), /ei ole varastotieto\.|This is not stock information/);
       }
     }
@@ -142,11 +197,10 @@ test('the market line says what the register marks, dated when its date is not t
   assert.equal(line('en', 'yes', same), 'Marked on the market in the register.');
   assert.doesNotMatch(panel(page('en', EVENT, GROUPS, same)), /Register of/);
   // The coming date on which the package leaves the market is a line of its own, only for a package that is on it; the market line and the safety sentence stay as they are.
-  const leaves = (lang, state, date) => { const html = page(lang, EVENT, GROUPS, {market: {'011111': state}, leaves: {'011111': date}}), found = html.match(/<p class="status-line leaves-line">([^<]*)<\/p>/);
-    assert.equal(text(html.match(/<p class="status-register">[\s\S]*?<\/p>/)[0]), text(page(lang, EVENT, GROUPS, {market: {'011111': state}}).match(/<p class="status-register">[\s\S]*?<\/p>/)[0])); return found && text(found[1]); };
+  const leaves = (lang, state, date) => (opened => opened && text(opened[1]))(hero(page(lang, EVENT, GROUPS, {market: {'011111': state}, leaves: {'011111': date}})).match(/<p class="hero-line">([^<]*)<\/p>/));
   assert.equal(leaves('en', 'yes', '2027-01-01'), 'By Fimea’s register, this package leaves the market on 1 Jan 2027.');
   assert.equal(leaves('fi', 'yes', '2027-01-01'), 'Fimean rekisterin mukaan pakkaus poistuu kaupasta 1.1.2027.');
-  assert.equal(leaves('en', 'no', '2027-01-01'), null); assert.equal(leaves('en', 'yes', 'soon'), null); assert.doesNotMatch(page('en'), /leaves-line/);
+  assert.equal(leaves('en', 'no', '2027-01-01'), null); assert.equal(leaves('en', 'yes', 'soon'), null);
 });
 
 const ANSWERS = [
@@ -237,10 +291,9 @@ test('the methods are folded, with the Kela credit only when Kanta was used', ()
   assert.doesNotMatch(folded(page('fi', EVENT, GROUPS, {source_metadata: {kanta: {used: false}}})), /Kela \(julkaisu/);
 });
 
-test('the earlier estimates are folded with their number, and an ended package has no alternatives', () => {
-  assert.match(page('fi'), /<details class="tl-earlier read-more"><summary>Aiemmat arviot \(1\)<\/summary>/);
+test('an ended package has no alternatives', () => {
   const left = page('fi', {...EVENT, removed_on: '2026-12-01'});
-  assert.doesNotMatch(left, /impact-panel/);
+  assert.doesNotMatch(left, /impact-panel|price-title/);
   assert.match(left, /class="btn stock-btn"/);
 });
 
@@ -265,21 +318,6 @@ test('no new text promises stock, calls a package available, or says another siz
     const all = keys.map(k => typeof t[k] === 'function' ? t[k](2, 1, 1, false) : t[k]).join(' ');
     assert.doesNotMatch(all, /\bavailab|\bin stock\b|\bout of stock\b|\bsaatavilla\b|\bsaatavissa\b|\bvarastossa\b|\bnot (be )?(interchangeable|substitutable)\b|ei ole vaihtokelpoinen|ei voi vaihtaa/i, lang);
   }
-});
-
-test('every line style that the timeline draws is named under it, and no other', () => {
-  const keyOf = html => [...(html.match(/<ul class="tl-key">[\s\S]*?<\/ul>/) || [''])[0].matchAll(/<li>([^<]*)<\/li>/g)].map(m => m[1]);
-  assert.deepEqual(keyOf(page('fi')), ['Yhtenäinen viiva: ilmoitettu jakso tähän asti.', 'Katkoviiva: aika yrityksen arvioon asti.']);
-  const gap = {from: day(-8), to: day(-4), days: 4};
-  assert.deepEqual(keyOf(page('fi', {...EVENT, gaps: [gap]})), ['Katkoviiva: aika yrityksen arvioon asti.', 'Pisteviiva: tältä ajalta ei ole tietoa.']);
-  assert.deepEqual(keyOf(page('en', {...EVENT, Valid: 'E', UnavailableFrom: day(5)})), ['Dashed line: reported time that the data does not confirm yet.']);
-  assert.deepEqual(keyOf(page('en', {...EVENT, EndingDate: day(-3), last_seen: day(0)})), ['Solid line: the reported period so far.', 'Dark line: time after the estimate date.']);
-  // A notice that left the list is drawn as of its last capture, so that day counts from today, as the start does: a fixed day comes to precede the start.
-  const gone = {...EVENT, last_seen: day(-1), removed_on: day(0)};
-  assert.deepEqual(keyOf(page('en', gone))[0], 'Solid line: the reported period.');
-  // The medicine page says when the notice was seen inside "History", not under the timeline.
-  const left = page('fi', gone).match(/<section class="panel timeline"[\s\S]*?<\/section>/)[0];
-  assert.doesNotMatch(left, /tilannekuv|Ei havaintoja/);
 });
 
 test('a second notice of the same package has no impact line: the alternatives panel states the impact once, in both languages', () => {
@@ -400,8 +438,8 @@ for (const lang of ['en', 'fi']) test(`the top of the page says the same form as
   assert.doesNotMatch(page(lang, {...EVENT, form: '<img src=x>'}, GROUPS, {forms: {'011111': ['<img src=x>', '<img src=x>']}}), /<img src=x/);
 });
 
-test('the key facts say whether the tablet can be split, with the source, and nothing without an answer', () => {
-  const row = (lang, n) => { const found = page(lang, EVENT, GROUPS, n === undefined ? {} : {splitting: {'011111': n}}).match(/<div class="fact-split">[\s\S]*?<\/div>/); return found && text(found[0]).trim(); };
+test('the advice says whether the tablet can be split, with the source, and nothing without an answer', () => {
+  const row = (lang, n) => { const found = page(lang, EVENT, GROUPS, n === undefined ? {} : {splitting: {'011111': n}}).match(/<div class="what-split">[\s\S]*?<\/div>/); return found && text(found[0]).trim(); };
   const source = 'From Fimea’s register. Read the leaflet in the package too.';
   assert.equal(row('en', 0), `Splitting Not known. Ask your pharmacist. ${source}`);
   const crush = 'If crushing is not mentioned, the register does not say whether it is allowed.';

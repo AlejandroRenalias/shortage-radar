@@ -816,13 +816,12 @@ test('Follow button follows the list when another tab changes it', () => {
   assert.equal(map.get(KEY), 'broken', 'reading never overwrites');
 });
 
-test('the markup of the button is in the actions panel, with the one short line and the link', () => {
+test('the markup of the button has the one short line and the link', () => {
   const page = medicinePage(storageOf());
-  const html = page.run("actionsMarkup('111111')");
+  const html = page.run('followMarkup()');
   assert.match(html, /<button type="button" class="btn-quiet follow-btn" id="follow-btn" aria-pressed="false" data-name="Alpha 10.mg, 30\u00a0tablets"><span id="follow-word">Follow this package<\/span><small id="follow-form">Tablet<\/small><\/button>/);
   assert.match(html, /Saved in this browser, no account\. The browser requests/);
   assert.match(html, /<a class="follow-link" id="follow-link" href="my\.html" hidden>My medicines<\/a>/);
-  assert.doesNotMatch(html, /pharm-btn/, 'the pharmacy button is the main action near the top of the page, not here');
 });
 
 // ---- the badge on the home page
@@ -1294,7 +1293,7 @@ for (const lang of ['en', 'fi']) {
     const [follow, following] = lang === 'fi' ? ['Seuraa tätä pakkausta', 'Seuraat'] : ['Follow this package', 'Following'];
     for (const vnr of ['386574', '010168']) {
       const page = medicinePage(storageOf(), ALIKE[`p/${vnr.slice(-2)}.json`]); page.run(`language = '${lang}'; vnr = '${vnr}'`);
-      const html = page.run(`actionsMarkup('${vnr}')`), button = html.match(/<button[^>]*id="follow-btn"[\s\S]*?<\/button>/)[0], told = TOLD[lang][vnr];
+      const html = page.run('followMarkup()'), button = html.match(/<button[^>]*id="follow-btn"[\s\S]*?<\/button>/)[0], told = TOLD[lang][vnr];
       const rest = clean(button.match(/data-name="([^"]*)"/)[1]), shown = [...button.matchAll(/<(span|small)[^>]*>([^<]*)<\/\1>/g)].map(m => m[2]), line = [told[2], told[4]].filter(Boolean).join(', ');
       assert.equal(rest, `${told[0]} ${told[1]}, ${told[3]}`);
       assert.deepEqual(shown.map(clean), [follow, line]);

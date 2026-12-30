@@ -25,7 +25,7 @@ const data = (units = UNITS, prices = PRICES, period = {from: '2026-12-01', to: 
 
 function markup(env, shard = data(), e = E) {
   env.__a = {shard, e, groups: GROUPS, classes: CLASSES};
-  return vm.runInContext('impactMarkup(__a.e, __a.groups, {classes: __a.classes, price: priceData(__a.e, __a.shard)})', env).replace(/ /g, ' ');
+  return vm.runInContext('[pricesMarkup, impactMarkup].map(part => part(__a.e, __a.groups, {classes: __a.classes, price: priceData(__a.e, __a.shard)})).join("")', env).replace(/ /g, ' ');
 }
 const box = html => html.slice(0, html.indexOf('</section>'));
 const text = html => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
@@ -67,7 +67,7 @@ test('the count line counts the other packages only: the same packages as the eu
   const groups = {'0042': {available: [pack('100002')], short: []}};
   const env = page(NOW, 'fi');
   env.__a = {shard: data(), e: {...E, same_size_alternatives: 1}, groups, classes: {'100002': 'same'}};
-  const html = vm.runInContext('impactMarkup(__a.e, __a.groups, {classes: __a.classes, price: priceData(__a.e, __a.shard)})', env).replace(/\u00a0/g, ' ');
+  const html = vm.runInContext('[pricesMarkup, impactMarkup].map(part => part(__a.e, __a.groups, {classes: __a.classes, price: priceData(__a.e, __a.shard)})).join("")', env).replace(/\u00a0/g, ' ');
   assert.deepEqual(counts(html), []);
   assert.deepEqual(units(html), ['0,083 € / tabletti', '0,086 € / tabletti']);
   // the other packs differ among themselves: their counts, not this package's
@@ -145,12 +145,12 @@ test('the price and the unit price go together when the period ends, at midnight
   assert.match(markup(page(during)), /€0\.083 \/ tablet/);
   for (const language of ['en', 'fi']) {
     const html = markup(page(Date.parse('2026-12-14T22:00:00Z'), language));
-    assert.doesNotMatch(html, /price|€|tablet|tabletti|Hinta/i);
+    assert.doesNotMatch(html, /price|€|\/ tablet|Hinta/i);
   }
   // in summer time the period ends at 21:00 UTC
   const summer = data(UNITS, PRICES, {from: '2026-07-01', to: '2026-07-14'});
   assert.match(markup(page(Date.parse('2026-07-14T20:59:00Z')), summer), /€0\.083 \/ tablet/);
-  assert.doesNotMatch(markup(page(Date.parse('2026-07-14T21:00:00Z')), summer), /€|tablet/);
+  assert.doesNotMatch(markup(page(Date.parse('2026-07-14T21:00:00Z')), summer), /€|\/ tablet/);
 });
 
 test('a page open past the period removes the whole box, with its unit price', () => {
@@ -160,5 +160,5 @@ test('a page open past the period removes the whole box, with its unit price', (
   env.__p = {price_period: {from: '2026-12-01', to: '2026-12-14'}};
   vm.runInContext('shard = __p; dropOldPrices()', env);
   assert.equal(removed.length, 1);
-  assert.match(markup(page(), data()).slice(0, 60), /data-price/);   // the box is one element that carries the marker
+  assert.match(markup(page(), data()).slice(0, 60), /^<section class="panel price-box" data-price/);   // the box is one element that carries the marker
 });

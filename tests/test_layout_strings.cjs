@@ -64,12 +64,12 @@ test('search results keep every sentence, link only where a medicine page exists
 });
 
 const MEDICINE = {
-  en: {all: ['Saved in this browser, no account. The browser requests public package data based on your list.', 'Do not stop or change your medicine, or start a different product you have at home, without asking a pharmacist or doctor first.', 'Reported start', 'Company’s estimated end'],
+  en: {all: ['Saved in this browser, no account. The browser requests public package data based on your list.', 'Do not stop or change your medicine, or start a different product you have at home, without asking a pharmacist or doctor first.', 'Reported start'],
     current: ['Our reading of Fimea’s basic register, not Fimea’s statement. “On the market” is not a pharmacy stock check.', 'The pharmacist checks which one fits you.', 'Substitution group 0042.'],
-    listed: ['30 days until the estimate', '10 days ago'], upcoming: ['The reported start date has passed. The data does not confirm that the shortage has started.'], left: ['1 Dec 2026']},
-  fi: {all: ['Seurantalista tallentuu tähän selaimeen. Et tarvitse tiliä. Jos seuraat, selain pyytää sivuston palvelimelta julkisia pakkaustietotiedostoja listasi perusteella.', 'Älä lopeta tai vaihda lääkettäsi äläkä ota käyttöön kotona olevaa toista valmistetta kysymättä ensin farmaseutilta tai lääkäriltä.', 'Ilmoitettu alkamispäivä', 'Yrityksen arvioima päättyminen'],
+    listed: ['The company estimates that it ends on', '30 days from now.', '10 days ago'], upcoming: ['Company’s estimated end', 'The reported start date has passed. The data does not confirm that the shortage has started.'], left: ['Company’s estimated end', '1 Dec 2026']},
+  fi: {all: ['Seurantalista tallentuu tähän selaimeen. Et tarvitse tiliä. Jos seuraat, selain pyytää sivuston palvelimelta julkisia pakkaustietotiedostoja listasi perusteella.', 'Älä lopeta tai vaihda lääkettäsi äläkä ota käyttöön kotona olevaa toista valmistetta kysymättä ensin farmaseutilta tai lääkäriltä.', 'Ilmoitettu alkamispäivä'],
     current: ['Oma tulkintamme Fimean perusrekisteristä, ei Fimean kannanotto. Kaupan oleminen ei kerro apteekin varastosta.'],
-    listed: ['30 päivää arvioon', '10 päivää sitten'], upcoming: ['Ilmoitettu alkamispäivä on ohi. Aineisto ei vahvista, että häiriö on alkanut.'], left: ['1.12.2026']}
+    listed: ['Yritys arvioi, että häiriö päättyy', '30 päivän kuluttua.', '10 päivää sitten'], upcoming: ['Yrityksen arvioima päättyminen', 'Ilmoitettu alkamispäivä on ohi. Aineisto ei vahvista, että häiriö on alkanut.'], left: ['Yrityksen arvioima päättyminen', '1.12.2026']}
 };
 
 test('the medicine page keeps every sentence for a listed, upcoming and left package', () => {
@@ -85,10 +85,10 @@ test('the medicine page keeps every sentence for a listed, upcoming and left pac
       if (state !== 'left') assert.ok(html.includes(run(ctx, 'esc')(t.impactText_substitute)) && html.indexOf('class="group-link"><a href="group.html?g=') > 0);
       assert.doesNotMatch(html, /<details[^>]* open/);
     }
-    // A past estimate is said in the top card too.
+    // A past estimate is said with the date that the page opens with.
     const [ctx] = env(['medicine.js'], lang);
     ctx.event = {...LISTED, EndingDate: day(-3), last_seen: day(-1)};
-    const top = run(ctx, 'topDatesMarkup(event, false)');
+    const top = run(ctx, "heroMarkup(event, 'now')");
     has(top, [run(ctx, 'copy[language].tlPast(3)').replace(/[  ]/g, ' '), run(ctx, 'copy[language].late')], lang);
   }
 });

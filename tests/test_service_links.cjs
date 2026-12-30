@@ -80,14 +80,14 @@ test('the medicine page has the stock button and the information link, each sayi
       assert.ok(html.indexOf('class="btn stock-btn"') < html.indexOf('class="stock-note"'), 'the note is under the button');
       // The Farmasto filter is explained only when the register does not mark the package as on the market.
       assert.ok(text(html).includes(t.infoNote), `${lang}: no market mark`);
-      assert.ok(html.indexOf('id="tl-title"') > 0 && html.indexOf('id="tl-title"') < html.indexOf('class="btn stock-btn"'));
+      assert.ok(html.indexOf('class="hero-date"') > 0 && html.indexOf('class="hero-date"') < html.indexOf('class="btn stock-btn"'));
       if (!event.removed_on) assert.ok(html.indexOf('class="btn stock-btn"') < html.indexOf('impact-panel'));
     }
     const [ctx] = env('medicine.js', lang);
     assert.ok(!text(run(ctx, "actionsMarkup('011111', 'yes')")).includes(TEXTS[lang].infoNote));
     // The page of all packages with the substance is linked only when the package's file names its code.
-    assert.ok(!run(ctx, "actionsMarkup('011111', 'yes')").includes('substance.html'));
-    assert.match(run(ctx, "actionsMarkup('011111', 'yes', 'N02BE01')"), lang === 'en' ? /<a href="substance\.html\?atc=N02BE01&vnr=011111">All packages of this medicine<\/a>/ : /<a href="substance\.html\?atc=N02BE01&vnr=011111">Lääkkeen kaikki pakkaukset<\/a>/);
+    assert.equal(run(ctx, "substanceLink('011111', undefined)"), '');
+    assert.match(run(ctx, "substanceLink('011111', 'N02BE01')"), lang === 'en' ? /<a href="substance\.html\?atc=N02BE01&vnr=011111">All packages of this medicine<\/a>/ : /<a href="substance\.html\?atc=N02BE01&vnr=011111">Lääkkeen kaikki pakkaukset<\/a>/);
   }
 });
 

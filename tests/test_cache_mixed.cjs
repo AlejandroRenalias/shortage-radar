@@ -139,14 +139,14 @@ test('D5: the medicine page shows no status from a p/NN.json of another build', 
   const {get} = await medicine(shard(OLD, '2026-11-30', [left]), meta(NEW, '2026-12-02'));
   const html = get('medicine').innerHTML;
   assert.ok(html.includes(en.mixedBuild) && html.includes(en.myUnchecked), html);
-  for (const text of ['Lixiana', en.medLeft, en.medNow, 'status-line', 'follow-btn']) assert.ok(!html.includes(text), text);
+  for (const text of ['Lixiana', en.medLeft, en.statusNow, 'hero-status', 'follow-btn']) assert.ok(!html.includes(text), text);
 });
 
 test('D5: the medicine page of one build shows its status; without source.json there is nothing to compare with', async () => {
   for (const source of [meta(NEW, '2026-12-02'), null]) {
     const {get} = await medicine(shard(NEW, '2026-12-02', [notice()]), source);
     const html = get('medicine').innerHTML;
-    assert.ok(html.includes(en.medNow) && !html.includes(en.mixedBuild), html);
+    assert.ok(html.includes(en.statusNow) && !html.includes(en.mixedBuild), html);
   }
 });
 
