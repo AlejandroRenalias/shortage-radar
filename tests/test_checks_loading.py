@@ -127,6 +127,8 @@ def test_a_file_of_an_older_build():
         assert not older([*without, spoken], missing=without) and not older(without, missing=[*without, spoken]) and not older([*GOOD, spoken])
         assert not older(GOOD, whole=[*GOOD, spoken]) and older(mixed, whole=[*GOOD, spoken]) == {'mixed-builds'}
         assert older([*mixed, spoken]) == {'mixed-builds'}
+        # Nor does it make a small file, of which half of the page is, the main one.
+        assert older(['Current notice', 'Stale history', spoken], missing=['Current notice'], whole=['Current notice', 'Fresh history', spoken]) == {'mixed-builds'}
     script = (loading.ROOT / 'site/i18n.js').read_text(encoding='utf-8')
     assert re.findall(r'ptLoaded: "([^"]*)"', script) == list(loading.SPOKEN)
 

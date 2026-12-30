@@ -325,7 +325,7 @@ def judge_older(good, again, bad, missing, data):
     said = lambda visit: sentences([line for line in visit['lines'] if line not in SPOKEN])
     now, then = said(bad), said(missing) if missing else None
     # Without its main file the page is not there, and with an older one it is the page of that build. The file of the other build is then judged in its own turn.
-    main = missing and sum((sentences(good['lines']) - then).values()) > 0.5 * sum(sentences(good['lines']).values())
+    main = missing and sum((said(good) - then).values()) > 0.5 * sum(said(good).values())
     if len(data) > 1 and not main and now != then and now != said(good) and not any(FAILED.search(s) for s in now if s not in sentences(good['lines'])):
         yield 'mixed-builds', 'shows the files of two builds as one', f'{list((now - sentences(good["lines"])).keys())[:2]}'
     for key in again['saved'].keys() | bad['saved'].keys():
