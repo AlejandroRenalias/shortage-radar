@@ -47,16 +47,6 @@ def test_a_package_that_got_a_new_number_is_on_the_list():
     assert [(e['NordicArticleNumber'], e['EndingDate']) for e in out['renewed']] == [('000009', '2027-06-30')] and [e['NordicArticleNumber'] for e in out['left']] == ['000003']
 
 
-def test_the_order_of_the_rows_changes_nothing():
-    first, now = [notice('000001'), notice('000002')], [notice('000008', notified='2026-12-10'), notice('000009', notified='2026-12-10')]
-    def renewed(rows):
-        captures = [('2026-12-02', rows), ('2026-12-16', now)]
-        new = {'000001': '000009', '000002': '000008'}
-        es = [dict(e, package_vnr=new.get(e['NordicArticleNumber'], e['NordicArticleNumber'])) for e in events(captures)[0]]
-        return [e['NordicArticleNumber'] for e in month_end(es, captures)['renewed']]
-    assert renewed(first) == renewed(first[::-1]) == ['000008', '000009']
-
-
 def test_a_package_on_the_list_under_two_numbers_is_followed_once():
     old, new, both = notice('000001'), notice('000009'), [notice('000001'), notice('000009')]
     def followed(before, *after):

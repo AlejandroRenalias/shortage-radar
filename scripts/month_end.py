@@ -62,6 +62,4 @@ def month_end(events, snapshots):
             out['renewed'].append(now[package_number(e)])
         else:
             out['left'].append(e)
-    for found in out.values():   # the order of the rows of a capture says nothing
-        found.sort(key=lambda e: e['NordicArticleNumber'])
     return dict({'end': end, 'from': day}, **out) if any(out.values()) else None
