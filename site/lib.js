@@ -170,12 +170,13 @@ const numberTyped = text => /^(?:vnr[\s.:-]*)?\d(?:[\s-]?\d){5}$/i.test(text) ? 
 function searchMatches(e, query) {
   const [fi, en, brand] = e.page_names || [], typed = searchText(query.trim());
   if (fi && [fi, en].flatMap(name => brand ? [`${name} (${brand})`, name] : [name]).map(searchText).some(title => typed === title
-    || (typed.startsWith(title) && /^(?:, ?| )[\p{L}\d(]/u.test(typed.slice(title.length)) && textMatches(e, typed.slice(title.length).replace(/^[, ]+/, ''))))) return true;
+    || (typed.startsWith(title) && /^(?:, ?| )[\p{L}\d(]/u.test(typed.slice(title.length)) && textMatches(e, typed.slice(title.length).replace(/^[, ]+/, ''), true)))) return true;
   if (textMatches(e, query)) return true;
   const pack = typedPack(query);
   return Boolean(pack) && [e.pack_label?.fi, e.pack_label?.en, e.pack].some(text => text && packKey(text) === pack.key) && textMatches(e, pack.text);
 }
-function textMatches(e, query) {
+// `rest`: the text is what follows a title that has matched, so a number alone in it is a whole number, as beside any other word.
+function textMatches(e, query, rest = false) {
   const number = numberTyped(query.trim());
   if (number && packageMatches(e, number)) return true;
   const q=searchText(query.trim());
@@ -183,11 +184,11 @@ function textMatches(e, query) {
   // substance_fi: the Finnish names of the package's active substances (scripts/build.py). A name matches from its start (typing), or in a Finnish case form ("galantamiinia", "galantamiinin", "galantamiinilla"); no other tail, and never inside another word. It finds packages only; it says nothing about supply.
   const fiWords=fold(e.substance_fi).split(' ').filter(Boolean);
   const fiStem=word=>word.length>=3 && !word.includes(' ') && fiWords.some(w=>w.startsWith(word) || (w.endsWith('i') && word.startsWith(w.slice(0,-1)) && FI_ENDINGS.includes(word.slice(w.length-1))));
-  if (fiStem(q) || fields.some(x=>termsFor(q).some(term=>textHas(x,term)))) return true;
+  if (!(rest && NUMBER.test(q)) && (fiStem(q) || fields.some(x=>termsFor(q).some(term=>textHas(x,term))))) return true;
   // Several words match across fields, so "apixaban 5 mg" finds the 5 mg packs of Apixaban Sandoz.
   const words=formTokens(q).map(word=>word.replace(/^(\d+),$/,'$1.'));
   const unitIn=word=>unitReadings(normalizeStrength(e.strength), normalizeStrength(word)).some(([have, typed])=>textHas(have,typed));
-  if (words.length < 2) return unitIn(q);
+  if (words.length < 2 && !rest) return unitIn(q);
   // The first group of a spaced thousands number stays a number of its own too, so "Nystatin 100" still finds "100 000 IU/ml" while it is typed.
   const heads=foldNumbers(fold(e.strength)).match(/(?<![\d.]|\d\s)\d{1,3}(?=\s\d{3}(?!\d))/g) || [];
   const text=[...fields, ...heads].join('\n');
