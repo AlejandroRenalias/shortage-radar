@@ -176,7 +176,8 @@ function searchMatches(e, query) {
 // text of the package; only spaces, the decimal mark, "×" for "x" and a comma before it (the site itself writes "Nuwiq 500 IU, 500 IU + 2.5 ml") can differ. A count or a volume is left to typedPack: a "100" alone is more likely a strength ("Ketipinor 100"). What stands before "x", "/" or "+" belongs
 // to the amount after it, so "5 x 100 U" is not read as "100 U".
 const PACK_AMOUNT = /[+()/]|\d(?:mg|mikrog|iu|ky|u|microg|microl|mikrol)(?![a-z])/, PACK_OPEN = /(?:[/+×–-]|(?:^|[\s\d])x)$/i;
-const plainPack = text => searchText(text).replace(/\s+/g, '').replace(/×/g, 'x');
+// Two numbers with a space between them stay two: "50 0 IU" is not "500 IU".
+const plainPack = text => searchText(text).replace(/(?<!\d)\s+|\s+(?!\d)/g, '').replace(/×/g, 'x');
 let endsTyped = [null, []];
 function typedEnds(query) {
   if (endsTyped[0] !== query) {
