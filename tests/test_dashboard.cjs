@@ -253,6 +253,25 @@ test('the list search takes a pack size and an everyday word for the form, and o
   for (const q of ['Oxaliplatin Accord 5 x 10 ml', 'Oxaliplatin Accord 5 mg / 10 ml']) assert.equal(hit(q, vial), false, q);
 });
 
+test('the list search finds a package by the whole title of its medicine page', () => {
+  const [env] = patientEnv(), hit = (q, e) => vm.runInContext(`searchMatches(${JSON.stringify(e)}, ${JSON.stringify(q)})`, env);
+  const factor = {name: 'Nuwiq', strength: '500 IU', substances: 'Simoctocog alfa', atc: 'B02BD02', page_names: ['hyytymistekijä VIII', 'Coagulation factor VIII']};
+  for (const q of ['Hyytymistekijä VIII', 'hyytymistekijä  viii ', 'Coagulation factor VIII', 'nuwiq']) assert.equal(hit(q, factor), true, q);
+  // Not a part of it, and nothing for a package without a page.
+  for (const q of ['Coagulation factor', 'factor VIII', 'Coagulation factor VIII 1000 IU', 'Coagulation factor VIII + 500 IU', 'Coagulation factor VIIIa 500 IU', 'Coagulation factor VIII Refacto']) assert.equal(hit(q, factor), false, q);
+  assert.equal(hit('Coagulation factor VIII', {...factor, page_names: undefined}), false);
+  // A strength or the name after the title counts when the package has it.
+  for (const q of ['Coagulation factor VIII 500 IU', 'coagulation factor viii, 500 IU', 'Hyytymistekijä VIII Nuwiq 500 IU']) assert.equal(hit(q, factor), true, q);
+  const three = {name: 'Efavirenz/Emtricitabine/Tenofovir disoproxil Zentiva', strength: '600 mg / 200 mg / 245 mg', page_names: ['efavirentsi, emtrisitabiini ja tenofoviiri', 'Efavirenz + Emtricitabine + Tenofovir']};
+  assert.equal(hit('Efavirenz + Emtricitabine + Tenofovir 600 mg / 200 mg / 245 mg', three), true); assert.equal(hit('Efavirenz + Emtricitabine + Tenofovir 300 mg', three), false);
+  // A number alone after the title is a whole number: not the start of a longer one, and not that of a package number.
+  const apixaban = {name: 'Apixaban Krka', strength: '2.5 mg', NordicArticleNumber: '506263', page_names: ['apiksabaani', 'Apixaban']};
+  for (const [q, e] of [['Coagulation factor VIII 5', factor], ['Coagulation factor VIII 50', factor], ['Apixaban 5', apixaban], ['Apixaban 50', apixaban]]) assert.equal(hit(q, e), false, q);
+  for (const [q, e] of [['Coagulation factor VIII 500', factor], ['Apiksabaani 2,5', apixaban], ['Apixaban 506263', apixaban], ['Coagulation factor VIII nuw', factor]]) assert.equal(hit(q, e), true, q);
+  const prasugrel = {name: 'Prasugrel Stada', substances: 'Prasugrel', page_names: ['prasugreeli', 'Prasugrel', 'Efient']};
+  assert.equal(hit('Prasugrel (Efient)', prasugrel), true); assert.equal(hit('Prasugrel (Plavix)', prasugrel), false); assert.equal(hit('Efient', prasugrel), false);
+});
+
 test('an everyday word stands for every form that it means, and for no other', () => {
   const [env] = patientEnv(), said = (form, word) => vm.runInContext(`formSaid(fold(${JSON.stringify(form)}), ${JSON.stringify(word)})`, env);
   for (const word of ['pills', 'pilleriä', 'tabs']) for (const [form, n] of [['resoribletti', 1], ['tabletti, kalvopäällysteinen', 1], ['emätinpuikko, tabletti', 0], ['inhalaatiojauhe, kapseli, kova', 0], ['geeli', 0]]) assert.equal(said(form, word), n, `${word}: ${form}`);

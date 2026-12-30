@@ -137,7 +137,6 @@
 {"check": "scripts", "file": "tests/test_dashboard.cjs", "rule": "no-restricted-syntax", "message": "A test must not measure time: a slow machine makes it fail.", "count": 1},
 {"check": "searching", "file": "index.html", "rule": "a-listed-package-is-found", "message": "the answer to its name and strength without a space does not say that it is on the list", "count": 8},
 {"check": "searching", "file": "shortages.html", "rule": "a-listed-package-is-found", "message": "a search for its name, strength and form does not show the package", "count": 24},
-{"check": "searching", "file": "shortages.html", "rule": "a-listed-package-is-found", "message": "a search for the title of its medicine page shows none of its packages", "count": 109},
 {"check": "searching", "file": "shortages.html", "rule": "a-number-is-found", "message": "a strength that a row shows finds no row", "count": 10},
 {"check": "source", "file": "tests/test_assets.py", "rule": "timed-test", "message": "this test fails when the machine is slow", "count": 1},
 {"check": "source", "file": "tests/test_register_history.py", "rule": "timed-test", "message": "this test fails when the machine is slow", "count": 1},

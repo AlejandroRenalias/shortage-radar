@@ -660,7 +660,10 @@ def build():
     if new := unread(register_packs):
         print(f'::warning::Splitting: the register has an answer that is not in scripts/splitting.py, shown as not known: {ascii(new[:5])}')
     with_form = lambda e: dict(e, form_names=forms[e['NordicArticleNumber']]) if e['NordicArticleNumber'] in forms else e
-    current_data['events'] = [with_form(e) for e in current_data['events']]
+    # The title of the medicine page of each package, so that the search of the list finds the package by it: "Vildagliptin + Metformin" is in no other field of its row.
+    page_of, page_names = (pages['packages'], pages['page_names']) if pages else ({}, {})
+    with_page = lambda e: dict(e, page_names=page_names[page_of[e['NordicArticleNumber']]]) if e['NordicArticleNumber'] in page_of else e
+    current_data['events'] = [with_page(with_form(e)) for e in current_data['events']]
     (ROOT / 'site/current.json').write_text(json.dumps(current_data, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     # The name index of the home page: every register name, so a name that was never short is not answered with "not found", and the page that it opens.
     (ROOT / 'site/names.json').write_text(json.dumps(name_index(names, metadata.get('register_date') or '', pages), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
@@ -719,7 +722,7 @@ def build():
         print(f'::warning::Calendars not built: {type(error).__name__}: {ascii(str(error))}')
     # A package that left the list and has left the market, or leaves it: the search says when, as it does for a name.
     left_market, leaves_market = left_dates(register_packs, day)
-    (ROOT / 'site/removed.json').write_text(json.dumps(dict(meta, events=tell_apart([dict(with_form(r), **{k: v for k, v in (('substance_fi', search_words.get(r['NordicArticleNumber'])), ('left_market', left_market.get(r['NordicArticleNumber'])), ('leaves', leaves_market.get(r['NordicArticleNumber']))) if v}) for r in removed_index(es)])), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    (ROOT / 'site/removed.json').write_text(json.dumps(dict(meta, events=tell_apart([dict(with_page(with_form(r)), **{k: v for k, v in (('substance_fi', search_words.get(r['NordicArticleNumber'])), ('left_market', left_market.get(r['NordicArticleNumber'])), ('leaves', leaves_market.get(r['NordicArticleNumber']))) if v}) for r in removed_index(es)])), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     home = summary(current, meta)
     home['newest'] = [with_form(e) for e in home['newest']]
     (ROOT / 'site/summary.json').write_text(json.dumps(home, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
