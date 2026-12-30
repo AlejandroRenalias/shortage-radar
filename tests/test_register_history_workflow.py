@@ -133,7 +133,8 @@ def test_the_new_day_is_pushed_in_a_commit_of_its_own_and_the_checkout_stays_as_
     log = git(work.parent / 'remote.git', 'log', '-1', '--format=%B', '--name-only', 'main')
     assert log.split('\n')[0] == 'Record the basic register of 2026-12-03' and log.split()[-1] == f'{HISTORY}/2026-12-03.jsonl'
     assert len(git(work.parent / 'remote.git', 'log', '-1', '--format=', '--name-only', 'main').split()) == 1
-    assert not any(marker in log.lower() for marker in ('skip', 'no ci'))
+    # The one marker stops the workflows of GitHub alone. Any other could stop the Cloudflare build (tests/test_data_push.py).
+    assert log.split('\n')[1:3] == ['', '[skip actions]'] and log.lower().count('skip') == 1 and 'no ci' not in log.lower()
     assert (git(work, 'rev-parse', 'HEAD'), git(work, 'status', '--porcelain')) == tree
     # A later run of the day adds no commit.
     tip = head(work)
