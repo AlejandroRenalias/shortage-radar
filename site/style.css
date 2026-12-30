@@ -949,9 +949,9 @@ html[lang="fi"] .med-hero .hero-date{font-size:clamp(1.2rem,6.4vw,2.6rem)}
 .alt-table .stock-link{min-height:44px;margin:-6px 0;white-space:nowrap;font-size:.9rem}
 /* With room, one line for each package: name and size, holder, state, stock link, price */
 @media (min-width:960px){
-  .alt-table tr,.alt-own{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,3fr) minmax(0,3fr) 8.5rem 6rem;gap:0 var(--gap-3);align-items:center}
-  .alt-own strong{grid-column:1;order:0}
-  .alt-own .own-pack{grid-column:1;grid-row:2}
+  .alt-table tr,.alt-own{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,3fr) minmax(0,3fr) 8.5rem 6rem;gap:0 var(--gap-3);align-items:center}
+  .alt-own strong{grid-column:1/3;order:0}
+  .alt-own .own-pack{grid-column:1/3;grid-row:2}
   .alt-own .st{grid-column:3;grid-row:1/3}
   .alt-own .alt-price{grid-column:5;grid-row:1/3;order:0}
   .alt-pack,.alt-table .alt-price{order:0}
