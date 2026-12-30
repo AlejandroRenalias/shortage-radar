@@ -547,6 +547,17 @@ def test_back_counts_each_time_a_package_leaves():
     assert (found['from'], found['to'], found['first_capture'], found['last_capture']) == ('2026-09-02', '2026-09-16', '2026-09-01', '2026-10-30')
 
 
+def test_a_package_that_got_a_new_number_has_not_left_the_list():
+    # 000001 is on the list for 20 days, and then under its new number.
+    quiet = {f'9{i:05d}': ('2026-12-01', range(1)) for i in range(50)}
+    snapshots = captures(dict({'000001': ('2026-12-01', range(20)), '000002': ('2026-12-01', range(20, 60))}, **quiet), n=60)
+    es, history = events(snapshots)
+    meta = {k: '' for k in research.META_KEYS}
+    found = lambda notices: research.build_research(notices, history, snapshots, meta, [], {}, {}, None)['back']
+    assert (found(es)['left'], found(es)['back']) == (51, 0)
+    assert found([dict(e, package_vnr='000002', package_aliases=['000001']) if e['NordicArticleNumber'] < '900000' else e for e in es])['left'] == 50
+
+
 def test_back_needs_enough_cases_and_starts_after_the_last_long_gap():
     assert back({}, others=49) is None and back({}) is not None
     snapshots = captures({f'9{i:05d}': ('2026-12-01', range(1)) for i in range(60)}, n=60)

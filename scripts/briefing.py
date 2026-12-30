@@ -53,9 +53,10 @@ def day_pairs(history):
 
 
 def rows(notices, facts):
-    """One row for each product and set of dates. `pack` is its pack size, None when the row joins several packages."""
+    """One row for each product and set of dates. `pack` is its pack size, None when the row joins several packages.
+    The first number stands for them, whatever the order of the notices."""
     out = {}
-    for e in notices:
+    for e in sorted(notices, key=lambda e: e['NordicArticleNumber']):
         own = facts(e)
         name = e.get('name') or ''
         key = (name or e['NordicArticleNumber'], e.get('strength', ''), e.get('form', ''), e['Company'], *own.values())

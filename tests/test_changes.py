@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from build import HEADER, events, register
-from changes import FEED_MAX_ENTRIES, date_text, feeds, week_summary
+from changes import FEED_MAX_ENTRIES, date_text, day_events, feeds, week_summary
 
 ATOM = '{http://www.w3.org/2005/Atom}'
 
@@ -48,6 +48,26 @@ def test_week_summary_counts_the_packages_that_were_listed_on_their_end_date():
     snapshots = [('2026-11-25', day(1, *everyone)[1]), day(2, '444444')]
     es, history = events(snapshots)
     assert week_summary(es, snapshots, history)['left_on_end'] == 0
+
+
+def test_a_package_that_got_a_new_number_is_not_new_and_has_not_left():
+    # 111111 is now 999991. 222222 and 222223 were both numbers of 999992, so one of them has left. 333333 only looks alike: nothing says that it is 999993.
+    snapshots = [('2026-11-25', [row('111111'), row('222222'), row('222223'), row('333333')]), ('2026-12-01', [row('111111'), row('222222'), row('222223'), row('333333')]),
+                 ('2026-12-02', [row(v, notified='2026-12-01') for v in ('999991', '999992', '999993')])]
+    es, history = events(snapshots)
+    for e in es:
+        for number, old in (('999991', ['111111']), ('999992', ['222222', '222223'])):
+            if e['NordicArticleNumber'] in (number, *old):
+                e.update(package_vnr=number, package_aliases=old)
+    new, left = day_events(es, snapshots, '2026-12-01', '2026-12-02')
+    assert [e['NordicArticleNumber'] for e in new] == ['999993'] and sorted(e['NordicArticleNumber'] for e in left) == ['222223', '333333']
+    summary = week_summary(es, snapshots, history)
+    assert (summary['new'], summary['left']) == (1, 2) and summary['count_from'] + summary['new'] - summary['left'] == summary['count_to']
+    # A number that went when another one of the package was there already has left.
+    snapshots = [('2026-12-01', [row('111111'), row('999991')]), ('2026-12-02', [row('999991')])]
+    es, _ = events(snapshots)
+    es = [dict(e, package_vnr='999991', package_aliases=['111111']) for e in es]
+    assert [e['NordicArticleNumber'] for e in day_events(es, snapshots, '2026-12-01', '2026-12-02')[1]] == ['111111']
 
 
 def test_week_summary_is_empty_without_a_close_enough_capture():

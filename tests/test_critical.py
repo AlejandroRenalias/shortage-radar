@@ -246,6 +246,12 @@ def test_alerts_are_new_exact_matches_only():
     # Already listed in the capture before, or listed in the first capture: not new.
     events[0]['first_seen_after'] = '2026-11-20'
     assert C.new_alerts(events, matches, snapshots, '2026-11-15') == []
+    # Listed in the capture before under a number that the register gives for the same package: not new. Without the register it is.
+    events[0]['first_seen_after'] = '2026-11-12'
+    snapshots.insert(1, ('2026-11-12', snapshots[0][1]))
+    assert len(C.new_alerts(events, matches, snapshots, '2026-11-15')) == 1
+    events[0].update(package_vnr='111111', package_aliases=['999999'])
+    assert C.new_alerts(events, matches, snapshots, '2026-11-15') == []
     first = event('111111', '2026-11-20', '2026-11-23', at_first=True)
     assert C.new_alerts([first], matches, snapshots, '2026-11-15') == []
 
