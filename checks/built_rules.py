@@ -507,11 +507,37 @@ def the_counts_are_the_number_of_packages(s):
     yield from expect('critical.json', 'counts', {(status, kind): n for status in ('ongoing', 'upcoming') for kind, n in counts[status].items() if n}, dict(by_type))
 
 
+@cache
+def newer_numbers(root):
+    """{older number: the numbers whose records name it}, of the register itself."""
+    out = defaultdict(set)
+    for number, records in register_of(root).items():
+        for older in {x for r in records for x in r[3]}:
+            out[older].add(number)
+    return dict(out)
+
+
+def package_of(s, number):
+    """The number that the package of this notice has now. A number with a record of its own, or that the records of two packages name, stands for itself."""
+    newer = newer_numbers(s.root).get(number, set())
+    return min(newer) if len(newer) == 1 and number not in register_of(s.root) else number
+
+
 def changed(s, before, after):
-    """(packages that came on the list between two saved lists, packages that left it), each once, in any step without a long gap."""
-    days = s.between(before, after)
-    steps = [(a, b) for a, b in zip(days, days[1:]) if days_between(a, b) <= s.longest_gap]
-    return ({v for a, b in steps for v in s.lists[b].keys() - s.lists[a].keys()}, {v for a, b in steps for v in s.lists[a].keys() - s.lists[b].keys()})
+    """(packages that came on the list between two saved lists, packages that left it), each once, in any step without a long gap.
+    A number that went when another number of the same package came is a new number, and neither of the two counts."""
+    days, new, left = s.between(before, after), set(), set()
+    for a, b in zip(days, days[1:]):
+        if days_between(a, b) > s.longest_gap:
+            continue
+        came, went = sorted(s.lists[b].keys() - s.lists[a].keys()), sorted(s.lists[a].keys() - s.lists[b].keys())
+        for number in [*came]:
+            if old := next((x for x in went if package_of(s, x) == package_of(s, number)), None):
+                came.remove(number)
+                went.remove(old)
+        new |= {*came}
+        left |= {*went}
+    return new, left
 
 
 @rule

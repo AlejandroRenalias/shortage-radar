@@ -106,6 +106,16 @@ def test_packages_of_one_product_with_the_same_dates_share_a_row():
     assert rows[0]['vnr'] == '000003' and [r['name'] for r in rows if r['vnr'] == '000006'] == ['']
 
 
+def test_the_order_of_the_notices_does_not_change_the_rows():
+    def shown(turn):
+        kept, gone = [notice('000001'), notice('000002')], [notice('000003'), notice('000004')]
+        moved, new = [notice('000001', end='2027-02-01'), notice('000002', end='2027-02-01')], [notice('000005'), notice('000006')]
+        doc = made(captures(d3=turn(kept + gone), d4=turn(moved + new)))[0]
+        return doc['days'], doc['month']
+    assert shown(list) == shown(lambda rows: rows[::-1])
+    assert [shown(list)[0][0][name][0]['vnr'] for name in ('new', 'moved', 'left')] == ['000005', '000001', '000003']
+
+
 def test_moves_go_from_the_longest_delay_to_the_earliest_date():
     before = [notice('000001', end='2027-01-10'), notice('000002', end='2027-01-10'), notice('000003', end='2027-01-10')]
     after = [notice('000001', end='2027-01-01'), notice('000002', end='2027-01-15'), notice('000003', end='2027-04-10')]

@@ -129,14 +129,14 @@ function draw() {
   const find = groups => sortPackages(filterPackages(wordRowsOf(rows, groups), groups.length ? {...filters, q: ''} : filters, now), filters.sort, now);
   let groups = filters.q ? wordGroups(filters.q, words) : [], found = find(groups);
   // A text that finds nothing can be a mistyped word of an emergency. It then has the same medicines as without the mistake.
-  const alarm = filters.q && !found.length && !groups.length && (words || wordsFailed) ? nearUrgent(filters.q, 9) : urgentOf(filters.q || '');
+  const alarm = filters.q && !found.length && !groups.length && (words || wordsFailed) ? nearUrgent(filters.q, false) : urgentOf(filters.q || '');
   if (!groups.length) { groups = alarmGroups(words, alarm); if (groups.length) found = find(groups); }
   // "Insuliinisokki" begins like insulin, which must not stand under advice for low blood sugar: only the medicines of the group, no package found by the text.
   if (alarm === 'sugar' && !groups.length) found = [];
   // Before the everyday words are read, a search that finds no package by name has no answer yet: the text can be a word like "migraine", with packages on the list.
   // The count line then says that they are loading. When they failed it says that beside the count, or what was not found, also above earlier packages with the letters of the word in their names.
   // After WORDS_WAIT the page says the same as when they failed, but for a text that can be a mistyped word of an emergency: it has its message when the words are read or have failed.
-  const late = wordsFailed || (wordsSlow && (urgentOf(filters.q || '') || !nearUrgent(filters.q || '', 9)));
+  const late = wordsFailed || (wordsSlow && (urgentOf(filters.q || '') || !nearUrgent(filters.q || '', false)));
   const missed = Boolean(filters.q) && !found.length, loading = Boolean(filters.q) && !words && !late, waiting = missed && loading, down = Boolean(filters.q) && !words && late;
   const part = loading && !missed && !namedAsTyped(found, filters.q.trim());
   const fallback = missed && !activeFilters() && alarm !== 'sugar';

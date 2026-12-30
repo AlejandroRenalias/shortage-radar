@@ -1248,6 +1248,24 @@
     "reason": "The row of Tadalafil Accord 10 mg said this about a strength that only an old product has, while the name has packages now. It now says that no package of the name has its strength written this way."
   },
   {
+    "page": "briefing.html*",
+    "kind": "button",
+    "text": "1has another notice now",
+    "reason": "The packages that got a new number are counted here now, so the count is no longer one and the words are the plural: \"have another notice now\"."
+  },
+  {
+    "page": "research.html*",
+    "kind": "warning",
+    "text": "Packages not in the list above because the data does not give their strength: 2.",
+    "reason": "The only such packages of the week had got a new number and are still on the list, so they are not among those that left. The line comes back when a package without a strength leaves."
+  },
+  {
+    "page": "research.html*",
+    "kind": "warning",
+    "text": "Pakkauksia, jotka eivät ole yllä olevassa listassa, koska aineisto ei kerro niiden vahvuutta: 5.",
+    "reason": "The only such packages of the week had got a new number and are still on the list, so they are not among those that left. The line comes back when a package without a strength leaves."
+  },
+  {
     "page": "medicine.html*",
     "kind": "button",
     "text": "Earlier estimates (*)",

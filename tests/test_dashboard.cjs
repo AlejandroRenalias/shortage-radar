@@ -1519,7 +1519,7 @@ test('the shortage list has the warning about belly pain above the packages for 
 
 test('the shortage list answers an emergency with 112, and stomach pain with a line above the usual answer', async () => {
   const words = {v:2, not_names:[], medicines:[['M02AA13', 'ibuprofeeni', 'Ibuprofen', '', 0, 1, 1]], groups:[{id:'other', fi:'Muut', en:'Other medicines', fi_words:['muu'], en_words:['other'], rows:[0]}]};
-  for (const [q, lang, start] of [['chest pain', 'en', 'Call 112 now'], ['heart atack', 'en', 'Call 112 now'], ['rintakipu', 'fi', 'Soita heti 112'], ['aivohalvaus&impact=no_alternative', 'fi', 'Soita heti 112'],
+  for (const [q, lang, start] of [['chest pain', 'en', 'Call 112 now'], ['heart atack', 'en', 'Call 112 now'], ['storke', 'en', 'Call 112 now'], ['strok', 'en', 'Call 112 now'], ['child is seizing', 'en', 'Call 112 now'], ['rintakipu', 'fi', 'Soita heti 112'], ['aivohalvaus&impact=no_alternative', 'fi', 'Soita heti 112'],
     ['suicide', 'en', 'Are you thinking about suicide'], ['overdose', 'en', 'Unconscious, trouble breathing or a seizure? Call 112 now.'], ['myrkytys', 'fi', 'Tajuttomuus, hengitysvaikeus tai kouristelu? Soita heti 112.']]) {
     const page = await listPage(`?q=${q}`, {words, lang});
     assert.ok(page.get('urgent').innerHTML.startsWith(`<p class="care-note"><b>${start}`), q);
@@ -1964,6 +1964,14 @@ test('Home and Trends read the old count key in files saved before the rename, a
   const table = get('triage-record').innerHTML;
   assert.match(table, /<td>24 Nov 2026<\/td><td>1<\/td><td>61<\/td><td>2<\/td><td>3<\/td>/);
   assert.match(table, /<td>23 Nov 2026<\/td><td>1<\/td><td>0<\/td><td>2<\/td><td>3<\/td>/);
+  // A label without a number in the file is not known: no 0. Without the counts the page says that they did not load.
+  trends.drawCritical({history, max_gap_days: 14, newly_critical: [], triage_counts: [row('2026-11-24', {substitute: undefined, no_alternative: 0}), row('2026-11-23', {})]});
+  assert.match(get('triage-record').innerHTML, /<td>24 Nov 2026<\/td><td>—<\/td><td>0<\/td><td>2<\/td><td>3<\/td>/);
+  assert.match(get('triage-record').innerHTML, /<td>23 Nov 2026<\/td><td>1<\/td><td>—<\/td><td>2<\/td><td>3<\/td>/);
+  trends.drawCritical({history, max_gap_days: 14, newly_critical: []});
+  assert.match(get('triage-record').innerHTML, /History could not be loaded/);
+  trends.drawCritical({history, max_gap_days: 14, newly_critical: [], triage_counts: []});
+  assert.equal(get('triage-record').innerHTML, '');
 });
 
 test('Trends says that the history could not be loaded, never "none" or 0, when the newly critical groups are missing', () => {
