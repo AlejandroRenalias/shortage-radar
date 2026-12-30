@@ -93,8 +93,11 @@ function drawWeek(w, mixed, failed) {
   $('week-facts').innerHTML = [[t.weekNew, n(w.new), t.weekNewNote(from)], [t.weekLeft, n(w.left), typeof leftNote === 'function' ? leftNote(w, t.weekLeftNote(from)) : t.weekLeftNote(from)], [t.weekTotal, n(w.count_to), t.weekTotalNote(n(w.count_to), n(w.count_from), from)]].map(([label, value, note]) => `<div class="fact"><dt>${esc(label)}</dt><dd class="fact-num">${esc(value)}</dd><dd class="fact-note">${esc(note)}</dd></div>`).join('');
 }
 // One dated fact: how many current notices changed their end date in our captures (build.py end_date_changes).
+// `null`: there was no capture to compare with. A block without one of its numbers or dates did not load.
+const endChangesValid = c => Boolean(c) && ['current', 'changed', 'max_gap_days'].every(k => Number.isInteger(c[k]) && c[k] >= 0) && c.changed <= c.current && Boolean(parsedDate(c.from) && parsedDate(c.to));
 function drawEndChanges(c) {
   const t = copy[language], n = numberText;
+  if (c !== null && !endChangesValid(c)) { $('end-changes-text').textContent = ''; $('end-changes-note').textContent = t.historyError; return; }
   if (!c) { $('end-changes-text').textContent = ''; $('end-changes-note').textContent = ''; return; }
   $('end-changes-text').textContent = t.endChangesText(n(c.changed), n(c.current), dateText(c.from), dateText(c.to));
   $('end-changes-note').textContent = t.endChangesNote(n(c.max_gap_days));
@@ -114,7 +117,7 @@ function drawCritical(h) {
   $('triage-record').innerHTML = rec.length ? `<p class="note">${esc(t.triageRecNote(dateText(rec[0].date)))}</p><h3>${esc(t.triageRecTitle)}</h3><div class="tr-scroll" tabindex="0"><table class="tr-table tr-record"><thead><tr><th scope="col">${esc(t.thDate)}</th>${levels.map(k => `<th scope="col">${esc(t['impact_' + k])}</th>`).join('')}</tr></thead><tbody>${rec.slice().reverse().map(r => `<tr><td>${esc(dateText(r.date))}</td>${levels.map(k => `<td>${numberText(impactCount(r, k))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '';
 }
 // Whether history.json has what the chart, its table and the note are made from. Without it the page says that the history could not be loaded.
-const historyValid = h => Boolean(h) && Array.isArray(h.history) && h.history.length > 0 && h.history.every(x => x && parsedDate(x.date) && Number.isInteger(x.count)) && Number.isInteger(h.max_gap_days) && Number.isInteger(h.first_capture_count);
+const historyValid = h => Boolean(h) && Array.isArray(h.history) && h.history.length > 0 && h.history.every(x => x && parsedDate(x.date) && Number.isInteger(x.count) && x.count >= 0) && [h.max_gap_days, h.first_capture_count].every(n => Number.isInteger(n) && n >= 0);
 function drawDates(d) {
   $('data-date').textContent = copy[language].dataDate(dateText(d.snapshot_date));
   renderCitation(d);

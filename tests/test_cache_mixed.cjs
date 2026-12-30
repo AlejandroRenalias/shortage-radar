@@ -110,6 +110,16 @@ test('a week.json or history.json without one of its parts shows no number, and 
     assert.equal(get('chart').innerHTML, '', key);
     for (const id of ['history-note', 'end-changes-note', 'new-crit-method']) assert.equal(get(id).textContent, en.historyError, `${key} ${id}`);
   }
+  // A count below zero is no count either, and the changed end dates have a note of their own: the rest of the history stays.
+  for (const change of [{history: [{date: '2026-12-02', count: -1, gap_days: 0}]}, {first_capture_count: -1}]) assert.equal((await open('trends.js', {page: 'trends', files: trendsFiles(fresh.summary, fresh.week, {...fresh.history, ...change})})).get('chart').innerHTML, '');
+  const whole = {current: 5, changed: 2, from: '2026-11-25', to: '2026-12-02', max_gap_days: 14};
+  for (const changes of [{current: 3}, ...Object.keys(whole).map(key => without(whole, key)), {...whole, changed: 6}, undefined]) {
+    const page = await open('trends.js', {page: 'trends', files: trendsFiles(fresh.summary, fresh.week, {...fresh.history, end_changes: changes})});
+    assert.deepEqual([page.get('end-changes-text').textContent, page.get('end-changes-note').textContent], ['', en.historyError]);
+    assert.match(page.get('chart').innerHTML, /<svg/);
+  }
+  const shown = await open('trends.js', {page: 'trends', files: trendsFiles(fresh.summary, fresh.week, {...fresh.history, end_changes: whole})});
+  assert.match(shown.get('end-changes-text').textContent, /^2 of the 5 /);
   // No capture to compare with is no fault: the page has no week then.
   const {get} = await open('trends.js', {page: 'trends', files: trendsFiles(fresh.summary, null, fresh.history)});
   assert.deepEqual([get('week').hidden, get('week-window').textContent], [true, '']);
