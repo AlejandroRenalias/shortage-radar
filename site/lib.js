@@ -166,9 +166,11 @@ function typedPack(query) {
 const numberTyped = text => /^(?:vnr[\s.:-]*)?\d(?:[\s-]?\d){5}$/i.test(text) ? text.replace(/\D/g, '') : '';
 // A pack size is read only when the whole text finds nothing, and then the package must have it.
 // The whole title of the medicine page finds its packages, in both languages: a title like "Macrogol, combinations" is in no other field. The page shows it with a brand too ("Prasugrel (Efient)"). A part of it is searched like any other text.
+// What is typed after the title (a strength, a name) has to be in the package itself. A sign that joins another substance ("+", "/") begins another title.
 function searchMatches(e, query) {
   const [fi, en, brand] = e.page_names || [], typed = searchText(query.trim());
-  if (fi && [fi, en].some(name => typed === searchText(name) || (brand && typed === searchText(`${name} (${brand})`)))) return true;
+  if (fi && [fi, en].flatMap(name => brand ? [`${name} (${brand})`, name] : [name]).map(searchText).some(title => typed === title
+    || (typed.startsWith(title) && /^(?:, ?| )[\p{L}\d(]/u.test(typed.slice(title.length)) && textMatches(e, typed.slice(title.length).replace(/^[, ]+/, ''))))) return true;
   if (textMatches(e, query)) return true;
   const pack = typedPack(query);
   return Boolean(pack) && [e.pack_label?.fi, e.pack_label?.en, e.pack].some(text => text && packKey(text) === pack.key) && textMatches(e, pack.text);
