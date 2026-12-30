@@ -1,5 +1,5 @@
 // For professionals: one sentence on today's situation, a search, the counts, the impact triage, the newest packages, the week and a list of forms.
-let data, week = null;
+let data, week = null, weekFailed = false;
 function started(rows, now) { return rows.filter(e => parsedDate(e.UnavailableFrom) && parsedDate(e.UnavailableFrom).valueOf() <= now); }
 // Counts for the form shelf, from the raw form text counted at build time.
 function shelfCounts(forms) {
@@ -63,7 +63,7 @@ function renderHome() {
   noteAboveCards('newest', newest.length > 0, newest.some(e => startPassed(e, now)));
   $('facts').innerHTML = data ? factsMarkup() : '';
   const shown = weekShown();
-  $('facts-since').textContent = shown ? t.factsSince(dateText(shown.from)) : data && week ? t.mixedBuild : '';
+  $('facts-since').textContent = shown ? t.factsSince(dateText(shown.from)) : data && week ? t.mixedBuild : data && weekFailed ? t.weekError || '' : '';
   $('facts-title').textContent = shown ? t.factsTitle : t.factsToday;
 }
 // A browser can keep an older lib.js, without showListNote, and still get this script (the host serves a new file at the old address): the note
@@ -87,6 +87,7 @@ function noteAboveCards(listId, shown, passed) {
 if (typeof document !== 'undefined' && document.documentElement.dataset && document.documentElement.dataset.page === 'professionals') {
   start(renderHome);
   loadSummary().then(d => { data = d; renderChrome(d); renderHome(); }).catch(showLoadError);
-  fetchJson('week.json').then(w => { week = w; renderHome(); }).catch(() => {});
+  fetchJson('week.json').then(w => { if (!weekValid(w)) throw Error('week.json'); week = w; }).catch(() => { weekFailed = true; })
+    .then(renderHome).catch(() => {});   // a summary.json that cannot be drawn has its own message by then
   markReady();
 }
