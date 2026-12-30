@@ -840,10 +840,10 @@ html[data-page="medicine"]{font-size:18px;line-height:1.55}
 .med-hero.is-soon .hero-status::before{background:var(--soon-mark)}
 .med-hero .hero-lead{margin-top:var(--gap-2);font-size:1.05rem}
 /* One line at every width: the longest date is "30. marraskuuta 2026" */
-.med-hero .hero-date{max-width:none;margin:2px 0 0 -.03em;font-family:var(--head);font-size:clamp(1.5rem,9.4vw,4.9rem);font-weight:600;line-height:1.1;letter-spacing:-.02em;white-space:nowrap;color:var(--ink)}
+.med-hero .hero-date{max-width:none;margin:2px 0 0 -.03em;font-family:var(--head);font-size:clamp(1.5rem,9.4vw,4.9rem);font-weight:600;line-height:1.1;letter-spacing:-.02em;color:var(--ink)}
 html[lang="fi"] .med-hero .hero-date{font-size:clamp(1.4rem,8.2vw,4.4rem)}
 @media (min-width:960px) and (max-width:1199px){.med-hero .hero-date{font-size:3.4rem}html[lang="fi"] .med-hero .hero-date{font-size:3.1rem}}
-html[data-page="medicine"] .med-hero .hero-date.is-text{margin:var(--gap-2) 0 0;font-size:clamp(1.7rem,6vw,2.6rem);line-height:1.2;letter-spacing:0;white-space:normal}
+html[data-page="medicine"] .med-hero .hero-date.is-text{margin:var(--gap-2) 0 0;font-size:clamp(1.7rem,6vw,2.6rem);line-height:1.2;letter-spacing:0}
 .med-hero .hero-says{margin-top:var(--gap-2);font-size:1.05rem;line-height:1.5}
 .med-hero .hero-says strong{font-weight:700}
 .med-hero .hero-line{margin-top:var(--gap-1)}

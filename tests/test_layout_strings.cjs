@@ -81,7 +81,7 @@ test('the medicine page keeps every sentence for a listed, upcoming and left pac
       const html = get('medicine').innerHTML, t = run(ctx, 'copy[language]');
       const expected = MEDICINE[lang].all.concat(state === 'left' ? [] : MEDICINE[lang].current, MEDICINE[lang][state]);
       has(html, expected, `${lang} ${state}`);
-      for (const s of [run(ctx, 'statusText(event, lookup(vnr, shard).state)'), t.whatUrgent, run(ctx, "sourceLine(event, lookup(vnr, shard).state === 'left', '2026-11-30')"), t.sourceLink]) assert.ok(html.includes(run(ctx, 'esc')(s)), `${lang} ${state}: ${s}`);
+      for (const s of [state === 'listed' ? t.statusNow : run(ctx, 'statusText(event, lookup(vnr, shard).state)'), t.whatUrgent, run(ctx, "sourceLine(event, lookup(vnr, shard).state === 'left', '2026-11-30')"), t.sourceLink]) assert.ok(html.includes(run(ctx, 'esc')(s)), `${lang} ${state}: ${s}`);
       if (state !== 'left') assert.ok(html.includes(run(ctx, 'esc')(t.impactText_substitute)) && html.indexOf('class="group-link"><a href="group.html?g=') > 0);
       assert.doesNotMatch(html, /<details[^>]* open/);
     }

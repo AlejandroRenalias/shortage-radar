@@ -180,14 +180,20 @@ function headline(e, status, now = todayUTC()) {
 }
 // A date with its month in words: "15 February 2027", "15. helmikuuta 2027".
 const longDate = iso => new Intl.DateTimeFormat(language === 'fi' ? 'fi-FI' : 'en-GB', {day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'}).format(parsedDate(iso));
+// A text that ends a sentence, for one that is written without its full stop because it also stands alone as a label.
+const sentence = text => !text || /[.!?]$/.test(text) ? text : `${text}.`;
+// What is known about the company's estimate itself: that it changed (or that we saw no change), and that it can. It stands with the estimate,
+// under the large date or in the key facts, because next to another date it would read as being about that one.
+function estimateSays(e) {
+  const t = copy[language], changes = (e.end_changes || []).filter(c => parsedDate(c.date));
+  return !parsedDate(e.EndingDate) ? '' : [changes.length > 1 ? t.estMoved(dateText(changes[0].date)) : changes.length ? t.estSame : '', t.estCanChange].filter(Boolean).join(' ');
+}
 // The first part of the page: the status word, the date, and under it what is known about that date.
 // The register's mark is said here only when it is not "on the market"; else it stands in the package details.
 function heroMarkup(e, status, {market = '', marketState = '', leaves = '', snapshotDate = '', side = ''} = {}) {
   const t = copy[language], left = status === 'left', now = todayUTC(), head = headline(e, status, now), model = left ? null : timelineModel(e, now);
   const passed = !model ? '' : model.late ? lateText(e, t) : model.estimatePast ? t.estimatePassed : '';
-  const changes = (e.end_changes || []).filter(c => parsedDate(c.date));
-  const moved = left || !parsedDate(e.EndingDate) ? [] : [changes.length > 1 ? t.estMoved(dateText(changes[0].date)) : changes.length ? t.estSame : '', t.estCanChange];
-  const says = [passed, status === 'now' ? '' : statusText(e, status), ...moved].filter(Boolean).join(' ');
+  const says = [head.kind === 'end' ? sentence(passed) : '', status === 'now' ? '' : statusText(e, status), head.kind === 'end' ? estimateSays(e) : ''].filter(Boolean).join(' ');
   const line = text => text ? `<p class="hero-line">${esc(text)}</p>` : '';
   return `<section class="med-hero is-${status}" aria-label="${esc(t.heroLabel)}"><div class="hero-main"><p class="hero-status">${esc(left ? t.medLeft : statusLabel(status))}</p>`
     + (head.date ? `<p class="hero-lead">${esc(head.lead)}</p><p class="hero-date">${esc(longDate(head.date))}</p>` : `<p class="hero-date is-text">${esc(t.tlNoEnd)}</p>`)
@@ -200,14 +206,14 @@ function heroMarkup(e, status, {market = '', marketState = '', leaves = '', snap
 function factsMarkup(e, status) {
   const t = copy[language], left = status === 'left', model = timelineModel(e, left ? parsedDate(e.last_seen).valueOf() : todayUTC()), {kind} = headline(e, status);
   const cell = (label, value, notes = []) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd>${notes.filter(Boolean).map(x => `<dd class="fact-note">${esc(x)}</dd>`).join('')}</div>`;
-  const endNotes = left ? [] : model.late ? [t.tlPast(model.daysPastEstimate)] : model.daysToEstimate !== null ? [t.tlRemaining(model.daysToEstimate)] : [];
+  const endNotes = left ? [] : [model.late ? t.tlPast(model.daysPastEstimate) : model.estimatePast ? t.estimatePassed : model.daysToEstimate !== null ? t.tlRemaining(model.daysToEstimate) : '', estimateSays(e)];
   return '<dl class="med-facts">' + (kind === 'start' ? '' : cell(t.tlStart, e.UnavailableFrom ? dateText(e.UnavailableFrom) : t.notKnown, [!left && model.daysSinceStart !== null ? agoText(model.daysSinceStart, t) : '']))
     + (kind === 'end' || kind === 'none' ? '' : cell(t.tlEnd, e.EndingDate ? dateText(e.EndingDate) : t.notKnown, endNotes))
     + cell(t.vnrLong, e.NordicArticleNumber || t.notKnown, [`ATC ${e.atc || t.notKnown}`]) + '</dl>';
 }
 // How the estimate has moved: one line for each estimate, from the day it was first seen to the date the company gave, all on one scale with today
 // (or the last listing) marked. Estimates from before a stretch without captures are not drawn: the line would cross days that nobody observed.
-// With one estimate left to draw there is no chart. The positions are SVG attributes, because the page allows no inline styles.
+// With one estimate left to draw there is no chart. When the company has taken its estimate back, every line is an earlier one. The positions are SVG attributes, because the page allows no inline styles.
 function storyMarkup(e, left) {
   const t = copy[language], gaps = e.gaps || [], after = gaps.length ? gaps[gaps.length - 1].to : '';
   const list = (e.end_changes || []).filter(c => parsedDate(c.date) && parsedDate(c.seen) && c.seen >= after);
@@ -216,7 +222,7 @@ function storyMarkup(e, left) {
   const days = list.flatMap(c => [at(c.seen), at(c.date)]).concat(now), low = Math.min(...days), span = Math.max(Math.max(...days) - low, DAY);
   const x = value => Math.round((value - low) / span * 10000) / 100, short = iso => iso.slice(0, 4) === nowIso.slice(0, 4) ? dayMonth(iso) : dateText(iso);
   const rows = list.map((c, i) => {
-    const last = i === list.length - 1, from = x(at(c.seen)), to = x(at(c.date));
+    const last = i === list.length - 1 && c.date === e.EndingDate, from = x(at(c.seen)), to = x(at(c.date));
     // An estimate that had passed when it was first seen has only its end mark: a line back in time would say something else.
     const bar = to > from ? `<rect class="story-bar" x="${from}%" width="${Math.round((to - from) * 100) / 100}%" y="${last ? 6 : 8}" height="${last ? 8 : 4}"/>` : '';
     return `<li class="story-row${last && !left ? ` is-${statusOf(e) === 'soon' ? 'soon' : 'now'}` : ''}"><span class="story-seen">${esc((last && !left ? t.storySince : t.storyFrom)(short(c.seen)))}</span>`

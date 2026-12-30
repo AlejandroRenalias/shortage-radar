@@ -97,7 +97,7 @@ test('the page opens with the date that matters for each kind of notice, and wha
   // Past, with no countdown and no claim that supply returned.
   const late = says({EndingDate: day(-3), last_seen: day(0)});
   assert.equal(late[0], 'The company estimated that it would end on');
-  assert.match(late[2], /^3 days past the estimate\. .*(Still listed|has passed)/);
+  assert.match(late[2], /^3 days past the estimate\. (Still listed after the company’s estimate|The estimate date has passed)\. The company has changed/);
   assert.doesNotMatch(late.join(' '), /from now/);
   // No estimate: words in place of a date.
   const none = says({EndingDate: '', end_changes: []});
@@ -106,6 +106,8 @@ test('the page opens with the date that matters for each kind of notice, and wha
   const soon = says({Valid: 'E', UnavailableFrom: day(5)});
   assert.deepEqual(soon.slice(0, 2), ['Reported start', long('en', day(5))]);
   assert.match(soon[2], /^Fimea’s list reports an upcoming shortage/);
+  // Under a date that is not the estimate, nothing is said about the estimate: that stands in the key facts, with the estimate.
+  assert.doesNotMatch(soon[2], /estimate/);
   assert.doesNotMatch(soon.join(' '), /from now/);
   assert.match(says({Valid: 'E', UnavailableFrom: day(-5)})[2], /The reported start date has passed\. The data does not confirm that the shortage has started\./);
   // Off the list: the last listing, no estimate.
@@ -116,6 +118,8 @@ test('the page opens with the date that matters for each kind of notice, and wha
   // A package that leaves the market before it could come back: that date stands in place of the estimate, as on the list and the home page.
   assert.deepEqual(says({market_exit: day(20)}).slice(0, 2), ['By Fimea’s register, this package leaves the market on', long('en', day(20))]);
   assert.deepEqual(says({market_exit: day(-20), market_left: true}).slice(0, 2), ['By Fimea’s register, this package left the market on', long('en', day(-20))]);
+  assert.equal(says({market_exit: day(20)}).length, 2);
+  for (const change of [{Valid: 'E', UnavailableFrom: day(5)}, {market_exit: day(20)}]) assert.match(text(page('en', {...EVENT, ...change}).match(/Company’s estimated end<\/dt>[\s\S]*?<\/div>/)[0]), /30 days until the estimate The company has changed its estimate before\. .* The estimate can change\./);
   assert.equal(says({market_exit: day(60)})[1], long('en', at), 'on the market after the estimate: the estimate stays');
 });
 
@@ -142,6 +146,10 @@ test('the chart has one line for each estimate, from the day it was seen to its 
   assert.match(rows[1].words, new RegExp(`^Since .*Current estimate: ${short('en', day(100))}$`));
   assert.match(story(html), /<s>[^<]*<\/s>/);
   assert.equal(rowsOf(page('en', {...event, Valid: 'E', UnavailableFrom: day(5)}))[1].kind, 'is-soon');
+  // The company took its estimate back: no line is the present one.
+  const gone = {...event, EndingDate: '', end_changes: [...event.end_changes, {date: '', seen: day(-5)}]};
+  assert.deepEqual(rowsOf(page('en', gone)).map(r => r.kind), ['', '']);
+  assert.doesNotMatch(story(page('en', gone)), /Current estimate|<strong>/);
   // One estimate has not moved, so there is nothing to draw.
   assert.equal(story(page('en', {...EVENT, end_changes: EVENT.end_changes.slice(1)})), '');
   assert.equal(story(page('en', {...EVENT, end_changes: undefined})), '');
