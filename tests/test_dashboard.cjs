@@ -1924,6 +1924,14 @@ test('Home and Trends read the old count key in files saved before the rename, a
   const table = get('triage-record').innerHTML;
   assert.match(table, /<td>24 Nov 2026<\/td><td>1<\/td><td>61<\/td><td>2<\/td><td>3<\/td>/);
   assert.match(table, /<td>23 Nov 2026<\/td><td>1<\/td><td>0<\/td><td>2<\/td><td>3<\/td>/);
+  // A label without a number in the file is not known: no 0. Without the counts the page says that they did not load.
+  trends.drawCritical({history, max_gap_days: 14, newly_critical: [], triage_counts: [row('2026-11-24', {substitute: undefined, no_alternative: 0}), row('2026-11-23', {})]});
+  assert.match(get('triage-record').innerHTML, /<td>24 Nov 2026<\/td><td>—<\/td><td>0<\/td><td>2<\/td><td>3<\/td>/);
+  assert.match(get('triage-record').innerHTML, /<td>23 Nov 2026<\/td><td>1<\/td><td>—<\/td><td>2<\/td><td>3<\/td>/);
+  trends.drawCritical({history, max_gap_days: 14, newly_critical: []});
+  assert.match(get('triage-record').innerHTML, /History could not be loaded/);
+  trends.drawCritical({history, max_gap_days: 14, newly_critical: [], triage_counts: []});
+  assert.equal(get('triage-record').innerHTML, '');
 });
 
 test('Trends says that the history could not be loaded, never "none" or 0, when the newly critical groups are missing', () => {
