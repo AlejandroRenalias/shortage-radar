@@ -27,8 +27,12 @@ jobs:
     runs-on: ubuntu-latest
     # 20 minutes for the archive, 5 for the daily register copy after it, and a margin: a slow copy cannot cut the job, which would stop the deployment.
     timeout-minutes: 30
+    # A rule for `main` refuses a push without passed checks, also with the token of the workflow. The deploy key of this environment may skip that rule.
+    environment:
+      name: data-push
+      deployment: false
     permissions:
-      contents: write
+      contents: read
       deployments: read
     outputs:
       checked: ${{ steps.check.outputs.date }}
@@ -49,6 +53,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.ref_name }}
+          ssh-key: ${{ secrets.DATA_PUSH_KEY }}
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
@@ -196,10 +201,11 @@ jobs:
           if [ -f data/source/last-check.json ]; then git add data/source/last-check.json; fi
           if ! git diff --cached --quiet; then
             # The push starts the Cloudflare Pages build, also on a day without data changes: the message must never have a
-            # skip marker such as [skip ci]. A push with GITHUB_TOKEN starts no GitHub Actions workflow.
+            # marker that Cloudflare reads, such as [skip ci]. A push with a deploy key would also start the workflows for `main`, and this
+            # run already deploys: [skip actions] stops them, and only GitHub reads it.
             message='Update Fimea shortage data'
             if [ "$data_changed" = false ]; then message='Record Fimea check date'; fi
-            git commit -m "$message"
+            git commit -m "$message" -m '[skip actions]'
             for attempt in 1 2 3; do
               # A conflict in the check date alone is settled with the later date; any other failure stops here and pushes nothing.
               if ! git pull --rebase origin "$GITHUB_REF_NAME"; then
@@ -252,8 +258,8 @@ jobs:
             # Read back from the disk. A file that cannot be used stops the step here, and nothing is committed.
             python scripts/register_history.py --check "$copy/$new"
             git -C "$copy" add -- "$new"
-            # The push starts a Cloudflare Pages build: the message must never have a skip marker such as [skip ci].
-            git -C "$copy" commit --quiet -m "Record the basic register of $(basename "$new" | cut -c1-10)"
+            # The push starts a Cloudflare Pages build and no workflow: [skip actions], never [skip ci] (see "Commit changes").
+            git -C "$copy" commit --quiet -m "Record the basic register of $(basename "$new" | cut -c1-10)" -m '[skip actions]'
             if git push origin "$(git -C "$copy" rev-parse HEAD):refs/heads/$GITHUB_REF_NAME"; then exit "$failed"; fi
           done
           echo '::error::The register of the day was recorded but not pushed'
@@ -280,14 +286,19 @@ jobs:
     if: always() && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # The deploy key, as in the archive job.
+    environment:
+      name: data-push
+      deployment: false
     permissions:
-      contents: write
+      contents: read
     outputs:
       saved: ${{ steps.save.outcome }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.ref_name }}
+          ssh-key: ${{ secrets.DATA_PUSH_KEY }}
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
@@ -306,7 +317,7 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add data/kanta
           if git diff --cached --quiet; then exit 0; fi
-          git commit -m 'Save Kanta Pharmaceutical Database releases'
+          git commit -m 'Save Kanta Pharmaceutical Database releases' -m '[skip actions]'
           for attempt in 1 2 3; do
             git pull --rebase origin "$GITHUB_REF_NAME"
             if git push origin "HEAD:$GITHUB_REF_NAME"; then break; fi
