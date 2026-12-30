@@ -1481,7 +1481,7 @@ test('the shortage list has the warning about belly pain above the packages for 
 
 test('the shortage list answers an emergency with 112, and stomach pain with a line above the usual answer', async () => {
   const words = {v:2, not_names:[], medicines:[['M02AA13', 'ibuprofeeni', 'Ibuprofen', '', 0, 1, 1]], groups:[{id:'other', fi:'Muut', en:'Other medicines', fi_words:['muu'], en_words:['other'], rows:[0]}]};
-  for (const [q, lang, start] of [['chest pain', 'en', 'Call 112 now'], ['heart atack', 'en', 'Call 112 now'], ['rintakipu', 'fi', 'Soita heti 112'], ['aivohalvaus&impact=no_alternative', 'fi', 'Soita heti 112'],
+  for (const [q, lang, start] of [['chest pain', 'en', 'Call 112 now'], ['heart atack', 'en', 'Call 112 now'], ['storke', 'en', 'Call 112 now'], ['strok', 'en', 'Call 112 now'], ['child is seizing', 'en', 'Call 112 now'], ['rintakipu', 'fi', 'Soita heti 112'], ['aivohalvaus&impact=no_alternative', 'fi', 'Soita heti 112'],
     ['suicide', 'en', 'Are you thinking about suicide'], ['overdose', 'en', 'Unconscious, trouble breathing or a seizure? Call 112 now.'], ['myrkytys', 'fi', 'Tajuttomuus, hengitysvaikeus tai kouristelu? Soita heti 112.']]) {
     const page = await listPage(`?q=${q}`, {words, lang});
     assert.ok(page.get('urgent').innerHTML.startsWith(`<p class="care-note"><b>${start}`), q);
