@@ -121,6 +121,13 @@ test('a week.json or history.json without one of its parts shows no number, and 
   }
   const shown = await open('trends.js', {page: 'trends', files: trendsFiles(fresh.summary, fresh.week, {...fresh.history, end_changes: whole})});
   assert.match(shown.get('end-changes-text').textContent, /^2 of the 5 /);
+  // A broken summary.json is not a script error of its own when the week comes after it.
+  const lost = [], note = error => lost.push(error.message);
+  process.on('unhandledRejection', note);
+  await open('home.js', {page: 'professionals', files: trendsFiles(without(fresh.summary, 'newest'), fresh.week, fresh.history)});
+  await new Promise(resolve => setTimeout(resolve, 20));
+  process.off('unhandledRejection', note);
+  assert.deepEqual(lost, []);
   // No capture to compare with is no fault: the page has no week then.
   const {get} = await open('trends.js', {page: 'trends', files: trendsFiles(fresh.summary, null, fresh.history)});
   assert.deepEqual([get('week').hidden, get('week-window').textContent], [true, '']);

@@ -87,6 +87,7 @@ function noteAboveCards(listId, shown, passed) {
 if (typeof document !== 'undefined' && document.documentElement.dataset && document.documentElement.dataset.page === 'professionals') {
   start(renderHome);
   loadSummary().then(d => { data = d; renderChrome(d); renderHome(); }).catch(showLoadError);
-  fetchJson('week.json').then(w => { if (!weekValid(w)) throw Error('week.json'); week = w; renderHome(); }).catch(() => { weekFailed = true; renderHome(); });
+  fetchJson('week.json').then(w => { if (!weekValid(w)) throw Error('week.json'); week = w; }).catch(() => { weekFailed = true; })
+    .then(renderHome).catch(() => {});   // a summary.json that cannot be drawn has its own message by then
   markReady();
 }
