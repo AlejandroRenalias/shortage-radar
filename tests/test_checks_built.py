@@ -117,6 +117,15 @@ def change_of(rule):
     }[rule], free
 
 
+def test_a_new_number_that_the_register_confirms_is_no_change(monkeypatch):
+    # 000001 is now 000009 and the register says so. The site says the same of 000002 and 000008, and the register does not.
+    lists = {'2026-12-01': dict.fromkeys(['000001', '000002', '000003'], 'K'), '2026-12-02': dict.fromkeys(['000009', '000008', '000004'], 'K')}
+    record = lambda *old: [('', '', ('',) * 7, [*old])]
+    monkeypatch.setattr(built_rules, 'register_of', lambda root: {'000009': record('000001'), '000008': record()})
+    site = types.SimpleNamespace(root=None, lists=lists, longest_gap=14, owner={'000001': '000009', '000002': '000008'}, between=lambda a, b: sorted(lists))
+    assert built_rules.changed(site, '2026-12-01', '2026-12-02') == ({'000008', '000004'}, {'000002', '000003'})
+
+
 @built
 @pytest.mark.parametrize('rule', [r.__name__ for r in built_rules.RULES])
 def test_each_rule_finds_a_broken_site(rule, tmp_path, as_built, monkeypatch):

@@ -507,11 +507,27 @@ def the_counts_are_the_number_of_packages(s):
     yield from expect('critical.json', 'counts', {(status, kind): n for status in ('ongoing', 'upcoming') for kind, n in counts[status].items() if n}, dict(by_type))
 
 
+def package_of(s, number):
+    """The number that the package of this notice has now, when a register record with that number names the other one as its older number; else the number itself."""
+    now = s.owner.get(number, number)
+    return now if any(number in r[3] for r in register_of(s.root).get(now, [])) else number
+
+
 def changed(s, before, after):
-    """(packages that came on the list between two saved lists, packages that left it), each once, in any step without a long gap."""
-    days = s.between(before, after)
-    steps = [(a, b) for a, b in zip(days, days[1:]) if days_between(a, b) <= s.longest_gap]
-    return ({v for a, b in steps for v in s.lists[b].keys() - s.lists[a].keys()}, {v for a, b in steps for v in s.lists[a].keys() - s.lists[b].keys()})
+    """(packages that came on the list between two saved lists, packages that left it), each once, in any step without a long gap.
+    A number that went when another number of the same package came is a new number, and neither of the two counts."""
+    days, new, left = s.between(before, after), set(), set()
+    for a, b in zip(days, days[1:]):
+        if days_between(a, b) > s.longest_gap:
+            continue
+        came, went = sorted(s.lists[b].keys() - s.lists[a].keys()), sorted(s.lists[a].keys() - s.lists[b].keys())
+        for number in [*came]:
+            if old := next((x for x in went if package_of(s, x) == package_of(s, number)), None):
+                came.remove(number)
+                went.remove(old)
+        new |= {*came}
+        left |= {*went}
+    return new, left
 
 
 @rule

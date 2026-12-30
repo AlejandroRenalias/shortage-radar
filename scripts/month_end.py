@@ -12,7 +12,7 @@ from datetime import date, timedelta
 
 from periods import notice_key
 from research import recent_run
-from triage import one_per_vnr, package_number
+from triage import one_per_vnr, package_number, package_numbers
 
 SWITCH_DAY = 15
 STATES = ('same', 'later', 'earlier', 'renewed', 'left')
@@ -46,16 +46,21 @@ def month_end(events, snapshots):
             then[(e['NordicArticleNumber'], value_on(e['start_changes'], day), e['DateOfTheNotification'], e['Company'])] = e
     for e in one_per_vnr([e for e in events if not e['removed_on']], package_number):
         now[package_number(e)] = e
+    # A package that was on the list under two numbers is followed by one that is still there, if there is one.
+    numbers, rows = package_numbers(events), one_per_vnr(notices)
+    package = lambda row: numbers[row['NordicArticleNumber']]
+    stays = [row for row in rows if not then[notice_key(row)]['removed_on']]
+    still = {package(row) for row in stays}
+    chosen = {id(row) for row in one_per_vnr(stays, package) + one_per_vnr([row for row in rows if package(row) not in still], package)}
     out = {name: [] for name in STATES}
-    for row in one_per_vnr(notices):
-        if row['EndingDate'] != end:
+    for row in rows:
+        if id(row) not in chosen or row['EndingDate'] != end:
             continue
         e = then[notice_key(row)]
         if not e['removed_on']:
             out['same' if e['EndingDate'] == end else 'later' if e['EndingDate'] > end else 'earlier'].append(e)
         elif package_number(e) in now:
-            if now[package_number(e)] not in out['renewed']:   # two numbers of one package are one
-                out['renewed'].append(now[package_number(e)])
+            out['renewed'].append(now[package_number(e)])
         else:
             out['left'].append(e)
     return dict({'end': end, 'from': day}, **out) if any(out.values()) else None
