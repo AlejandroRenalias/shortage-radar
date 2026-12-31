@@ -675,7 +675,8 @@ let removedPromise;
 // The name index of the register (scripts/build.py name_index): every trade name and active substance name, so a name that was never short is not called "not found".
 let namesPromise;
 const loadNames = () => namesPromise || (namesPromise = fetchJson('names.json').catch(error => { namesPromise = undefined; throw error; }));
-const loadRemoved = () => removedPromise || (removedPromise = fetchJson('removed.json').catch(error => { removedPromise = undefined; throw error; }));
+// A file without its list is no file: an empty list would say that a package was never on it.
+const loadRemoved = () => removedPromise || (removedPromise = fetchJson('removed.json').then(d => { if (!Array.isArray(d.events)) throw Error('removed.json'); return d; }).catch(error => { removedPromise = undefined; throw error; }));
 function pastMatches(rows, query) { return rows.filter(e => searchMatches(e, query)); }
 // Whether the notice was on the list on its last seen estimated end date: `removed_vs_end` of the build (scripts/end_date.py), with the same sentences.
 function endDateText(e) {
@@ -897,6 +898,7 @@ function wireMenu() {
 let chromeData = null;
 // The register sentence of the old-data warning: the static medicine pages (laake.js) show no interchangeable packages, so they use their own.
 let staleRegisterKey = 'staleRegister';
+// `{}` stands for a file that did not load. Without the dates nobody can tell whether the data is old, so the notice for old data says that.
 function renderChrome(d) {
   chromeData = d;
   const t = copy[language], meta = d.source_metadata || {}, times = [], days = sourceDays(meta);
@@ -905,7 +907,7 @@ function renderChrome(d) {
   if (days.register) times.push(t.registerDate(dateText(days.register)));
   const checked = parsedDate(d.last_checked), snapshot = parsedDate(d.snapshot_date), newer = checked && snapshot && d.snapshot_date > d.last_checked;
   const freshness = freshnessInfo(d), show = !newer && freshness.text;
-  if ($('source-times')) $('source-times').textContent = [t.latest(dateText(d.snapshot_date)), show ? freshness.text : '', ...times].filter(Boolean).map(x => x.replace(/\.$/, '')).join('. ') + '.';
+  if ($('source-times') && snapshot) $('source-times').textContent = [t.latest(dateText(d.snapshot_date)), show ? freshness.text : '', ...times].filter(Boolean).map(x => x.replace(/\.$/, '')).join('. ') + '.';
   // Next to the headline on the home page: when Fimea's file last changed (HTTP Last-Modified) and when our job last checked it.
   if ($('hero-fresh')) {
     $('hero-file').textContent = t.heroFile(days.shortages ? dateText(days.shortages) : t.dateUnknown);
@@ -916,6 +918,8 @@ function renderChrome(d) {
   if ($('stale')) {
     const warnings = staleSources(meta).map(x => x.file === 'shortages' ? t.staleFile(dateText(x.date)) : t[staleRegisterKey](dateText(x.date)));
     if (!newer && freshness.stale) warnings.push(freshness.warning);
+    // An older i18n.js that a browser kept does not have the text.
+    if ((!snapshot || !d.source_metadata) && t.sourceDown) warnings.push(t.sourceDown);
     $('stale').hidden = !warnings.length; $('stale-text').textContent = warnings.join(' ');
   }
 }

@@ -133,6 +133,6 @@ if (input) {
 }
 // A language change swaps the attributes and redraws the count line and the page buttons; the table is not rebuilt.
 start(() => { applyEuLanguage(); if (listReady) redrawList(); });
-loadSource().then(renderChrome).catch(() => {});
+loadSource().then(renderChrome).catch(() => renderChrome({}));
 if (input) { runFilter(); listReady = true; }
 markReady();

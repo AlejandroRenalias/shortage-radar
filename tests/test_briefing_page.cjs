@@ -19,7 +19,7 @@ class Node {
 }
 const product = (vnr, more) => ({vnr, name: 'Tuote ' + vnr, strength: '5 mg', form: 'tabletti', pack: {en: '30 tablets', fi: '30 tablettia'}, company: 'Firma Oy', packs: 1, ...more});
 const many = (n, more) => Array.from({length: n}, (_, i) => product(String(100000 + i), more));
-const sample = () => ({v: 1, archive_start: '2024-11-18', snapshot_date: '2026-12-22', source_metadata: {}, generated_at: 'x', last_checked: null, days: [
+const sample = () => ({v: 1, archive_start: '2024-11-18', snapshot_date: '2026-12-22', source_metadata: {}, generated_at: 'x', last_checked: null, month: null, leaving: null, days: [
   {date: '2026-12-22', after: '2026-12-21', before: 769, listed: 774, left: [product('300000', {end: '2026-12-31'}), product('300001', {end: '2026-12-21'})],
     lost: [{vnr: '050912', name: {fi: 'Vildagliptiini + metformiini', en: 'Vildagliptin + Metformin'}, strength: '50 mg / 1000 mg', form: 'tabletti', packs: 4}],
     new: [product('200000', {start: '2026-12-28', end: '2027-02-15'}), product('200001', {start: '2026-12-22', end: '2027-01-15', packs: 2, pack: null}), ...many(4, {start: '2026-12-01', end: '2027-01-10'})],
@@ -118,12 +118,18 @@ test('the two blocks stand on the newest day only, before its lists', async () =
   const today = full(); today.leaving.ahead[0].exit = '2026-12-22'; assert.equal((await open(today)).list('leaving').find('ul')[0].kids.length, 2);
 });
 
-test('a block that is not as expected is left out, and the day stays', async () => {
+const PART = 'A part of this page could not be loaded.';
+test('a block that is not as expected, or not in the file, is left out; the day stays and says that a part did not load', async () => {
   for (const change of [d => { d.month.later[0].days = 364; }, d => { d.month.extra = 1; }, d => { d.month.left[0].on = ''; }, d => { d.month.same = d.month.later = d.month.renewed = d.month.left = []; }, d => { d.leaving.ahead[0].exit = '2026-12-21'; },
-    d => { d.leaving.past[0].exit = '2026-12-15'; }, d => { d.leaving.ahead[1].end = '2026-12-31'; }, d => { d.leaving.ahead[0].last = 1; }, d => { d.leaving.ahead[0].atc = null; }, d => { d.leaving.ahead[0].substance = 'x'; }]) {
+    d => { d.leaving.past[0].exit = '2026-12-15'; }, d => { d.leaving.ahead[1].end = '2026-12-31'; }, d => { d.leaving.ahead[0].last = 1; }, d => { d.leaving.ahead[0].atc = null; }, d => { d.leaving.ahead[0].substance = 'x'; }, d => { delete d.month; }, d => { delete d.leaving; }]) {
     const file = full(); change(file); const p = await open(file), block = String(change).includes('d.month') ? 'month' : 'leaving';
-    assert.deepEqual(p.lists().map(n => n.attrs['data-list']), ['lost', 'month', 'leaving', 'new', 'moved', 'left'].filter(x => x !== block), String(change)); assert.equal(p.get('bf-none').hidden, true);
+    assert.equal(p.lists()[0].textContent, PART, String(change));
+    assert.deepEqual(p.lists().slice(1).map(n => n.attrs['data-list']), ['lost', 'month', 'leaving', 'new', 'moved', 'left'].filter(x => x !== block), String(change)); assert.equal(p.get('bf-none').hidden, true);
+    // An earlier day never has the two blocks, so nothing is missing there.
+    p.press('bf-prev'); assert.ok(!p.get('bf-lists').textContent.includes(PART));
   }
+  // `null` is a block with nothing to show.
+  for (const key of ['month', 'leaving']) { const file = full(); file[key] = null; assert.ok(!(await open(file)).get('bf-lists').textContent.includes(PART), key); }
 });
 
 test('a day without changes says so, and a list without rows is a line with 0', async () => {

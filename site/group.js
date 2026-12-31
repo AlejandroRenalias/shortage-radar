@@ -90,7 +90,8 @@ function render() {
 }
 function loadGroup() {
   // The page's own small file; a code that cannot be a group code loads the small source file only, for the dates.
-  fetchJson(validCode(code) ? `g/${code.slice(-2)}.json` : 'source.json').then(d => {
+  // Without its date the source file is treated like one that did not load.
+  fetchJson(validCode(code) ? `g/${code.slice(-2)}.json` : 'source.json').then(d => { if (!validCode(code) && !(isObject(d) && parsedDate(d.snapshot_date))) throw Error('source.json'); return d; }).then(d => {
     shard = d; if (isObject(d)) { try { renderChrome(d); } catch (_) {} }
     ready = true; render();
   }, () => {
