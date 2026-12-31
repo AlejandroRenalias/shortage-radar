@@ -13,5 +13,5 @@ function renderTerms() {
 function render() { renderTerms(); if (data) renderCitation(data); }
 start(render);
 wireCitation();
-loadSummary().then(d => { data = d; renderChrome(d); render(); }).catch(() => {});
+loadSummary().then(d => { data = d; renderChrome(d); render(); }).catch(() => renderChrome({}));
 markReady();
