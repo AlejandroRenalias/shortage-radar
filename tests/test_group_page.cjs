@@ -261,6 +261,13 @@ test('an invalid address, including non-ASCII digits, still gets the check-the-l
     assert.match(out, /Check the link, or search the shortage list\./, g);
     assert.deepEqual(Object.keys(f.pending), ['source.json'], g);
   }
+  // A source file without its date is no file: the page says that it did not load, like without the file.
+  for (const answer of [{}, [], {source_metadata: {}}]) {
+    const f = flow({g: 'abc', shardAnswer: answer}), parts = {'load-error': {hidden: true}, loading: {hidden: false}};
+    ctx.document.getElementById = id => parts[id] || f.root;
+    assert.equal(await f.run(), 'LOADING', JSON.stringify(answer));
+    assert.deepEqual([parts['load-error'].hidden, parts.loading.hidden], [false, true], JSON.stringify(answer));
+  }
   assert.equal(run("validCode('0733')"), true);
   assert.equal(run("validCode('٠٠٣٣')"), false);
 });

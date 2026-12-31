@@ -132,9 +132,8 @@ def test_a_day_without_data_changes_still_reaches_main_and_asks_for_no_pages_dep
     assert run.returncode == 0, run.stderr
     assert output == []  # `changed` stays unset
     log = git(remote / 'remote.git', 'log', '-1', '--format=%B', '--name-only', 'main')
-    assert log.split() == ['Record', 'Fimea', 'check', 'date', FILE]
-    # Markers that make Cloudflare Pages or GitHub skip a build.
-    assert not any(marker in log.lower() for marker in ('skip', 'no ci'))
+    # The one marker stops the workflows of GitHub alone. Any other could stop the Cloudflare build (tests/test_data_push.py).
+    assert log.split() == ['Record', 'Fimea', 'check', 'date', '[skip', 'actions]', FILE]
 
 
 def test_changed_data_is_committed_with_the_date_and_asks_for_a_deployment(remote):

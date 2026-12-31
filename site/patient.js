@@ -619,7 +619,9 @@ function drawAnswer() {
   if (alarmAlone(alarm)) { alarmOnly(alarm); return; }
   if (!groups.length) groups = alarmGroups(words, alarm);
   alarmNow = [alarm, groups.length > 0];
-  const note = namesFailed && !registerNames ? `<p class="pt-note">${esc(copy[language].ptNamesLimited)}</p>` : '';
+  // What the answer does without. A package number has its card from the lists alone, and says itself that the earlier list was not checked. An older i18n.js that a browser kept does not have every text.
+  const without = [[namesFailed && !registerNames, 'ptNamesLimited'], [pastFailed && !typedNumber(query), 'pastError'], [bxState === 'failed' && !typedNumber(query), 'ptBoxesDown']];
+  const note = without.filter(([gone, key]) => gone && copy[language][key]).map(([, key]) => `<p class="pt-note">${esc(copy[language][key])}</p>`).join('');
   // A name that was never on the list has the page behind its own row.
   // The typed name of a substance has its page above the results, by its name, unless its own row already links there.
   const named = typedSubstance(text, registerNames), own = named && !(items.length === 1 && items[0].state === 'registered' && items[0].e.atc === named.atc);

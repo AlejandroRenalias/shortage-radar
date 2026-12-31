@@ -603,6 +603,22 @@ test('freshness uses the successful check date and distinguishes a build-only fa
   assert.equal(context.freshnessInfo({}, today, today).text, '');
 });
 
+test('without the dates of the data the page says that it cannot tell how recent the data is', () => {
+  const [env, get] = pageEnv(['home.js']), today = new Date().toISOString().slice(0, 10);
+  get('stale'); get('stale-text'); get('source-times').textContent = 'as built';
+  // `{}` is what the pages use when the file did not load.
+  for (const file of [{}, {snapshot_date: today, last_checked: today}, {last_checked: today, source_metadata: {}}]) {
+    env.renderChrome(file);
+    assert.equal(get('stale').hidden, false, JSON.stringify(file));
+    assert.equal(get('stale-text').textContent, 'The dates of the data could not be loaded, so we cannot say how recent it is.');
+  }
+  env.renderChrome({snapshot_date: today, last_checked: today, source_metadata: {}});
+  assert.equal(get('stale').hidden, true);
+  // The dates in the page stay when no date came.
+  get('source-times').textContent = 'as built'; env.renderChrome({});
+  assert.equal(get('source-times').textContent, 'as built');
+});
+
 test('the stale-data warning is shown on every page that loads data', () => {
   const [env, get] = pageEnv(['home.js']);
   get('stale'); get('stale-text'); get('source-times');
@@ -1492,10 +1508,10 @@ const CURRENT = [{NordicArticleNumber:'100001', name:'Buranagel', strength:'50 m
 // Everyday words that loaded, without a group: "nothing found" is an answer only once they are read.
 const NO_WORDS = {v: 2, not_names: [], names: {}, medicines: [], groups: []};
 // Runs shortages.js against a fake page with the given search; fetch serves current.json, removed.json and words.json and records what was asked for.
-async function listPage(search, {failRemoved = false, lang = 'en', gate = null, after = null, words = NO_WORDS} = {}) {
+async function listPage(search, {removed = {events: REMOVED}, failRemoved = false, lang = 'en', gate = null, after = null, words = NO_WORDS} = {}) {
   const elements = {}, requested = [];
   const get = id => elements[id] ||= {textContent:'', innerHTML:'', hidden:false, value:'', parentElement:{hidden:false}, dataset:{}, handlers:{}, addEventListener(type, fn){ this.handlers[type] = fn; }, setAttribute(){}, open:false};
-  const files = {'current.json': {events: CURRENT, snapshot_date:'2026-11-21'}, 'removed.json': {events: REMOVED}, 'words.json': words};
+  const files = {'current.json': {events: CURRENT, snapshot_date:'2026-11-21'}, 'removed.json': removed, 'words.json': words};
   const fetch = url => { requested.push(url); return failRemoved && url === 'removed.json' ? Promise.reject(Error(url)) : (url === 'current.json' && gate ? gate : Promise.resolve()).then(() => ({ok:true, json:() => Promise.resolve(files[url])})); };
   const root = {dataset:{}, classList:{remove(){}}};
   const document = {getElementById:get, documentElement:root, querySelector:() => ({checked:false, value:''}), querySelectorAll:() => []};
@@ -1643,6 +1659,9 @@ test('the empty state keeps "not on the list" apart from "not available" and sur
   assert.match(failed.list, /No match on the current list for this search\./);
   assert.match(failed.list, /Earlier captures could not be loaded/);
   assert.equal(failed.requested.filter(x => x === 'removed.json').length, 1);
+  // A file without its list is no file either.
+  const listless = await listPage('?q=elvanse', {removed:{}});
+  assert.match(listless.list, /Earlier captures could not be loaded/);
 });
 
 test('the wording about earlier listings never says supply returned or the medicine is available', () => {

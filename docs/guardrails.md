@@ -16,6 +16,8 @@ Checks in CI that stop kinds of faults, not single bugs. They come from the faul
 | `visitor` | `python checks/searching.py` | A package that is on the list and that a search does not find, an answer about an old strength that hides a listed package, a number that is read as another one |
 | `visitor` | `python checks/agreeing.py` | Two pages that give another status, date or number for the same package, and two packages that nobody can tell apart |
 
+The job `all-checks` (`checks/gate.py`) is green only when every other job of the pull request passed. It is the one check that the protection of `main` needs. A new job must be added to its `needs`.
+
 To run them:
 
 ```

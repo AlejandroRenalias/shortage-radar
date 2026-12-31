@@ -5,7 +5,7 @@
 (() => {
   const root = document.documentElement, id = name => document.getElementById(name), WAITS = [300, 700, 1000, 2000, 4000], LIMIT = 12000;
   const ours = new WeakSet(), typed = new Map(), aside = document.implementation.createHTMLDocument('');
-  let open = 0, limit, note, failed = false;
+  let open = 0, limit, note, failed = false, without = false;
   // Without language.js the page has its English text and no choice yet: the rule of language.js, for the message alone.
   const finnish = () => {
     if (root.lang === 'fi' || root.classList.contains('js')) return root.lang === 'fi';
@@ -69,14 +69,16 @@
     failed = false;
     cover();
   };
+  // A host or a hotel network can send a web page with status 200 in place of a script, and that gives no error of the file. language.js marks the page as its first act, so without the mark it did not run.
+  const isLanguage = address => /\/assets\/language\.[^/?]*js$/.test(address), languageRan = () => root.classList.contains('js');
   // Asks for one file: at its own address, or for the try with that number.
-  const load = (tag, address, number, done) => setTimeout(() => {
+  const load = (tag, address, number, done, lost = fail) => setTimeout(() => {
     const el = document.createElement(tag);
     ours.add(el);
     if (tag === 'link') el.rel = 'stylesheet';
     el[tag === 'link' ? 'href' : 'src'] = number ? `${address}?try=${number}` : address;
-    el.onload = done;
-    el.onerror = () => { el.remove(); if (number < WAITS.length) load(tag, address, number + 1, done); else fail(); };
+    el.onload = () => { if (isLanguage(address) && !languageRan()) el.onerror(); else done(); };
+    el.onerror = () => { el.remove(); if (number < WAITS.length && !without) load(tag, address, number + 1, done, lost); else lost(); };
     root.append(el);
   }, number ? WAITS[number - 1] : 0);
   // The scripts after a missing one need it, and a script cannot run twice. A script that is moved to another document before its turn does not run there, so they wait and then run in order.
@@ -85,12 +87,13 @@
     rest.slice(1).forEach(s => aside.adoptNode(s));
     const loading = id('loading');
     if (loading) { loading.hidden = false; loading.textContent = finnish() ? 'Ladataan…' : 'Loading…'; }
+    // The other scripts do without language.js. When it never comes they are asked for once and run all the same, and then the message comes.
     const step = i => {
-      if (i < addresses.length) { load('script', addresses[i], i ? 0 : 1, () => step(i + 1)); return; }
+      if (i < addresses.length) { load('script', addresses[i], i ? 0 : 1, () => step(i + 1), isLanguage(addresses[i]) ? () => { without = true; step(i + 1); } : fail); return; }
       if (!root.dataset.appReady) { fail(); return; }
       delete root.dataset.repair;
       restore();
-      end();
+      if (without) fail(); else end();
     };
     step(0);
   };
@@ -121,4 +124,12 @@
     // language.js fails while the page is read: the scripts after it are there, and have not run, when the reading ends.
     if (document.readyState === 'loading') document.addEventListener('readystatechange', () => hold(el), {once: true}); else hold(el);
   }, true);
+  // The same moment for a language.js that came as something else.
+  document.addEventListener('readystatechange', () => {
+    const el = [...document.querySelectorAll('script[src]')].find(x => isOwn(x) && isLanguage(x.src));
+    if (!el || languageRan() || 'repair' in root.dataset) return;
+    root.dataset.repair = '';
+    begin();
+    hold(el);
+  }, {once: true});
 })();
