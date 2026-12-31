@@ -69,13 +69,15 @@
     failed = false;
     cover();
   };
+  // A host or a hotel network can send a web page with status 200 in place of a script, and that gives no error of the file. language.js marks the page as its first act, so without the mark it did not run.
+  const isLanguage = address => /\/assets\/language\.[^/?]*js$/.test(address), languageRan = () => root.classList.contains('js');
   // Asks for one file: at its own address, or for the try with that number.
   const load = (tag, address, number, done) => setTimeout(() => {
     const el = document.createElement(tag);
     ours.add(el);
     if (tag === 'link') el.rel = 'stylesheet';
     el[tag === 'link' ? 'href' : 'src'] = number ? `${address}?try=${number}` : address;
-    el.onload = done;
+    el.onload = () => { if (isLanguage(address) && !languageRan()) el.onerror(); else done(); };
     el.onerror = () => { el.remove(); if (number < WAITS.length) load(tag, address, number + 1, done); else fail(); };
     root.append(el);
   }, number ? WAITS[number - 1] : 0);
@@ -121,4 +123,12 @@
     // language.js fails while the page is read: the scripts after it are there, and have not run, when the reading ends.
     if (document.readyState === 'loading') document.addEventListener('readystatechange', () => hold(el), {once: true}); else hold(el);
   }, true);
+  // The same moment for a language.js that came as something else.
+  document.addEventListener('readystatechange', () => {
+    const el = [...document.querySelectorAll('script[src]')].find(x => isOwn(x) && isLanguage(x.src));
+    if (!el || languageRan() || 'repair' in root.dataset) return;
+    root.dataset.repair = '';
+    begin();
+    hold(el);
+  }, {once: true});
 })();
