@@ -20,7 +20,7 @@ function validBfDay(d) {
       && isString(r.strength) && isString(r.form) && Number.isInteger(r.packs) && r.packs >= 1)
     && d.before + bfCount(d.new) - bfCount(d.left) === d.listed;
 }
-// The two blocks of the newest day; each can be missing (null, or a file from before them).
+// The two blocks of the newest day. `null` is a block that the build could not make or that has nothing to show; one that does not fit, or is not in the file, did not load, and the page says so.
 const BF_STATES = ['same', 'later', 'earlier', 'renewed', 'left'];
 function validBfMonth(m) {
   const later = r => realDate(r.end) && r.days === (Date.parse(r.end) - Date.parse(m.end)) / 86400000;
@@ -118,7 +118,7 @@ function renderBfDay() {
   $('bf-quiet').hidden = d.lost.length + BF_LISTS.reduce((n, list) => n + d[list.key].length, 0) > 0;
   // The newest day has two blocks more: what happened to the dates at the end of the month, and what leaves the market.
   const more = at ? [] : [bf.month && bfMonth(bf.month), bf.leaving && bfLeaving(bf.leaving)].filter(Boolean), lists = BF_LISTS.map(list => bfList(list, d));
-  $('bf-lists').replaceChildren(add(el('div'), bfLost(d), ...(more.length ? more : lists.splice(0, 1))), add(el('div'), ...lists));
+  $('bf-lists').replaceChildren(add(el('div'), !at && bf.lostPart && t.bfPartDown ? el('p', 'note', t.bfPartDown) : null, bfLost(d), ...(more.length ? more : lists.splice(0, 1))), add(el('div'), ...lists));
 }
 function renderBriefing() {
   if (!bfReady) return;
@@ -140,8 +140,9 @@ function chooseBfDay(day) {
 function loadBriefing() {
   fetchJson('briefing.json').then(d => {
     if (!validBriefing(d)) return;
-    // A block that does not fit is left out; the days are shown without it.
-    bf = Object.assign({}, d, {month: validBfMonth(d.month) ? d.month : null, leaving: validBfLeaving(d.leaving) ? d.leaving : null}); readBfAddress();
+    // The days are shown without a block that did not load.
+    const month = validBfMonth(d.month), leaving = validBfLeaving(d.leaving);
+    bf = Object.assign({}, d, {month: month ? d.month : null, leaving: leaving ? d.leaving : null, lostPart: !(month || d.month === null) || !(leaving || d.leaving === null)}); readBfAddress();
     try { renderChrome(d); } catch (_) {}
     for (const [id, step] of [['bf-prev', 1], ['bf-next', -1]]) $(id).addEventListener('click', () => { const day = bf.days[bfAt() + step]; if (day) chooseBfDay(day.date); });
     addEventListener('hashchange', () => { readBfAddress(); renderBriefing(); });
