@@ -918,7 +918,8 @@ function renderChrome(d) {
   if ($('stale')) {
     const warnings = staleSources(meta).map(x => x.file === 'shortages' ? t.staleFile(dateText(x.date)) : t[staleRegisterKey](dateText(x.date)));
     if (!newer && freshness.stale) warnings.push(freshness.warning);
-    if (!snapshot || !d.source_metadata) warnings.push(t.sourceDown);
+    // An older i18n.js that a browser kept does not have the text.
+    if ((!snapshot || !d.source_metadata) && t.sourceDown) warnings.push(t.sourceDown);
     $('stale').hidden = !warnings.length; $('stale-text').textContent = warnings.join(' ');
   }
 }

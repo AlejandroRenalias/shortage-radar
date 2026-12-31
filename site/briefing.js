@@ -118,7 +118,7 @@ function renderBfDay() {
   $('bf-quiet').hidden = d.lost.length + BF_LISTS.reduce((n, list) => n + d[list.key].length, 0) > 0;
   // The newest day has two blocks more: what happened to the dates at the end of the month, and what leaves the market.
   const more = at ? [] : [bf.month && bfMonth(bf.month), bf.leaving && bfLeaving(bf.leaving)].filter(Boolean), lists = BF_LISTS.map(list => bfList(list, d));
-  $('bf-lists').replaceChildren(add(el('div'), !at && bf.lostPart ? el('p', 'note', t.bfPartDown) : null, bfLost(d), ...(more.length ? more : lists.splice(0, 1))), add(el('div'), ...lists));
+  $('bf-lists').replaceChildren(add(el('div'), !at && bf.lostPart && t.bfPartDown ? el('p', 'note', t.bfPartDown) : null, bfLost(d), ...(more.length ? more : lists.splice(0, 1))), add(el('div'), ...lists));
 }
 function renderBriefing() {
   if (!bfReady) return;

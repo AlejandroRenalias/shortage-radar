@@ -398,3 +398,14 @@ test('splitting is one line for a strength when all its packages agree, else a l
   assert.deepEqual([same, mixed].map(html => [/If you cannot swallow it whole/, /If crushing is not mentioned/].map(x => x.test(html))), [[false, true], [true, false]]);
   for (const odd of [5, -1, '1', null]) assert.equal(valid(sample(tablets(odd))), false, String(odd));
 });
+
+test('an address without a code says that the page did not load when the source file has no date', async () => {
+  for (const [file, title] of [[{}, 'The page could not be loaded'], [null, 'The page could not be loaded'], [{snapshot_date: '2026-12-22', source_metadata: {}}, 'TITLE']]) {
+    const root = {innerHTML: '', querySelectorAll: () => [], addEventListener() {}}, document = {title: '', documentElement: {dataset: {page: 'substance'}, classList: {add() {}, remove() {}}}, getElementById: id => id === 'substance' ? root : null, querySelector: () => null, querySelectorAll: () => [], addEventListener() {}};
+    const e = vm.createContext({Intl, Date, URLSearchParams, document, window: {addEventListener() {}}, location: {search: '?atc=zz', hash: ''}, localStorage: {getItem: () => 'en', setItem() {}}, navigator: {language: 'en'},
+      fetch: url => Promise.resolve({ok: url === 'source.json', json: () => Promise.resolve(file)})});
+    vm.runInContext(['i18n.js', 'lib.js', 'substance.js'].map(read).join('\n'), e);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.match(words(root.innerHTML), new RegExp('^' + (title === 'TITLE' ? vm.runInContext('copy.en.sbNfTitle', e) : title)), JSON.stringify(file));
+  }
+});
