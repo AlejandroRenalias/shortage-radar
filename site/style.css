@@ -944,7 +944,8 @@ html[lang="fi"] .med-hero .hero-date{font-size:clamp(1.2rem,6.4vw,2.6rem)}
 [data-page="medicine"] .alt-table td{max-width:none}
 /* Below 960 px a list: a square (red on the list, amber starts later, pale neither), the name and its price, the pack size and holder, the state and the stock link */
 @media (max-width:959px){
-  [data-page="medicine"] :is(.alt-table,.alt-own){font-size:1rem;line-height:1.4}
+  [data-page="medicine"] .alt-table{font-size:1rem;line-height:1.4}
+  .alt-own{font-size:1rem;line-height:1.4}
   .alt-table,.alt-table tbody{display:block}
   .alt-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .alt-table tr,.alt-own{position:relative;display:flex;flex-wrap:wrap;align-items:baseline;column-gap:.3em;padding:10px 0 10px 30px;border-top:1px solid var(--line)}
