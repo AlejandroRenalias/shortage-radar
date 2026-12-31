@@ -180,6 +180,7 @@ class Late(Host):
     """The new site. An asset whose name begins with a word of `late` gives 404 as text/html for `seconds` after the first page request.
     With `kept`, the browser keeps that answer for ten minutes at the same address."""
     late, seconds, kept, first = (), 0, False, None
+    status = 404   # 200 is a web page in place of the file, as a hotel network can give: the browser sees no error of the file
     held, hold = (), 0   # assets that come after `hold` seconds, without an error of their own; a new try comes at once
     rest = 0   # the last part of the HTML of a page comes after this many seconds
 
@@ -192,7 +193,7 @@ class Late(Host):
             Late.first = now
         if '/assets/' in url.path and name.split('.')[0] in self.late and now - (Late.first or now) < self.seconds:
             body = b'<!doctype html><title>404</title>'
-            self.send_response(404)
+            self.send_response(self.status)
             self.send_header('Content-Type', 'text/html; charset=utf-8')
             self.send_header('Content-Length', str(len(body)))
             super().end_headers() if self.kept else (self.send_header('Cache-Control', 'no-store'), SimpleHTTPRequestHandler.end_headers(self))
@@ -219,8 +220,8 @@ def late(sites):
     server = Server(('127.0.0.1', 0), Late)
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
-    def run(names, seconds, kept=False, held=(), hold=0, rest=0):
-        Late.late, Late.seconds, Late.kept, Late.first, Late.held, Late.hold, Late.rest = tuple(names), seconds, kept, None, tuple(held), hold, rest
+    def run(names, seconds, kept=False, held=(), hold=0, rest=0, status=404):
+        Late.late, Late.seconds, Late.kept, Late.first, Late.held, Late.hold, Late.rest, Late.status = tuple(names), seconds, kept, None, tuple(held), hold, rest, status
         return f'http://127.0.0.1:{server.server_port}/'
     yield run
     server.shutdown()
@@ -283,6 +284,30 @@ def test_a_new_page_repairs_itself_when_its_new_files_come_late(browser, late, n
         assert_whole(page, language, address)
         assert [url for url in files(page) if '?try=' in url], address  # the file was missing at first
         assert loads(page) == 1  # never a reload
+        page.context.close()
+
+
+def test_a_web_page_in_place_of_the_language_file_is_repaired(browser, late):
+    for page, language, address in visits(browser, late(('language',), 3, status=200)):
+        assert_whole(page, language, address)
+        assert [url for url in files(page) if '?try=' in url] and loads(page) == 1, address
+        page.context.close()
+
+
+@pytest.mark.parametrize('status', [200, 404])
+def test_a_page_without_its_language_file_says_so_and_still_works(browser, late, status):
+    for page, language, address in visits(browser, late(('language',), 3600, status=status)):
+        page.wait_for_selector('#repair-note', timeout=15000)
+        note = page.locator('#repair-note')
+        assert note.is_visible() and note.inner_text().startswith(NOTE[language]) and note.get_attribute('lang') == language, address
+        page.wait_for_selector('html[data-app-ready="true"]', state='attached', timeout=12000)
+        page.wait_for_load_state('networkidle')
+        assert note.is_visible() and loads(page) == 1 and not page.locator('#loading').is_visible()
+        assert page.evaluate('document.documentElement.lang') == language
+        assert page.locator('.nav a').first.inner_text() == {'fi': 'Etusivu', 'en': 'Home'}[language]
+        if address == 'index.html':
+            page.fill('#q', 'Example')
+            wait_until(page, lambda: 'Example' in page.locator('#pt-results').inner_text(), 5)
         page.context.close()
 
 
