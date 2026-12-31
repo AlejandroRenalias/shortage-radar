@@ -143,12 +143,12 @@ const items = html => [...story(html).matchAll(/<li class="story-item([^"]*)">([
 test('the bars run from the reported start to each estimate on one scale; the list has the same dates, the latest first', () => {
   const event = {...EVENT, UnavailableFrom: day(-50), end_changes: [{date: day(0), seen: day(-50)}, {date: day(25), seen: day(-20)}, {date: day(50), seen: day(-3)}], EndingDate: day(50)};
   const html = page('en', event);
-  assert.deepEqual(bars(html).map(r => [r.kind, r.width]), [['', 50], ['', 75], ['is-now', 100]]);
+  assert.deepEqual(bars(html).map(r => [r.kind, r.width]), [['', 50], ['', 75], ['is-last is-now', 100]]);
   assert.match(bars(html)[0].words, new RegExp(`^First estimate seen .* ${short('en', day(0))}$`)); assert.match(bars(html)[1].words, /^Revised seen /); assert.match(bars(html)[2].words, /^Latest seen /);
   assert.deepEqual(items(html).map(r => r.words.split(' · ')[0]), [`${short('en', day(50))} Latest estimate`, `${short('en', day(25))} Previous estimate`, `${short('en', day(0))} First estimate`, `${short('en', day(-50))} Reported start`]);
   assert.match(text(story(html)), /^ ?The estimate moved twice The latest estimate is 25 days later than the previous one\./);
   assert.match(text(story(html)), /The dashed line above shows the time still ahead\./);
-  assert.equal(bars(page('en', {...event, Valid: 'E', UnavailableFrom: day(5)}))[2].kind, 'is-soon');
+  assert.equal(bars(page('en', {...event, Valid: 'E', UnavailableFrom: day(5)}))[2].kind, 'is-last is-soon');
   assert.match(text(story(page('fi', event))), /Arvio on siirtynyt kahdesti Viimeisin arvio on 25 päivää myöhempi kuin edellinen\./);
   // Moved to an earlier day; one day; a past estimate has no time ahead.
   const back = page('en', {...event, end_changes: [{date: day(-1), seen: day(-20)}, {date: day(-2), seen: day(-10)}], EndingDate: day(-2)});
@@ -181,7 +181,7 @@ test('where nobody looked, the page does not say that it knows every move or the
   assert.equal(bars(one).length, 0); assert.match(text(story(one)), /We have not seen the estimate change\./); assert.equal(items(one).length, 2);
   // Off the list: the last estimate, not a current one.
   const left = page('en', {...EVENT, removed_on: '2026-12-01'});
-  assert.deepEqual(bars(left).map(r => r.kind), ['', '']); assert.match(bars(left)[1].words, /^Last estimate/); assert.doesNotMatch(story(left), /still ahead/);
+  assert.deepEqual(bars(left).map(r => r.kind), ['', 'is-last']); assert.match(bars(left)[1].words, /^Last estimate/); assert.doesNotMatch(story(left), /still ahead/);
 });
 
 test('beside the card one sentence tells of the other packages and leads to the list; without a list the whole answer stands there', () => {

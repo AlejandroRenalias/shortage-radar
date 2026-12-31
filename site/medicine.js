@@ -223,7 +223,7 @@ function trackMarkup(e, left) {
 function storyMarkup(e, left) {
   const t = copy[language], list = estimatesOf(e), n = list.length, taken = n > 0 && list[n - 1].date !== e.EndingDate, start = parsedDate(e.UnavailableFrom), at = iso => parsedDate(iso).valueOf();
   const year = dateYear(left ? e.last_seen : todayIso()), short = iso => dateYear(iso) === year ? dayMonth(iso) : dateText(iso), seen = c => t.estSeen(short(c.seen));
-  const last = i => i === n - 1 && !taken, tone = i => last(i) && !left ? ` is-${statusOf(e) === 'soon' ? 'soon' : 'now'}` : '';
+  const last = i => i === n - 1 && !taken, tone = i => !last(i) ? '' : left ? ' is-last' : ` is-last is-${statusOf(e) === 'soon' ? 'soon' : 'now'}`;
   const first = startUnseen(e) ? t.estFirstSeen : t.estFirst;
   const longest = start ? Math.max(...list.map(c => at(c.date) - start.valueOf()), DAY) : 0;
   const bars = n > 1 && start ? `<ol class="story-bars">${list.map((c, i) => `<li class="story-row${tone(i)}"><span class="story-name">${esc(last(i) ? left ? t.storyLast : t.estLatestShort : i ? t.estRevised : first)} <small>${esc(seen(c))}</small></span>`
