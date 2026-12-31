@@ -294,12 +294,20 @@ def test_a_web_page_in_place_of_the_language_file_is_repaired(browser, late):
         page.context.close()
 
 
-def test_a_page_says_so_when_a_web_page_always_comes_in_place_of_the_language_file(browser, late):
-    for page, language, address in visits(browser, late(('language',), 3600, status=200)):
+@pytest.mark.parametrize('status', [200, 404])
+def test_a_page_without_its_language_file_says_so_and_still_works(browser, late, status):
+    for page, language, address in visits(browser, late(('language',), 3600, status=status)):
         page.wait_for_selector('#repair-note', timeout=15000)
         note = page.locator('#repair-note')
         assert note.is_visible() and note.inner_text().startswith(NOTE[language]) and note.get_attribute('lang') == language, address
-        assert loads(page) == 1 and not page.locator('#loading').is_visible()
+        page.wait_for_selector('html[data-app-ready="true"]', state='attached', timeout=12000)
+        page.wait_for_load_state('networkidle')
+        assert note.is_visible() and loads(page) == 1 and not page.locator('#loading').is_visible()
+        assert page.evaluate('document.documentElement.lang') == language
+        assert page.locator('.nav a').first.inner_text() == {'fi': 'Etusivu', 'en': 'Home'}[language]
+        if address == 'index.html':
+            page.fill('#q', 'Example')
+            wait_until(page, lambda: 'Example' in page.locator('#pt-results').inner_text(), 5)
         page.context.close()
 
 
