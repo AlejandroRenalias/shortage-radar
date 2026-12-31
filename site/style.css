@@ -267,24 +267,6 @@ select{font:inherit;min-height:48px;width:100%;border:2px solid var(--line-stron
 .impact{margin:0;padding:var(--s3) var(--s4);border-top:1px solid var(--line);color:var(--text);font-size:.9375rem;line-height:1.4;overflow-wrap:anywhere}
 .list-note{max-width:78ch;margin:0 0 var(--s4);padding:var(--s3) 0;border-block:1px solid var(--line);font-size:.9375rem;line-height:1.45}
 .list-note p{margin:0}.list-note p+p{margin-top:var(--s2)}
-/* The table of other packages: columns on a wide screen, one block for each package on a phone. */
-.alt-table{width:100%;border-collapse:collapse;font-size:.9375rem;line-height:1.35}
-.alt-table th{text-align:left;font-weight:400;color:var(--muted);font-size:.875rem;padding:0 var(--s3) var(--s1) 0}
-.alt-table td{padding:var(--s2) var(--s3) var(--s2) 0;border-top:1px solid var(--line);vertical-align:top}
-.alt-pack,.alt-holder{overflow-wrap:anywhere}
-.alt-table :is(th,td):last-child{padding-right:0}
-.alt-pack strong,.alt-pack span{display:block}
-.alt-pack span,.alt-holder{color:var(--muted)}
-.alt-table .stock-link{min-height:44px;margin-top:-10px;white-space:nowrap}
-.alt-table .alt-flag{color:var(--red)}
-@media (max-width:1099px){
-  .alt-table,.alt-table tbody{display:block}
-  .alt-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  .alt-table tr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:var(--s3);padding:var(--s2) 0;border-top:1px solid var(--line)}
-  .alt-table td{display:block;padding:0;border:0}
-  .alt-pack,.alt-holder{grid-column:1/-1}
-  .alt-table .stock-link{margin:0}
-}
 .alts-more summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:400;color:var(--green-ink)}
 
 [hidden]{display:none!important}
@@ -823,19 +805,20 @@ html[data-page="medicine"]{font-size:18px;line-height:1.55}
 [data-page="medicine"] main{font-variant-numeric:tabular-nums}
 /* A line of text is at most as wide as the content column of the wide layout */
 [data-page="medicine"] main :is(p,li,dd){max-width:44rem}
-[data-page="medicine"] .alt-table td,[data-page="medicine"] .tl-item{max-width:none}
 [data-page="medicine"] .back{font-size:1rem;font-weight:400}
 [data-page="medicine"] .not-found h1{margin:var(--gap-2) 0 var(--gap-3);font-size:2rem;line-height:1.2}
 [data-page="medicine"] .state{background:none;border-block:1px solid var(--line);border-radius:0;padding-inline:0}
 [data-page="medicine"] .btn,[data-page="medicine"] .btn-quiet{min-height:52px;padding:10px var(--gap-4)}
-[data-page="medicine"] .btn-quiet{background:var(--surface)}
-[data-page="medicine"] .btn-quiet:hover{background:var(--paper)}
+[data-page="medicine"] .btn-quiet{background:none}
+[data-page="medicine"] .btn-quiet:hover{background:var(--surface)}
 [data-page="medicine"] .read-more>summary,[data-page="medicine"] .hist-more>summary{display:list-item;min-height:0;padding:12px 0;font-size:1rem;font-weight:700;color:var(--link)}
 .med-flow{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;padding-bottom:var(--gap-5)}
 .med-flow>*{min-width:0}
-.med-flow>.back{justify-self:start;margin-top:var(--gap-2)}
-/* The head, like a label: name, strength and pack, form and group, the data date */
-.med-head{display:grid;grid-template-columns:minmax(0,1fr);margin-top:var(--gap-1);padding:var(--gap-3);background:var(--surface);border:1px solid var(--line-strong);border-top:8px solid var(--link);border-radius:var(--r)}
+.med-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 var(--gap-3);margin-top:var(--gap-2)}
+.med-top .data-dated{margin:0;font-size:.95rem;color:var(--muted)}
+/* The head: name, strength, pack and number, then the form. Follow is a link at its right end, under it on a phone. */
+.med-head{margin-top:var(--gap-2)}
+@media (min-width:720px){.med-head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--gap-1) var(--gap-5)}.med-title{max-width:100%}.med-head .follow{margin:0 0 0 auto}}
 .med-head h1{font-size:2.35rem;line-height:1.15;margin:0 0 var(--gap-1);overflow-wrap:anywhere}
 /* On a phone the name scales with the width, so the longest single word of a real name (Hydrochlorothiazide) fits one line at 320 px and above; a name breaks at spaces and after a slash, inside a word only when even that does not fit. */
 .sb{display:none}
@@ -845,111 +828,206 @@ html[data-page="medicine"]{font-size:18px;line-height:1.55}
 @media (max-width:640px){.med-name{font-size:clamp(1.4rem,min(7vw,1.25rem + 2.4vw),3rem)}}
 .med-head .pkg-spec,.med-head .pkg-kind{display:block;margin:0}
 .med-head .pkg-spec{font-size:1.25rem;color:var(--ink);line-height:1.4}
-.med-head .pkg-spec>span+span{margin-left:var(--gap-3)}
-.med-head .pkg-kind{font-size:1rem;margin-top:var(--s1);color:var(--muted)}
+/* A rule before each part but the first of a line: those at the left edge are clipped */
+.med-head .pkg-spec{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 0;margin-left:-13px;clip-path:inset(0 0 0 13px)}
+.med-head .pkg-spec>span:first-child{font-weight:700}
+.med-head .pkg-spec>span{padding:0 11px 0 12px;border-left:1px solid var(--line-strong)}
+.med-head .pkg-spec>span.spec-vnr{font-size:1rem;font-weight:400;color:var(--muted)}
+.med-head .pkg-kind{display:block;font-size:1rem;margin-top:var(--s1);color:var(--muted)}
 .med-head .pkg-kind>span:not(:last-child)::after{content:"."}
-.data-dated{margin:var(--gap-2) 0 0;font-size:.9rem;color:var(--muted)}
-/* The status box: a warm panel with a thin line in the status colour on top; the status word has a dot before it */
-.label{margin-top:var(--gap-4)}
-.status-box{padding:var(--gap-3);background:var(--surface);border-top:4px solid var(--line-strong);border-radius:var(--r)}
-.label.pkg-now .status-box{border-top-color:var(--short-mark)}
-.label.pkg-soon .status-box{border-top-color:var(--soon-mark)}
-.status-box p{margin:0}
-.status-end span{white-space:nowrap}
-.status-box .pkg-tab{display:flex;align-items:center;gap:10px;padding:0;font-family:var(--head);font-size:1.25rem;font-weight:700;line-height:1.3;color:var(--ink)}
-.label.pkg-now .pkg-tab{color:var(--short-ink)}
-.label.pkg-soon .pkg-tab{color:var(--soon-ink)}
-.label:is(.pkg-now,.pkg-soon) .pkg-tab::before{content:"";flex:none;width:10px;height:10px;border-radius:50%;background:var(--short-mark)}
-.label.pkg-soon .pkg-tab::before{background:var(--soon-mark)}
-.status-box .status-end{margin-top:var(--gap-2);font-family:var(--head);font-size:1.3rem;font-weight:600;line-height:1.3;color:var(--ink)}
-.status-box .status-passed{font-size:.9375rem;color:var(--red)}
-.status-box .status-line{padding:0;margin-top:var(--gap-2);font-size:1rem}
-.status-box .status-register{margin-top:var(--gap-2);font-size:.9rem;line-height:1.5;color:var(--ink)}
-/* One sheet for each subject */
-[data-page="medicine"] .panel{background:var(--surface);border:0;border-radius:var(--r);padding:var(--gap-3);margin-top:var(--gap-4)}
-[data-page="medicine"] .label+.timeline{margin-top:var(--gap-4)}
-/* Key facts: rows with thin lines in their own sheet; a side column on wide screens */
-.top-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--s4);margin:0}
-.top-dates>div{border-bottom:1px solid var(--line);padding:var(--gap-2) 0;min-width:0}
-.top-dates dt{font-size:.85rem;color:var(--muted);line-height:1.45}
-.top-dates dd{margin:2px 0 0;color:var(--ink);font-size:1.3rem;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
-.top-dates dd.top-note{font-size:.85rem;font-weight:400;color:var(--ink);line-height:1.45}
-.top-dates .fact-code dd{font-size:1.3rem;line-height:1.35;letter-spacing:.01em;user-select:all}
-/* A sentence, not a date or a code: a row of its own */
-.top-dates .fact-split{grid-column:1/-1}
-.top-dates .fact-split dd:not(.top-note){font-size:1.1rem}
-@media (max-width:339px){.top-dates .fact-code dd{font-size:1rem}}
-@media (min-width:600px){.top-dates{grid-template-columns:repeat(4,minmax(0,1fr))}}
-/* Without the side column the timeline has just shown these dates: only the codes stay */
-@media (max-width:959px){
-  .top-dates.dates-in-timeline{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .top-dates.dates-in-timeline>.date-cell{display:none}
+/* The card with the dates beside what to do. No other sheets: space, headings and thin rules tell the parts apart. */
+[data-page="medicine"] .panel{background:none;border:0;border-radius:0;padding:0;margin-top:var(--gap-5)}
+.med-two{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap-5);margin-top:var(--gap-4)}
+.med-side{min-width:0}
+[data-page="medicine"] :is(.med-side,.med-more)>*{margin:0;min-width:0}
+[data-page="medicine"] :is(.med-side>*+*,.med-more>*){margin-top:var(--gap-4);padding-top:var(--gap-3);border-top:1px solid var(--line)}
+/* Two columns that end at about the same height; what is left stands in a row under both */
+@media (min-width:1100px){
+  .med-two{grid-template-columns:minmax(0,1fr) clamp(290px,30%,332px);gap:38px}
+  .med-side{padding-top:var(--gap-2)}
+  .med-more{display:grid;grid-template-columns:repeat(auto-fit,minmax(400px,1fr));gap:38px;margin-top:var(--gap-4)}
+  [data-page="medicine"] .med-more>*{margin:0;padding:0;border:0}
 }
+.med-hero{min-width:0;padding:var(--gap-4) var(--gap-3);border-radius:var(--r);background:var(--surface)}
+@media (min-width:720px){.med-hero{padding:30px 34px}}
+.med-hero p{margin:0}
+.hero-top{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:var(--s1) var(--gap-3)}
+.med-hero .hero-status{display:flex;align-items:center;gap:10px;font-size:1.15rem;font-weight:700;line-height:1.3;color:var(--ink)}
+.med-hero:is(.is-now,.is-soon) .hero-status::before{content:"";flex:none;width:10px;height:10px;border-radius:50%;background:var(--short-mark)}
+.med-hero.is-now .hero-status{color:var(--red)}
+.med-hero.is-soon .hero-status{color:var(--soon-ink)}
+.med-hero.is-soon .hero-status::before{background:var(--soon-mark)}
+.med-hero .hero-updated{font-size:.95rem;color:var(--muted)}
+.med-hero .hero-date{max-width:none;margin-top:var(--gap-3);font-family:var(--head);font-size:clamp(1.5rem,8vw,2.6rem);font-weight:600;line-height:1.15;color:var(--ink)}
+html[lang="fi"] .med-hero .hero-date{font-size:clamp(1.2rem,6.4vw,2.6rem)}
+.med-hero .hero-date.is-text{font-size:clamp(1.4rem,6vw,2rem);line-height:1.25}
+.med-hero .hero-says{margin-top:var(--gap-2);font-size:1.05rem;line-height:1.5}
+.med-hero .hero-line{margin-top:var(--gap-1);font-size:.95rem;line-height:1.5;color:var(--muted)}
+/* The line of dates. A dot stands over its words, so the two never part; the pieces of the line are drawn by the points. On a phone the list below has the dates. */
+.trk{display:none;margin:var(--gap-4) 0 0;padding:0;list-style:none}
+@media (min-width:720px){
+  .trk{display:grid;grid-template-columns:auto auto;justify-content:stretch}
+  .trk-2{grid-template-columns:minmax(max-content,2fr) auto minmax(max-content,8fr)}
+  .trk-3{grid-template-columns:minmax(max-content,3fr) auto minmax(max-content,7fr)}
+  .trk-4{grid-template-columns:minmax(max-content,4fr) auto minmax(max-content,6fr)}
+  .trk-5{grid-template-columns:minmax(max-content,5fr) auto minmax(max-content,5fr)}
+  .trk-6{grid-template-columns:minmax(max-content,6fr) auto minmax(max-content,4fr)}
+  .trk-7{grid-template-columns:minmax(max-content,7fr) auto minmax(max-content,3fr)}
+  .trk-8{grid-template-columns:minmax(max-content,8fr) auto minmax(max-content,2fr)}
+}
+.trk li{position:relative;padding:26px var(--gap-2) 0;text-align:center}
+.trk li:first-child{padding-left:0;text-align:left}
+.trk li:last-child{padding-right:0;text-align:right}
+.trk-dot{position:absolute;top:0;left:50%;width:14px;height:14px;margin-left:-7px;border:3px solid var(--ink);border-radius:50%;background:var(--ink)}
+.trk li:first-child .trk-dot{left:0;margin-left:0}
+.trk li:last-child .trk-dot{left:auto;right:0}
+.trk-end .trk-dot{border-color:var(--line-strong);background:var(--surface)}
+.is-now :is(.trk-today,.trk-end.is-today) .trk-dot{border-color:var(--red);background:var(--red)}
+.is-soon .trk-start .trk-dot{border-color:var(--soon-mark);background:var(--surface)}
+:is(.trk-in,.trk-out){position:absolute;top:6px;left:0;right:50%;border-top:3px dashed var(--line-strong)}
+.trk-out{left:50%;right:0}
+.trk li:first-child .trk-out,.trk li:last-child .trk-in{left:0;right:0}
+:is(.trk-in,.trk-out).is-solid{border-top-style:solid}
+.is-now :is(.trk-in,.trk-out).is-solid{border-color:var(--red)}
+.trk-label{display:block;font-size:.95rem;color:var(--muted)}
+.trk strong{font-size:1.1rem;font-weight:700}
+/* How the estimate has moved: bars on a wide screen, a list on a phone */
+.story{margin-top:var(--gap-4);padding-top:var(--gap-3);border-top:1px solid var(--line)}
+[data-page="medicine"] main :is(.story,.med-side,.med-more,.impact-panel) h2{margin:0 0 var(--gap-1);font-size:1.35rem;line-height:1.3}
+[data-page="medicine"] main .story h2{font-size:1.2rem}
+.med-hero .story-note{font-size:.95rem;line-height:1.5;color:var(--muted)}
+.story :is(ol){margin:var(--gap-3) 0 0;padding:0;list-style:none}
+.story-list+.story-note{margin-top:var(--gap-2)}
+.story-bars,.story-key{display:none}
+.story-item{position:relative;padding:0 0 var(--gap-3) 30px;line-height:1.4}
+.story-item::before{content:"";position:absolute;left:0;top:4px;z-index:1;width:14px;height:14px;border:2px solid var(--line-strong);border-radius:50%;background:var(--surface)}
+.story-item:not(:last-child)::after{content:"";position:absolute;left:6px;top:4px;bottom:-4px;border-left:2px solid var(--line)}
+.story-item strong{display:block;font-size:1.1rem;font-weight:700}
+.story-item span{font-size:.95rem;color:var(--muted)}
+.is-now>strong{color:var(--red)}
+.is-soon>strong{color:var(--soon-ink)}
+.story-item.is-last strong{font-size:1.25rem}
+/* Only the latest estimate is strong: the earlier ones and one that the company has withdrawn are small, plain and grey, with a small dot */
+.story-item:not(.is-last,.is-start){padding-bottom:var(--gap-2);line-height:1.35}
+.story-item:not(.is-last,.is-start) :is(strong,span){font-size:.9rem;font-weight:400;color:var(--muted)}
+.story-item:not(.is-last,.is-start)::before{left:2px;width:10px;height:10px;border-color:#bcae92}
+.story-item.is-last::before{top:6px}
+.story-item.is-last::after{top:12px}
+.story-list>.story-item:last-child{padding-bottom:0}
+.story-item.is-now::before{border-color:var(--red);background:var(--red)}
+.story-item.is-soon::before{border-color:var(--soon-mark);background:var(--soon-mark)}
+@media (min-width:720px){
+  .story-bars,.med-hero .story-key{display:block}
+  .story-list:not(.is-only){display:none}
+  .story.is-short{margin-top:var(--gap-3);padding:0;border:0}
+  .story-row{display:grid;grid-template-columns:10.5rem minmax(0,1fr) 7rem;align-items:center;gap:var(--gap-2);padding:5px 0}
+  .story-name small{display:block;font-size:.9rem;color:var(--muted)}
+  .story-name{font-size:.95rem;line-height:1.3}
+  .story-line{position:relative;align-self:stretch;margin:-5px 0}
+  .story-line svg{position:absolute;inset:0;overflow:visible}
+  .story-date{text-align:right;font-weight:700}
+  .story-row:not(.is-last) :is(.story-name,.story-date){font-size:.9rem;font-weight:400;color:var(--muted)}
+  .med-hero .story-key{margin-top:var(--gap-2)}
+}
+.story-bar{fill:#bcae92}
+.story-first{stroke:var(--ink);stroke-width:1.5;stroke-opacity:.28}
+.story-row.is-now .story-bar{fill:var(--red)}
+.story-row.is-soon .story-bar{fill:var(--soon-mark)}
+[data-page="medicine"] #packages{scroll-margin-top:var(--gap-3)}
+#packages:focus{outline:none}
+.what-split p{margin:0}
+.what-split strong{font-weight:700}
 /* Interchangeable packages: the counts in one line, what the check means, then real tables */
-.impact-panel .impact{padding:0;border:0;font-size:1.1rem;font-weight:700;line-height:1.5;color:var(--ink)}
+.impact-panel .impact{padding:0;border:0;font-size:1rem;line-height:1.5;color:var(--ink)}
 .alt-checked{margin:var(--gap-2) 0 0;font-size:.9rem;line-height:1.6;color:var(--muted)}
 .alt-note,.alt-stock{margin:0 0 var(--gap-2);font-size:.9rem;line-height:1.5;color:var(--muted)}
-.alt-stock{margin:var(--gap-2) 0 0}
-/* Tables: room between rows, the name bold with the pack size under it */
-[data-page="medicine"] .alt-table{font-size:.9167rem;line-height:1.4}
-[data-page="medicine"] .alt-table th{padding:var(--s2);font-size:.85rem;color:var(--muted);font-weight:700;border-bottom:2px solid var(--line)}
-[data-page="medicine"] .alt-table td{padding:var(--s4) var(--s2);border-top:0;border-bottom:1px solid var(--line)}
-[data-page="medicine"] .alt-pack strong{font-weight:700;color:var(--ink)}
-[data-page="medicine"] .alt-pack span{font-size:.9rem;color:var(--ink)}
-[data-page="medicine"] .alt-holder{color:var(--ink)}
-[data-page="medicine"] .alt-table .stock-link{margin-top:-11px;font-size:.9167rem}
-@media (min-width:1100px){[data-page="medicine"] :is(.alt-pack,.alt-holder,.alt-state,.alt-link){width:auto}[data-page="medicine"] .alt-state .st.short{white-space:nowrap}}
+.alt-stock{margin:var(--s1) 0 0}
+/* The name, the pack size, the holder and the state, at every width */
+:is(.alt-pack,.alt-own) strong{font-weight:700;color:var(--ink)}
+.alt-pack,.alt-holder,.alt-own strong{overflow-wrap:anywhere}
+.alt-pack strong,.alt-pack span{display:block}
+.alt-price{white-space:nowrap}
+.alt-price.price-unknown{white-space:normal;color:var(--muted)}
+.alt-table .stock-link{min-height:44px;white-space:nowrap}
+[data-page="medicine"] .alt-table td{max-width:none}
+/* Below 1100 px a list: a square (red on the list, amber starts later, pale neither), the name and its price, the pack size and holder, the state and the stock link */
 @media (max-width:1099px){
-  [data-page="medicine"] .alt-table tr{padding:var(--s4) 0;row-gap:var(--s1);border-top:0;border-bottom:1px solid var(--line)}
-  [data-page="medicine"] .alt-table td{padding:0;border:0}
-  [data-page="medicine"] .alt-state{grid-column:1/-1}
-  [data-page="medicine"] .alt-table .stock-link{margin:0}
+  [data-page="medicine"] .alt-table{font-size:1rem;line-height:1.4}
+  .alt-own{font-size:1rem;line-height:1.4}
+  .alt-table,.alt-table tbody{display:block}
+  .alt-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .alt-table tr,.alt-own{position:relative;display:flex;flex-wrap:wrap;align-items:baseline;column-gap:.3em;padding:10px 0 10px 30px;border-top:1px solid var(--line)}
+  .alt-table tr:last-child{border-bottom:1px solid var(--line)}
+  .alt-table td{display:block;padding:0}
+  .alt-table tr::before,.alt-own::before{content:"";position:absolute;left:0;top:13px;width:16px;height:16px;background:#ddd2ba;border:1px solid var(--line-strong)}
+  .alt-table tr:has(.st.short)::before,.alt-own.is-short::before{background:var(--red);border-color:var(--red)}
+  .alt-table tr:has(.st.soon)::before,.alt-own.is-soon::before{background:none;border:2px solid var(--soon-mark)}
+  .alt-own{margin-top:var(--gap-2);border-bottom:1px solid var(--line)}
+  /* Three lines: the name and the price; the pack size and the holder; the state and the stock link. The empty ::after ends the second line. */
+  .alt-table .alt-pack{display:contents}
+  :is(.alt-pack,.alt-own) strong{order:-2;flex:1 1 60%;min-width:0}
+  .alt-pack span::after{content:","}
+  .alt-holder{flex:1 1 auto;min-width:0}
+  .alt-table tr::after{content:"";order:1;flex:0 0 100%}
+  .alt-state,.alt-link{order:2}
+  .own-pack{flex:1 1 auto}
+  .alt-pack span,.alt-holder,.own-pack{font-size:.9rem;color:var(--muted)}
+  .alt-state{flex:1 1 auto;font-size:.9rem}
+  .alt-price{order:-1;margin-left:auto;padding-left:var(--s2);font-weight:700}
+  .alt-price.price-unknown{max-width:8.5em;font-size:.9rem;font-weight:400;text-align:right}
+  .alt-table .stock-link{margin:-11px 0;font-size:.9rem}
+  /* The square carries the colour, so the state is plain words here */
+  .impact-panel :is(.alt-table,.alt-own) .st{padding:0;background:none;line-height:1.5}
+  .impact-panel :is(.alt-table,.alt-own) .st::before{content:none}
+  .impact-panel :is(.alt-table,.alt-own) .st.ok{color:var(--ink)}
 }
+/* From 1100 px a table with column headings on a sheet of its own, with what the check means above it */
+@media (min-width:1100px){
+  [data-page="medicine"] .impact-panel:has(.alt-table){display:flex;flex-direction:column;padding:30px 34px;border-radius:var(--r);background:var(--surface)}
+  .impact-panel:has(.alt-table)>:is(h2,.impact,.alt-checked){order:-1}
+  [data-page="medicine"] main .impact-panel:has(.alt-table) h2{font-size:1.6rem}
+  .impact-panel:has(.alt-table) .impact{font-size:1.1rem;font-weight:700}
+  [data-page="medicine"] .alt-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:.95rem;line-height:1.4}
+  .alt-table th{padding:var(--s2) var(--s3) var(--s2) 0;border-bottom:2px solid var(--line);text-align:left;font-size:.9rem;font-weight:700;color:var(--muted)}
+  .alt-table td{padding:15px var(--s3) 15px 0;border-bottom:1px solid var(--line);vertical-align:top}
+  .alt-table :is(th,td):last-child{width:7.5rem;padding-right:0}
+  html[lang="fi"] .alt-table :is(th,td):last-child{width:10rem}
+  /* The pack size stands beside the name, and under it only when there is no room */
+  .alt-pack strong{display:inline;margin-right:.5em}
+  .alt-pack span{display:inline-block;color:var(--muted)}
+  .alt-table th:first-child{width:32%}
+  .alt-table th:nth-child(3){width:10.5rem}
+  html[lang="fi"] .alt-table th:nth-child(3){width:12rem}
+  .alt-table th.alt-price{width:6rem}
+  .alt-table .stock-link{margin:-11px 0}
+  .alt-own{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 var(--gap-2);margin-top:var(--gap-3);padding:var(--s3) var(--s4);border-radius:var(--r);background:var(--paper)}
+  .alt-own .alt-price{order:1;margin-left:auto;font-weight:700}
+  .alt-table+.alt-stock{margin-top:var(--gap-2)}
+  /* A dot and coloured words, without a tint: many rows can have the same state */
+  .impact-panel :is(.alt-table,.alt-own) :is(.st.short,.st.soon){padding:0 0 0 16px;background:none;line-height:1.45}
+  .impact-panel :is(.alt-table,.alt-own) :is(.st.short,.st.soon)::before{left:0}
+}
+[data-page="medicine"] .impact-panel h3{margin:var(--gap-3) 0 var(--gap-1);font-size:1.05rem}
+@media (min-width:1100px){[data-page="medicine"] .impact-panel:has(.alt-table) h3{margin-top:var(--gap-4);font-size:1.25rem}}
 [data-page="medicine"] .alts-more>summary{display:flex;align-items:center;gap:var(--s2);min-height:48px;list-style:none;font-weight:700;color:var(--link)}
 [data-page="medicine"] .alts-more>summary::-webkit-details-marker{display:none}
 [data-page="medicine"] .alts-more>summary::after{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg)}
 [data-page="medicine"] .alts-more[open]>summary::after{transform:rotate(45deg)}
 .group-link{margin:var(--gap-2) 0 0}
 .group-link a{display:inline-flex;align-items:center;min-height:44px}
-/* Timeline: labels and notes are secondary text, the dates are large and even */
-[data-page="medicine"] .tl-item strong,[data-page="medicine"] .tl-item small,[data-page="medicine"] .tl-earlier small{font-size:16px;font-weight:400;line-height:1.45}
-[data-page="medicine"] .tl-item strong{color:var(--ink)}
-[data-page="medicine"] .tl-date{font-size:1.15rem;line-height:1.4}
-[data-page="medicine"] .tl-item .tl-date{color:var(--ink);font-weight:700}
-/* Timeline and earlier estimates */
-[data-page="medicine"] .panel.timeline{padding:var(--s5) clamp(20px,5vw,28px)}
-[data-page="medicine"] .tl-track{margin:var(--s5) 0}
-[data-page="medicine"] .tl-item .tl-date{margin-block:var(--s1)}
-@media (max-width:599px){
-  [data-page="medicine"] .tl-item:not(:last-child){padding-bottom:var(--s5)}
-}
-[data-page="medicine"] .tl-earlier{margin-top:var(--s5);padding-top:0;border-top:0}
-/* A package that left the list: no status colour on its last marker */
-.med-flow>.label.pkg-ended~.timeline .tl-today .tl-dot{background:var(--muted)}
-/* The line styles of the timeline, each named under the track: dashes ahead, small dots for a stretch without captures. Drawn as patterns,
-   because a dashed border on the short upright segment of a phone looks solid. */
-[data-page="medicine"] .tl-item:not(:last-child):has(+ .seg-ahead)::before{height:4px;border:0;background:repeating-linear-gradient(90deg,var(--line-strong) 0 8px,transparent 8px 12px)}
-[data-page="medicine"] .tl-item:not(:last-child):has(+ .seg-unknown)::before{height:4px;border:0;background:repeating-linear-gradient(90deg,var(--line-strong) 0 3px,transparent 3px 8px)}
-@media (max-width:599px){
-  [data-page="medicine"] .tl-item:not(:last-child):has(+ .seg-ahead)::before{width:4px;height:100%;background:repeating-linear-gradient(180deg,var(--line-strong) 0 6px,transparent 6px 9px)}
-  [data-page="medicine"] .tl-item:not(:last-child):has(+ .seg-unknown)::before{width:4px;height:100%;background:repeating-linear-gradient(180deg,var(--line-strong) 0 2px,transparent 2px 5px)}
-}
-.tl-key{display:grid;gap:var(--s2);list-style:none;margin:var(--s5) 0;padding:0;font-size:16px;line-height:1.5;color:var(--muted)}
 /* The main action and the view for the counter, under the advice */
-.primary-action{display:flex;flex-wrap:wrap;gap:var(--gap-2);margin:var(--gap-4) 0 0}
-@media (max-width:599px){.primary-action>*{flex:1 1 100%}}
-.stock-note{margin:var(--gap-2) 0 0;font-size:.9rem;line-height:1.5;color:var(--muted)}
+.primary-action{display:grid;gap:var(--gap-2);margin:var(--gap-3) 0 0}
+.stock-note{margin:var(--gap-2) 0;font-size:.9rem;line-height:1.5;color:var(--muted)}
 .hist-seen{margin:0 0 var(--s3)}
 .ext-link{display:inline-block;padding:10px 0;line-height:1.4}
 .ext-link .uicon{display:inline;margin-left:6px;vertical-align:-2px}
 .path-note{margin:0;font-size:.85rem;line-height:1.5;color:var(--muted)}
-/* The key facts, then follow, copy the link and the official information */
-.med-side{margin-top:var(--gap-4);padding:var(--gap-1) var(--gap-3) var(--gap-3);background:var(--surface);border-radius:var(--r)}
-.actions .follow{margin:var(--gap-4) 0 0;padding:0;border:0;gap:var(--s2)}
-[data-page="medicine"] .actions .follow-btn{width:100%}
-[data-page="medicine"] .actions .follow-btn[aria-pressed="true"]{color:var(--ink);border-color:var(--ink);background:var(--mint)}
-[data-page="medicine"] .actions .follow-btn:disabled{color:var(--muted);border-color:var(--line)}
-.actions .follow-note{flex:1 1 100%;max-width:none}
+.med-head .follow{flex:none;margin-top:0;padding:0;border:0;gap:0}
+[data-page="medicine"] .follow-btn{display:inline-block;font-weight:700}
+.link-btn.follow-btn[aria-pressed="true"]{border:0;background:none;color:var(--ink)}
+.link-btn.follow-btn:disabled{border:0;background:none;text-decoration:none}
+.med-head .follow-note{flex:1 1 100%}
+@media (min-width:720px){.med-head .follow{flex-direction:column;align-items:flex-end;max-width:20rem;text-align:right}.med-head .follow-note{flex:none}}
 .side-link{margin:var(--gap-2) 0 0}
 .link-btn{font:inherit;min-height:44px;padding:0;border:0;background:none;color:var(--link);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .link-btn:hover{text-decoration-thickness:2px}
@@ -957,38 +1035,20 @@ html[data-page="medicine"]{font-size:18px;line-height:1.55}
 [data-page="medicine"] .follow-note{font-size:.85rem}
 [data-page="medicine"] .hist-k,[data-page="medicine"] .hist-n,[data-page="medicine"] .hist-cover,[data-page="medicine"] .hist-more p,[data-page="medicine"] .details dt{font-size:.9rem}
 [data-page="medicine"] .read-more p,[data-page="medicine"] .hist-pharm,[data-page="medicine"] .note{font-size:.95rem}
-/* History and package details: closed rows */
-[data-page="medicine"] .panel.history,[data-page="medicine"] .panel.det{padding-block:var(--gap-1)}
-[data-page="medicine"] .panel.history .hist-fold[open],[data-page="medicine"] .panel.det .hist-fold[open]{padding-bottom:var(--gap-2)}
+/* What is read less often: closed rows with a rule between them */
+.med-folds{margin-top:var(--gap-6);border-bottom:1px solid var(--line)}
+[data-page="medicine"] .med-folds .panel{margin:0;border-top:1px solid var(--line)}
+[data-page="medicine"] .med-folds .hist-fold[open]{padding-bottom:var(--gap-3)}
+.med-folds .hist-pharm{margin:0 0 var(--gap-2)}
 [data-page="medicine"] main .hist-fold>summary h2{margin:0;padding-block:var(--gap-2);font-size:1.2rem}
 [data-page="medicine"] .hist-v{font-size:1.125rem}
-.hist-slot:not(:empty)+.det{margin-top:var(--gap-2)}
 @media (min-width:600px){[data-page="medicine"] .details div{grid-template-columns:16rem minmax(0,1fr);gap:var(--s4);padding-bottom:var(--s2);border-bottom:1px solid var(--line)}}
 [data-page="medicine"] .source-note{max-width:44rem;padding:var(--gap-3) 0 0;margin:var(--gap-3) 0 0;font-size:.85rem;line-height:1.5}
 [data-page="medicine"] .pkg{border-radius:0;border-width:1px 0 0;background:none}
 [data-page="medicine"] .pkg-icon{display:none}
 [data-page="medicine"] .pkg-main{grid-template-columns:minmax(0,1fr);padding-inline:0}
 [data-page="medicine"] .pkg-tab,[data-page="medicine"] .pkg-dates,[data-page="medicine"] .pkg>.impact{padding-inline:0}
-[data-page="medicine"] .status-box .pkg-tab{padding:0}
-@media (min-width:600px){
-  .med-head{grid-template-columns:minmax(0,1fr) auto;column-gap:var(--gap-4);padding:var(--gap-4) 28px}
-  .med-head h1{font-size:3rem}
-  .med-head>*{grid-column:1}
-  .med-head>.data-dated{grid-column:2;grid-row:1;align-self:start;margin:var(--gap-2) 0 0}
-  .status-box{padding:var(--gap-4) 28px}
-  .status-box .status-end{font-size:1.5rem}
-  [data-page="medicine"] .panel{padding:28px}
-  [data-page="medicine"] .panel.history,[data-page="medicine"] .panel.det{padding-block:var(--gap-1)}
-}
-/* Wide screens: the key facts in a column on the left of the sheets, on the same edges as the header */
-@media (min-width:960px){
-  /* The column starts beside the status box. The last, flexible row takes its extra height when the content is short. */
-  .med-flow{grid-template-columns:270px minmax(0,1fr);grid-template-rows:repeat(10,auto) 1fr;column-gap:28px}
-  .med-flow>*{grid-column:2}
-  .med-flow>.back,.med-flow>.med-head{grid-column:1 / -1}
-  .med-flow>.med-side{grid-column:1;grid-row:3 / -1;align-self:start;margin-top:var(--gap-4);padding:var(--gap-1) 22px var(--gap-3)}
-  .med-side .top-dates{grid-template-columns:minmax(0,1fr)}
-}
+@media (min-width:600px){.med-head h1{font-size:2.6rem}}
 
 /* ---- Home (docs/DESIGN.md): the question and the search beside today's counts; the latest started shortages beside the week; then the other pages.
    Rows with thin rules, text links, no pictures. Every selector is scoped to the home page. */
@@ -1529,7 +1589,7 @@ html[data-page="shortages"] .size-note{max-width:72ch;margin:0 0 var(--gap-2);fo
   .dd-field{display:grid;grid-template-columns:300px minmax(0,1fr);gap:var(--s4);padding:var(--s2) 0}
   .dd-field dd{margin:0}
 }
-/* List prices: the box with this package and the range, and the price column of the tables */
+/* List prices: this package and the range, in a closed row of the medicine page */
 .price-list{margin:0}
 .price-list>div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:var(--s1) var(--s4);padding:var(--gap-2) 0;border-top:1px solid var(--line)}
 .price-list dt{flex:1 1 14rem;font-size:1rem}
@@ -1546,23 +1606,6 @@ html[data-page="shortages"] .size-note{max-width:72ch;margin:0 0 var(--gap-2);fo
   .price-list dd{text-align:right}
 }
 .price-note{margin:var(--gap-2) 0 0;font-size:1rem;line-height:1.5}
-[data-page="medicine"] .alt-table .alt-price{white-space:nowrap}
-[data-page="medicine"] .alt-table td.price-unknown{white-space:normal;color:var(--muted)}
-/* With the price column a table needs more room: columns from 1200 px (the name and holder keep a share of the width), else one block for each package */
-@media (min-width:1200px){
-  [data-page="medicine"] .alt-table.has-price :is(th,td){padding-inline:var(--s1)}
-  [data-page="medicine"] .alt-table.has-price .alt-pack{width:25%}
-  [data-page="medicine"] .alt-table.has-price .alt-holder{width:20%}
-  [data-page="medicine"] .alt-table.has-price .alt-state .st.short{white-space:normal}
-}
-@media (max-width:1199px){
-  .alt-table.has-price,.alt-table.has-price tbody{display:block}
-  .alt-table.has-price thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  [data-page="medicine"] .alt-table.has-price tr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:var(--s3);padding:var(--s4) 0;row-gap:var(--s1);border-bottom:1px solid var(--line)}
-  [data-page="medicine"] .alt-table.has-price td{display:block;padding:0;border:0}
-  [data-page="medicine"] .alt-table.has-price :is(.alt-pack,.alt-holder,.alt-state){grid-column:1/-1}
-  [data-page="medicine"] .alt-table.has-price .stock-link{margin:0}
-}
 
 /* The medicine map. The squares are drawn on a canvas; the two paper tones tell neighbouring groups apart and say nothing about the list. */
 .mm{--mm-a:#d8ccb2;--mm-b:#cabd9f}

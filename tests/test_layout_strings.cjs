@@ -64,12 +64,12 @@ test('search results keep every sentence, link only where a medicine page exists
 });
 
 const MEDICINE = {
-  en: {all: ['Saved in this browser, no account. The browser requests public package data based on your list.', 'Do not stop or change your medicine, or start a different product you have at home, without asking a pharmacist or doctor first.', 'Reported start', 'Company’s estimated end'],
+  en: {all: ['Saved in this browser, no account. The browser requests public package data based on your list.', 'Do not stop or change your medicine, or start a different product you have at home, without asking a pharmacist or doctor first.', 'Reported start'],
     current: ['Our reading of Fimea’s basic register, not Fimea’s statement. “On the market” is not a pharmacy stock check.', 'The pharmacist checks which one fits you.', 'Substitution group 0042.'],
-    listed: ['30 days until the estimate', '10 days ago'], upcoming: ['The reported start date has passed. The data does not confirm that the shortage has started.'], left: ['1 Dec 2026']},
-  fi: {all: ['Seurantalista tallentuu tähän selaimeen. Et tarvitse tiliä. Jos seuraat, selain pyytää sivuston palvelimelta julkisia pakkaustietotiedostoja listasi perusteella.', 'Älä lopeta tai vaihda lääkettäsi äläkä ota käyttöön kotona olevaa toista valmistetta kysymättä ensin farmaseutilta tai lääkäriltä.', 'Ilmoitettu alkamispäivä', 'Yrityksen arvioima päättyminen'],
+    listed: ['Company’s estimated end. The estimate can change.', 'Estimated end'], upcoming: ['Company’s estimated end', 'The reported start date has passed. The data does not confirm that the shortage has started.'], left: ['Estimated end', '1 Dec 2026']},
+  fi: {all: ['Seurantalista tallentuu tähän selaimeen. Et tarvitse tiliä. Jos seuraat, selain pyytää sivuston palvelimelta julkisia pakkaustietotiedostoja listasi perusteella.', 'Älä lopeta tai vaihda lääkettäsi äläkä ota käyttöön kotona olevaa toista valmistetta kysymättä ensin farmaseutilta tai lääkäriltä.', 'Ilmoitettu alkamispäivä'],
     current: ['Oma tulkintamme Fimean perusrekisteristä, ei Fimean kannanotto. Kaupan oleminen ei kerro apteekin varastosta.'],
-    listed: ['30 päivää arvioon', '10 päivää sitten'], upcoming: ['Ilmoitettu alkamispäivä on ohi. Aineisto ei vahvista, että häiriö on alkanut.'], left: ['1.12.2026']}
+    listed: ['Yrityksen arvioima päättyminen. Arvio voi muuttua.', 'Arvioitu loppu'], upcoming: ['Yrityksen arvioima päättyminen', 'Ilmoitettu alkamispäivä on ohi. Aineisto ei vahvista, että häiriö on alkanut.'], left: ['Arvioitu loppu', '1.12.2026']}
 };
 
 test('the medicine page keeps every sentence for a listed, upcoming and left package', () => {
@@ -81,14 +81,14 @@ test('the medicine page keeps every sentence for a listed, upcoming and left pac
       const html = get('medicine').innerHTML, t = run(ctx, 'copy[language]');
       const expected = MEDICINE[lang].all.concat(state === 'left' ? [] : MEDICINE[lang].current, MEDICINE[lang][state]);
       has(html, expected, `${lang} ${state}`);
-      for (const s of [run(ctx, 'statusText(event, lookup(vnr, shard).state)'), t.whatUrgent, run(ctx, "sourceLine(event, lookup(vnr, shard).state === 'left', '2026-11-30')"), t.sourceLink]) assert.ok(html.includes(run(ctx, 'esc')(s)), `${lang} ${state}: ${s}`);
+      for (const s of [state === 'listed' ? t.statusNow : run(ctx, 'statusText(event, lookup(vnr, shard).state)'), t.whatUrgent, run(ctx, "sourceLine(event, lookup(vnr, shard).state === 'left', '2026-11-30')"), t.sourceLink]) assert.ok(html.includes(run(ctx, 'esc')(s)), `${lang} ${state}: ${s}`);
       if (state !== 'left') assert.ok(html.includes(run(ctx, 'esc')(t.impactText_substitute)) && html.indexOf('class="group-link"><a href="group.html?g=') > 0);
       assert.doesNotMatch(html, /<details[^>]* open/);
     }
-    // A past estimate is said in the top card too.
+    // A past estimate is said with the date that the page opens with.
     const [ctx] = env(['medicine.js'], lang);
     ctx.event = {...LISTED, EndingDate: day(-3), last_seen: day(-1)};
-    const top = run(ctx, 'topDatesMarkup(event, false)');
+    const top = run(ctx, "heroMarkup(event, 'now')");
     has(top, [run(ctx, 'copy[language].tlPast(3)').replace(/[  ]/g, ' '), run(ctx, 'copy[language].late')], lang);
   }
 });

@@ -826,8 +826,6 @@ function captureSentences(e, t) {
   if (e.removed_after_gap && e.removed_on) out.push(t.tlGap(d(e.last_seen), d(e.removed_on)));
   return out;
 }
-// "2 days ago" under a date that is labelled "Reported start"; the day itself is "Today".
-const agoText = (days, t) => days ? t.daysAgo(days) : t.tlToday;
 // One track with markers in time order and the actual dates next to each marker.
 // `opts.bare` gives the track and notes without a panel and title, for a page that draws several timelines; `opts.level` is the heading level of its earlier estimates.
 function timelineMarkup(e, archive, opts = {}) {
@@ -835,7 +833,7 @@ function timelineMarkup(e, archive, opts = {}) {
   const base = copy[language], t = opts.notice ? {...base, tlLastListed: base.mdLastListed, tlGone: base.mdGone, tlListedFrom: base.mdListedFrom, tlListedAtFirst: base.mdListedAtFirst, tlListedOne: base.mdListedOne} : base;
   const now = archive ? parsedDate(e.last_seen).valueOf() : todayUTC(), model = timelineModel(e, now);
   const items = {
-    start: [t.tlStart, dateText(e.UnavailableFrom), !archive && model.daysSinceStart !== null ? (opts.ago ? agoText(model.daysSinceStart, t) : t.tlDuration(model.daysSinceStart)) : !archive && model.startPassed ? t.startPassedShort : ''],
+    start: [t.tlStart, dateText(e.UnavailableFrom), !archive && model.daysSinceStart !== null ? t.tlDuration(model.daysSinceStart) : !archive && model.startPassed ? t.startPassedShort : ''],
     today: [archive ? t.tlLastListed : t.tlToday, dateText(new Date(now).toISOString().slice(0, 10)), archive && e.removed_on ? t.tlGone(dateText(e.removed_on)) : ''],
     end: [t.tlEnd, dateText(e.EndingDate), model.late ? t.tlPast(model.daysPastEstimate) : model.estimatePast ? t.estimatePassed : !archive && model.daysToEstimate !== null ? t.tlRemaining(model.daysToEstimate) : '']
   };
@@ -843,24 +841,18 @@ function timelineMarkup(e, archive, opts = {}) {
   const iso = {start: e.UnavailableFrom, end: e.EndingDate, today: new Date(now).toISOString().slice(0, 10)};
   const unknownBetween = (x, y) => { const [a, b] = [iso[x], iso[y]].sort(); return (e.gaps || []).some(g => g.from < b && g.to > a); };
   const tone = model.late ? 'late' : model.status === 'soon' ? 'soon' : 'now';
-  const todayAt = model.order.indexOf('today'), used = new Set();
+  const todayAt = model.order.indexOf('today');
   const track = model.order.map((key, i) => {
     const [label, date, note] = items[key], prev = model.order[i - 1];
     // The connector before a marker is solid when that stretch has happened, dashed when it is still ahead.
     const base = !prev ? '' : model.status === 'soon' && (model.startPassed || model.estimatePast) ? 'seg-ahead' : (prev === 'end' && key === 'today') ? 'seg-over' : (i - 1 >= todayAt) ? 'seg-ahead' : `seg-done seg-${tone}`;
     const seg = base && base !== 'seg-ahead' && unknownBetween(prev, key) ? 'seg-unknown' : base;
-    if (seg) used.add(seg.split(' ')[0]);
     return `<li class="tl-item tl-${key} ${seg}${key === 'end' && model.late ? ' is-late' : ''}"><span class="tl-dot" aria-hidden="true"></span><strong>${esc(label)}</strong><span class="tl-date">${esc(date)}</span>${note ? `<small>${esc(note)}</small>` : ''}${key === 'end' && model.late ? `<small class="late-flag">${esc(lateText(e, t))}</small>` : ''}</li>`;
   }).join('');
-  // `opts.noRange`: the page says elsewhere (its history section) when the notice was seen.
-  const range = !opts.noRange && (archive || (e.gaps && e.gaps.length)) ? `<p class="note">${esc(captureSentences(e, t).join(' '))}</p>` : '';
-  // `opts.key`: each line style that the track uses, in words.
-  const words = {'seg-done': archive ? t.tlKeyPast : t.tlKeyDone, 'seg-over': t.tlKeyOver, 'seg-ahead': model.status === 'soon' ? t.tlKeyUnconfirmed : t.tlKeyAhead, 'seg-unknown': t.tlKeyUnknown};
-  const key = opts.key ? `<ul class="tl-key">${Object.keys(words).filter(k => used.has(k)).map(k => `<li>${esc(words[k])}</li>`).join('')}</ul>` : '';
-  // `opts.foldEarlier` (the medicine page) keeps the earlier estimates closed, with their number in the summary.
+  const range = archive || (e.gaps && e.gaps.length) ? `<p class="note">${esc(captureSentences(e, t).join(' '))}</p>` : '';
   const h = opts.level || 3, list = model.earlier.length ? `${opts.bare ? '' : `<p>${esc(t.tlEarlierNote)}</p>`}<ul>${model.earlier.map(x => `<li><span class="tl-date">${esc(dateText(x.date))}</span><small>${esc(t.tlSeen(dateText(x.seen)))}</small></li>`).join('')}${model.hasEnd ? `<li class="is-now"><span class="tl-date">${esc(dateText(e.EndingDate))}</span><small>${esc(t.tlCurrent)}</small></li>` : ''}</ul>` : '';
-  const earlier = !list ? '' : opts.foldEarlier ? `<details class="tl-earlier read-more"><summary>${esc(t.tlEarlier)} (${model.earlier.length})</summary><div>${list}</div></details>` : `<div class="tl-earlier"><h${h}>${esc(t.tlEarlier)}</h${h}>${list}</div>`;
-  const body = `<ol class="tl-track tl-count-${model.order.length}">${track}</ol>${key}${range}${model.hasEnd ? '' : `<p class="note">${esc(t.tlNoEnd)}</p>`}${earlier}`;
+  const earlier = !list ? '' : `<div class="tl-earlier"><h${h}>${esc(t.tlEarlier)}</h${h}>${list}</div>`;
+  const body = `<ol class="tl-track tl-count-${model.order.length}">${track}</ol>${range}${model.hasEnd ? '' : `<p class="note">${esc(t.tlNoEnd)}</p>`}${earlier}`;
   return opts.bare ? `<div class="timeline">${body}</div>` : `<section class="panel timeline" aria-labelledby="tl-title"><h2 id="tl-title">${esc(t.timelineTitle)}</h2>${body}</section>`;
 }
 

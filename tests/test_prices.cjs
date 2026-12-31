@@ -23,7 +23,7 @@ const data = (prices = PRICES, period = {from: '2026-12-01', to: '2026-12-14'}) 
 
 function markup(env, shard = data(), e = E) {
   env.__a = {shard, e, groups: GROUPS, classes: CLASSES};
-  return vm.runInContext('impactMarkup(__a.e, __a.groups, {classes: __a.classes, price: priceData(__a.e, __a.shard)})', env).replace(/\u00a0/g, ' ');
+  return vm.runInContext('[pricesMarkup, impactMarkup].map(part => part(__a.e, __a.groups, {classes: __a.classes, price: priceData(__a.e, __a.shard)})).join("")', env).replace(/\u00a0/g, ' ');
 }
 const box = html => html.slice(0, html.indexOf('</section>'));
 const cells = html => [...html.matchAll(/<td role="cell" class="alt-price[^"]*" data-price>(.*?)<\/td>/g)].map(m => m[1]);
@@ -111,7 +111,7 @@ test('the box names the pack-size class as the alternatives section does, never 
   assert.match(box(markup(page(NOW, 'fi'), data(), E)), /2 muuta pakkausta/);
   const one = page(NOW, 'fi');
   one.__a = {shard: data(), e: E, groups: GROUPS, classes: {'100002': 'same'}};
-  assert.match(vm.runInContext('impactMarkup(__a.e, __a.groups, {classes: __a.classes, price: priceData(__a.e, __a.shard)})', one), /1 muu pakkaus samassa pakkauskokoluokassa/);
+  assert.match(vm.runInContext('[pricesMarkup, impactMarkup].map(part => part(__a.e, __a.groups, {classes: __a.classes, price: priceData(__a.e, __a.shard)})).join("")', one), /1 muu pakkaus samassa pakkauskokoluokassa/);
 });
 
 // The medicine page boots as in a browser, with a clock and timers that the test moves: an open tab must lose its prices at midnight in Helsinki,

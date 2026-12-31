@@ -119,10 +119,10 @@ async function drawn(files) {
 }
 const html = page => (page.byId.medicine || {}).innerHTML || '';
 
-test('the page has the button above Follow, and the button opens the view once', async () => {
+test('the page has the button under the advice, and the button opens the view once', async () => {
   const page = await drawn({'p/17.json': shardOf(), 'source.json': {generated_at: 'B1'}});
   assert.match(html(page), /id="pharm-btn"[^>]*>[\s\S]*?Show at the pharmacy/);
-  assert.ok(html(page).indexOf('id="pharm-btn"') < html(page).indexOf('id="follow-btn"'));
+  assert.ok(html(page).indexOf('id="what-title"') < html(page).indexOf('id="pharm-btn"') && html(page).indexOf('id="pharm-btn"') < html(page).indexOf('id="impact-title"'));
   page.byId['pharm-btn'].emit('click');
   page.byId['pharm-btn'].emit('click');
   assert.equal(page.body.children.length, 1);
