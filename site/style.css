@@ -950,8 +950,8 @@ html[lang="fi"] .med-hero .hero-date{font-size:clamp(1.2rem,6.4vw,2.6rem)}
 .alt-price.price-unknown{white-space:normal;color:var(--muted)}
 .alt-table .stock-link{min-height:44px;white-space:nowrap}
 [data-page="medicine"] .alt-table td{max-width:none}
-/* Below 960 px a list: a square (red on the list, amber starts later, pale neither), the name and its price, the pack size and holder, the state and the stock link */
-@media (max-width:959px){
+/* Below 1100 px a list: a square (red on the list, amber starts later, pale neither), the name and its price, the pack size and holder, the state and the stock link */
+@media (max-width:1099px){
   [data-page="medicine"] .alt-table{font-size:1rem;line-height:1.4}
   .alt-own{font-size:1rem;line-height:1.4}
   .alt-table,.alt-table tbody{display:block}
@@ -981,18 +981,24 @@ html[lang="fi"] .med-hero .hero-date{font-size:clamp(1.2rem,6.4vw,2.6rem)}
   .impact-panel :is(.alt-table,.alt-own) .st::before{content:none}
   .impact-panel :is(.alt-table,.alt-own) .st.ok{color:var(--ink)}
 }
-/* From 960 px a table with column headings on a sheet of its own, with what the check means above it */
-@media (min-width:960px){
+/* From 1100 px a table with column headings on a sheet of its own, with what the check means above it */
+@media (min-width:1100px){
   [data-page="medicine"] .impact-panel:has(.alt-table){display:flex;flex-direction:column;padding:30px 34px;border-radius:var(--r);background:var(--surface)}
   .impact-panel:has(.alt-table)>:is(h2,.impact,.alt-checked){order:-1}
   [data-page="medicine"] main .impact-panel:has(.alt-table) h2{font-size:1.6rem}
   .impact-panel:has(.alt-table) .impact{font-size:1.1rem;font-weight:700}
-  [data-page="medicine"] .alt-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:1rem;line-height:1.4}
+  [data-page="medicine"] .alt-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:.95rem;line-height:1.4}
   .alt-table th{padding:var(--s2) var(--s3) var(--s2) 0;border-bottom:2px solid var(--line);text-align:left;font-size:.9rem;font-weight:700;color:var(--muted)}
-  .alt-table td{padding:var(--s4) var(--s3) var(--s4) 0;border-bottom:1px solid var(--line);vertical-align:top}
-  .alt-table :is(th,td):last-child{width:10.5rem;padding-right:0}
-  .alt-table th:first-child{width:30%}
-  .alt-table th.alt-price{width:7rem}
+  .alt-table td{padding:10px var(--s3) 10px 0;border-bottom:1px solid var(--line);vertical-align:top}
+  .alt-table :is(th,td):last-child{width:7.5rem;padding-right:0}
+  html[lang="fi"] .alt-table :is(th,td):last-child{width:10rem}
+  /* The pack size stands beside the name, and under it only when there is no room */
+  .alt-pack strong{display:inline;margin-right:.5em}
+  .alt-pack span{display:inline-block;color:var(--muted)}
+  .alt-table th:first-child{width:32%}
+  .alt-table th:nth-child(3){width:10.5rem}
+  html[lang="fi"] .alt-table th:nth-child(3){width:12rem}
+  .alt-table th.alt-price{width:6rem}
   .alt-table .stock-link{margin:-11px 0}
   .alt-own{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 var(--gap-2);margin-top:var(--gap-3);padding:var(--s3) var(--s4);border-radius:var(--r);background:var(--paper)}
   .alt-own .alt-price{order:1;margin-left:auto;font-weight:700}
@@ -1002,7 +1008,7 @@ html[lang="fi"] .med-hero .hero-date{font-size:clamp(1.2rem,6.4vw,2.6rem)}
   .impact-panel :is(.alt-table,.alt-own) :is(.st.short,.st.soon)::before{left:0}
 }
 [data-page="medicine"] .impact-panel h3{margin:var(--gap-3) 0 var(--gap-1);font-size:1.05rem}
-@media (min-width:960px){[data-page="medicine"] .impact-panel:has(.alt-table) h3{margin-top:var(--gap-4);font-size:1.25rem}}
+@media (min-width:1100px){[data-page="medicine"] .impact-panel:has(.alt-table) h3{margin-top:var(--gap-3);font-size:1.25rem}}
 [data-page="medicine"] .alts-more>summary{display:flex;align-items:center;gap:var(--s2);min-height:48px;list-style:none;font-weight:700;color:var(--link)}
 [data-page="medicine"] .alts-more>summary::-webkit-details-marker{display:none}
 [data-page="medicine"] .alts-more>summary::after{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg)}
