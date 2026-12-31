@@ -130,10 +130,18 @@ test('the line has the start, today and the estimated end in the order of time; 
   const soon = of({Valid: 'E', UnavailableFrom: day(15)});
   assert.deepEqual(keys(soon), ['today', 'start', 'end']); assert.deepEqual(soon.points.map(p => p.solid), [0, 0, 0], 'an upcoming shortage is not confirmed');
   assert.deepEqual(keys(of({EndingDate: day(-3)})), ['start', 'end', 'today']);
+  // An estimate or a start that is today is one point, with the line up to it solid.
+  const due = of({EndingDate: day(0)}); assert.deepEqual(keys(due), ['start', 'end']); assert.deepEqual(due.points.map(p => p.solid), [1, 1]); assert.match(due.points[1].words, /^Estimated end · Today /);
+  assert.deepEqual(keys(of({UnavailableFrom: day(0)})), ['start', 'end']);
   assert.deepEqual(keys(of({EndingDate: '', end_changes: []})), ['start', 'today']);
   assert.equal(of({UnavailableFrom: '', EndingDate: '', end_changes: []}), null);
   const left = of({removed_on: '2026-12-01', UnavailableFrom: '2026-10-01', EndingDate: '2026-12-20'});
   assert.deepEqual(left.points.map(p => p.words), ['Reported start 1 Oct 2026', 'Last listed 30 Nov 2026', 'Estimated end 20 Dec 2026']);
+});
+
+test('the other packages stand beside a card with bars, and under it when the card is short; splitting is always under it', () => {
+  const place = (change, shard = {}) => { const html = page('en', {...EVENT, ...change}, GROUPS, {splitting: {'011111': 1}, ...shard}), under = html.indexOf('<div class="med-more">'), at = mark => html.indexOf(mark) > under ? 'under' : 'beside'; return [at('id="others-title"'), at('class="what-split"')]; };
+  assert.deepEqual(place({}), ['beside', 'under']); assert.deepEqual(place({end_changes: EVENT.end_changes.slice(1)}), ['under', 'under']);
 });
 
 const story = html => (html.match(/<(section|div) class="story[\s\S]*?<\/\1>/) || [''])[0];

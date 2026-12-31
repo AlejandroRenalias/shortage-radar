@@ -211,7 +211,10 @@ function heroMarkup(e, status, {market = '', marketState = '', leaves = ''} = {}
 function trackMarkup(e, left) {
   const t = copy[language], now = left ? parsedDate(e.last_seen).valueOf() : todayUTC(), model = timelineModel(e, now), past = left || model.status !== 'soon';
   const words = {start: [t.tlStartShort, e.UnavailableFrom], today: [left ? t.tlLastListed : t.tlToday, new Date(now).toISOString().slice(0, 10)], end: [t.tlEndShort, e.EndingDate]};
-  const keys = model.order, at = keys.indexOf('today'), solid = i => past && i < at;   // the piece of the line after point i
+  // A date that is today is one point with both names, not two points with the same date.
+  const same = ['end', 'start'].find(key => model.order.includes(key) && words[key][1] === words.today[1]), keys = same ? model.order.filter(key => key !== 'today') : model.order;
+  if (same) words[same][0] += ` · ${words.today[0]}`;
+  const at = keys.indexOf(same || 'today'), solid = i => past && i < at;   // the piece of the line after point i
   if (keys.length < 2) return '';
   const middle = keys.length === 3 ? Math.min(8, Math.max(2, Math.round((model.marks.find(m => m.key === keys[1]) || {pos: .5}).pos * 10))) : 0;
   const piece = (side, i) => i < 0 || i >= keys.length - 1 ? '' : `<span class="trk-${side}${solid(i) ? ' is-solid' : ''}"></span>`;
@@ -230,7 +233,7 @@ function storyMarkup(e, left) {
     + `<svg class="story-line" height="10" aria-hidden="true" focusable="false"><rect class="story-bar" width="${Math.max(1, Math.round((at(c.date) - start.valueOf()) / longest * 1000) / 10)}%" height="10" rx="1"/></svg><strong class="story-date">${esc(dateText(c.date))}</strong></li>`).join('')}</ol>` : '';
   const name = i => last(i) ? left ? t.storyLast : n > 1 ? t.estLatestLong : t.tlEndShort : !i ? first : i === n - 2 && !taken ? t.estPrevious : t.storyOld;
   const rows = list.map((c, i) => `<li class="story-item${tone(i)}"><strong>${esc(dateText(c.date))}</strong> <span>${esc(name(i))} · ${esc(seen(c))}</span></li>`).reverse()
-    .concat(start ? `<li class="story-item"><strong>${esc(dateText(e.UnavailableFrom))}</strong> <span>${esc(t.tlStart)}</span></li>` : []);
+    .concat(start ? `<li class="story-item is-start"><strong>${esc(dateText(e.UnavailableFrom))}</strong> <span>${esc(t.tlStart)}</span></li>` : []);
   const items = rows.length ? `<ol class="story-list${bars || n < 2 && !taken ? '' : ' is-only'}">${rows.join('')}</ol>` : '';
   const gaps = (e.gaps || []).map(g => `<p class="story-note">${esc(t.tlGap(dateText(g.from), dateText(g.to)))}</p>`).join('');
   if (n < 2) return `<div class="story is-short">${n && !taken && !left ? `<p class="story-note">${esc(t.estSame)}</p>` : ''}${items}${gaps}</div>`;
@@ -659,8 +662,11 @@ function render() {
   // Top to bottom: the package, the card with the dates beside what to do, the other packages, then closed rows.
   const number = packageNumber(e), split = splitMarkup((shard.splitting || {})[vnrOf]), more = substanceLink(number, (shard.substance || {})[vnrOf]);
   const others = !left ? othersMarkup(e, shard.groups, {...extra, more}) : {side: more ? `<section class="panel others" aria-labelledby="others-title"><h2 id="others-title">${esc(t.othTitle)}</h2>${more}</section>` : '', list: ''};
+  // Beside a card with bars there is room for the other packages; without bars, or with their long text, they stand with splitting in a row under the card.
+  const hero = heroMarkup(e, status, {market, marketState, leaves}), beside = hero.includes('class="story-bars"') && !others.side.includes('impact-panel');
+  const under = (beside ? '' : others.side) + split;
   root.innerHTML = `<div class="med-flow"><div class="med-top"><a class="back" href="shortages.html">${uiIcon('back', 18)}<span>${esc(t.medBack)}</span></a><p class="data-dated">${esc(t.dataFrom(dateText(shard.snapshot_date)))}</p></div>${headMarkup(e)}`
-    + `<div class="med-two">${heroMarkup(e, status, {market, marketState, leaves})}<div class="med-side">${whatMarkup(e, primaryAction(number, pharmacyOk), Boolean(apteekkiUrl(number)))}${others.side}${split}</div></div>${others.list}`
+    + `<div class="med-two">${hero}<div class="med-side">${whatMarkup(e, primaryAction(number, pharmacyOk), Boolean(apteekkiUrl(number)))}${beside ? others.side : ''}</div></div>${under ? `<div class="med-more">${under}</div>` : ''}${others.list}`
     + (events.length > 1 ? otherNotices(events, now) : '')
     + `<div class="med-folds">${left ? '' : pricesMarkup(e, shard.groups, extra)}${detailsMarkup(e, marketState === 'yes' ? market : '')}<div id="history-slot" class="hist-slot"></div>${actionsMarkup(number, marketState)}</div>`
     + `<p class="source-note">${esc(sourceLine(e, left, shard.snapshot_date))} <a href="https://fimea.fi/en/about_us/open-data">${esc(t.sourceLink)}</a></p></div>`;

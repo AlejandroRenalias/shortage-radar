@@ -839,9 +839,15 @@ html[data-page="medicine"]{font-size:18px;line-height:1.55}
 [data-page="medicine"] .panel{background:none;border:0;border-radius:0;padding:0;margin-top:var(--gap-5)}
 .med-two{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap-5);margin-top:var(--gap-4)}
 .med-side{min-width:0}
-[data-page="medicine"] .med-side>*{margin:0}
-[data-page="medicine"] .med-side>*+*{margin-top:var(--gap-4);padding-top:var(--gap-3);border-top:1px solid var(--line)}
-@media (min-width:960px){.med-two{grid-template-columns:minmax(0,9fr) minmax(0,4fr);align-items:start;gap:38px}.med-side{padding-top:var(--gap-2)}}
+[data-page="medicine"] :is(.med-side,.med-more)>*{margin:0;min-width:0}
+[data-page="medicine"] :is(.med-side>*+*,.med-more>*){margin-top:var(--gap-4);padding-top:var(--gap-3);border-top:1px solid var(--line)}
+/* Two columns that end at about the same height; what is left stands in a row under both */
+@media (min-width:1100px){
+  .med-two{grid-template-columns:minmax(0,1fr) clamp(290px,30%,332px);gap:38px}
+  .med-side{padding-top:var(--gap-2)}
+  .med-more{display:grid;grid-template-columns:repeat(auto-fit,minmax(400px,1fr));gap:38px;margin-top:var(--gap-4)}
+  [data-page="medicine"] .med-more>*{margin:0;padding:0;border:0}
+}
 .med-hero{min-width:0;padding:var(--gap-4) var(--gap-3);border-radius:var(--r);background:var(--surface)}
 @media (min-width:720px){.med-hero{padding:30px 34px}}
 .med-hero p{margin:0}
@@ -887,7 +893,7 @@ html[lang="fi"] .med-hero .hero-date{font-size:clamp(1.2rem,6.4vw,2.6rem)}
 .trk strong{font-size:1.1rem;font-weight:700}
 /* How the estimate has moved: bars on a wide screen, a list on a phone */
 .story{margin-top:var(--gap-4);padding-top:var(--gap-3);border-top:1px solid var(--line)}
-[data-page="medicine"] main :is(.story,.med-side,.impact-panel) h2{margin:0 0 var(--gap-1);font-size:1.35rem;line-height:1.3}
+[data-page="medicine"] main :is(.story,.med-side,.med-more,.impact-panel) h2{margin:0 0 var(--gap-1);font-size:1.35rem;line-height:1.3}
 [data-page="medicine"] main .story h2{font-size:1.2rem}
 .med-hero .story-note{font-size:.95rem;line-height:1.5;color:var(--muted)}
 .story :is(ol){margin:var(--gap-3) 0 0;padding:0;list-style:none}
@@ -901,10 +907,10 @@ html[lang="fi"] .med-hero .hero-date{font-size:clamp(1.2rem,6.4vw,2.6rem)}
 .is-now>strong{color:var(--red)}
 .is-soon>strong{color:var(--soon-ink)}
 .story-item.is-last strong{font-size:1.25rem}
-/* Only the latest estimate is strong: the earlier ones, one that the company has withdrawn and the start are small, plain and grey, with a small dot */
-.story-item:not(.is-last){padding-bottom:var(--gap-2);line-height:1.35}
-.story-item:not(.is-last) :is(strong,span){font-size:.9rem;font-weight:400;color:var(--muted)}
-.story-item:not(.is-last)::before{left:2px;width:10px;height:10px;border-color:#bcae92}
+/* Only the latest estimate is strong: the earlier ones and one that the company has withdrawn are small, plain and grey, with a small dot */
+.story-item:not(.is-last,.is-start){padding-bottom:var(--gap-2);line-height:1.35}
+.story-item:not(.is-last,.is-start) :is(strong,span){font-size:.9rem;font-weight:400;color:var(--muted)}
+.story-item:not(.is-last,.is-start)::before{left:2px;width:10px;height:10px;border-color:#bcae92}
 .story-item.is-last::before{top:6px}
 .story-item.is-last::after{top:12px}
 .story-list>.story-item:last-child{padding-bottom:0}
