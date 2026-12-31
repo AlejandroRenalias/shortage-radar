@@ -906,6 +906,7 @@ html[lang="fi"] .med-hero .hero-date{font-size:clamp(1.2rem,6.4vw,2.6rem)}
 .story-item:not(.is-last) :is(strong,span){font-size:.9rem;font-weight:400;color:var(--muted)}
 .story-item:not(.is-last)::before{left:2px;width:10px;height:10px;border-color:#bcae92}
 .story-item.is-last::before{top:6px}
+.story-item.is-last::after{top:12px}
 .story-list>.story-item:last-child{padding-bottom:0}
 .story-item.is-now::before{border-color:var(--red);background:var(--red)}
 .story-item.is-soon::before{border-color:var(--soon-mark);background:var(--soon-mark)}
