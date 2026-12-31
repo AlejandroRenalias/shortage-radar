@@ -73,6 +73,17 @@ test('a name is added with the Add button and stays as a box: a square for each 
   assert.deepEqual(page.saved(), ['G03CA03|Estradot|', 'N06BA04|Concerta|']);
 });
 
+test('an answer says which file did not load, and a package number does not wait for the boxes', async () => {
+  for (const [lang, boxesDown, pastDown] of [['en', 'The package data could not be loaded, so this answer shows less than usual.', 'Earlier captures could not be loaded. Try again later.'],
+    ['fi', 'Pakkaustietoja ei voitu ladata, joten tässä vastauksessa on tavallista vähemmän tietoa.', 'Aiempia tilannekuvia ei voitu ladata. Yritä myöhemmin uudelleen.']]) {
+    const said = async (files, typed = 'Estradot') => { const html = await (await home({files: {...FILES(), ...files}, lang})).type(typed); return [html.includes(boxesDown), html.includes(pastDown)]; };
+    assert.deepEqual(await said({}), [false, false]);
+    assert.deepEqual(await said({'boxes.json': {}}), [true, false]);
+    assert.deepEqual(await said({'removed.json': {}}), [false, true]);
+    assert.deepEqual(await said({'boxes.json': {}, 'removed.json': {}}, '200001'), [false, false]);
+  }
+});
+
 test('no request tells which names were added', async () => {
   const page = await home({saved: [{atc: 'N06BA04', name: 'Concerta', strength: ''}]});
   await page.add('Estradot');

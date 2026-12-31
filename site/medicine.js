@@ -625,7 +625,7 @@ if (typeof document !== 'undefined' && document.documentElement.dataset && docum
   if (validVnr(vnr)) loadHistory(vnr);
   // The package's file is compared with source.json before anything of it is shown. When source.json cannot be read, there is nothing to compare with.
   Promise.all([fetchJson(validVnr(vnr) ? `p/${vnr.slice(-2)}.json` : 'summary.json'), build]).then(([d, b]) => {
-    if (validVnr(vnr) && b && d.generated_at !== b) { mixed = true; loadSource().then(renderChrome).catch(() => {}); render(); return; }
+    if (validVnr(vnr) && b && d.generated_at !== b) { mixed = true; loadSource().then(renderChrome).catch(() => renderChrome({})); render(); return; }
     shard = validVnr(vnr) ? d : {events: [], snapshot_date: d.snapshot_date}; renderChrome(d); render();
   }).catch(showLoadError);
   markReady();

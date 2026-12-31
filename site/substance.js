@@ -203,7 +203,8 @@ if (typeof document !== 'undefined' && document.documentElement.dataset && docum
   $('substance').addEventListener('click', sbTap);
   window.addEventListener('storage', e => { if (e.key === null || e.key === FOLLOW_KEY) sbSync(); });
   window.addEventListener('focus', sbSync);
-  fetchJson(sbValidCode(sbAtc) ? `a/${sbAtc.slice(0, 3)}.json` : 'source.json').then(d => {
+  // Without its date the source file is treated like one that did not load.
+  fetchJson(sbValidCode(sbAtc) ? `a/${sbAtc.slice(0, 3)}.json` : 'source.json').then(d => { if (!sbValidCode(sbAtc) && !(sbObject(d) && parsedDate(d.snapshot_date))) throw Error('source.json'); return d; }).then(d => {
     sbDoc = d; if (sbObject(d)) { try { renderChrome(d); } catch (_) {} }
     sbReady = true; sbRender();
   }, () => { sbReady = true; sbRender(); });
