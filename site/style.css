@@ -882,7 +882,7 @@ html[lang="fi"] .med-hero .hero-date{font-size:clamp(1.2rem,6.4vw,2.6rem)}
 .trk li:first-child .trk-dot{left:0;margin-left:0}
 .trk li:last-child .trk-dot{left:auto;right:0}
 .trk-end .trk-dot{border-color:var(--line-strong);background:var(--surface)}
-.is-now .trk-today .trk-dot{border-color:var(--red);background:var(--red)}
+.is-now :is(.trk-today,.trk-end.is-today) .trk-dot{border-color:var(--red);background:var(--red)}
 .is-soon .trk-start .trk-dot{border-color:var(--soon-mark);background:var(--surface)}
 :is(.trk-in,.trk-out){position:absolute;top:6px;left:0;right:50%;border-top:3px dashed var(--line-strong)}
 .trk-out{left:50%;right:0}

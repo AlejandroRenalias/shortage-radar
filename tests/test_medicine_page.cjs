@@ -110,7 +110,7 @@ test('the card has the date that matters for each kind of notice, and says what 
   assert.doesNotMatch(hero(page('en')), /hero-updated|undefined/);
 });
 
-const track = html => { const m = html.match(/<ol class="trk([^"]*)">([\s\S]*?)<\/ol>/); return m && {middle: m[1].trim(), points: [...m[2].matchAll(/<li class="trk-(\w+)">([\s\S]*?)<\/li>/g)].map(x => ({key: x[1], words: text(x[2]).trim(), solid: (x[2].match(/is-solid/g) || []).length}))}; };
+const track = html => { const m = html.match(/<ol class="trk([^"]*)">([\s\S]*?)<\/ol>/); return m && {middle: m[1].trim(), points: [...m[2].matchAll(/<li class="trk-(\w+)[^"]*">([\s\S]*?)<\/li>/g)].map(x => ({key: x[1], words: text(x[2]).trim(), solid: (x[2].match(/is-solid/g) || []).length}))}; };
 
 test('a medicine for animals says so under its name', () => {
   for (const [lang, words] of [['en', 'Veterinary medicines'], ['fi', 'Eläinlääkkeet']]) {
@@ -133,6 +133,8 @@ test('the line has the start, today and the estimated end in the order of time; 
   // An estimate or a start that is today is one point, with the line up to it solid.
   const due = of({EndingDate: day(0)}); assert.deepEqual(keys(due), ['start', 'end']); assert.deepEqual(due.points.map(p => p.solid), [1, 1]); assert.match(due.points[1].words, /^Estimated end · Today /);
   assert.deepEqual(keys(of({UnavailableFrom: day(0)})), ['start', 'end']);
+  // With only two points both stay, so that the start is still on the page.
+  assert.deepEqual(keys(of({UnavailableFrom: day(0), EndingDate: '', end_changes: []})), ['start', 'today']);
   assert.deepEqual(keys(of({EndingDate: '', end_changes: []})), ['start', 'today']);
   assert.equal(of({UnavailableFrom: '', EndingDate: '', end_changes: []}), null);
   const left = of({removed_on: '2026-12-01', UnavailableFrom: '2026-10-01', EndingDate: '2026-12-20'});
@@ -156,6 +158,7 @@ test('the bars run from the reported start to each estimate on one scale; the li
   assert.match(bars(html)[0].words, new RegExp(`^First estimate seen .* ${short('en', day(0))}$`)); assert.match(bars(html)[1].words, /^Revised seen /); assert.match(bars(html)[2].words, /^Latest seen /);
   assert.deepEqual(items(html).map(r => r.words.split(' · ')[0]), [`${short('en', day(50))} Latest estimate`, `${short('en', day(25))} Previous estimate`, `${short('en', day(0))} First estimate`, `${short('en', day(-50))} Reported start`]);
   assert.match(text(story(html)), /^ ?The estimate moved twice The latest estimate is 25 days later than the previous one\./);
+  assert.match(text(story(html)), /The thin line marks the first of these estimates\./);
   assert.match(text(story(html)), /The dashed line above shows the time still ahead\./);
   assert.equal(bars(page('en', {...event, Valid: 'E', UnavailableFrom: day(5)}))[2].kind, 'is-last is-soon');
   assert.match(text(story(page('fi', event))), /Arvio on siirtynyt kahdesti Viimeisin arvio on 25 päivää myöhempi kuin edellinen\./);

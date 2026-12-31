@@ -211,14 +211,14 @@ function heroMarkup(e, status, {market = '', marketState = '', leaves = ''} = {}
 function trackMarkup(e, left) {
   const t = copy[language], now = left ? parsedDate(e.last_seen).valueOf() : todayUTC(), model = timelineModel(e, now), past = left || model.status !== 'soon';
   const words = {start: [t.tlStartShort, e.UnavailableFrom], today: [left ? t.tlLastListed : t.tlToday, new Date(now).toISOString().slice(0, 10)], end: [t.tlEndShort, e.EndingDate]};
-  // A date that is today is one point with both names, not two points with the same date.
-  const same = ['end', 'start'].find(key => model.order.includes(key) && words[key][1] === words.today[1]), keys = same ? model.order.filter(key => key !== 'today') : model.order;
+  // A date that is today is one point with both names, not two points with the same date. A line needs two points, so two are never made one.
+  const same = model.order.length > 2 && ['end', 'start'].find(key => model.order.includes(key) && words[key][1] === words.today[1]), keys = same ? model.order.filter(key => key !== 'today') : model.order;
   if (same) words[same][0] += ` · ${words.today[0]}`;
   const at = keys.indexOf(same || 'today'), solid = i => past && i < at;   // the piece of the line after point i
   if (keys.length < 2) return '';
   const middle = keys.length === 3 ? Math.min(8, Math.max(2, Math.round((model.marks.find(m => m.key === keys[1]) || {pos: .5}).pos * 10))) : 0;
   const piece = (side, i) => i < 0 || i >= keys.length - 1 ? '' : `<span class="trk-${side}${solid(i) ? ' is-solid' : ''}"></span>`;
-  return `<ol class="trk${middle ? ` trk-${middle}` : ''}">${keys.map((key, i) => `<li class="trk-${key}">${piece('in', i - 1)}${piece('out', i)}<span class="trk-dot"></span><span class="trk-label">${esc(words[key][0])}</span> <strong>${esc(dateText(words[key][1]))}</strong></li>`).join('')}</ol>`;
+  return `<ol class="trk${middle ? ` trk-${middle}` : ''}">${keys.map((key, i) => `<li class="trk-${key}${key === same ? ' is-today' : ''}">${piece('in', i - 1)}${piece('out', i)}<span class="trk-dot"></span><span class="trk-label">${esc(words[key][0])}</span> <strong>${esc(dateText(words[key][1]))}</strong></li>`).join('')}</ol>`;
 }
 // How the estimate has moved. On a wide screen one bar for each estimate, from the reported start to the date the company gave, all on one scale; on a phone the
 // same dates as a list, the latest first, with the reported start at its end. With one estimate there are no bars; a list with dates that nothing else shows is there at every width (`is-only`). When the company has taken its estimate back,
