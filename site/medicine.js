@@ -229,8 +229,10 @@ function storyMarkup(e, left) {
   const last = i => i === n - 1 && !taken, tone = i => !last(i) ? '' : left ? ' is-last' : ` is-last is-${statusOf(e) === 'soon' ? 'soon' : 'now'}`;
   const first = startUnseen(e) ? t.estFirstSeen : t.estFirst;
   const longest = start ? Math.max(...list.map(c => at(c.date) - start.valueOf()), DAY) : 0;
+  // Each row draws its piece of the thin line at the end of the first estimate, so that every later bar shows how far it goes past it.
+  const wide = c => Math.max(1, Math.round((at(c.date) - start.valueOf()) / longest * 1000) / 10);
   const bars = n > 1 && start ? `<ol class="story-bars">${list.map((c, i) => `<li class="story-row${tone(i)}"><span class="story-name">${esc(last(i) ? left ? t.storyLast : t.estLatestShort : i ? t.estRevised : first)} <small>${esc(seen(c))}</small></span>`
-    + `<svg class="story-line" height="10" aria-hidden="true" focusable="false"><rect class="story-bar" width="${Math.max(1, Math.round((at(c.date) - start.valueOf()) / longest * 1000) / 10)}%" height="10" rx="1"/></svg><strong class="story-date">${esc(dateText(c.date))}</strong></li>`).join('')}</ol>` : '';
+    + `<span class="story-line"><svg width="100%" height="100%" aria-hidden="true" focusable="false"><rect class="story-bar" width="${wide(c)}%" y="50%" height="10" rx="1" transform="translate(0 -5)"/><line class="story-first" x1="${wide(list[0])}%" x2="${wide(list[0])}%" y1="0" y2="100%"/></svg></span><strong class="story-date">${esc(dateText(c.date))}</strong></li>`).join('')}</ol>` : '';
   const name = i => last(i) ? left ? t.storyLast : n > 1 ? t.estLatestLong : t.tlEndShort : !i ? first : i === n - 2 && !taken ? t.estPrevious : t.storyOld;
   const rows = list.map((c, i) => `<li class="story-item${tone(i)}"><strong>${esc(dateText(c.date))}</strong> <span>${esc(name(i))} · ${esc(seen(c))}</span></li>`).reverse()
     .concat(start ? `<li class="story-item is-start"><strong>${esc(dateText(e.UnavailableFrom))}</strong> <span>${esc(t.tlStart)}</span></li>` : []);

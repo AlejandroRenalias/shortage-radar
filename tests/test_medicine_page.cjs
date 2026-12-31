@@ -152,6 +152,7 @@ test('the bars run from the reported start to each estimate on one scale; the li
   const event = {...EVENT, UnavailableFrom: day(-50), end_changes: [{date: day(0), seen: day(-50)}, {date: day(25), seen: day(-20)}, {date: day(50), seen: day(-3)}], EndingDate: day(50)};
   const html = page('en', event);
   assert.deepEqual(bars(html).map(r => [r.kind, r.width]), [['', 50], ['', 75], ['is-last is-now', 100]]);
+  assert.deepEqual([...story(html).matchAll(/class="story-first" x1="([\d.]+)%" x2="([\d.]+)%"/g)].map(m => [m[1], m[2]]), [['50', '50'], ['50', '50'], ['50', '50']], 'one line at the end of the first estimate');
   assert.match(bars(html)[0].words, new RegExp(`^First estimate seen .* ${short('en', day(0))}$`)); assert.match(bars(html)[1].words, /^Revised seen /); assert.match(bars(html)[2].words, /^Latest seen /);
   assert.deepEqual(items(html).map(r => r.words.split(' · ')[0]), [`${short('en', day(50))} Latest estimate`, `${short('en', day(25))} Previous estimate`, `${short('en', day(0))} First estimate`, `${short('en', day(-50))} Reported start`]);
   assert.match(text(story(html)), /^ ?The estimate moved twice The latest estimate is 25 days later than the previous one\./);

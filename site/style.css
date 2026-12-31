@@ -923,12 +923,14 @@ html[lang="fi"] .med-hero .hero-date{font-size:clamp(1.2rem,6.4vw,2.6rem)}
   .story-row{display:grid;grid-template-columns:10.5rem minmax(0,1fr) 7rem;align-items:center;gap:var(--gap-2);padding:5px 0}
   .story-name small{display:block;font-size:.9rem;color:var(--muted)}
   .story-name{font-size:.95rem;line-height:1.3}
-  .story-line{display:block;width:100%}
+  .story-line{position:relative;align-self:stretch;margin:-5px 0}
+  .story-line svg{position:absolute;inset:0;overflow:visible}
   .story-date{text-align:right;font-weight:700}
   .story-row:not(.is-last) :is(.story-name,.story-date){font-size:.9rem;font-weight:400;color:var(--muted)}
   .med-hero .story-key{margin-top:var(--gap-2)}
 }
 .story-bar{fill:#bcae92}
+.story-first{stroke:var(--ink);stroke-width:1.5;stroke-opacity:.28}
 .story-row.is-now .story-bar{fill:var(--red)}
 .story-row.is-soon .story-bar{fill:var(--soon-mark)}
 [data-page="medicine"] #packages{scroll-margin-top:var(--gap-3)}
