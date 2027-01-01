@@ -494,10 +494,8 @@ test('"eye drops" gives eye medicines only, and "nasal spray" medicines for the 
   const built = JSON.parse(read('words.json'));
   const eye = ['silmätipat', 'silmätippa', 'silmätippoja', 'silmätippoihin', 'silmätippojen', 'silmätippalääke', 'eye drops', 'eyedrops', 'eyedrop', 'eye drops medicine'];
   const nose = ['nenäsuihke', 'nenäsuihkeet', 'nenäsuihketta', 'nenäsumute', 'nenäsumutteen', 'nenäsumutteet', 'nenäsumutteita', 'nenätipat', 'nenätippa', 'nenätippoja', 'nuhasuihke', 'nose spray', 'nose sprays', 'nasal spray', 'nasal sprays', 'nosespray', 'nasalspray'];
-  // The sprays for other illnesses, each by its code, while the page of its substance has a package for the nose: the last one of a code can leave the market. Adrenaline (EURneffy) is not one of them.
-  const forNose = code => { const page = JSON.parse(read(`a/${code.slice(0, 3)}.json`)).pages[code]; return Boolean(page) && page.forms.some(f => /nenä/.test(f.fi)); };
-  const other = ['H01BA02', 'H01CA02', 'J07BB03', 'N02CC01', 'N02CC03', 'N05CD08', 'N06AX27', 'V03AB15'].filter(forNose);
-  assert.ok(other.length >= 5, other.join());
+  // The sprays for other illnesses, each by its code. Adrenaline (EURneffy) is not one of them.
+  const other = ['H01CA02', 'J07BB03', 'N02CC01', 'N02CC03', 'N05CD08', 'N06AX27', 'V03AB15'];
   assert.deepEqual([...medicinesOf('fi', 'nenäsumutteet muihin sairauksiin', built)].sort(), other);
   for (const [texts, code] of [[eye, /^S0[13]/], [nose, new RegExp(`^R01A|^(?:${other.join('|')})$`)]]) for (const lang of ['fi', 'en']) for (const text of texts) {
     const codes = medicinesOf(lang, text, built);
