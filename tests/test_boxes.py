@@ -51,6 +51,18 @@ def test_a_page_without_packages_is_left_out_and_a_name_in_one_language_is_marke
     assert [(code, p[3], p[4], p[6]) for code, p in doc['pages'].items()] == [('B01AA04', 1, [['Marevan', 1, '3 mg', 2]], ['B01AA05']), ('B01AA05', 2, [], [])] and doc['forms'][1] == ['kapseli', 'Capsule']
 
 
+def test_an_unclear_package_has_every_spelling_of_its_strength_that_it_can_be_listed_under():
+    def unclear(*rows):
+        forms = [{'fi': 'kapseli', 'en': 'Capsule', 'strengths': [{'strength': '1 g', 'packs': [pack('000001')]}]}, {'fi': 'tabletti', 'en': 'Tablet', 'strengths': [{'strength': '1000 mg', 'packs': [pack('000002')]}, {'strength': '500 mg', 'packs': [pack('000003')]}]}]
+        return boxes.build({'B01AA03': dict(page(), forms=forms, unclear_of=[list(row) for row in rows])}, META, CURRENT)['pages']['B01AA03'][4]
+    assert unclear(('Marevan', '', '', '1000 mg', 1)) == [['Marevan', 2, '1000 mg', 1, ['1 g']]]
+    # The form is known and has the strength: it is in that row only. Without a strength, or with one spelling, there is nothing to add.
+    assert unclear(('Marevan', 'tabletti', 'Tablet', '1000 mg', 1)) == [['Marevan', 1, '1000 mg', 1]]
+    assert unclear(('Marevan', '', '', '', 1), ('Marevan', '', '', '500 mg', 1)) == [['Marevan', 2, '', 1], ['Marevan', 2, '500 mg', 1]]
+    # A known form without that strength on the page can be looked for under both.
+    assert unclear(('Marevan', 'liuos', 'Solution', '1000 mg', 1)) == [['Marevan', 2, '1000 mg', 1, ['1 g']]]
+
+
 def test_names_with_register_data_that_disagree_are_carried_over():
     label = {'name': 'Marevan', 'strength': '3 mg'}
     assert boxes.build({}, META, dict(CURRENT, events=[{'unresolved_search': [label]}, {}]))['unresolved'] == [label]

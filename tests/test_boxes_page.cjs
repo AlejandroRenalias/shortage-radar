@@ -155,6 +155,9 @@ test('a closed box with unclear packages never speaks for them', async () => {
   const box = {atc: 'N06BA04', name: 'Concerta', strength: '18 mg'}, rows = [['Concerta', 0, '18 mg', 1], ['Concerta', 0, '36 mg', 3], ['Concerta', 1, '', 5]];
   assert.equal(await count(rows, box), 6); assert.equal(await count(rows, {...box, strength: ''}), 9); assert.equal(await count(rows, {...box, form: ['depottabletti', 'prolonged-release tablet']}), 1);
   assert.equal(await count([['Concerta', 0, '36 mg', 1]], box), 0);
+  // One of an unknown form can be in the row of each spelling of its strength, and the whole name has it once.
+  const spelled = [['Concerta', 2, '36 mg', 1, ['18 mg']]];
+  assert.equal(await count(spelled, box), 1); assert.equal(await count(spelled, {...box, strength: '36 mg'}), 1); assert.equal(await count(spelled, {...box, strength: ''}), 1); assert.equal(await count(spelled, {...box, strength: '54 mg'}), 0);
   // A package whose records have two names is of both.
   assert.equal(await count([['Aaa / Concerta', 0, '18 mg', 1]], box), 1); assert.equal(await count([['Aaa Concerta', 0, '18 mg', 1]], box), 0);
   // A box with no other package says how many are unclear, not that there are none.
@@ -603,6 +606,18 @@ for (const lang of ['en', 'fi']) {
     // The word for the form without a strength, and with the name of the substance.
     assert.deepEqual(shown(softless(await (await ket({lang})).type(`ketipinor ${w.depot}`))).map(x => x[0]), [`Ketipinor ${w.depot}`]);
     assert.deepEqual(shown(softless(await (await ket({lang})).type(`${lang === 'fi' ? 'ketiapiini' : 'quetiapine'} 200 mg ${w.depot}`))).map(x => x.slice(0, 2)).slice(0, 1), [[`${lang === 'fi' ? 'Ketiapiini' : 'Quetiapine'} 200 mg, ${w.depot}`, '10']]);
+  });
+
+  test(`a typed form stays when the other form of the medicine has unclear packages only (${lang})`, async () => {
+    const d = KETIPINOR['boxes.json'], page5 = [['Ketipinor', 0, '200 mg', '0']], files = unclear => ({...KETIPINOR, 'boxes.json': {...d, pages: {...d.pages, N05AH04: ['ketiapiini', 'Quetiapine', '', 0, unclear, page5, []]}}});
+    for (const [unclear, form, band] of [[[['Ketipinor', 1, '200 mg', 2]], true, w.off], [[['Ketipinor', 2, '200 mg', 2]], false, null], [[['Ketipinor', 1, '25 mg', 2]], false, w.off], [[['Seroquel', 1, '200 mg', 2]], false, w.off], [[], false, w.off]]) {
+      const page = await ket({lang, files: files(unclear)}), [[, , color, words]] = shown(softless(await page.type(w.typed[0])));
+      assert.equal(color, 'off'); if (band) assert.equal(words, band, JSON.stringify(unclear)); else assert.match(words, /2/);
+      await page.add(w.typed[0]);
+      assert.deepEqual(JSON.parse(page.map.get(KEY)).items, [form ? {...KET200, form: ['depottabletti', 'Prolonged-release tablet']} : KET200], JSON.stringify(unclear));
+      // The box of one package, as the page of followed packages adds it.
+      assert.equal(vm.runInContext(`Boolean(bxForPackage({atc: 'N05AH04', name: 'Ketipinor', strength: '200 mg', form: ['depottabletti', 'Prolonged-release tablet']}).form)`, page.env), form);
+    }
   });
 
   test(`a word that fits several forms gives a box for each, and nothing is added without a choice (${lang})`, async () => {
