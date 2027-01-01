@@ -53,7 +53,7 @@
   "check": "altered",
   "only": ["hard"],
   "edits": [
-    ["scripts/build.py", "                applicable = applicable_records(exact[vnr], day)", "                applicable = exact[vnr][-1:]"]
+    ["scripts/build.py", "                applicable, shared = applicable_records(exact[vnr], day), False", "                applicable, shared = exact[vnr][-1:], False"]
   ]
 },
 {
