@@ -18,11 +18,20 @@ git fetch origin main <branch>
 git worktree add --detach <temporary folder> origin/<branch>
 cd <temporary folder>
 git merge-base origin/main HEAD
-codex review -c 'sandbox_mode="read-only"' -c 'model="gpt-6.2-sol"' -c 'model_reasoning_effort="high"' --base <the commit that merge-base printed>
+codex review -c 'sandbox_mode="read-only"' -c 'model="<model>"' -c 'model_reasoning_effort="high"' --base <the commit that merge-base printed>
 ```
 
+The effort is always high. The model depends on what the change can do:
+
+| Model | The change can |
+|---|---|
+| `gpt-6.3-astra` | alter what the site says about a medicine's shortage status, alter a safety sentence or a strength, or affect how the daily data is read or saved |
+| `gpt-6.2-sol` | do none of these, for example layout, docs and tests |
+
+- Sol uses a quarter of the credits per token of Astra, and the owner's limit does not allow Astra for every review. On one small change Astra found three real problems and Sol one of them.
+- When the Codex limit is low, a change of the first row gets Sol and a separate Claude subagent. The report says so.
 - Always keep the read-only part: the owner's own Codex settings can allow more. Do not loosen it when a command of the review fails.
-- The model is set for this command only: GPT-6.2 Sol uses a quarter of the credits per token of GPT-6.3 Astra, which the owner's limit does not allow for every review. Do not change the owner's Codex settings. Check that the header names this model; if the model is refused, say so and do not take a more expensive one.
+- The models in the command are set for it alone: do not change the owner's Codex settings. Check that the header names the right one. If a model is refused, say so and do not take a more expensive one.
 - It takes two to five minutes, so run it in the background. Remove the worktree afterwards with `git worktree remove <temporary folder>`.
 - Return the review word for word, with the model and the reasoning effort of its header. Codex changes nothing and posts nothing on GitHub.
 - Run it once for each pull request, when the change is finished: every run uses the owner's Codex limit. Run it again only when the owner asks or the fixes changed the approach.
