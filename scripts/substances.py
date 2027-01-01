@@ -192,7 +192,8 @@ def build_pages(snapshots, register_packs, notices, known, since, day):
                     gone.setdefault(code, []).append(vnr)
         elif pack['market'] != 'no':
             unclear[code] += 1
-            unclear_of.setdefault(code, Counter())[' / '.join(sorted({clean(p['name']) for p in products}))] += 1
+            form = form_of(pack, day)
+            unclear_of.setdefault(code, Counter())[' / '.join(sorted({clean(p['name']) for p in products})), form, english_form(form), words_of(pack, day)[1]] += 1
     index = by_substance(register_packs)
     pages, medicines_of, groups_of = {}, {}, {}
     words = {x[0]: x[1:3] for x in substance_names((code, register_packs[vnr]['products']) for packs in (found, gone) for code, vnrs in packs.items() for vnr in vnrs)}
@@ -242,9 +243,16 @@ def build_pages(snapshots, register_packs, notices, known, since, day):
         for key, count in (('unclear', unclear), ('unnumbered', unnumbered)):
             if count[code]:
                 page[key] = count[code]
-        # Their names, so that a box of one name can say it too (boxes.py).
+        # Their names, forms and strengths ('' when not known), so that a box can say it too (boxes.py): [name, form in Finnish, in English, strength, how many].
         if unclear[code]:
-            page['unclear_of'] = dict(sorted(unclear_of[code].items()))
+            # The strength is written as on the page ("1 g" for "1000 mg"), else a box of that strength would not find the package.
+            written = {(form_key(f['fi']), strength_signature(s['strength'])): s['strength'] for f in page['forms'] for s in f['strengths']}
+            spelled = {signature: strength for (_, signature), strength in written.items()}
+            rows = Counter()
+            for (name, form, english, strength), n in unclear_of[code].items():
+                signature = strength_signature(strength)
+                rows[name, form, english, strength and written.get((form_key(form), signature), spelled.get(signature, strength))] += n
+            page['unclear_of'] = [[*key, n] for key, n in sorted(rows.items())]
         # The end of the medicine: every package has a date, and no other package with the substance is on the market after the last one.
         if all(leaves[v] for v in here) and not unclear[code]:
             last = max(leaves[v] for v in here) if here else max(exit_date(register_packs[v]['records']) for v in left)

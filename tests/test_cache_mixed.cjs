@@ -180,6 +180,21 @@ test('D5: the medicine page shows no status from a p/NN.json of another build', 
   for (const text of ['Lixiana', en.medLeft, en.statusNow, 'hero-status', 'follow-btn']) assert.ok(!html.includes(text), text);
 });
 
+test('the page of a substance shows no package from a file of another build, and shows the page of one build or without source.json', async () => {
+  const pack = {vnr: '000001', name: 'Oxynorm', label: ['28', '28'], runs: []}, page = {fi: 'oksikodoni', en: 'Oxycodone', brand: '', forms: [{fi: 'kapseli', en: 'Capsule', strengths: [{strength: '5 mg', packs: [pack]}]}]};
+  const file = (stamp, day) => ({v: 1, ...meta(stamp, day), days: [day], pages: {N02AA05: page}});
+  const shown = async (shard, source) => (await open('substance.js', {page: 'substance', search: '?atc=N02AA05&vnr=000001', files: {'a/N02.json': shard, ...(source ? {'source.json': source} : {})}})).get('substance').innerHTML;
+  for (const [x, y] of [[OLD, NEW], [NEW, OLD]]) {
+    const html = await shown(file(x, '2026-12-02'), meta(y, '2026-12-02'));
+    assert.ok(html.includes(en.mixedBuild) && html.includes(en.myUnchecked), html);
+    for (const text of ['Oxynorm', 'Oxycodone', en.sbNot, 'sp-follow']) assert.ok(!html.includes(text), text);
+  }
+  for (const source of [meta(NEW, '2026-12-02'), null]) {
+    const html = await shown(file(NEW, '2026-12-02'), source);
+    assert.ok(html.includes('Oxynorm') && !html.includes(en.mixedBuild), html);
+  }
+});
+
 test('D5: the medicine page of one build shows its status; without source.json there is nothing to compare with', async () => {
   for (const source of [meta(NEW, '2026-12-02'), null]) {
     const {get} = await medicine(shard(NEW, '2026-12-02', [notice()]), source);

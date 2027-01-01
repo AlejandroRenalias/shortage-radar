@@ -236,8 +236,8 @@ test('medicine cards do not wait for the words, and "not found" does', async () 
 
 // ---- the home page when the words are not read: names that have the letters of an illness ("Muut migreenilääkkeet", the substance "herpesvirus", Kipurgesic Vet) are not the answer to it
 const HOME = {names: {generated_at: BUILD, names: ['Burana|400 mg', 'Buranagel|50 mg/g', 'Kipurgesic Vet|5 mg', 'Famvir|125 mg'], substances: ['Ibuprofen', 'Muut migreenilääkkeet'], codes: ['N02CX'], name_pages: [-1, -1, -1, -1], substance_pages: [-1, 0], animals: [2]},
-  boxes: {v: 1, snapshot_date: '2026-12-23', generated_at: BUILD, forms: [['tabletti', 'tablet']], unresolved: [], pages: {N02CX: ['muut migreenilääkkeet', 'other migraine preparations', '', 0, {}, [['Feverfew', 0, '100 mg', '0']], []],
-    M01AE01: ['ibuprofeeni', 'ibuprofen', '', 0, {}, [['Burana', 0, '400 mg', '0']], []], M02AA13: ['ibuprofeeni', 'ibuprofen', '', 0, {}, [['Buranagel', 0, '50 mg/g', '1', ['600002']]], []]}},
+  boxes: {v: 1, snapshot_date: '2026-12-23', generated_at: BUILD, forms: [['tabletti', 'tablet']], unresolved: [], pages: {N02CX: ['muut migreenilääkkeet', 'other migraine preparations', '', 0, [], [['Feverfew', 0, '100 mg', '0']], []],
+    M01AE01: ['ibuprofeeni', 'ibuprofen', '', 0, [], [['Burana', 0, '400 mg', '0']], []], M02AA13: ['ibuprofeeni', 'ibuprofen', '', 0, [], [['Buranagel', 0, '50 mg/g', '1', ['600002']]], []]}},
   events: [{...listed, NordicArticleNumber: '600001', name: 'Purevax RCPCh', strength: '', atc: 'QI06AJ03', impact: 'vet', substances: 'Feline rhinotracheitis virus, herpesvirus 1'}, {...listed, NordicArticleNumber: '600002', name: 'Buranagel', strength: '50 mg/g', atc: 'M02AA13', substances: 'Ibuprofen'}],
   words: (more = {}) => doc({medicines: [['N02CC01', 'sumatriptaani', 'Sumatriptan', '', 0, 3, 28], ['J05AB09', 'famsikloviiri', 'Famciclovir', '', 0, 1, 2]], groups: [{id: 'migraine', fi: 'Migreenilääkkeet', en: 'Migraine medicines', fi_words: ['migreeni'], en_words: ['migraine'], rows: [0]},
     {id: 'herpes', fi: 'Lääkkeet herpekseen', en: 'Herpes medicines', fi_words: ['herpes'], en_words: ['herpes'], rows: [1]}, {id: 'pain', fi: 'Kipulääkkeet', en: 'Pain medicines', fi_words: ['kipu'], en_words: ['pain'], rows: [0]}], ...more})};
@@ -299,7 +299,7 @@ test('the home page says that the list is loading above boxes only when none of 
     // By name "statin" is only an old product that left the market; the box is of a substance that has the letters in its name.
     const page = await homePage({lang, words: new Promise(() => {})});
     page.files['names.json'] = {...HOME.names, names: ['Statin'], name_pages: [-1], animals: [], names_left: {'2005-12-31': [0]}, substances: ['Rosuvastatin'], codes: ['C10AA07'], substance_pages: [0]};
-    page.files['boxes.json'] = {...HOME.boxes, pages: {C10AA07: ['rosuvastatin', 'rosuvastatin', '', 0, {}, [['Crestor', 0, '5 mg', '0'], ['Rosuvastatin Sandoz', 0, '10 mg', square, square === '0' ? [] : ['600009']]], []]}};
+    page.files['boxes.json'] = {...HOME.boxes, pages: {C10AA07: ['rosuvastatin', 'rosuvastatin', '', 0, [], [['Crestor', 0, '5 mg', '0'], ['Rosuvastatin Sandoz', 0, '10 mg', square, square === '0' ? [] : ['600009']]], []]}};
     const {html, loading} = await page.type('statin');
     assert.match(flat(html), /Rosuvastatin/, lang);
     assert.equal(html.startsWith(HOME_LOADING[lang]), waits, `${lang} ${square}: ${html.slice(0, 200)}`);
@@ -495,7 +495,7 @@ test('"eye drops" gives eye medicines only, and "nasal spray" medicines for the 
   const eye = ['silmätipat', 'silmätippa', 'silmätippoja', 'silmätippoihin', 'silmätippojen', 'silmätippalääke', 'eye drops', 'eyedrops', 'eyedrop', 'eye drops medicine'];
   const nose = ['nenäsuihke', 'nenäsuihkeet', 'nenäsuihketta', 'nenäsumute', 'nenäsumutteen', 'nenäsumutteet', 'nenäsumutteita', 'nenätipat', 'nenätippa', 'nenätippoja', 'nuhasuihke', 'nose spray', 'nose sprays', 'nasal spray', 'nasal sprays', 'nosespray', 'nasalspray'];
   // The sprays for other illnesses, each by its code. Adrenaline (EURneffy) is not one of them.
-  const other = ['H01BA02', 'H01CA02', 'J07BB03', 'N02CC01', 'N02CC03', 'N05CD08', 'N06AX27', 'V03AB15'];
+  const other = ['H01CA02', 'J07BB03', 'N02CC01', 'N02CC03', 'N05CD08', 'N06AX27', 'V03AB15'];
   assert.deepEqual([...medicinesOf('fi', 'nenäsumutteet muihin sairauksiin', built)].sort(), other);
   for (const [texts, code] of [[eye, /^S0[13]/], [nose, new RegExp(`^R01A|^(?:${other.join('|')})$`)]]) for (const lang of ['fi', 'en']) for (const text of texts) {
     const codes = medicinesOf(lang, text, built);
@@ -1125,7 +1125,7 @@ for (const [lang, text] of Object.entries(WORD_STATES)) {
     const open = async given => {
       const page = await homePage({lang, words: given}), saved = [];
       page.files['names.json'] = {...HOME.names, names: ['Fungizone|50 mg'], name_pages: [-1], animals: []};
-      page.files['boxes.json'] = {...HOME.boxes, pages: {J02AA01: ['amfoterisiini', 'amphotericin', '', 0, {}, [['Fungizone', 0, '50 mg', '0']], []]}};
+      page.files['boxes.json'] = {...HOME.boxes, pages: {J02AA01: ['amfoterisiini', 'amphotericin', '', 0, [], [['Fungizone', 0, '50 mg', '0']], []]}};
       page.env.localStorage.setItem = (key, value) => { if (key === 'sr-names-v1') saved.push(JSON.parse(value).items[0].name); };
       return {...page, saved, add: text => { page.env.text = text; vm.runInContext('readQuery(text, true, true)', page.env); return page.shown(); }};
     };
@@ -1192,7 +1192,7 @@ test('a box with just the typed name has no line that the list is loading above 
     let open;
     const page = await homePage({lang, words: new Promise(resolve => { open = () => resolve(HOME.words()); })});
     page.files['names.json'] = {...HOME.names, names: ['Crestor|5 mg'], name_pages: [-1], animals: []};
-    page.files['boxes.json'] = {...HOME.boxes, pages: {C10AA07: ['rosuvastatiini', 'rosuvastatin', '', 0, {}, [['Crestor', 0, '5 mg', '0']], []]}};
+    page.files['boxes.json'] = {...HOME.boxes, pages: {C10AA07: ['rosuvastatiini', 'rosuvastatin', '', 0, [], [['Crestor', 0, '5 mg', '0']], []]}};
     const {html} = await page.type(typed);
     assert.match(flat(html), /Crestor/);
     assert.equal(html.startsWith(HOME_LOADING[lang]), line, typed);

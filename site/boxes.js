@@ -51,7 +51,7 @@ const bxRemove = key => bxWrite(items => items.filter(x => bxKey(x) !== key));
 const bxRowValid = (r, forms) => Array.isArray(r) && [r[0], r[2], r[3]].every(x => typeof x === 'string') && r[0] !== '' && forms[r[1]] !== undefined && /^[012]+$/.test(r[3])
   && (r[4] || []).length === r[3].replace(/0/g, '').length && (r[4] || []).every(v => /^\d{6}$/.test(v)) && Object.entries(r[5] || {}).every(([i, day]) => Number(i) < r[3].length && fwDate(day));
 const bxValid = d => fwObject(d) && d.v === 1 && Array.isArray(d.forms) && fwObject(d.pages) && Array.isArray(d.unresolved)
-  && Object.values(d.pages).every(p => Array.isArray(p) && p[0] && p[1] && fwObject(p[4]) && Object.values(p[4]).every(n => Number.isInteger(n) && n > 0) && Array.isArray(p[5]) && p[5].length > 0 && p[5].every(r => bxRowValid(r, d.forms))
+  && Object.values(d.pages).every(p => Array.isArray(p) && p[0] && p[1] && Array.isArray(p[4]) && p[4].every(r => Array.isArray(r) && [r[0], r[2]].every(x => typeof x === 'string') && d.forms[r[1]] !== undefined && Number.isInteger(r[3]) && r[3] > 0) && Array.isArray(p[5]) && p[5].length > 0 && p[5].every(r => bxRowValid(r, d.forms))
     && Array.isArray(p[6]) && p[6].every(code => typeof code === 'string'));
 // Loads boxes.json once, and again after a failure. `build` is the current.json of this visit: a file of another build is not used, because the two would not agree.
 function bxLoad(build, done) {
@@ -122,15 +122,22 @@ const bxLabel = item => [bxTitle(item), bxSmall(item, bxRowsOf(item))].filter(Bo
 const bxUnresolved = item => Boolean(item.name && bxDoc.unresolved.some(label => labelMatches(label, parseLabel(item.name))));
 // What is said when a box is added or removed: its name, with the strength and the form that the visitor chose.
 const bxSaid = item => [bxTitle(item), item.strength ? strengthText({strength: item.strength}) : '', item.form ? formName(bxFormNow(item.form)) : ''].filter(Boolean).join(', ');
+// How many packages of a box have unclear register data: they have no square and no row, so nothing is said of them but their number. One whose strength or form is not known can be of any box of its name.
+function bxUnclear(item) {
+  const page = bxDoc && bxDoc.pages[item.atc], form = item.form && formKey(bxFormNow(item.form));
+  return page ? page[4].filter(r => (!item.name || unclearNamed(r[0], item.name)) && (!item.strength || !r[2] || normalizeStrength(r[2]) === normalizeStrength(item.strength)) && (!form || ['', form].includes(formKey(bxDoc.forms[r[1]])))).reduce((n, r) => n + r[3], 0) : 0;
+}
 // The band of a box: [colour, words, date]. Red: on the list. Amber: on the list, starts later. Black: every package leaves the market. A box that is not on the list has no colour.
+// An unclear package can stay on the market, and one without a number cannot be found on the list: the band then speaks for the others only, and says so.
 function bxBand(item, facts) {
   const t = copy[language];
   if (bxState !== 'ready') return ['unknown', bxState === 'failed' ? t.myUnchecked : t.ptLoading];
   if (bxUnresolved(item)) return ['unknown', t.myUnchecked];
-  if (!facts.all) return ['unknown', t.bxNone];
+  const unclear = bxUnclear(item);
+  if (!facts.all) return ['unknown', unclear ? t.bxOnlyUnclear(unclear) : t.bxNone];
   if (facts.now) return ['on', t.bxOn(numberText(facts.on), numberText(facts.all))];
   if (facts.on) return ['soon', t.bxSoon(numberText(facts.on), numberText(facts.all))];
-  return facts.leaves ? ['go', t.myLeaves, facts.leaves] : ['off', t.bxNot];
+  return unclear ? ['off', t.bxNotUnclear(unclear)] : facts.leaves ? ['go', t.myLeaves, facts.leaves] : ['off', t.bxNot];
 }
 const bxSquares = digits => `<span class="sp-squares${digits.length > BX_MANY ? ' bx-many' : ''}" aria-hidden="true">${[...digits].map(d => `<i class="mm-${['off', 'on', 'soon'][d]}"></i>`).join('')}</span>`;
 
@@ -173,9 +180,9 @@ function bxLine(item, line, forms) {
 }
 // Strengths with a package on the list come first; those after the eighth are behind "Show all". `id`: the id of the box. Its sheet and the button in it have their own ids after it, so the focus can come back after a redraw.
 function bxSheet(item, facts, saved, id) {
-  const t = copy[language], lines = bxLines(item, facts), forms = new Set(lines.map(x => formKey(bxDoc.forms[x.form]))).size > 1, key = esc(bxKey(item)), page = bxDoc && bxDoc.pages[item.atc];
+  const t = copy[language], lines = bxLines(item, facts), forms = new Set(lines.map(x => formKey(bxDoc.forms[x.form]))).size > 1, key = esc(bxKey(item));
   const many = lines.length > BX_ROWS + 1, sorted = many ? [...lines.filter(x => /[12]/.test(x.digits)), ...lines.filter(x => !/[12]/.test(x.digits))] : lines, first = many ? Math.max(BX_ROWS, lines.filter(x => /[12]/.test(x.digits)).length) : lines.length;
-  const list = part => `<ul class="bx-lines">${part.map(line => bxLine(item, line, forms)).join('')}</ul>`, unclear = page ? Object.entries(page[4]).reduce((n, [name, x]) => !item.name || nameStarts(name, item.name) ? n + x : n, 0) : 0;
+  const list = part => `<ul class="bx-lines">${part.map(line => bxLine(item, line, forms)).join('')}</ul>`, unclear = bxUnclear(item);
   return `<div class="my-sheet bx-sheet" id="${id}-sheet">${list(sorted.slice(0, first))}${first < lines.length ? `<details class="rs-more"><summary>${esc(t.rsShowAll(numberText(lines.length)))}</summary>${list(sorted.slice(first))}</details>` : ''}`
     + (unclear ? `<p>${esc(t.sbUnclear(unclear))}</p>` : '')
     + `<div class="my-acts">${saved ? `<button type="button" class="my-act" id="${id}-act" data-bx-remove="${key}" aria-label="${esc(`${t.bxRemove}: ${bxLabel(item)}`)}">${esc(t.bxRemove)}</button>` : `<button type="button" class="my-act" id="${id}-act" data-bx-add="${key}" aria-label="${esc(`${t.bxAdd}: ${bxLabel(item)}`)}">${esc(t.bxAdd)}</button>`}`

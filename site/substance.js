@@ -6,7 +6,7 @@ const sbCode = search => sbParam(search, 'atc', 10).toUpperCase();
 const sbValidCode = code => /^[A-Z][0-9]{2}([A-Z]([A-Z]([0-9]{2})?)?)?$/.test(code);
 // #name=Concerta&strength=18 mg&form=prolonged-release tablet: the box that the visitor came from. What follows # is not sent to the host.
 let sbBox = {name: '', strength: '', form: ''};
-let sbAtc = '', sbVnr = '', sbDoc = null, sbReady = false;   // sbReady: the one request has settled; nothing is shown before
+let sbAtc = '', sbVnr = '', sbDoc = null, sbReady = false, sbMixed = false;   // sbReady: the requests have settled; nothing is shown before. sbMixed: the file is of another build than source.json
 
 // ---- The file. Anything that does not fit withholds the page, so that no status is ever guessed from a missing field.
 const sbObject = x => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -30,6 +30,7 @@ function sbValid(d, code) {
   if (page === undefined) return true;
   return sbObject(page) && [page.fi, page.en, page.brand].every(sbText) && page.fi !== '' && page.en !== '' && Array.isArray(page.forms) && (page.ends === undefined || sbDay(page.ends))
     && [page.unclear, page.unnumbered].every(n => n === undefined || (Number.isInteger(n) && n > 0))
+    && (page.unclear_of === undefined || (Array.isArray(page.unclear_of) && page.unclear_of.every(r => Array.isArray(r) && r.length === 5 && r.slice(0, 4).every(sbText) && Number.isInteger(r[4]) && r[4] > 0)))
     && page.forms.every(f => sbObject(f) && sbText(f.fi) && sbText(f.en) && (f.of === undefined || (sbText(f.of) && f.of !== '')) && Array.isArray(f.strengths) && f.strengths.length > 0
       && f.strengths.every(s => sbObject(s) && sbText(s.strength) && Array.isArray(s.packs) && s.packs.length > 0 && s.packs.every(p => sbValidPack(p, size))))
     && (page.gone === undefined || (Array.isArray(page.gone) && page.gone.length > 0 && page.gone.every(p => sbValidPack(p, size) && p.leaves)))
@@ -103,10 +104,10 @@ const sbBoxForm = page => page.forms.some(f => formKey([f.fi, f.en]) === sbBox.f
 const sbOwn = p => Boolean(sbBox.name) && nameStarts(p.name, sbBox.name);
 const sbCame = (s, f, form) => s.packs.some(p => p.vnr === sbVnr || (p.old || []).includes(sbVnr))
   || Boolean(sbBox.name || sbBox.strength || form) && (!form || ['', form].includes(formKey([f.fi, f.en]))) && (!sbBox.name || s.packs.some(sbOwn)) && (!sbBox.strength || normalizeStrength(s.strength) === normalizeStrength(sbBox.strength));
-// The heading is the substance. A visitor who came from a trade name also sees that name, with its own count.
-function sbNamed(packs) {
-  const t = copy[language], own = packs.filter(sbOwn), on = own.filter(p => p.on).length;
-  return own.length && own.length < packs.length ? `<p class="sp-named"><b>${esc(sbBox.name)}</b>: ${esc(!on ? t.sbNot : own.length === 1 ? t.sbOnList : t.bxOn(numberText(on), numberText(own.length)))}</p>` : '';
+// The heading is the substance. A visitor who came from a trade name also sees that name, with its own count. "Not on the list" does not speak for an unclear package of the name, so it says that there is one, as the box does.
+function sbNamed(page, packs) {
+  const t = copy[language], own = packs.filter(sbOwn), on = own.filter(p => p.on).length, unclear = (page.unclear_of || []).filter(r => unclearNamed(r[0], sbBox.name)).reduce((n, r) => n + r[4], 0);
+  return own.length && own.length < packs.length ? `<p class="sp-named"><b>${esc(sbBox.name)}</b>: ${esc(!on ? (unclear ? t.sbNotUnclear(unclear) : t.sbNot) : own.length === 1 ? t.sbOnList : t.bxOn(numberText(on), numberText(own.length)))}</p>` : '';
 }
 // The packages by medicine: a code can have several ("timolol, combinations"), and `of` on a form begins the next one. What the visitor came from is first.
 function sbGroups(page) {
@@ -128,11 +129,11 @@ function sbGone(page, d, closed) {
 function sbMarkup(d, page) {
   const t = copy[language], packs = sbPacks(page), on = packs.filter(p => p.on).length, only = page.forms.reduce((n, f) => n + f.strengths.length, 0) === 1;
   const foreign = language !== 'fi' && page.finnish ? ' lang="fi"' : language === 'fi' && page.english ? ' lang="en"' : '', small = text => `<p class="sp-key">${esc(text)}</p>`;
-  return `<div class="wrap pg-head"><h1${/[^\s/-]{17}/.test(sbName(page)) ? ' class="sp-long"' : ''}><span${foreign}>${esc(sbName(page))}</span>${page.brand ? ` (${esc(page.brand)})` : ''}</h1><p class="pg-lead sp-lead${on ? '' : ' sp-none'}">${packs.length ? `<b>${esc(t.sbCount(on, packs.length, !page.also && !page.unclear))}</b> ${esc(t.sbCountText(on, packs.length))}` : esc(page.ends ? t.sbEndedText : t.sbNoPack)}</p>${sbNamed(packs)}${packs.length || page.unclear ? `<p class="note">${esc(packs.length ? t.sbNote : t.sbUnclear(page.unclear))}</p>` : ''}</div>`
+  return `<div class="wrap pg-head"><h1${/[^\s/-]{17}/.test(sbName(page)) ? ' class="sp-long"' : ''}><span${foreign}>${esc(sbName(page))}</span>${page.brand ? ` (${esc(page.brand)})` : ''}</h1><p class="pg-lead sp-lead${on ? '' : ' sp-none'}">${packs.length ? `<b>${esc(t.sbCount(on, packs.length, !page.also && !page.unclear))}</b> ${esc(t.sbCountText(on, packs.length))}` : esc(page.ends ? t.sbEndedText : t.sbNoPack)}</p>${sbNamed(page, packs)}${packs.length || page.unclear ? `<p class="note">${esc([packs.length ? t.sbNote : '', page.unclear ? t.sbUnclear(page.unclear) : ''].filter(Boolean).join(' '))}</p>` : ''}</div>`
     + `<div class="wrap sp-body">${sbEnds(page)}`
     + sbGroups(page).map((g, i) => sbGroup(g, page, d.days, only, !i)).join('')
     + (page.gone ? sbGone(page, d, packs.length > 0) : '')
-    + (packs.length ? small([t.sbKey, packs.some(p => p.on === 2) ? t.sbKeySoon : '', t.sbKeyDays(sbShort(d.days[0]))].filter(Boolean).join(' ')) + small(t.sbNotSame) + (packs.some(p => p.split !== undefined) ? small(`${t.splitLabel}: ${splitNote(packs.map(p => p.split))}`) : '') + (page.unclear ? small(t.sbUnclear(page.unclear)) : '') : '')
+    + (packs.length ? small([t.sbKey, packs.some(p => p.on === 2) ? t.sbKeySoon : '', t.sbKeyDays(sbShort(d.days[0]))].filter(Boolean).join(' ')) + small(t.sbNotSame) + (packs.some(p => p.split !== undefined) ? small(`${t.splitLabel}: ${splitNote(packs.map(p => p.split))}`) : '') : '')
     + (page.unnumbered ? small(t.sbUnnumbered(page.unnumbered)) : '') + `${sbAlso(page)}${sbFoot(d)}</div>`;
 }
 // The other pages of the same substance, told apart by the trade name, or by the form and its strengths.
@@ -151,12 +152,17 @@ function sbShortMarkup(d) {
   const t = copy[language];
   return `<div class="wrap pg-head"><h1>${esc(d ? t.sbNfTitle : t.sbFailed)}</h1><p class="pg-lead">${esc(d ? t.sbNf : t.sbUnavailable)}</p><p><a href="index.html">${esc(t.nfSearch)}</a></p></div>${d ? `<div class="wrap">${sbFoot(d)}</div>` : ''}`;
 }
+// Neither file is known to be the newer one, so nothing of the page is shown: an old file could call a listed package "not on the list".
+function sbMixedMarkup() {
+  const t = copy[language];
+  return `<div class="wrap pg-head"><h1>${esc(t.myUnchecked)}</h1><p class="pg-lead">${esc(t.mixedBuild)}</p><p><a href="index.html">${esc(t.nfSearch)}</a></p></div>`;
+}
 function sbRender() {
   if (!sbReady) return;
-  const t = copy[language], root = $('substance'), usable = sbValidCode(sbAtc) && sbValid(sbDoc, sbAtc), page = usable ? sbDoc.pages[sbAtc] : undefined;
+  const t = copy[language], root = $('substance'), usable = !sbMixed && sbValidCode(sbAtc) && sbValid(sbDoc, sbAtc), page = usable ? sbDoc.pages[sbAtc] : undefined;
   const open = new Set([...root.querySelectorAll('details')].map((x, i) => x.open ? i : -1)), had = root.querySelectorAll('details').length > 0;
   document.title = page ? `${sbName(page)} | ${t.brand}` : t.title_substance;
-  root.innerHTML = page ? sbMarkup(sbDoc, page) : sbShortMarkup(usable || !sbValidCode(sbAtc) ? sbDoc : null);
+  root.innerHTML = sbMixed ? sbMixedMarkup() : page ? sbMarkup(sbDoc, page) : sbShortMarkup(usable || !sbValidCode(sbAtc) ? sbDoc : null);
   // A change of language keeps the open rows open.
   if (had) root.querySelectorAll('details').forEach((x, i) => { x.open = open.has(i); });
   sbSync();
@@ -203,9 +209,13 @@ if (typeof document !== 'undefined' && document.documentElement.dataset && docum
   $('substance').addEventListener('click', sbTap);
   window.addEventListener('storage', e => { if (e.key === null || e.key === FOLLOW_KEY) sbSync(); });
   window.addEventListener('focus', sbSync);
-  // Without its date the source file is treated like one that did not load.
-  fetchJson(sbValidCode(sbAtc) ? `a/${sbAtc.slice(0, 3)}.json` : 'source.json').then(d => { if (!sbValidCode(sbAtc) && !(sbObject(d) && parsedDate(d.snapshot_date))) throw Error('source.json'); return d; }).then(d => {
-    sbDoc = d; if (sbObject(d)) { try { renderChrome(d); } catch (_) {} }
+  // Without its date the source file is treated like one that did not load. The file of a code is compared with source.json before anything of it is shown, as on the medicine page. When
+  // source.json cannot be read, there is nothing to compare with.
+  Promise.all([fetchJson(sbValidCode(sbAtc) ? `a/${sbAtc.slice(0, 3)}.json` : 'source.json'), sbValidCode(sbAtc) ? followBuild() : '']).then(([d, build]) => {
+    if (build && sbObject(d) && d.generated_at !== build) { sbMixed = true; loadSource().then(renderChrome).catch(() => renderChrome({})); }
+    return d;
+  }).then(d => { if (!sbValidCode(sbAtc) && !(sbObject(d) && parsedDate(d.snapshot_date))) throw Error('source.json'); return d; }).then(d => {
+    sbDoc = d; if (sbObject(d) && !sbMixed) { try { renderChrome(d); } catch (_) {} }
     sbReady = true; sbRender();
   }, () => { sbReady = true; sbRender(); });
   markReady();

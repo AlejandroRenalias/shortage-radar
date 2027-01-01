@@ -9,13 +9,13 @@ const BUILD = '2026-12-23T06:00:00Z', DAY = '2026-12-23', KEY = 'sr-names-v1', F
 const NOT_BUILT = !process.env.REQUIRE_BUILD && !['boxes.json', 'current.json', 'names.json'].every(f => fs.existsSync('site/' + f));
 const meta = {snapshot_date: DAY, generated_at: BUILD};
 const boxes = (more = {}) => Object.assign({v: 1, ...meta, forms: [['depottitabletti', 'prolonged-release tablet'], ['tabletti', 'tablet'], ['laastari', 'transdermal patch'], ['emulsiovoide', 'cream'], ['emätinpuikko', 'pessary']], unresolved: [], pages: {
-  N06BA04: ['metyylifenidaatti', 'methylphenidate', '', 0, {}, [['Concerta', 0, '18 mg', '0'], ['Concerta', 0, '36 mg', '0'], ['Tuzulby', 0, '20 mg', '1', ['200001']]], []],
-  G03CA03: ['estradioli', 'estradiol', '', 0, {Estradot: 2}, [['Estradot', 2, '25 mikrog/24 h', '0'], ['Estradot', 2, '50 mikrog/24 h', '1', ['200002']], ['Estrofem', 1, '1 mg', '2', ['200003']]], []],
-  B01AA03: ['varfariini', 'warfarin', '', 0, {}, [['Marevan', 1, '3 mg', '00'], ['Marevan Forte', 1, '5 mg', '0']], []],
-  H03AA01: ['levotyroksiini', 'levothyroxine', '', 0, {}, [['Thyroxin', 1, '100 mikrog', '00', [], {0: '2026-12-31', 1: '2027-01-31'}]], []],
-  D01AC01: ['klotrimatsoli', 'clotrimazole', '', 0, {}, [['Canesten', 3, '10 mg/g', '0']], []],
-  G01AF02: ['klotrimatsoli', 'clotrimazole', '', 0, {}, [['Canesten', 4, '500 mg', '0']], []],
-  J01CA04: ['amoksisilliini', 'amoxicillin', '', 0, {}, [['Amorion', 1, '500 mg', '000']], []]}}, more);
+  N06BA04: ['metyylifenidaatti', 'methylphenidate', '', 0, [], [['Concerta', 0, '18 mg', '0'], ['Concerta', 0, '36 mg', '0'], ['Tuzulby', 0, '20 mg', '1', ['200001']]], []],
+  G03CA03: ['estradioli', 'estradiol', '', 0, [['Estradot', 2, '', 2]], [['Estradot', 2, '25 mikrog/24 h', '0'], ['Estradot', 2, '50 mikrog/24 h', '1', ['200002']], ['Estrofem', 1, '1 mg', '2', ['200003']]], []],
+  B01AA03: ['varfariini', 'warfarin', '', 0, [], [['Marevan', 1, '3 mg', '00'], ['Marevan Forte', 1, '5 mg', '0']], []],
+  H03AA01: ['levotyroksiini', 'levothyroxine', '', 0, [], [['Thyroxin', 1, '100 mikrog', '00', [], {0: '2026-12-31', 1: '2027-01-31'}]], []],
+  D01AC01: ['klotrimatsoli', 'clotrimazole', '', 0, [], [['Canesten', 3, '10 mg/g', '0']], []],
+  G01AF02: ['klotrimatsoli', 'clotrimazole', '', 0, [], [['Canesten', 4, '500 mg', '0']], []],
+  J01CA04: ['amoksisilliini', 'amoxicillin', '', 0, [], [['Amorion', 1, '500 mg', '000']], []]}}, more);
 const notice = (vnr, name, strength, atc, more = {}) => ({NordicArticleNumber: vnr, name, strength, atc, substances: '', Valid: 'K', UnavailableFrom: '2026-11-01', EndingDate: '2027-02-01', ...more});
 const events = [notice('200001', 'Tuzulby', '20 mg', 'N06BA04', {substances: 'Methylphenidate'}), notice('200002', 'Estradot', '50 mikrog/24 h', 'G03CA03', {substances: 'Estradiol'}),
   notice('200003', 'Estrofem', '1 mg', 'G03CA03', {substances: 'Estradiol', Valid: 'E', UnavailableFrom: '2027-01-05'}), notice('200004', 'Synulox', '50 mg', 'QJ01CR02', {substances: 'Amoxicillin', impact: 'vet'})];
@@ -139,6 +139,32 @@ test('a substance is a box too, and its packages that start later or leave the m
   assert.ok(text(page.get('pt-boxes').innerHTML).includes(vm.runInContext('copy.en.sbUnclear(2)', page.env)), 'the packages with unclear register data are named');
 });
 
+test('a closed box with unclear packages never speaks for them', async () => {
+  const pages = (unclear, leaves) => ({...boxes().pages, N06BA04: ['metyylifenidaatti', 'methylphenidate', '', 0, unclear, [['Concerta', 0, '18 mg', '0', ...(leaves ? [[], {0: '2027-01-31'}] : [])], ['Tuzulby', 0, '20 mg', '1', ['200001']]], []]});
+  const band = async (unclear, name, {leaves = false, lang = 'en'} = {}) => shown(await (await home({lang, files: {'boxes.json': boxes({pages: pages(unclear, leaves)})}})).add(name))[0].slice(2);
+  assert.deepEqual(await band([['Concerta', 0, '', 1]], 'concerta'), ['off', 'Not on the list, 1 package unclear']);
+  assert.deepEqual(await band([['Concerta', 0, '', 2]], 'concerta'), ['off', 'Not on the list, 2 packages unclear']);
+  assert.deepEqual(await band([['Concerta', 0, '', 1]], 'concerta', {lang: 'fi'}), ['off', 'Ei listalla, 1 pakkaus epäselvä']);
+  assert.deepEqual(await band([['Concerta', 0, '', 2]], 'concerta', {lang: 'fi'}), ['off', 'Ei listalla, 2 pakkausta epäselviä']);
+  // An unclear package can stay on the market, so the box does not say that the medicine leaves it.
+  assert.equal((await band([], 'concerta', {leaves: true}))[0], 'go'); assert.deepEqual(await band([['Concerta', 0, '', 1]], 'concerta', {leaves: true}), ['off', 'Not on the list, 1 package unclear']);
+  // The unclear package of another name says nothing about this one, and a listed package is said as before.
+  assert.deepEqual(await band([['Tuzulby', 0, '', 1]], 'concerta'), ['off', 'Not on the list']); assert.deepEqual(await band([['Tuzulby', 0, '', 1]], 'tuzulby'), ['on', 'On the list']);
+  // A box of one strength or form has the unclear packages of its own, and those whose strength or form is not known.
+  const count = async (rows, item) => { const page = await home({files: {'boxes.json': boxes({pages: pages(rows)})}}); await page.add('concerta'); page.env.item = item; return vm.runInContext('bxUnclear(item)', page.env); };
+  const box = {atc: 'N06BA04', name: 'Concerta', strength: '18 mg'}, rows = [['Concerta', 0, '18 mg', 1], ['Concerta', 0, '36 mg', 3], ['Concerta', 1, '', 5]];
+  assert.equal(await count(rows, box), 6); assert.equal(await count(rows, {...box, strength: ''}), 9); assert.equal(await count(rows, {...box, form: ['depottabletti', 'prolonged-release tablet']}), 1);
+  assert.equal(await count([['Concerta', 0, '36 mg', 1]], box), 0);
+  // A package whose records have two names is of both.
+  assert.equal(await count([['Aaa / Concerta', 0, '18 mg', 1]], box), 1); assert.equal(await count([['Aaa Concerta', 0, '18 mg', 1]], box), 0);
+  // A box with no other package says how many are unclear, not that there are none.
+  for (const [lang, n, said] of [['en', 1, '1 package, its data unclear'], ['en', 2, '2 packages, their data unclear'], ['fi', 1, '1 pakkaus, tiedot epäselvät'], ['fi', 2, '2 pakkausta, tiedot epäselvät']]) {
+    const page = await home({lang, files: {'boxes.json': boxes({pages: pages([['Onlyone', 0, '', n]])})}}); await page.add('concerta');
+    page.env.item = {atc: 'N06BA04', name: 'Onlyone', strength: ''};
+    assert.deepEqual([...vm.runInContext('bxBand(item, {all: 0, now: 0, on: 0})', page.env)], ['unknown', said]);
+  }
+});
+
 test('several names: the visitor chooses, and nothing is added by guess', async () => {
   const page = await home();
   await page.add('est');
@@ -158,8 +184,8 @@ test('one name on two pages says its form, and is one box for each', async () =>
 // ---- What Add saves without a question
 const withPages = pages => ({'boxes.json': boxes({pages: {...boxes().pages, ...pages}})});
 test('a substance with several pages has a box for each, with what tells them apart, and Add asks which', async () => {
-  const files = withPages({M02AA15: ['diklofenaakki', 'diclofenac', '', 0, {}, [['Gelmed', 3, '10 mg/g', '000']], ['M01AB05', 'S01BC03']], M01AB05: ['diklofenaakki', 'diclofenac', '', 0, {}, [['Tabmed', 1, '50 mg', '0'], ['Tabmed', 0, '75 mg', '0']], ['M02AA15', 'S01BC03']],
-    S01BC03: ['diklofenaakki', 'diclofenac', 'Dropmed', 0, {}, [['Dropmed', 3, '1 mg/ml', '1', ['200001']]], ['M02AA15', 'M01AB05']]});
+  const files = withPages({M02AA15: ['diklofenaakki', 'diclofenac', '', 0, [], [['Gelmed', 3, '10 mg/g', '000']], ['M01AB05', 'S01BC03']], M01AB05: ['diklofenaakki', 'diclofenac', '', 0, [], [['Tabmed', 1, '50 mg', '0'], ['Tabmed', 0, '75 mg', '0']], ['M02AA15', 'S01BC03']],
+    S01BC03: ['diklofenaakki', 'diclofenac', 'Dropmed', 0, [], [['Dropmed', 3, '1 mg/ml', '1', ['200001']]], ['M02AA15', 'M01AB05']]});
   files['names.json'] = {...names, substances: [...names.substances, 'Diclofenac'], codes: [...names.codes, 'M02AA15'], substance_pages: [...names.substance_pages, names.codes.length]};
   const page = await home({files});
   await page.add('diclofenac');
@@ -170,7 +196,7 @@ test('a substance with several pages has a box for each, with what tells them ap
 });
 
 test('two pages with the same name and no other tie are also apart', async () => {
-  const page = await home({files: withPages({B01AA99: ['varfariini', 'warfarin', '', 0, {}, [['Othermed', 3, '1 mg/g', '1', ['200001']]], []]})});
+  const page = await home({files: withPages({B01AA99: ['varfariini', 'warfarin', '', 0, [], [['Othermed', 3, '1 mg/g', '1', ['200001']]], []]})});
   await page.add('warfarin');
   assert.equal(page.saved(), undefined);
   assert.deepEqual(shown(page.get('pt-results').innerHTML).map(x => x[0]), ['Warfarin Tablet', 'Warfarin Cream']);
@@ -228,7 +254,7 @@ for (const lang of ['en', 'fi']) test(`a strength that no package has now is not
 });
 
 test('Add never saves a medicine with another name than the typed one', async () => {
-  const more = {N03AB05: ['fosfenytoiini', 'fosphenytoin', '', 0, {}, [['Pro-Oldmed', 1, '75 mg', '0']], []], N05AA01: ['toinen', 'another', '', 0, {}, [['Oldname Plus', 1, '5 mg', '0'], ['Cardio Aspi', 1, '5 mg', '0']], []]};
+  const more = {N03AB05: ['fosfenytoiini', 'fosphenytoin', '', 0, [], [['Pro-Oldmed', 1, '75 mg', '0']], []], N05AA01: ['toinen', 'another', '', 0, [], [['Oldname Plus', 1, '5 mg', '0'], ['Cardio Aspi', 1, '5 mg', '0']], []]};
   const files = {...withPages(more), 'names.json': {...names, names: [...names.names, 'Oldname|5 mg'], name_pages: [...names.name_pages, -1]}};
   for (const [typed, box] of [['Oldmed', 'Pro-Oldmed'], ['Oldname', 'Oldname Plus'], ['Aspi', 'Cardio Aspi']]) {
     const page = await home({files});
@@ -244,14 +270,14 @@ test('Add never saves a medicine with another name than the typed one', async ()
 });
 
 test('a strength that several packages begin with is a choice, and each has its box', async () => {
-  const page = await home({files: withPages({A10BD11: ['linagliptiini ja metformiini', 'linagliptin and metformin', '', 0, {}, [['Twomed', 1, '2.5 mg / 850 mg', '0'], ['Twomed', 1, '2.5 mg / 1000 mg', '0']], []]})});
+  const page = await home({files: withPages({A10BD11: ['linagliptiini ja metformiini', 'linagliptin and metformin', '', 0, [], [['Twomed', 1, '2.5 mg / 850 mg', '0'], ['Twomed', 1, '2.5 mg / 1000 mg', '0']], []]})});
   await page.add('twomed 2.5');
   assert.equal(page.saved(), undefined);
   assert.deepEqual(shown(page.get('pt-results').innerHTML).map(x => x[0]), ['Twomed 2.5 mg / 850 mg, Tablet', 'Twomed 2.5 mg / 1000 mg, Tablet']);
 });
 
 test('a word inside the name of a substance offers that substance, and Add asks', async () => {
-  const page = await home({files: withPages({H03AA01: ['levotyroksiininatrium', 'levothyroxine', '', 0, {}, [['Thyroxin', 1, '100 mikrog', '00'], ['Other', 1, '100 mikrog', '0']], []]})});
+  const page = await home({files: withPages({H03AA01: ['levotyroksiininatrium', 'levothyroxine', '', 0, [], [['Thyroxin', 1, '100 mikrog', '00'], ['Other', 1, '100 mikrog', '0']], []]})});
   await page.add('tyroksiini');
   assert.equal(page.saved(), undefined);
   assert.equal(shown(page.get('pt-results').innerHTML)[0][0], 'Levothyroxine Tablet');
@@ -261,8 +287,8 @@ test('a word inside the name of a substance offers that substance, and Add asks'
 });
 
 test('a comma in the English name does not make a substance a combination', async () => {
-  const page = await home({files: withPages({A12AA04: ['kalsiumkarbonaatti', 'calcium carbonate', '', 0, {}, [['Yksi', 1, '500 mg', '0'], ['Toinen', 1, '500 mg', '0']], []], A12AX: ['Kalsiumin yhdistelmävalmisteet', 'Calcium, combinations with vitamin D', '', 0, {}, [['Kolmas', 1, '500 mg', '0'], ['Neljäs', 1, '500 mg', '0']], []],
-    A12AA20: ['kalsium ja sinkki', 'calcium and zinc', '', 0, {}, [['Viides', 1, '500 mg', '0'], ['Kuudes', 1, '500 mg', '0']], []]})});
+  const page = await home({files: withPages({A12AA04: ['kalsiumkarbonaatti', 'calcium carbonate', '', 0, [], [['Yksi', 1, '500 mg', '0'], ['Toinen', 1, '500 mg', '0']], []], A12AX: ['Kalsiumin yhdistelmävalmisteet', 'Calcium, combinations with vitamin D', '', 0, [], [['Kolmas', 1, '500 mg', '0'], ['Neljäs', 1, '500 mg', '0']], []],
+    A12AA20: ['kalsium ja sinkki', 'calcium and zinc', '', 0, [], [['Viides', 1, '500 mg', '0'], ['Kuudes', 1, '500 mg', '0']], []]})});
   await page.add('kalsium');
   assert.deepEqual(shown(page.get('pt-results').innerHTML).map(x => x[0].split(' Tablet')[0].split(',')[0]).sort(), ['Calcium', 'Calcium carbonate']);
 });
@@ -275,11 +301,11 @@ test('an everyday word is not a medicine: Add says to type a name', async () => 
 });
 
 test('a name that left the market stands above the boxes, and the other names are folded under them', async () => {
-  const files = {...withPages({N03AB05: ['fosfenytoiini', 'fosphenytoin', '', 0, {}, [['Pro-Oldmed', 1, '75 mg', '0']], []]}), 'names.json': {...names, names: [...names.names, 'Oldmed Forte|5 mg'], name_pages: [...names.name_pages, -1]}};
+  const files = {...withPages({N03AB05: ['fosfenytoiini', 'fosphenytoin', '', 0, [], [['Pro-Oldmed', 1, '75 mg', '0']], []]}), 'names.json': {...names, names: [...names.names, 'Oldmed Forte|5 mg'], name_pages: [...names.name_pages, -1]}};
   const html = await (await home({files})).type('Oldmed'), first = html.indexOf('>Oldmed<'), box = html.indexOf('my-boxes'), fold = html.indexOf('Other names (1)'), forte = html.indexOf('Oldmed Forte');
   assert.ok(first > 0 && first < box && box < fold && fold < forte, [first, box, fold, forte].join());
   // Beside a substance with the typed word in its name the old product is one of the other names: "Insulin" was one, and insulin is still sold.
-  files['boxes.json'].pages.A10AE04 = ['glargininsuliini', 'insulin oldmed', '', 0, {}, [['Lantmed', 1, '100 U/ml', '0']], []];
+  files['boxes.json'].pages.A10AE04 = ['glargininsuliini', 'insulin oldmed', '', 0, [], [['Lantmed', 1, '100 U/ml', '0']], []];
   const beside = await (await home({files})).type('Oldmed');
   assert.ok(beside.indexOf('my-boxes') < beside.indexOf('>Oldmed<') && beside.includes('Other names (2)'));
   const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(x => x[1]);
@@ -289,7 +315,7 @@ test('a name that left the market stands above the boxes, and the other names ar
 // ---- An open box
 test('an open box shows eight strengths and folds the others, says when an estimate has passed, and counts the unclear packages of its name', async () => {
   const rows = Array.from({length: 13}, (_, i) => ['Manymed', 1, `${i + 1} mg`, i === 12 ? '1' : '0', ...(i === 12 ? [['200001']] : [])]);
-  const page = await home({files: {...withPages({H03AA02: ['monilääke', 'manymedine', '', 0, {Manymed: 1, Another: 4}, rows, []]}), 'current.json': {...meta, source_metadata: {}, events: [notice('200001', 'Manymed', '13 mg', 'H03AA02', {EndingDate: '2026-12-01'})]}}});
+  const page = await home({files: {...withPages({H03AA02: ['monilääke', 'manymedine', '', 0, [['Manymed', 1, '', 1], ['Another', 1, '', 4]], rows, []]}), 'current.json': {...meta, source_metadata: {}, events: [notice('200001', 'Manymed', '13 mg', 'H03AA02', {EndingDate: '2026-12-01'})]}}});
   const html = await page.type('Manymed'), [open, folded] = html.split('<details'), lines = x => (x.match(/<li><a href/g) || []).length;
   assert.deepEqual([lines(open), lines(folded)], [8, 5]);
   assert.match(folded, /<summary>Show all 13<\/summary>/);
@@ -307,7 +333,7 @@ test('an opened box is brought into view with its lines, the box last', async ()
 });
 
 test('more boxes than fit: the button stands under them and shows the rest', async () => {
-  const pages = Object.fromEntries(Array.from({length: 15}, (_, i) => [`N05AH${String(i + 10)}`, ['aine' + i, 'thing' + i, '', 0, {}, [[`Seriesmed ${String.fromCharCode(65 + i)}`, 1, '5 mg', '0']], []]]));
+  const pages = Object.fromEntries(Array.from({length: 15}, (_, i) => [`N05AH${String(i + 10)}`, ['aine' + i, 'thing' + i, '', 0, [], [[`Seriesmed ${String.fromCharCode(65 + i)}`, 1, '5 mg', '0']], []]]));
   const page = await home({files: withPages(pages)}), html = await page.type('Seriesmed'), n = shown(html).length;
   assert.ok(n < 15 && html.indexOf('data-bx-more') > html.lastIndexOf('my-box ') && html.indexOf('data-bx-more') < html.indexOf('pt-source'));
   assert.equal(page.get('pt-more-row').hidden, true);
@@ -335,7 +361,7 @@ test('adding moves the focus to the new box, and adding and removing are said', 
 });
 
 test('long Finnish substance names can break between syllables; trade names and English names are left alone', async () => {
-  const pages = withPages({H03AA01: ['levotyroksiininatrium', 'levothyroxine sodium', '', 0, {}, [['Thyroxinlongname', 1, '100 mikrog', '00'], ['Other', 1, '100 mikrog', '0']], []]}), saved = [{atc: 'H03AA01', name: '', strength: ''}, {atc: 'H03AA01', name: 'Thyroxinlongname', strength: ''}];
+  const pages = withPages({H03AA01: ['levotyroksiininatrium', 'levothyroxine sodium', '', 0, [], [['Thyroxinlongname', 1, '100 mikrog', '00'], ['Other', 1, '100 mikrog', '0']], []]}), saved = [{atc: 'H03AA01', name: '', strength: ''}, {atc: 'H03AA01', name: 'Thyroxinlongname', strength: ''}];
   const fi = (await home({files: pages, saved, lang: 'fi'})).get('pt-boxes').innerHTML, en = (await home({files: pages, saved})).get('pt-boxes').innerHTML;
   assert.ok(fi.includes('Le\u00advo\u00adty\u00adrok\u00adsii\u00adni\u00adnat\u00adrium'), fi);
   assert.ok(fi.includes('>Thyroxinlongname<') && !en.includes('\u00ad'));
@@ -536,8 +562,8 @@ test('the texts are in Finnish too', async () => {
 // ---- one name and strength in several forms: the box says so, and a typed form leads to the packages of that form only
 
 const KETIPINOR = {...FILES(), 'boxes.json': boxes({forms: [['depottabletti', 'Prolonged-release tablet'], ['tabletti, kalvopäällysteinen', 'Film-coated tablet'], ['', '']], pages: {
-  N05AH04: ['ketiapiini', 'Quetiapine', '', 0, {}, [['Ketipinor', 0, '200 mg', '1', ['386574']], ['Ketipinor', 1, '200 mg', '0'], ['Ketipinor', 1, '25 mg', '00'], ['Seroquel Prolong', 0, '200 mg', '0']], []],
-  B02BD06: ['tekijä', 'Factor', '', 0, {}, [['Haemate', 2, '500 IU', '0']], []]}}),
+  N05AH04: ['ketiapiini', 'Quetiapine', '', 0, [], [['Ketipinor', 0, '200 mg', '1', ['386574']], ['Ketipinor', 1, '200 mg', '0'], ['Ketipinor', 1, '25 mg', '00'], ['Seroquel Prolong', 0, '200 mg', '0']], []],
+  B02BD06: ['tekijä', 'Factor', '', 0, [], [['Haemate', 2, '500 IU', '0']], []]}}),
   'current.json': {...meta, events: [notice('386574', 'Ketipinor', '200 mg', 'N05AH04', {substances: 'Quetiapine', substance_fi: 'ketiapiini', form: 'depottabletti'})], source_metadata: {}},
   'names.json': {...meta, names: ['Ketipinor|25 mg|200 mg', 'Seroquel Prolong|200 mg', 'Haemate|500 IU'], substances: ['Quetiapine', 'ketiapiini'], codes: ['N05AH04', 'B02BD06'], name_pages: [0, 0, 1], substance_pages: [0, 0]},
   'words.json': {v: 2, not_names: [], names: {}, ...meta, medicines: [], groups: []}};
@@ -602,7 +628,7 @@ for (const lang of ['en', 'fi']) {
   });
 
   test(`a number that can be a strength or a pack size gives both, and nothing is added without a choice (${lang})`, async () => {
-    const files = {...KETIPINOR, 'boxes.json': boxes({forms: [['depottabletti', 'Prolonged-release tablet'], ['tabletti, kalvopäällysteinen', 'Film-coated tablet']], pages: {N05AH04: ['ketiapiini', 'Quetiapine', '', 0, {}, [['Ketipinor', 0, '200 mg', '1', ['386574']], ['Ketipinor', 1, '100 mg', '0'], ['Ketipinor', 1, '25 mg', '00']], []]}}),
+    const files = {...KETIPINOR, 'boxes.json': boxes({forms: [['depottabletti', 'Prolonged-release tablet'], ['tabletti, kalvopäällysteinen', 'Film-coated tablet']], pages: {N05AH04: ['ketiapiini', 'Quetiapine', '', 0, [], [['Ketipinor', 0, '200 mg', '1', ['386574']], ['Ketipinor', 1, '100 mg', '0'], ['Ketipinor', 1, '25 mg', '00']], []]}}),
       'names.json': {...meta, names: ['Ketipinor|25 mg|100 mg|200 mg'], substances: ['Quetiapine', 'ketiapiini'], codes: ['N05AH04'], name_pages: [0], substance_pages: [0, 0]}};
     const titles = async typed => shown(softless(await (await home({files, lang})).type(typed))).map(x => x[0]), both = {en: 'can be a strength or a pack size', fi: 'voi olla vahvuus tai pakkauskoko'}[lang];
     // The listed prolonged-release tablets of 200 mg are not left out.
@@ -620,7 +646,7 @@ for (const lang of ['en', 'fi']) {
   test(`an everyday word for a form is read, and several forms are a choice (${lang})`, async () => {
     for (const typed of ['Ketipinor slow release', 'ketipinor 200 mg pitkävaikutteinen', 'Ketipinor XR']) assert.deepEqual(shown(softless(await (await ket({lang})).type(typed))).map(x => x[0].split(', ').at(-1).replace('Ketipinor ', '')), [w.depot], typed);
     const pen = ['injektioneste, liuos, esitäytetty kynä', 'Solution for injection in pre-filled pen'], cartridge = ['injektioneste, liuos, sylinteriampulli', 'Solution for injection in cartridge'], vial = ['injektioneste, liuos', 'Solution for injection'];
-    const files = {...KETIPINOR, 'boxes.json': boxes({forms: [cartridge, pen, vial], pages: {A10AB05: ['aspartinsuliini', 'Insulin aspart', '', 0, {}, [['NovoRapid Penfill', 0, '100 U/ml', '0'], ['NovoRapid FlexPen', 1, '100 U/ml', '0'], ['NovoRapid', 2, '100 U/ml', '0']], []]}}),
+    const files = {...KETIPINOR, 'boxes.json': boxes({forms: [cartridge, pen, vial], pages: {A10AB05: ['aspartinsuliini', 'Insulin aspart', '', 0, [], [['NovoRapid Penfill', 0, '100 U/ml', '0'], ['NovoRapid FlexPen', 1, '100 U/ml', '0'], ['NovoRapid', 2, '100 U/ml', '0']], []]}}),
       'names.json': {...meta, names: ['NovoRapid|100 U/ml', 'NovoRapid FlexPen|100 U/ml', 'NovoRapid Penfill|100 U/ml'], substances: ['Insulin aspart'], codes: ['A10AB05'], name_pages: [0, 0, 0], substance_pages: [0]}, 'current.json': {...meta, events: [], source_metadata: {}}};
     const i = lang === 'fi' ? 0 : 1, big = x => x[0].toUpperCase() + x.slice(1);
     // "Pen" also begins "Penfill", which is a cartridge: the pens come first, and nothing is added without a choice.
@@ -628,7 +654,7 @@ for (const lang of ['en', 'fi']) {
     assert.match(shown(softless(await (await home({files, lang})).type('NovoRapid 100 yksikköä/ml')))[0][0], /^NovoRapid 100 U\/ml/);
     assert.deepEqual(shown(softless(await (await home({files, lang})).type('NovoRapid 100 yksikköä/ml kynä'))).map(x => x[0]), [`NovoRapid 100 U/ml, ${big(pen[i])}`, `NovoRapid 100 U/ml, ${big(cartridge[i])}`]);
     // The unit that was typed comes before another one.
-    const toxin = {...KETIPINOR, 'boxes.json': boxes({forms: [pen], pages: {M03AX01: ['botuliinitoksiini', 'Botulinum toxin', '', 0, {}, [['Botox', 0, '100 Allergan-yksikköä', '1', ['010101']], ['Xeomin', 0, '100 yksikköä', '0']], []]}}),
+    const toxin = {...KETIPINOR, 'boxes.json': boxes({forms: [pen], pages: {M03AX01: ['botuliinitoksiini', 'Botulinum toxin', '', 0, [], [['Botox', 0, '100 Allergan-yksikköä', '1', ['010101']], ['Xeomin', 0, '100 yksikköä', '0']], []]}}),
       'names.json': {...meta, names: ['Botox|100 Allergan-yksikköä', 'Xeomin|100 yksikköä'], substances: ['Botulinum toxin', 'botuliinitoksiini'], codes: ['M03AX01'], name_pages: [0, 0], substance_pages: [0, 0]}};
     const units = shown(softless(await (await home({files: toxin, lang})).type('botuliinitoksiini 100 yksikköä'))).map(x => x[0]);
     assert.equal(units.length, 2); assert.doesNotMatch(units[0], /Allergan/); assert.match(units[1], /Allergan/);
@@ -684,8 +710,8 @@ for (const lang of ['en', 'fi']) {
 
   test(`a form without an English name is marked as Finnish in the boxes and the cards of the English page only (${lang})`, async () => {
     const forms = [['paikallisantiseptiliuos', ''], ['geeli', 'Gel'], ['depottabletti', 'Prolonged-release tablet'], ['', '']], finnish = 'Paikallisantiseptiliuos';
-    const files = {...KETIPINOR, 'boxes.json': boxes({forms, pages: {D08AG02: ['povidonijodi', 'Povidone-iodine', '', 0, {}, [['Betadine', 0, '100 mg/ml', '0'], ['Betadine', 1, '100 mg/ml', '0'], ['Jodi', 0, '10 mg/ml', '1', ['200001']], ['Outo', 3, '1 mg/ml', '0']], []],
-      G01AX11: ['povidonijodi', 'Povidone-iodine', '', 0, {}, [['Betadine', 0, '200 mg', '0'], ['Betadine', 2, '200 mg', '0']], []]}}),
+    const files = {...KETIPINOR, 'boxes.json': boxes({forms, pages: {D08AG02: ['povidonijodi', 'Povidone-iodine', '', 0, [], [['Betadine', 0, '100 mg/ml', '0'], ['Betadine', 1, '100 mg/ml', '0'], ['Jodi', 0, '10 mg/ml', '1', ['200001']], ['Outo', 3, '1 mg/ml', '0']], []],
+      G01AX11: ['povidonijodi', 'Povidone-iodine', '', 0, [], [['Betadine', 0, '200 mg', '0'], ['Betadine', 2, '200 mg', '0']], []]}}),
       'current.json': {...meta, events: [notice('200001', 'Jodi', '10 mg/ml', 'D08AG02', {form: forms[0][0], form_names: forms[0], pack_label: {en: '1 l', fi: '1 l'}})], source_metadata: {}}};
     const saved = [{atc: 'D08AG02', name: 'Jodi', strength: ''}, {atc: 'D08AG02', name: 'Betadine', strength: '100 mg/ml', form: forms[0]}, {atc: 'G01AX11', name: 'Betadine', strength: ''}, {atc: 'D08AG02', name: 'Outo', strength: ''}, {atc: 'D08AG02', name: '', strength: ''}];
     const page = await home({files, lang, saved}), marked = html => [...softless(html).matchAll(/<span lang="fi">([^<]*)<\/span>/g)].map(m => m[1]), boxesNow = () => page.get('pt-boxes').innerHTML;
@@ -729,7 +755,7 @@ test('what is added keeps the form apart, and boxes that were saved before are a
 
 test('a word of the name that is also in the name of a form stays with the name, and a form with a slash is read', async () => {
   const forms = [['injektio-/infuusioneste, liuos', 'Solution for injection/infusion'], ['injektioneste, liuos, esitäytetty kynä', 'Solution for injection in pre-filled pen'], ['lääkelaastari', 'Medicated plaster'], ['kapseli, pehmeä', 'Soft capsule'], ['geeli', 'Gel'], ['tabletti, kalvopäällysteinen + tabletti', '']];
-  const files = {...KETIPINOR, 'boxes.json': boxes({forms, pages: {N04BC07: ['apomorfiini', 'Apomorphine', '', 0, {}, [['Apogo Pen', 0, '10 mg/ml', '0'], ['Apogo Pen', 1, '10 mg/ml', '0']], []], G04CB02: ['dutasteridi', 'Dutasteride', '', 0, {}, [['Dutasteride Medical', 3, '0.5 mg', '0']], []], M02AA13: ['ibuprofeeni', 'Ibuprofen', '', 0, {}, [['Buranagel', 4, '50 mg/g', '0']], []], N03AX25: ['kenobamaatti', 'Cenobamate', '', 0, {}, [['Ontozry', 5, '25 mg + 12.5 mg', '0']], []]}}),
+  const files = {...KETIPINOR, 'boxes.json': boxes({forms, pages: {N04BC07: ['apomorfiini', 'Apomorphine', '', 0, [], [['Apogo Pen', 0, '10 mg/ml', '0'], ['Apogo Pen', 1, '10 mg/ml', '0']], []], G04CB02: ['dutasteridi', 'Dutasteride', '', 0, [], [['Dutasteride Medical', 3, '0.5 mg', '0']], []], M02AA13: ['ibuprofeeni', 'Ibuprofen', '', 0, [], [['Buranagel', 4, '50 mg/g', '0']], []], N03AX25: ['kenobamaatti', 'Cenobamate', '', 0, [], [['Ontozry', 5, '25 mg + 12.5 mg', '0']], []]}}),
     'names.json': {...meta, names: ['Apogo Pen|10 mg/ml', 'Dutasteride Medical|0.5 mg', 'Buranagel|50 mg/g', 'Ontozry|25 mg + 12.5 mg'], substances: [], codes: ['N04BC07', 'G04CB02', 'M02AA13', 'N03AX25'], name_pages: [0, 1, 2, 3], substance_pages: []}};
   for (const [lang, typed, box] of [['fi', 'Apogo Pen 10 mg/ml Injektio-/infuusioneste, liuos', 'Apogo Pen 10 mg/ml, Injektio-/infuusioneste, liuos'], ['en', 'Apogo Pen 10 mg/ml Solution for injection/infusion', 'Apogo Pen 10 mg/ml, Solution for injection/infusion'], ['en', 'Buranagel 50 mg/g Gel', 'Buranagel 50 mg/g, Gel'],
     ['fi', 'Ontozry 25 mg + 12,5 mg Tabletti, kalvopäällysteinen + tabletti', 'Ontozry 25 mg + 12,5 mg, Tabletti, kalvopäällysteinen + tabletti'],
@@ -739,8 +765,8 @@ test('a word of the name that is also in the name of a form stays with the name,
 
 const COMPOUND = (() => {
   const forms = [['oraaliliuos', 'Oral solution'], ['kapseli, kova', 'Hard capsule'], ['enterokapseli, kova', 'Gastro-resistant hard capsule'], ['jauhe oraalisuspensiota varten', 'Powder for oral suspension'], ['tabletti', 'Tablet'], ['depottabletti', 'Prolonged-release tablet']];
-  return {...KETIPINOR, 'boxes.json': boxes({forms, pages: {N02AA05: ['oksikodoni', 'Oxycodone', '', 0, {}, [['Oxynorm', 0, '10 mg/ml', '0'], ['Oxynorm', 1, '5 mg', '0'], ['Oxynorm', 5, '5 mg', '0']], []], N06AX21: ['duloksetiini', 'Duloxetine', '', 0, {}, [['Loxentia', 2, '30 mg', '0']], []],
-    J01CA04: ['amoksisilliini', 'Amoxicillin', '', 0, {}, [['Amorion', 3, '50 mg/ml', '0'], ['Amorion', 4, '500 mg', '0']], []]}}),
+  return {...KETIPINOR, 'boxes.json': boxes({forms, pages: {N02AA05: ['oksikodoni', 'Oxycodone', '', 0, [], [['Oxynorm', 0, '10 mg/ml', '0'], ['Oxynorm', 1, '5 mg', '0'], ['Oxynorm', 5, '5 mg', '0']], []], N06AX21: ['duloksetiini', 'Duloxetine', '', 0, [], [['Loxentia', 2, '30 mg', '0']], []],
+    J01CA04: ['amoksisilliini', 'Amoxicillin', '', 0, [], [['Amorion', 3, '50 mg/ml', '0'], ['Amorion', 4, '500 mg', '0']], []]}}),
   'names.json': {...meta, names: ['Oxynorm|10 mg/ml|5 mg', 'Loxentia|30 mg', 'Amorion|50 mg/ml|500 mg'], substances: ['Oxycodone', 'oksikodoni', 'Duloxetine', 'duloksetiini'], codes: ['N02AA05', 'N06AX21', 'J01CA04'], name_pages: [0, 1, 2], substance_pages: [0, 0, 1, 1]}};
 })();
 for (const lang of ['en', 'fi']) test(`a compound word for a form is not answered with another form that begins the same way (${lang})`, async () => {
@@ -757,14 +783,14 @@ for (const lang of ['en', 'fi']) test(`a compound word for a form is not answere
   for (const [typed, saved] of [['Oxynorm 5 mg depottabletti', 1], ['Oxynorm 5 mg kapseli', 1], ['Amorion 500 mg tabletti', 1]]) {
     const page = await home({files: COMPOUND, lang}); await page.add(typed); assert.equal((page.saved() || []).length, saved, typed);
   }
-  const files = {...COMPOUND, 'boxes.json': {...COMPOUND['boxes.json'], pages: {...COMPOUND['boxes.json'].pages, N02AA05: ['oksikodoni', 'Oxycodone', '', 0, {}, [['Oxynorm', 0, '10 mg/ml', '0'], ['Oxynorm', 5, '5 mg', '0']], []]}}};
+  const files = {...COMPOUND, 'boxes.json': {...COMPOUND['boxes.json'], pages: {...COMPOUND['boxes.json'].pages, N02AA05: ['oksikodoni', 'Oxycodone', '', 0, [], [['Oxynorm', 0, '10 mg/ml', '0'], ['Oxynorm', 5, '5 mg', '0']], []]}}};
   const page = await home({files, lang}); assert.deepEqual(shown(softless(await page.type('Oxynorm tabletti'))).map(x => x[0]), [`Oxynorm ${other[2]}`]);
   await page.add('Oxynorm tabletti'); assert.equal(page.saved(), undefined);
 });
 
 for (const lang of ['en', 'fi']) test(`a box of one form also counts the packages whose form is not known (${lang})`, async () => {
   // The register gives the form of a listed package in two ways: the box does not say "Not on the list" without it.
-  const w = IN[lang], forms = KETIPINOR['boxes.json'].forms, files = {...KETIPINOR, 'boxes.json': {...KETIPINOR['boxes.json'], pages: {N05AH04: ['ketiapiini', 'Quetiapine', '', 0, {}, [['Ketipinor', 0, '200 mg', '0'], ['Ketipinor', 1, '200 mg', '0'], ['Ketipinor', 2, '200 mg', '1', ['386574']]], []]}}};
+  const w = IN[lang], forms = KETIPINOR['boxes.json'].forms, files = {...KETIPINOR, 'boxes.json': {...KETIPINOR['boxes.json'], pages: {N05AH04: ['ketiapiini', 'Quetiapine', '', 0, [], [['Ketipinor', 0, '200 mg', '0'], ['Ketipinor', 1, '200 mg', '0'], ['Ketipinor', 2, '200 mg', '1', ['386574']]], []]}}};
   assert.deepEqual(forms[2], ['', '']);
   const page = await home({files, lang}), html = softless(await page.type(w.typed[0]));
   assert.deepEqual(shown(html), [[`Ketipinor 200 mg, ${w.depot}`, '01', 'on', w.half]]);
@@ -787,7 +813,7 @@ for (const lang of ['en', 'fi']) test(`a saved box keeps its packages when the E
 
 for (const lang of ['en', 'fi']) test(`a saved box with another spelling of its form is the same box, with all its packages (${lang})`, async () => {
   const solution = ['injektio-/infuusiokuiva-aine ja liuotin, liuosta varten', 'Powder and solvent for solution for injection/infusion'], old = ['injektio/infuusiokuiva-aine ja liuotin, liuosta varten', solution[1]], tablet = ['tabletti', 'Tablet'];
-  const pages = {B01AD02: ['alteplaasi', 'Alteplase', '', 0, {}, [['Actilyse', 0, '50 mg', '001', ['200001']], ['Actilyse', 1, '50 mg', '0']], []]}, names = {...meta, names: ['Actilyse|50 mg'], substances: ['Alteplase', 'alteplaasi'], codes: ['B01AD02'], name_pages: [0], substance_pages: [0, 0]};
+  const pages = {B01AD02: ['alteplaasi', 'Alteplase', '', 0, [], [['Actilyse', 0, '50 mg', '001', ['200001']], ['Actilyse', 1, '50 mg', '0']], []]}, names = {...meta, names: ['Actilyse|50 mg'], substances: ['Alteplase', 'alteplaasi'], codes: ['B01AD02'], name_pages: [0], substance_pages: [0, 0]};
   // The old spelling is on no page any more, or only on the page of another substance.
   for (const forms of [[solution, tablet], [solution, tablet, old]]) {
     const page = await home({files: {...KETIPINOR, 'boxes.json': boxes({forms, pages}), 'names.json': names}, lang, saved: [{atc: 'B01AD02', name: 'Actilyse', strength: '', form: old}]});
@@ -800,7 +826,7 @@ for (const lang of ['en', 'fi']) test(`a saved box with another spelling of its 
 for (const lang of ['en', 'fi']) test(`a form is found by each of its spellings in the register (${lang})`, async () => {
   const hyphen = ['injektio-/infuusioneste, liuos', 'Solution for injection/infusion'], plain = ['injektio/infuusioneste, liuos', hyphen[1]], only = ['injektioneste, liuos', 'Solution for injection'];
   // The page of ondansetron has the first spelling for all its packages; the other one is on another page.
-  const files = {...KETIPINOR, 'boxes.json': boxes({forms: [hyphen, only, plain], pages: {A04AA01: ['ondansetroni', 'Ondansetron', '', 0, {}, [['Zofran', 0, '2 mg/ml', '01', ['200001']], ['Zofran', 1, '2 mg/ml', '0']], []], M03AC11: ['sisatrakuuri', 'Cisatracurium', '', 0, {}, [['Nimbex', 2, '2 mg/ml', '0']], []]}}),
+  const files = {...KETIPINOR, 'boxes.json': boxes({forms: [hyphen, only, plain], pages: {A04AA01: ['ondansetroni', 'Ondansetron', '', 0, [], [['Zofran', 0, '2 mg/ml', '01', ['200001']], ['Zofran', 1, '2 mg/ml', '0']], []], M03AC11: ['sisatrakuuri', 'Cisatracurium', '', 0, [], [['Nimbex', 2, '2 mg/ml', '0']], []]}}),
     'names.json': {...meta, names: ['Zofran|2 mg/ml', 'Nimbex|2 mg/ml'], substances: ['Ondansetron', 'ondansetroni'], codes: ['A04AA01', 'M03AC11'], name_pages: [0, 1], substance_pages: [0, 0]}};
   for (const typed of [`Zofran ${plain[0]}`, `Zofran ${hyphen[0]}`]) {
     const page = await home({files, lang});
@@ -811,7 +837,7 @@ for (const lang of ['en', 'fi']) test(`a form is found by each of its spellings 
 
 test('forms with one English name are one line of an open box, with all their packages', async () => {
   const forms = [['injektio/infuusioneste, liuos', 'Solution for injection/infusion'], ['injektio-/infuusioneste, liuos', 'Solution for injection/infusion'], ['injektioneste, liuos', 'Solution for injection']];
-  const files = {...KETIPINOR, 'boxes.json': boxes({forms, pages: {A04AA01: ['ondansetroni', 'Ondansetron', '', 0, {}, [['Zofran', 0, '2 mg/ml', '00'], ['Zofran', 1, '2 mg/ml', '01', ['200001']], ['Zofran', 2, '2 mg/ml', '0']], []]}})};
+  const files = {...KETIPINOR, 'boxes.json': boxes({forms, pages: {A04AA01: ['ondansetroni', 'Ondansetron', '', 0, [], [['Zofran', 0, '2 mg/ml', '00'], ['Zofran', 1, '2 mg/ml', '01', ['200001']], ['Zofran', 2, '2 mg/ml', '0']], []]}})};
   const page = await home({files, saved: [{atc: 'A04AA01', name: 'Zofran', strength: ''}]}); await page.tap('pt-boxes', {bxOpen: 'A04AA01|zofran|'}, 'pt-mine-0');
   const lines = [...page.get('pt-boxes').innerHTML.matchAll(/<li><a [\s\S]*?<\/li>/g)].map(m => text(m[0]).replace(/\u00a0/g, ' '));
   assert.equal(lines.length, 2, lines.join('\n'));

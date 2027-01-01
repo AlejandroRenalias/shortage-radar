@@ -127,7 +127,7 @@ test('a question that the file does not answer is not in the menu, and no placeh
   d.b = null; d.d = null;
   f = await flow(d);
   assert.equal(buttons().length, 2);
-  assert.doesNotMatch(f.text, /How long do shortages last/);
+  assert.doesNotMatch(f.text, /How long until a package leaves the list/);
   d.c = null; d.e = null;
   f = await flow(d);
   assert.match(f.text, /The answers cannot be shown now/);
@@ -159,8 +159,10 @@ test('the answers: first five rows, the rest behind Show all, a note of what is 
   assert.doesNotMatch(nb(c.textContent), /does not give their strength/);
   for (const p of panels()) assert.equal(p.byClass('rs-how').length, 1);
   // D: the median in weeks with its range, the ongoing shortages said to be included, the groups in the order of the file, none of them ranked or linked.
-  assert.match(nb(dd.textContent), /Half of the shortages end within about 7 weeks of their reported start \(95% range: 6–8 weeks\)/);
-  assert.match(nb(dd.textContent), /half of them have lasted at least 13 weeks and are still going/);
+  assert.match(nb(dd.textContent), /In half of the shortages, the package leaves the list within about 7 weeks of the reported start \(95% range: 6–8 weeks\)/);
+  assert.match(nb(dd.textContent), /half of them have lasted at least 13 weeks so far/);
+  // Leaving the list is all that the captures show: the word "ended" in the method is explained so.
+  assert.doesNotMatch(nb(dd.textContent), /shortages end|still going/i); assert.match(nb(dd.textContent), /An ended shortage here means that the package left the list/); assert.match(nb(dd.textContent), /Leaving the list does not prove that the medicine is available again/);
   assert.match(nb(dd.textContent), /Shortages that are still on the list are included as still running/);
   assert.match(nb(dd.textContent), /Approximate/);
   assert.match(nb(dd.textContent), /not by length/);
@@ -222,7 +224,7 @@ test('the age of the shortages on the list now and an open range of a group: day
       if (Number(days) > d.d.groups[2].median) d.d.groups[2].median = Number(days);
       await flow(d, lang);
       const text = nb(panels()[3].textContent);
-      assert.ok(text.includes(lang === 'en' ? `have lasted at least ${age[lang][days]} and are still going` : `on kestänyt jo vähintään ${age[lang][days]}, eivätkä ne ole päättyneet`), `${lang} age ${days}: ${text.slice(0, 400)}`);
+      assert.ok(text.includes(lang === 'en' ? `have lasted at least ${age[lang][days]} so far.` : `on kestänyt jo vähintään ${age[lang][days]}.`), `${lang} age ${days}: ${text.slice(0, 400)}`);
       if (meta[lang][days]) assert.ok(nb(panels()[3].byClass('rs-meta')[2].textContent).endsWith((lang === 'en' ? 'range ' : 'vaihteluväli ') + meta[lang][days]), `${lang} range ${days}`);
       assert.doesNotMatch(text, /shorter|longer|lyhyempi, koska|\(pidempi\)/);
     }

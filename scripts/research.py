@@ -15,10 +15,10 @@ a question whose data cannot be used is null in r/summary.json, a `::warning::` 
     least WINDOW_DAYS days before the latest capture. The outcome compares the estimate with the first capture without the package; a package
     still listed at the latest capture always counts as later, and the days until that capture are a lower limit. Leaving the list often only means that the date passed.
 `c` What changed this week? The packages of changes.week_events, the same rule and numbers as week.json (home and Trends pages).
-`d` How long do shortages last, by medicine group (the first letter of the ATC code)? The median time from the reported start to the first capture
-    without the package, by Kaplan-Meier: a shortage that is still listed is not dropped and not taken as ended, it is known to last at least
+`d` How long until a package leaves the list, by medicine group (the first letter of the ATC code)? The median time from the reported start to the first capture
+    without the package, by Kaplan-Meier: a shortage that is still listed is not dropped and not counted as having left, it is known to last at least
     its age so far. A shortage that began before the first capture counts only from the age it had then. The listing periods are those of b.
-    Only groups with MIN_ENDED ended shortages are shown, in the order of the ATC code, never by length.
+    Only groups with MIN_ENDED shortages that left the list are shown, in the order of the ATC code, never by length.
 `e` Which medicines have come back? Packages with two or more listing periods; an absence of MERGE_DAYS days or less (the days between the
     two captures that list the package) is not a return. Question d uses the same periods. Beside it, totals only: how often a package that left
     the list was on it again within BACK_DAYS days (back_within). There every absence counts, also a short one, each time a package leaves.

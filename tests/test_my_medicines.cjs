@@ -531,7 +531,7 @@ test('Remove all asks on the page (no confirm() dialog), can be cancelled, and r
 
 const NAMES = 'sr-names-v1';
 const nameFiles = () => ({'current.json': {snapshot_date: DAY1, generated_at: 'B1', source_metadata: {}, events: [ev('999991', {name: 'Estradot', atc: 'G03CA03'})]},
-  'boxes.json': {v: 1, snapshot_date: DAY1, generated_at: 'B1', forms: [['laastari', 'patch']], unresolved: [], pages: {G03CA03: ['estradioli', 'estradiol', '', 0, {}, [['Estradot', 0, '50 mikrog/24 h', '10', ['999991']]], []]}}});
+  'boxes.json': {v: 1, snapshot_date: DAY1, generated_at: 'B1', forms: [['laastari', 'patch']], unresolved: [], pages: {G03CA03: ['estradioli', 'estradiol', '', 0, [], [['Estradot', 0, '50 mikrog/24 h', '10', ['999991']]], []]}}});
 const withNames = (storage, ...list) => { storage.map.set(NAMES, JSON.stringify({v: 1, items: list.map(name => ({atc: 'G03CA03', name, strength: ''}))})); return storage; };
 
 test('the names of the home page have their boxes here too, also when no package is followed', async () => {
