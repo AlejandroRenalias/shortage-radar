@@ -163,6 +163,15 @@ jobs:
           path: ${{ runner.temp }}/rejected-shortages.txt
           retention-days: 30
           if-no-files-found: ignore
+      - name: Copy the accepted list
+        # The files that the check step wrote, in the folders they have here. The copy is made before the commit, because a rebase that stops leaves the files
+        # of another run in the checkout. A failure here does not stop the archive.
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          copy="$RUNNER_TEMP/accepted-shortages"
+          mkdir -p "$copy"
+          git ls-files -z --modified --others data/snapshots data/source/metadata.json | xargs -0 -r cp --parents -t "$copy"
       - name: Commit changes
         id: commit
         env:
@@ -222,6 +231,15 @@ jobs:
             done
             if [ "$data_changed" = true ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
           fi
+      - name: Preserve the accepted list
+        # Fimea replaces its file, so a list that was accepted and not pushed is nowhere else.
+        if: failure() && steps.commit.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: accepted-shortages
+          path: ${{ runner.temp }}/accepted-shortages
+          retention-days: 30
+          if-no-files-found: ignore
       - name: Check latest Pages deployment
         id: pages_status
         env:

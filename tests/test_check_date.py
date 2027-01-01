@@ -114,14 +114,14 @@ def remote(tmp_path):
     return tmp_path
 
 
-def commit_step(work):
-    """Run the whole 'Commit changes' step; return the lines it wrote to GITHUB_OUTPUT and the run."""
+def commit_step(work, name='Commit changes'):
+    """Run the whole step `name`; return the lines it wrote to GITHUB_OUTPUT and the run."""
     # The two `git config` lines of the step would only repeat the test's own identity.
     python = f'python() {{ "{Path(sys.executable).as_posix()}" "$@"; }}\n'
-    (work.parent / 'step.sh').write_bytes((python + run_block(workflow('archive.yml'), 'Commit changes')).encode('utf-8'))
+    (work.parent / 'step.sh').write_bytes((python + run_block(workflow('archive.yml'), name)).encode('utf-8'))
     output = work.parent / 'output'
     output.write_text('', encoding='utf-8')
-    env = dict(os.environ, GITHUB_OUTPUT=output.as_posix(), GITHUB_REF_NAME='main')
+    env = dict(os.environ, GITHUB_OUTPUT=output.as_posix(), GITHUB_REF_NAME='main', RUNNER_TEMP=(work.parent / 'runner').as_posix())
     run = subprocess.run([need_bash(), '--noprofile', '--norc', '-e', (work.parent / 'step.sh').as_posix()], cwd=work, env=env, capture_output=True, text=True)
     return output.read_text(encoding='utf-8').split(), run
 
@@ -210,6 +210,46 @@ def test_any_other_conflict_fails_the_step_and_leaves_main_as_it_is(remote, date
     output, run = push_from(older, '2026-11-03')
     assert run.returncode != 0 and output == []
     assert git(remote / 'remote.git', 'rev-parse', 'main') == head
+
+
+def test_a_list_that_could_not_be_pushed_is_uploaded_whole(remote):
+    work, other = clone(remote, 'job'), clone(remote, 'other')
+    (remote / 'runner').mkdir()
+    (work / 'data/snapshots/superseded').mkdir()
+    saved = {'data/snapshots/2026-11-01.txt': 'second list of the day\n', 'data/snapshots/superseded/2026-11-01T101500Z-0a1b2c3d.txt': 'x\n', 'data/source/metadata.json': '{"a": 2}\n'}
+    for name, text in saved.items():
+        (work / name).write_text(text, encoding='utf-8')
+    (work / 'data/triage-counts.json').write_text('[1]\n', encoding='utf-8')
+    assert commit_step(work, 'Copy the accepted list')[1].returncode == 0
+    # Another push changed the same files: the rebase stops, and the checkout no longer has the files of this run.
+    (other / 'data/source/metadata.json').write_text('{"a": 1}\n', encoding='utf-8')
+    (other / 'data/snapshots/2026-11-01.txt').write_text('another list\n', encoding='utf-8')
+    assert commit_step(other)[1].returncode == 0
+    assert commit_step(work)[1].returncode != 0
+    assert (work / 'data/source/metadata.json').read_text(encoding='utf-8') != saved['data/source/metadata.json']
+    copy = remote / 'runner/accepted-shortages'
+    assert {p.relative_to(copy).as_posix(): p.read_text(encoding='utf-8') for p in copy.rglob('*') if p.is_file()} == saved
+
+
+def test_a_push_that_is_refused_three_times_fails_the_step(remote):
+    work = clone(remote, 'job')
+    hook = remote / 'remote.git/hooks/pre-receive'
+    hook.write_bytes(b'#!/bin/sh\nexit 1\n')
+    hook.chmod(0o755)
+    (work / 'data/snapshots/2026-11-02.txt').write_text('y\n', encoding='utf-8')
+    output, run = commit_step(work)
+    assert run.returncode != 0 and output == []
+    assert '2026-11-02.txt' not in git(remote / 'remote.git', 'ls-tree', '-r', '--name-only', 'main')
+
+
+def test_the_accepted_list_is_copied_before_the_commit_and_uploaded_only_when_the_commit_failed():
+    steps = workflow('archive.yml').split('      - name: ')
+    at = {step.split('\n')[0]: i for i, step in enumerate(steps)}
+    assert at['Copy the accepted list'] < at['Commit changes'] < at['Preserve the accepted list']
+    assert 'continue-on-error: true\n' in steps[at['Copy the accepted list']]      # a failed copy does not stop the commit
+    upload = steps[at['Preserve the accepted list']]
+    assert "        if: failure() && steps.commit.outcome == 'failure'\n" in upload and 'uses: actions/upload-artifact@v7\n' in upload
+    assert 'path: ${{ runner.temp }}/accepted-shortages\n' in upload
 
 
 def test_the_archive_job_checks_out_the_tip_of_the_branch():
