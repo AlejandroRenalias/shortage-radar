@@ -139,6 +139,19 @@ test('a substance is a box too, and its packages that start later or leave the m
   assert.ok(text(page.get('pt-boxes').innerHTML).includes(vm.runInContext('copy.en.sbUnclear(2)', page.env)), 'the packages with unclear register data are named');
 });
 
+test('a closed box with unclear packages never speaks for them', async () => {
+  const pages = (unclear, leaves) => ({...boxes().pages, N06BA04: ['metyylifenidaatti', 'methylphenidate', '', 0, unclear, [['Concerta', 0, '18 mg', '0', ...(leaves ? [[], {0: '2027-01-31'}] : [])], ['Tuzulby', 0, '20 mg', '1', ['200001']]], []]});
+  const band = async (unclear, name, {leaves = false, lang = 'en'} = {}) => shown(await (await home({lang, files: {'boxes.json': boxes({pages: pages(unclear, leaves)})}})).add(name))[0].slice(2);
+  assert.deepEqual(await band({Concerta: 1}, 'concerta'), ['off', 'Not on the list, 1 package unclear']);
+  assert.deepEqual(await band({Concerta: 2}, 'concerta'), ['off', 'Not on the list, 2 packages unclear']);
+  assert.deepEqual(await band({Concerta: 1}, 'concerta', {lang: 'fi'}), ['off', 'Ei listalla, 1 pakkaus epäselvä']);
+  assert.deepEqual(await band({Concerta: 2}, 'concerta', {lang: 'fi'}), ['off', 'Ei listalla, 2 pakkausta epäselviä']);
+  // An unclear package can stay on the market, so the box does not say that the medicine leaves it.
+  assert.equal((await band({}, 'concerta', {leaves: true}))[0], 'go'); assert.deepEqual(await band({Concerta: 1}, 'concerta', {leaves: true}), ['off', 'Not on the list, 1 package unclear']);
+  // The unclear package of another name says nothing about this one, and a listed package is said as before.
+  assert.deepEqual(await band({Tuzulby: 1}, 'concerta'), ['off', 'Not on the list']); assert.deepEqual(await band({Tuzulby: 1}, 'tuzulby'), ['on', 'On the list']);
+});
+
 test('several names: the visitor chooses, and nothing is added by guess', async () => {
   const page = await home();
   await page.add('est');

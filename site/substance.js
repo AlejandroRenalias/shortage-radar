@@ -6,7 +6,7 @@ const sbCode = search => sbParam(search, 'atc', 10).toUpperCase();
 const sbValidCode = code => /^[A-Z][0-9]{2}([A-Z]([A-Z]([0-9]{2})?)?)?$/.test(code);
 // #name=Concerta&strength=18 mg&form=prolonged-release tablet: the box that the visitor came from. What follows # is not sent to the host.
 let sbBox = {name: '', strength: '', form: ''};
-let sbAtc = '', sbVnr = '', sbDoc = null, sbReady = false;   // sbReady: the one request has settled; nothing is shown before
+let sbAtc = '', sbVnr = '', sbDoc = null, sbReady = false, sbMixed = false;   // sbReady: the requests have settled; nothing is shown before. sbMixed: the file is of another build than source.json
 
 // ---- The file. Anything that does not fit withholds the page, so that no status is ever guessed from a missing field.
 const sbObject = x => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -151,12 +151,17 @@ function sbShortMarkup(d) {
   const t = copy[language];
   return `<div class="wrap pg-head"><h1>${esc(d ? t.sbNfTitle : t.sbFailed)}</h1><p class="pg-lead">${esc(d ? t.sbNf : t.sbUnavailable)}</p><p><a href="index.html">${esc(t.nfSearch)}</a></p></div>${d ? `<div class="wrap">${sbFoot(d)}</div>` : ''}`;
 }
+// Neither file is known to be the newer one, so nothing of the page is shown: an old file could call a listed package "not on the list".
+function sbMixedMarkup() {
+  const t = copy[language];
+  return `<div class="wrap pg-head"><h1>${esc(t.myUnchecked)}</h1><p class="pg-lead">${esc(t.mixedBuild)}</p><p><a href="index.html">${esc(t.nfSearch)}</a></p></div>`;
+}
 function sbRender() {
   if (!sbReady) return;
-  const t = copy[language], root = $('substance'), usable = sbValidCode(sbAtc) && sbValid(sbDoc, sbAtc), page = usable ? sbDoc.pages[sbAtc] : undefined;
+  const t = copy[language], root = $('substance'), usable = !sbMixed && sbValidCode(sbAtc) && sbValid(sbDoc, sbAtc), page = usable ? sbDoc.pages[sbAtc] : undefined;
   const open = new Set([...root.querySelectorAll('details')].map((x, i) => x.open ? i : -1)), had = root.querySelectorAll('details').length > 0;
   document.title = page ? `${sbName(page)} | ${t.brand}` : t.title_substance;
-  root.innerHTML = page ? sbMarkup(sbDoc, page) : sbShortMarkup(usable || !sbValidCode(sbAtc) ? sbDoc : null);
+  root.innerHTML = sbMixed ? sbMixedMarkup() : page ? sbMarkup(sbDoc, page) : sbShortMarkup(usable || !sbValidCode(sbAtc) ? sbDoc : null);
   // A change of language keeps the open rows open.
   if (had) root.querySelectorAll('details').forEach((x, i) => { x.open = open.has(i); });
   sbSync();
@@ -203,9 +208,13 @@ if (typeof document !== 'undefined' && document.documentElement.dataset && docum
   $('substance').addEventListener('click', sbTap);
   window.addEventListener('storage', e => { if (e.key === null || e.key === FOLLOW_KEY) sbSync(); });
   window.addEventListener('focus', sbSync);
-  // Without its date the source file is treated like one that did not load.
-  fetchJson(sbValidCode(sbAtc) ? `a/${sbAtc.slice(0, 3)}.json` : 'source.json').then(d => { if (!sbValidCode(sbAtc) && !(sbObject(d) && parsedDate(d.snapshot_date))) throw Error('source.json'); return d; }).then(d => {
-    sbDoc = d; if (sbObject(d)) { try { renderChrome(d); } catch (_) {} }
+  // Without its date the source file is treated like one that did not load. The file of a code is compared with source.json before anything of it is shown, as on the medicine page. When
+  // source.json cannot be read, there is nothing to compare with.
+  Promise.all([fetchJson(sbValidCode(sbAtc) ? `a/${sbAtc.slice(0, 3)}.json` : 'source.json'), sbValidCode(sbAtc) ? followBuild() : '']).then(([d, build]) => {
+    if (build && sbObject(d) && d.generated_at !== build) { sbMixed = true; loadSource().then(renderChrome).catch(() => renderChrome({})); }
+    return d;
+  }).then(d => { if (!sbValidCode(sbAtc) && !(sbObject(d) && parsedDate(d.snapshot_date))) throw Error('source.json'); return d; }).then(d => {
+    sbDoc = d; if (sbObject(d) && !sbMixed) { try { renderChrome(d); } catch (_) {} }
     sbReady = true; sbRender();
   }, () => { sbReady = true; sbRender(); });
   markReady();
