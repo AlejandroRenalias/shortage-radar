@@ -128,6 +128,9 @@ def test_one_definition_of_an_available_alternative():
     assert not is_available_alternative(dict(p, market='0'), set(), '2026-11-23', True)
     assert is_available_alternative(dict(p, market='0'), set(), '2026-11-02')
     assert not is_available_alternative(dict(p, shortage_flag=''), set(), '2026-11-23', True)
+    # A passed date of leaving without a date of entry does not agree with the market flag of the register's day.
+    assert not is_available_alternative(dict(p, entry='', exit='2026-11-22'), set(), '2026-11-23', True)
+    assert is_available_alternative(dict(p, entry='', exit='2026-11-24'), set(), '2026-11-23', True)
     # Dates count in both readings.
     assert not is_available_alternative(dict(p, entry='2026-12-01'), set(), '2026-11-23', True)
     assert not is_available_alternative(dict(p, exit='2026-11-03'), set(), '2026-11-23', True)

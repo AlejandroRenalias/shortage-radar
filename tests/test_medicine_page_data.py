@@ -51,6 +51,15 @@ def test_market_state_needs_the_flag_and_the_dates_to_agree():
         assert market_state(unknown, DAY) is None
 
 
+def test_a_passed_date_of_leaving_counts_also_without_a_date_of_entry():
+    record = lambda entry, exit_: [{'market': '1', 'entry': entry, 'exit': exit_}]
+    for entry in ('', None):
+        assert market_state(record(entry, '2026-01-01'), DAY) is None  # the flag and the date do not agree
+        assert market_state(record(entry, DAY), DAY) == 'yes' and market_state(record(entry, '2027-01-01'), DAY) == 'yes'
+    assert market_state(record('2026-06-01', '2026-01-01'), DAY) == 'yes'  # back on the market after an earlier exit
+    assert market_state([{'market': '0', 'entry': '', 'exit': '2026-01-01'}], DAY) == 'no'
+
+
 def test_the_register_reads_the_market_flag_of_the_vnr_itself(tmp_path):
     path = tmp_path / 'register.xml'
     path.write_text(register_xml(), encoding='utf-8')
