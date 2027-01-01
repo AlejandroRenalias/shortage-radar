@@ -176,6 +176,16 @@ def applicable_records(rows, day):
     return [(package, dates) for package, dates in rows if market_dates_apply(dates, day)] or rows
 
 
+def old_number_records(rows, day, number):
+    """(the records that an old number can mean on `day`, whether it is shared). `rows`: the (package, dates) records that have it as an old number, `number` gives
+    a package's own number, '' without one. Records with a number of their own come first. Two different numbers share it: nothing tells which one a notice means."""
+    claims = {}
+    for package, dates in rows:
+        claims.setdefault(number(package), []).append((package, dates))
+    numbered = [found for own, found in claims.items() if own]
+    return [x for found in numbered or claims.values() for x in applicable_records(found, day)], len(numbered) > 1
+
+
 # Whether a package needs a prescription, by the id of `Reseptistatus` ("Legal Status of Supply Package"). The register writes the meaning beside each: R "Resepti", K "Itsehoito".
 SUPPLY = {'R': 'prescription', 'K': 'self-care'}
 
@@ -185,7 +195,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     on the market, not flagged short in the register and not in the current shortage file.
 
     When `members` is a dict, it is filled with {group: [package]} for every package with a substitution group, for the
-    history of the groups and for the list of alternatives on the medicine page. `disputed`: the register records of the number disagree
+    history of the groups and for the list of alternatives on the medicine page. `shared_old`: its old numbers that a package with another number claims too, in any group. `disputed`: the register records of the number disagree
     (pack_size.unsettled_numbers), so nothing counts it as an alternative today.
     `other_packages_count` of a product is the number of available alternatives without the disputed ones. None: it is not known if there is one,
     because the records disagree on the group of the product itself, or because every alternative that was found is disputed.
@@ -262,13 +272,18 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     dictionary = finnish_pairs((substance, products[ref]['atc'], products[ref]['atc_name']) for ref, substance in single)
     if names is not None:
         names['substances'].update(set(dictionary.values()))
+    claimants = {}
+    for c in candidates:
+        for old in c[2] if c[1] else ():
+            claimants.setdefault(old, set()).add(c[1])
+    shared_numbers = {old for old, numbers in claimants.items() if len(numbers) > 1}
     available = {}
     for ref, vnr, old_vnrs, market, shortage, entry, exit_, pack, unit in candidates:
         product = products.get(ref, {})
         key = group_key(product)
         if not (key and vnr):
             continue
-        member = {'vnr': vnr, 'old': old_vnrs, 'market': market, 'short': shortage == '1', 'shortage_flag': shortage, 'entry': entry, 'exit': exit_,
+        member = {'vnr': vnr, 'old': old_vnrs, 'shared_old': old_vnrs & shared_numbers, 'market': market, 'short': shortage == '1', 'shortage_flag': shortage, 'entry': entry, 'exit': exit_,
                   'name': product['name'], 'strength': product['strength'], 'pack': pack, 'unit': unit, 'form': product['form'], 'routes': tuple(r[0] for r in product['routes']), 'pack_label': pack_label(pack, unit, product['form']), 'company': product['holder']}
         # The same rule as the history of newly critical groups (triage.is_available_alternative); today's register reads the flags.
         if is_available_alternative(member, current_shortages, day, True):
@@ -338,15 +353,9 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     for vnr in sorted(packages.keys() | exact.keys()):
         if vnr in exact or len(packages[vnr]) > 1:
             if vnr in exact:
-                applicable = applicable_records(exact[vnr], day)
+                applicable, shared = applicable_records(exact[vnr], day), False
             else:
-                # An old number that several records claim: those with a number of their own come first. When they are of different packages, nothing tells which
-                # one the notice means, so only what all of them say is published, whatever their order in the file.
-                claims = {}
-                for package, dates in packages[vnr]:
-                    claims.setdefault(package[3], []).append((package, dates))
-                numbered = [rows for number, rows in claims.items() if number] or list(claims.values())
-                applicable = [x for rows in numbered for x in applicable_records(rows, day)]
+                applicable, shared = old_number_records(packages[vnr], day, lambda package: package[3])
             if any(package[0] not in products for package, _ in applicable):
                 continue
             public_rows, detail_rows = zip(*(enrich(package) for package, _ in applicable))
@@ -358,8 +367,11 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
                 detail['unresolved_search'] = [dict(zip(label_fields, label)) for label in labels]
             # Null means the records disagree. An empty string means the register gives no group.
             product.setdefault('substitution_group', None)
-            product.setdefault('current_vnr', '')
             records = [dates for _, dates in applicable]
+            if shared:
+                # Only what all claimants say is published. Also a group that they share is withheld: each of them can be the listed one, so neither counts as its alternative.
+                product.update(substitution_group=None, current_vnr='')
+                records = []
         else:
             package = packages[vnr][0][0]
             if package[0] not in products:

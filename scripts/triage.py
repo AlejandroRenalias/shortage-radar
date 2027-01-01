@@ -245,13 +245,13 @@ def is_available_alternative(p, listed, day, register_day=False):
 
 
 def groups_of_numbers(members):
-    """{number: the group of its package}: a package's own number first, then an old one. An old number that packages of several groups claim is left out: nothing
-    tells which of them a notice means."""
+    """{number: the group of its package}: a package's own number first, then an old one. An old number that several packages claim
+    (`shared_old`, build.register) is left out: nothing tells which of them a notice means."""
     own, old = {}, {}
     for g, packs in members.items():
         for p in packs:
             own.setdefault(p['vnr'], g)
-            for v in p['old']:
+            for v in p['old'] - p.get('shared_old', set()):
                 old.setdefault(v, set()).add(g)
     return {**{v: min(groups) for v, groups in old.items() if len(groups) == 1}, **own}
 

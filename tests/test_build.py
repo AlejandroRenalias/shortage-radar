@@ -283,6 +283,33 @@ def test_an_old_number_of_two_packages_names_neither(tmp_path, reverse):
     assert groups_of_numbers(members) == {'000001': '1', '000003': '1', '000002': '2'}
 
 
+@pytest.mark.parametrize('second', ['1', ''])
+def test_an_old_number_of_two_packages_has_no_group_also_when_only_one_group_is_there(tmp_path, second):
+    """The two share the group, or only one of them has a group: the notice has none, no level, no holder and no place in the history of the groups."""
+    import counts
+    from triage import group_states, groups_of_numbers, level
+    path = claims_register(tmp_path, [('000001', 'first', '999999'), ('000002', 'second' if not second else 'first', '999999')], {'first': '1', 'second': second})
+    members, details = {}, {}
+    product = register(path, {'999999'}, {'999999'}, members, details)['999999']
+    assert product['substitution_group'] is None and product['current_vnr'] == '' and product['other_packages_count'] is None and level(product) == 'unknown'
+    assert details['999999']['exit'] == (None, '') and not details['999999']['leaves']
+    assert '999999' not in groups_of_numbers(members)
+    assert group_states('2026-12-01', [{'NordicArticleNumber': '999999'}], members, groups_of_numbers(members), True) == {}
+    assert counts.holder_pass(path, {'999999'})[1] == {'999999': ('', False)}
+
+
+def test_the_record_of_today_gives_the_holder_of_an_old_number(tmp_path):
+    import counts
+    path = claims_register(tmp_path, [('000001', 'first', '999999'), ('000001', 'second', '999999')], {'first': '1', 'second': '2'})
+    dates = ('<Kauppaantulopaiva>2010-01-01</Kauppaantulopaiva><Kaupastapoistumispaiva>2015-01-01</Kaupastapoistumispaiva>', '<Kauppaantulopaiva>2015-01-01</Kauppaantulopaiva>')
+    text = path.read_text(encoding='utf-8')
+    for x in dates:
+        text = text.replace('<Kaupan>1</Kaupan></Kaupanolo>', f'<Kaupan>1</Kaupan>{x}</Kaupanolo>', 1)
+    path.write_text(text, encoding='utf-8')
+    assert register(path, {'999999'}, {'999999'}, day='2026-12-01')['999999']['name'] == 'SECOND'
+    assert counts.holder_pass(path, {'999999'}, '2026-12-01')[1] == {'999999': ('second Oy', False)}
+
+
 def test_an_old_number_of_two_records_of_one_package_still_names_it(tmp_path):
     path = claims_register(tmp_path, [('000001', 'first', '999999'), ('000001', 'first', '999999'), ('', 'second', '999999')], {'first': '1', 'second': '2'})
     product = register(path, {'999999'}, {'999999'})['999999']
