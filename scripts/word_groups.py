@@ -185,11 +185,17 @@ def texts_of(kind, marked, packs, supply):
     return tuple(f'{min(names)}: {text}' for text in MARK_TEXTS[kind][0]) if len(names) == 1 else MARK_TEXTS[kind][1]
 
 
+def limits_of(names):
+    """{place: [how many products count, how many are left out, how many packages are left out]} of `names`, so that the page notices an entry that is missing or has lost a part
+    (wordLimits in site/words.js): it would show medicines that are not approved for the illness."""
+    return {i: [len(part) for part in [*parts, []][:3]] for i, parts in names.items()}
+
+
 def build(groups, pages, meta, own_use={}, not_names=(), known=None, new=None, supply={}, left={}):
     """The document of site/words.json. A medicine is a page with a package on the market: [code, Finnish name, English name, trade name in brackets,
     1 when the English name is missing, 2 when the Finnish one is, packages on the shortage list, packages, and what tells it from a medicine with the same name
     in its group (tell_apart) or the most common product when the group has only some, more than three (label_of), and which packages count (add_marks)]. `names` has the products of a medicine of which the group has some only: {place: [the products, or none for all, [the products left out], and the numbers of the packages
-    that are not known or do not count (a third list, only when there are some)]}.
+    that are not known or do not count (a third list, only when there are some)]}. `limits` has the size of each of these entries (limits_of).
     With `known`, the products that are not in that list are left out, and added to the list `new` as (group, code, product). `supply` ({number: 'prescription' or 'self-care'}) tells
     the packages of a product with a mark apart; one without a status does not count for it, and does not wait for a check either. `left` ({code: packages}) has the packages
     of the register, of which those without a page count here. A group without medicines is left out. `not_names` are everyday words without a group for which the search guesses no similar names (medicines for cancer, a poisoning)."""
@@ -236,7 +242,7 @@ def build(groups, pages, meta, own_use={}, not_names=(), known=None, new=None, s
             out.append({'id': group['id'], 'fi': group['fi']['title'], 'en': group['en']['title'], 'fi_words': group['fi']['words'],
                         'en_words': group['en']['words'], 'rows': rows})
     add_marks(notes, medicines)
-    return dict({'v': V}, **{k: meta[k] for k in META_KEYS}, medicines=medicines, names=names, not_names=list(not_names), groups=out)
+    return dict({'v': V}, **{k: meta[k] for k in META_KEYS}, medicines=medicines, names=names, limits=limits_of(names), not_names=list(not_names), groups=out)
 
 
 def publish_words(site, meta, codes, supply={}, left={}):

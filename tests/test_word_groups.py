@@ -198,6 +198,13 @@ def test_only_the_packages_of_the_marked_kind_count():
     assert [g['id'] for g in word_groups.build(groups, pages, META, known=known)['groups']] == ['fever']
 
 
+def test_the_file_says_how_large_each_limit_is():
+    pages = {'M01AE02': kinds(('000001', 'Pronaxen', {'old': ['000009']}), ('000002', 'Other', {})), 'M01AE01': strengths('Burana', '400 mg')}
+    groups = [dict(group('gout', codes=['M01AE']), without={'M01AE02': ['Third', 'Fourth']}), dict(group('pain', codes=['M01AE02']), only={'M01AE02': ['Other']})]
+    doc = word_groups.build(groups, pages, META, known={'gout': {'M01AE02': ['Other 250 mg'], 'M01AE01': ['Burana 400 mg']}, 'pain': {'M01AE02': ['Other 250 mg']}})
+    assert doc['names'] == {'1': [[], ['Third', 'Fourth'], ['000001', '000009']], '2': [['Other'], []]} and doc['limits'] == {'1': [0, 2, 2], '2': [1, 0, 0]}
+
+
 def test_a_row_says_when_only_one_kind_of_packages_counts():
     supply = {'000001': 'prescription', '000002': 'self-care', '000003': 'prescription', '000004': 'self-care'}
     build = lambda names, *packs, **more: word_groups.build([dict(group('gout', codes=['M01AE02']), **more)], {'M01AE02': kinds(*packs)}, META, known={'gout': {'M01AE02': names}}, supply=supply)['medicines'][0]

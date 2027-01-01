@@ -632,7 +632,7 @@
   "only": ["shortages.html"],
   "edits": [
     ["site/words.js", "// `names` says which products of a medicine count ([only these, not these, package numbers that wait for a check]). A file without it, or with a part that cannot be read, would show medicines\n// that are not approved for the illness, so it is not used.\nconst wordNames = (names, medicines) => Boolean(names) && typeof names === 'object' && !Array.isArray(names) && Object.entries(names).every(([i, parts]) => /^\\d+$/.test(i) && medicines[i]\n  && Array.isArray(parts) && [2, 3].includes(parts.length) && parts.every(part => Array.isArray(part) && part.every(x => typeof x === 'string' && x)) && parts.some(part => part.length));\n", ""],
-    ["site/words.js", "wordNames(d.names, d.medicines) && Array.isArray(d.not_names)", "Array.isArray(d.not_names)"],
+    ["site/words.js", "wordNames(d.names, d.medicines) && Array.isArray(d.not_names) && wordLimits(d.names, d.limits)", "Array.isArray(d.not_names)"],
     ["site/words.js", "= doc.names[i] || [[], []];", "= (doc.names || {})[i] || [[], []];"]
   ]
 },
