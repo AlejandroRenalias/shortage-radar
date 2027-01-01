@@ -335,6 +335,8 @@ def main(argv=None):
                 name = DAY_FILE.fullmatch(path.name)
                 if not name:
                     raise ValueError('not the file of a run date')
+                if (found := file_of(name[1], files(path.parent)).name) != path.name:
+                    raise ValueError(f'the recorded file of {name[1]} is {found}')
                 text(name[1], path.parent)
             except (ValueError, KeyError) as error:
                 print(f'::error::{path} cannot be used: {error}')

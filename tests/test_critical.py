@@ -59,6 +59,15 @@ def test_route_rule_uses_the_table_and_the_list_row():
 def test_route_unclear_is_never_a_match():
     for ids in ([], ['1065'], ['9999']):
         assert C.route_fit([(i, '') for i in ids], 'oral use', ROUTES)[0] == 'unclear'
+    # A known route that does not fit, beside one that is not known: nothing tells that no route fits. A known route that fits still does.
+    fits = lambda ids, route: C.route_fit([(i, '') for i in ids], route, ROUTES)[0]
+    for unknown in ('9999', '1065'):
+        assert fits(['1047', unknown], 'oral use') == fits([unknown, '1047'], 'oral use') == 'unclear'
+        assert fits(['1055', unknown], 'oral use') == fits([unknown, '1055'], 'oral use') == 'fits'
+    assert fits(['1047', '1053'], 'oral use') == 'no'
+    m = match('A02BC05', ['1055', '9999'])
+    assert m['match_type'] == 'route-mismatch' and m['route_status'] == 'unclear' and 'Route unclear' in m['note'] and 'no usable route' not in m['note']
+    assert 'by mouth' in m['note']
     m = match('A02BC05', [])
     assert m['match_type'] == 'route-mismatch' and m['route_status'] == 'unclear' and 'Route unclear' in m['note']
 

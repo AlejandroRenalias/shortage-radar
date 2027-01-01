@@ -110,10 +110,49 @@ def test_record_keeps_one_entry_per_snapshot_date(tmp_path, monkeypatch):
     record_triage.record(target, tmp_path / 'register.xml')
     data = json.loads(target.read_text(encoding='utf-8'))
     assert [c['date'] for c in data['counts']] == ['2026-11-21', '2026-11-22']
+    assert data['counts'][1].pop('list_sha256')
     assert data['counts'][1] == {'date': '2026-11-22', 'register_date': '2026-11-22', 'total': 2, 'substitute': 0, 'no_alternative': 1, 'nogroup': 0, 'vet': 1, 'critical': 1}
     # An entry saved under the old name gets the new key with the same value and keeps the old one.
     assert data['counts'][0] == {'date': '2026-11-21', 'total': 1, 'no_alternative': 5, 'critical': 5}
     assert data['note']
+
+
+def test_a_later_register_does_not_change_an_entry_made_with_the_register_of_its_own_day(tmp_path, monkeypatch):
+    import record_triage
+    register, target, rows = {'date': '2026-11-22', 'others': 0}, tmp_path / 'counts.json', [{'NordicArticleNumber': '000001'}]
+    monkeypatch.setattr(record_triage, 'load_snapshots', lambda: ([(captured, rows)], set()))
+    monkeypatch.setattr(record_triage, 'register', lambda path, wanted, current: {'000001': {'substitution_group': '4', 'other_packages_count': register['others'], 'atc': 'N01'}})
+    monkeypatch.setattr(record_triage, 'register_date', lambda path: register['date'])
+
+    def run(day, others):
+        register.update(date=day, others=others)
+        returned = record_triage.record(target, tmp_path / 'register.xml')
+        saved = json.loads(target.read_text(encoding='utf-8'))['counts']
+        assert returned == saved[-1]
+        return [(c['date'], c['register_date'], c['no_alternative']) for c in saved]
+    captured = '2026-11-22'
+    assert run('2026-11-21', 0) == [('2026-11-22', '2026-11-21', 1)]  # the register of the day is not out yet
+    assert run('2026-11-22', 1) == [('2026-11-22', '2026-11-22', 0)]  # a later run has it
+    assert run('2026-11-22', 0) == [('2026-11-22', '2026-11-22', 1)]  # a run of the same day replaces the entry
+    for other in ('2026-11-23', '2026-11-21'):  # no new shortage file, and a register of another day
+        assert run(other, 1) == [('2026-11-22', '2026-11-22', 1)]
+    rows.append({'NordicArticleNumber': '000002'})  # a list that replaced the other one on its day: the old counts are not its own
+    assert run('2026-11-23', 1) == [('2026-11-22', '2026-11-23', 0)]
+    rows.pop()
+    assert run('2026-11-22', 0) == [('2026-11-22', '2026-11-22', 1)]
+    captured = '2026-11-24'
+    assert run('2026-11-24', 1) == [('2026-11-22', '2026-11-22', 1), ('2026-11-24', '2026-11-24', 0)]
+
+
+def test_records_that_leave_today_and_disagree_on_the_flag_are_not_counted():
+    from triage import market_state, marketed_records
+    day = '2026-11-23'
+    on, off = ({'market': flag, 'entry': '2020-01-01', 'exit': day} for flag in '10')
+    for records in ([on, off], [off, on]):
+        assert market_state(records, day) is None and marketed_records(records, day) == []
+    assert marketed_records([on], day) == [on] and marketed_records([off], day) == []
+    # A record that left before today is an old one, and has no say.
+    assert marketed_records([on, dict(off, exit='2026-11-22')], day) == [on]
 
 
 def test_one_definition_of_an_available_alternative():
@@ -128,6 +167,9 @@ def test_one_definition_of_an_available_alternative():
     assert not is_available_alternative(dict(p, market='0'), set(), '2026-11-23', True)
     assert is_available_alternative(dict(p, market='0'), set(), '2026-11-02')
     assert not is_available_alternative(dict(p, shortage_flag=''), set(), '2026-11-23', True)
+    # A passed date of leaving without a date of entry does not agree with the market flag of the register's day.
+    assert not is_available_alternative(dict(p, entry='', exit='2026-11-22'), set(), '2026-11-23', True)
+    assert is_available_alternative(dict(p, entry='', exit='2026-11-24'), set(), '2026-11-23', True)
     # Dates count in both readings.
     assert not is_available_alternative(dict(p, entry='2026-12-01'), set(), '2026-11-23', True)
     assert not is_available_alternative(dict(p, exit='2026-11-03'), set(), '2026-11-23', True)

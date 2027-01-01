@@ -144,7 +144,7 @@ def publish(tmp_path, monkeypatch, groups, generated_at=META['generated_at'], co
     source.write_text(json.dumps({'groups': groups, 'own_use': {}, 'not_names': ['poison']}), encoding='utf-8')
     monkeypatch.setattr(word_groups, 'SOURCE', source)
     known = tmp_path / 'known.json'
-    known.write_text(json.dumps({'pressure': {'C02AC05': ['Moxon']}}), encoding='utf-8')
+    known.write_text(json.dumps({'pressure': {'C02AC05': ['Moxon [tabletti]']}}), encoding='utf-8')
     monkeypatch.setattr(word_groups, 'KNOWN', known)
     return word_groups.publish_words(tmp_path, META, codes)
 
@@ -158,7 +158,7 @@ def test_the_file_is_written(tmp_path, monkeypatch):
 def test_the_build_warns_of_a_product_that_nobody_has_checked_and_leaves_it_out(tmp_path, monkeypatch, capsys):
     assert publish(tmp_path, monkeypatch, [group(), group('other', fi=('muu',), en=('other',)), dict(group('kind', fi=('laji',), en=('kind',)), kind=True)]) == []
     assert [g['id'] for g in json.loads((tmp_path / 'words.json').read_text(encoding='utf-8'))['groups']] == ['pressure', 'kind']
-    assert 'until checked against section 4.1: 1 (\'other C02AC05 Moxon\')' in capsys.readouterr().out
+    assert 'until checked against section 4.1: 1 (\'other C02AC05 Moxon\'). `python scripts/word_groups.py` lists all' in capsys.readouterr().out
 
 
 def test_a_new_product_is_not_in_a_group_for_an_illness_before_it_is_checked():
@@ -167,12 +167,61 @@ def test_a_new_product_is_not_in_a_group_for_an_illness_before_it_is_checked():
     pages = {'C09CA03': dict(page(), forms=[{'fi': form, 'en': form, 'strengths': [{'strength': strength, 'packs': packs(*names)} for strength, names in found]} for form, found in
                                             (('tabletti', [('80 mg', ['Diovan', 'Newsartan']), ('320 mg', ['Diovan'])]), ('oraaliliuos', [('', ['Diovan'])]))])}
     new = []
-    doc = word_groups.build([group('heart', codes=['C09'])], pages, META, known={'heart': {'C09CA03': ['Diovan 80 mg']}}, new=new)
+    doc = word_groups.build([group('heart', codes=['C09'])], pages, META, known={'heart': {'C09CA03': ['Diovan 80 mg [tabletti]']}}, new=new)
     # They are left out by their numbers: the name alone of a product without a strength ("Diovan") would leave out the known one too.
-    assert [x[2] for x in new] == ['Diovan', 'Diovan 320 mg', 'Newsartan 80 mg'] and doc['names'] == {'0': [[], [], ['000001', '000002', '000003']]} and doc['medicines'][0][5:7] == [1, 1]
+    assert [x[2] for x in new] == ['Diovan 320 mg [tabletti]', 'Diovan [oraaliliuos]', 'Newsartan 80 mg [tabletti]'] and doc['names'] == {'0': [[], [], ['000001', '000002', '000003']]} and doc['medicines'][0][5:7] == [1, 1]
     # Without one known product the medicine is not in the group, and a kind of medicine needs no check.
     assert word_groups.build([group('heart', codes=['C09'])], pages, META, known={})['groups'] == []
     assert word_groups.build([dict(group('sartan', codes=['C09']), kind=True)], pages, META, known={})['medicines'][0][5:7] == [4, 4]
+
+
+def forms_of(*rows, name='Example', strength='5 mg'):
+    """A page with one package on the list in each form."""
+    return dict(page(), forms=[{'fi': form, 'en': '', 'strengths': [{'strength': strength, 'packs': [{'vnr': f'{i:06d}', 'name': name, 'on': 1}]}]} for i, form in enumerate(rows)])
+
+
+def test_a_new_form_of_a_known_product_waits_for_its_own_check():
+    pages, groups = {'C09CA03': forms_of('tabletti', 'injektioneste, liuos')}, [group('heart', codes=['C09']), group('kidney', codes=['C09'])]
+    known, new = {'heart': {'C09CA03': ['Example 5 mg [tabletti]']}, 'kidney': {'C09CA03': ['Example 5 mg [injektioneste, liuos]', 'Example 5 mg [tabletti]']}}, []
+    doc = word_groups.build(groups, pages, META, known=known, new=new)
+    # What waits is written as its entry will be, and a check for one group says nothing of another one.
+    assert new == [('heart', 'C09CA03', 'Example 5 mg [injektioneste, liuos]')]
+    assert doc['names'] == {'0': [[], [], ['000001']]} and [m[5:7] for m in doc['medicines']] == [[1, 1], [2, 2]] and [g['rows'] for g in doc['groups']] == [[0], [1]]
+
+
+def test_the_form_of_a_known_product_is_compared_as_on_the_pages():
+    is_known = lambda form, *known: word_groups.is_known({'name': 'Example', 'strength': '5 mg', 'form': form}, known)
+    # Two spellings with one English name are one form (form_key in scripts/substances.py).
+    assert is_known('injektio/infuusioneste, liuos', 'Example 5 mg [injektio-/infuusioneste, liuos]') and is_known('Tabletti', 'Example 5 mg [tabletti]')
+    assert not is_known('depottabletti', 'Example 5 mg [tabletti]') and not is_known('tabletti', 'Example 5 mg [tabletti, kalvopäällysteinen]')
+    # A form that the register does not tell is not guessed: it is an entry of its own, without a form.
+    assert [is_known(form, entry) for form in ('', 'tabletti') for entry in ('Example 5 mg', 'Example 5 mg [tabletti]')] == [True, False, False, True]
+
+
+def test_each_form_has_its_own_kind_of_packages():
+    pages = {'M01AE02': forms_of('tabletti', 'geeli', 'tabletti')}
+    known = {'gout': {'M01AE02': ['Example 5 mg [geeli]', 'Example 5 mg [tabletti] (prescription)']}}
+    left = {'M01AE02': [{'vnr': vnr, 'name': 'Example', 'strength': '5 mg', 'form': form} for vnr, form in (('000007', 'tabletti'), ('000008', 'geeli'))]}
+    supply, new = {'000000': 'prescription', '000001': 'self-care', '000002': 'self-care', '000007': 'self-care', '000008': 'self-care'}, []
+    doc = word_groups.build([group('gout', codes=['M01AE02'])], pages, META, known=known, new=new, supply=supply, left=left)
+    assert doc['names'] == {'0': [[], [], ['000002', '000007']]} and new == []
+
+
+def test_a_listed_package_without_a_page_waits_when_its_form_or_product_is_not_checked():
+    left = {'M01AE02': [{'vnr': vnr, 'old': old, 'name': name, 'strength': '5 mg', 'form': form, 'on': on} for vnr, old, name, form, on in (
+        ('000007', [], 'Example', 'tabletti', True), ('000008', ['000018'], 'Example', 'geeli', True), ('000009', [], 'Other', 'tabletti', True), ('000010', [], 'Example', 'geeli', False),
+        ('000011', [], 'Third', 'tabletti', True))]}
+    new, known = [], {'gout': {'M01AE02': ['Example 5 mg [tabletti]']}}
+    doc = word_groups.build([dict(group('gout', codes=['M01AE02']), without={'M01AE02': ['Third']})], {'M01AE02': forms_of('tabletti')}, META, known=known, new=new, left=left)
+    assert doc['names'] == {'0': [[], ['Third'], ['000008', '000009', '000018']]} and new == [('gout', 'M01AE02', 'Example 5 mg [geeli]'), ('gout', 'M01AE02', 'Other 5 mg [tabletti]')]
+
+
+def test_entries_of_one_product_that_do_not_agree_let_nothing_in():
+    names = ['Example 5 mg [injektio-/infuusioneste, liuos]', 'example 5 mg [injektio/infuusioneste, liuos] (prescription)']
+    p = {'name': 'Example', 'strength': '5 mg', 'form': 'injektio-/infuusioneste, liuos'}
+    assert [word_groups.counts_as(p, x) for x in (names[:1], names[1:], names, names[::-1])] == ['', 'prescription', None, None]
+    faults = lambda entries: word_groups.known_faults([group('gout', codes=['M01AE02'])], {}, {'gout': {'M01AE02': entries}})
+    assert faults(names) == ['gout: example 5 mg has entries that do not agree'] and faults([names[0], names[1].removesuffix(' (prescription)')]) == []
 
 
 def kinds(*packs, form=('tabletti', 'Tablet')):
@@ -185,7 +234,7 @@ def test_only_the_packages_of_the_marked_kind_count():
     # The register does not tell the status of the last two: one is missing and one has no value.
     supply, new = {'000001': 'prescription', '000002': 'self-care', '000003': None}, []
     groups = [group(id, codes=['M01AE02']) for id in ('gout', 'headache', 'fever')]
-    known = {'gout': {'M01AE02': ['Pronaxen 250 mg (prescription)']}, 'headache': {'M01AE02': ['Pronaxen 250 mg (self-care)']}, 'fever': {'M01AE02': ['Pronaxen 250 mg']}}
+    known = {'gout': {'M01AE02': ['Pronaxen 250 mg [tabletti] (prescription)']}, 'headache': {'M01AE02': ['Pronaxen 250 mg [tabletti] (self-care)']}, 'fever': {'M01AE02': ['Pronaxen 250 mg [tabletti]']}}
     doc = word_groups.build(groups, pages, META, known=known, new=new, supply=supply)
     assert [m[5:] for m in doc['medicines']] == [[1, 1, ['vain reseptipakkaukset', 'prescription packages only', 0]], [1, 1, ['vain itsehoitopakkaukset', 'self-care packages only', 0]], [3, 4]]
     # An earlier number of a package that does not count is left out too, and nothing of it waits for a check.
@@ -198,28 +247,35 @@ def test_only_the_packages_of_the_marked_kind_count():
     assert [g['id'] for g in word_groups.build(groups, pages, META, known=known)['groups']] == ['fever']
 
 
+def test_the_file_says_how_large_each_limit_is():
+    pages = {'M01AE02': kinds(('000001', 'Pronaxen', {'old': ['000009']}), ('000002', 'Other', {})), 'M01AE01': strengths('Burana', '400 mg')}
+    groups = [dict(group('gout', codes=['M01AE']), without={'M01AE02': ['Third', 'Fourth']}), dict(group('pain', codes=['M01AE02']), only={'M01AE02': ['Other']})]
+    doc = word_groups.build(groups, pages, META, known={'gout': {'M01AE02': ['Other 250 mg [tabletti]'], 'M01AE01': ['Burana 400 mg']}, 'pain': {'M01AE02': ['Other 250 mg [tabletti]']}})
+    assert doc['names'] == {'1': [[], ['Third', 'Fourth'], ['000001', '000009']], '2': [['Other'], []]} and doc['limits'] == {'1': [0, 2, 2], '2': [1, 0, 0]}
+
+
 def test_a_row_says_when_only_one_kind_of_packages_counts():
     supply = {'000001': 'prescription', '000002': 'self-care', '000003': 'prescription', '000004': 'self-care'}
     build = lambda names, *packs, **more: word_groups.build([dict(group('gout', codes=['M01AE02']), **more)], {'M01AE02': kinds(*packs)}, META, known={'gout': {'M01AE02': names}}, supply=supply)['medicines'][0]
     both = [('000001', 'Pronaxen', {}), ('000002', 'Pronaxen', {})]
     # Another product with a self-care package that counts: the words are for some of the products.
-    assert build(['Pronaxen 250 mg (prescription)', 'Other 250 mg'], *both, ('000004', 'Other', {}))[6:] == [2, ['Pronaxen: vain reseptipakkaukset', 'Pronaxen: prescription packages only', 0]]
-    assert build(['Pronaxen 250 mg (prescription)', 'Other 250 mg'], *both, ('000003', 'Other', {}))[6:] == [2, ['vain reseptipakkaukset', 'prescription packages only', 0]]
+    assert build(['Pronaxen 250 mg [tabletti] (prescription)', 'Other 250 mg [tabletti]'], *both, ('000004', 'Other', {}))[6:] == [2, ['Pronaxen: vain reseptipakkaukset', 'Pronaxen: prescription packages only', 0]]
+    assert build(['Pronaxen 250 mg [tabletti] (prescription)', 'Other 250 mg [tabletti]'], *both, ('000003', 'Other', {}))[6:] == [2, ['vain reseptipakkaukset', 'prescription packages only', 0]]
     # More than one product of one kind only: they are not named.
     two = [*both, ('000003', 'Second', {}), ('000005', 'Second', {}), ('000004', 'Other', {})]
     supply['000005'] = 'self-care'
-    assert build(['Pronaxen 250 mg (prescription)', 'Second 250 mg (prescription)', 'Other 250 mg'], *two)[6:] == [3, ['osasta valmisteita vain reseptipakkaukset', 'prescription packages only for some products', 0]]
+    assert build(['Pronaxen 250 mg [tabletti] (prescription)', 'Second 250 mg [tabletti] (prescription)', 'Other 250 mg [tabletti]'], *two)[6:] == [3, ['osasta valmisteita vain reseptipakkaukset', 'prescription packages only for some products', 0]]
     # Nothing is left out: nothing to say.
-    assert build(['Pronaxen 250 mg (prescription)'], both[0])[6:] == [1]
+    assert build(['Pronaxen 250 mg [tabletti] (prescription)'], both[0])[6:] == [1]
     # The words follow the name of the most common product.
     names = ['Aa', 'Bb', 'Cc', 'Dd']
-    row = build(['Pronaxen 250 mg (prescription)', *(f'{x} 250 mg' for x in names)], *both, *((f'00001{i}', x, {}) for i, x in enumerate(names)), only={'M01AE02': ['Pronaxen', *names]})
+    row = build(['Pronaxen 250 mg [tabletti] (prescription)', *(f'{x} 250 mg [tabletti]' for x in names)], *both, *((f'00001{i}', x, {}) for i, x in enumerate(names)), only={'M01AE02': ['Pronaxen', *names]})
     assert row[3] == '' and row[7][2] == 0 and re.fullmatch(r'\w+ ym\.; Pronaxen: vain reseptipakkaukset', row[7][0]) and re.fullmatch(r'\w+ and others; Pronaxen: prescription packages only', row[7][1])
 
 
 def test_the_words_about_the_packages_stay_beside_what_tells_two_rows_apart():
     pages = {'M01AE02': kinds(('000001', 'Pronaxen', {}), ('000002', 'Pronaxen', {})), 'M02AA12': kinds(('000003', 'Gel', {}), form=('geeli', 'Gel'))}
-    known = {'gout': {'M01AE02': ['Pronaxen 250 mg (prescription)'], 'M02AA12': ['Gel 250 mg']}}
+    known = {'gout': {'M01AE02': ['Pronaxen 250 mg [tabletti] (prescription)'], 'M02AA12': ['Gel 250 mg [geeli]']}}
     build = lambda supply: [m[7:] for m in word_groups.build([group('gout', codes=['M01AE02', 'M02AA12'])], pages, META, known=known, supply=supply)['medicines']]
     plain, marked = build({'000001': 'prescription', '000002': 'prescription'}), build({'000001': 'prescription', '000002': 'self-care'})
     assert plain[0] and marked[1] == plain[1]
@@ -243,6 +299,8 @@ def test_the_list_of_known_products_fits_the_groups():
     ({'heart': {'C09AA04': ['Coversyl 10 mg']}}, 'heart: Coversyl 10 mg is known and left out'), ({'heart': {'C09AA04': ['A', 'A']}}, 'heart: A is written twice'),
     # A mark for one kind of packages: with the product a second time, on a product that is left out, and mistyped.
     ({'heart': {'C09AA04': ['A 5 mg', 'A 5 mg (prescription)']}}, 'heart: A 5 mg is written twice'), ({'heart': {'C09AA04': ['Coversyl 10 mg (self-care)']}}, 'heart: Coversyl 10 mg is known and left out'),
+    ({'heart': {'C09AA04': ['A 5 mg [tabletti', 'A 5 mg [geeli]', 'A 5 mg [tabletti] (self-care)']}}, 'heart: A 5 mg [tabletti has a form that cannot be read'),
+    ({'heart': {'C09AA04': ['A 5 mg [geeli] (prescription)', 'A 5 mg [geeli]']}}, 'heart: A 5 mg [geeli] is written twice'), ({'heart': {'C09AA04': ['Coversyl 10 mg [tabletti]']}}, 'heart: Coversyl 10 mg [tabletti] is known and left out'),
     ({'heart': {'C09AA04': ['A 5 mg (resepti)']}}, 'heart: A 5 mg (resepti) ends with an unknown mark'),
     ({'heart': {'C09AA04': []}, 'sartan': {}}, 'sartan: known products, but it is not a group for an illness'), ({'heart': {'C09AA04': []}, 'none': {}}, 'none: known products, but it is not a group for an illness')])
 def test_a_fault_in_the_list_of_known_products_is_found(known, fault):

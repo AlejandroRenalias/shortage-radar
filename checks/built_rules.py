@@ -423,6 +423,11 @@ def the_other_files_repeat_the_lists(s):
         yield 'r/*.json', 'the cases do not add up', str(following['g'])[:120]
     if back and back['back'] and not 0 <= back['back']['back'] <= back['back']['left']:
         yield 'r/*.json', 'more packages came back than left', str(back['back'])[:120]
+    ends = s.json('r/end-dates.json')
+    if ends and research and (ends['uncertain'] is None) != (research.get('b') is None):
+        yield 'r/*.json', 'the listings that are not counted are of a question without an answer, or not said', str(ends['uncertain'])
+    if research and research.get('b') and research['b']['within'] + research['b']['later'] + research['b']['earlier'] != research['b']['n']:
+        yield 'r/*.json', 'the listings by their end date do not add up', str(research['b'])[:120]
 
 
 def packs_of(page):

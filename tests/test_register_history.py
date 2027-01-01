@@ -398,6 +398,16 @@ def test_check_accepts_whole_files_and_refuses_the_rest(week, capsys):
     assert capsys.readouterr().out.count('::error::') == 2
 
 
+def test_check_refuses_a_path_that_is_not_the_recorded_file_of_its_day(week, capsys):
+    folder, _ = week
+    for path in folder.iterdir():
+        other = path.with_name(path.name.split('.')[0] + ('.xml.xz' if path.suffix == '.jsonl' else '.jsonl'))
+        assert history.main(['--check', str(path)]) == 0 and capsys.readouterr().out == ''
+        assert history.main(['--check', str(other)]) == 1
+        assert f'{other} cannot be used: the recorded file of {path.name[:10]} is {path.name}' in capsys.readouterr().out
+    assert history.main(['--check', str(folder / '2020-01-01.jsonl')]) == history.main(['--check', str(folder / 'none/2026-11-24.jsonl')]) == 1
+
+
 def test_an_interrupted_write_leaves_no_day_and_a_later_run_records_it(tmp_path, monkeypatch):
     real = os.replace
     monkeypatch.setattr(history.os, 'replace', lambda *_: (_ for _ in ()).throw(OSError('killed')))
@@ -506,6 +516,12 @@ def test_a_rebuilt_day_gives_the_ledger_and_the_counts_that_were_written_from_th
     saved = [json.loads(x) for x in (ROOT / f'data/ledger/counts/{ledger_day}.jsonl').read_text(encoding='utf-8').splitlines()]
     # A row that was saved before a field was added does not have it.
     again = [dict(r, holders_not_in_shortage=counts.holder_count(free[r['group']])) if disputed.get(r.get('group')) else r for r in counts.rows_for(ledger_day, rows, path, written)]
+    # These days were also written when a company counted by the market flag alone and a group by the market dates alone. Two packages tell the two apart from the one rule
+    # of today (triage.marketed_records): the records of 080877 (Avansor, group 2108) disagree on the flag, and one of group 2406 has the flag 0 after its date of entry.
+    one_less = {('group', '2108'): ('on_market', 'holders_on_market'), **({('group', '2406'): ('on_market',)} if day != '2026-12-18' else {('company', 'Avansor Pharma Oy'): ('on_market', 'on_market_human')})}
+    for row in again:
+        for field in one_less.get((row['type'], row.get('group') or row.get('company')), ()):
+            row[field] += 1
     assert len(again) == len(saved) and [{k: new.get(k) for k in old} for new, old in zip(again, saved)] == saved
     # The daily checks that need the register run on the copy, and only when it is compared with the record.
     status = {r.number: r.status for r in validate_daily.run(ledger_day, register_path=path, digest=history.source_sha256)}

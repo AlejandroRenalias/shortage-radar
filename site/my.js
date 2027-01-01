@@ -170,6 +170,7 @@ function render() {
   else {
     if (saved.status === 'corrupt') parts.push(node('p', 'state my-corrupt', t.myCorrupt));
     if (namesStatus === 'corrupt') parts.push(node('p', 'state my-corrupt', t.myNamesCorrupt));
+    if (namesStatus === 'part') parts.push(node('p', 'state my-corrupt', t.myNamesPart));
     if (saved.items.length || names.length) parts.push(boxes(), seenSection(), node('p', 'my-more', link('index.html', t.ptLabel, 'my-act'))); else parts.push(emptySection());
     parts.push(footSection());
   }

@@ -33,7 +33,6 @@
 {"check": "mypy", "file": "scripts/pages.py", "rule": "call-overload", "message": "No overload variant of \"dict\" matches argument types \"object\", \"Any | str\"", "count": 1},
 {"check": "mypy", "file": "scripts/pages.py", "rule": "index", "message": "Value of type \"object\" is not indexable", "count": 3},
 {"check": "mypy", "file": "scripts/pilot_pages.py", "rule": "index", "message": "Value of type \"object\" is not indexable", "count": 2},
-{"check": "mypy", "file": "scripts/record_triage.py", "rule": "index", "message": "Invalid index type \"str\" for \"str\"; expected type \"SupportsIndex | slice[SupportsIndex | None, SupportsIndex | None, SupportsIndex]\"", "count": 2},
 {"check": "mypy", "file": "scripts/register_history.py", "rule": "misc", "message": "Assignment to variable \"error\" outside except: block", "count": 1},
 {"check": "mypy", "file": "scripts/research.py", "rule": "attr-defined", "message": "\"dict[Any, Any]\" has no attribute \"sort\"", "count": 1},
 {"check": "mypy", "file": "scripts/research.py", "rule": "func-returns-value", "message": "\"unlink\" of \"Path\" does not return a value (it only ever returns None)", "count": 1},

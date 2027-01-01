@@ -12,8 +12,10 @@ a question whose data cannot be used is null in r/summary.json, a `::warning::` 
 `b` How long after the estimated end date do notices leave the list? Totals only: no company, medicine or group.
     One listing period for each package (an absence of MERGE_DAYS days or less does not split it) in the captures after the last long gap.
     The estimate is the first end date the archive shows for the period; periods count when that date is not before the first sight and at
-    least WINDOW_DAYS days before the latest capture. The outcome compares the estimate with the first capture without the package; a package
-    still listed at the latest capture always counts as later, and the days until that capture are a lower limit. Leaving the list often only means that the date passed.
+    least WINDOW_DAYS days before the latest capture. A package left on one of the days after the last capture with it, up to
+    the first one without it. The outcome compares the estimate with those days, and a period whose days have different outcomes is not counted:
+    `uncertain` says how many these are. A package still listed at the latest capture always counts as later, and the days until that capture are a
+    lower limit. Leaving the list often only means that the date passed.
 `c` What changed this week? The packages of changes.week_events, the same rule and numbers as week.json (home and Trends pages).
 `d` How long until a package leaves the list, by medicine group (the first letter of the ATC code)? The median time from the reported start to the first capture
     without the package, by Kaplan-Meier: a shortage that is still listed is not dropped and not counted as having left, it is known to last at least
@@ -65,6 +67,8 @@ END_V = 1
 # r/next-listed.json: question g (null without an answer).
 NEXT_V = 1
 META_KEYS = ('archive_start', 'snapshot_date', 'source_metadata', 'generated_at', 'last_checked')
+# r/end-dates.json: `uncertain` beside question b, the periods that are not counted in it (null without an answer).
+ENDS_V = 1
 # r/came-back.json: `back` beside question e (null without an answer).
 BACK_V = 1
 QUESTIONS = ('a', 'b', 'c', 'd', 'e', 'f', 'g')
@@ -329,7 +333,8 @@ def listing_periods(captures, observed=False):
 
 
 def question_b(snapshots):
-    """Totals of how the first estimated end date of each period compares with the day the package left the list; None with too few periods."""
+    """Totals of how the first estimated end date of each period compares with the day the package left the list; None with too few periods.
+    Every total is of the `n` periods whose outcome is certain. `within_after` has those that certainly left after the date."""
     captures = recent_run(snapshots)
     days = [d for d, _ in captures]
     last = days[-1]
@@ -337,23 +342,28 @@ def question_b(snapshots):
     for i, (_, rows) in enumerate(captures):
         for r in rows:
             notices[i].setdefault(r['NordicArticleNumber'], []).append(r)
-    cases, estimates = [], []
+    timing = lambda late: 'later' if late > WINDOW_DAYS else 'earlier' if late < -WINDOW_DAYS else 'within'
+    cases, estimates, uncertain = [], [], 0
     for vnr, period in listing_periods(captures):
         first = period[0]
         estimate = one_per_vnr(notices[first][vnr])[0]['EndingDate']
         if not (days[first] <= estimate and days_between(estimate, last) >= WINDOW_DAYS):
             continue
         gone = days[period[-1] + 1] if period[-1] + 1 < len(days) else None
-        late = days_between(estimate, gone or last)
-        # Still listed: it has not left near its date, whatever the days so far (at least WINDOW_DAYS); `late` is a lower limit.
-        outcome = 'later' if gone is None or late > WINDOW_DAYS else 'earlier' if late < -WINDOW_DAYS else 'within'
+        # The first day off the list is one of the days after the last capture with the package, up to the first one without it. `late` is the least that it can be past the estimate.
+        late, most = (days_between(estimate, days[period[-1]]) + 1, days_between(estimate, gone)) if gone else (days_between(estimate, last), None)
+        # Still listed: it has not left near its date, whatever the days so far (at least WINDOW_DAYS).
+        outcome = 'later' if gone is None else timing(late)
+        if gone and timing(most) != outcome:
+            uncertain += 1
+            continue
         cases.append((outcome, late, gone))
         estimates.append(estimate)
     if len(cases) < MIN_CASES:
         return None
     count = lambda name: sum(c[0] == name for c in cases)
     later = [c for c in cases if c[0] == 'later']
-    return {'n': len(cases), 'from': min(estimates), 'to': max(estimates), 'first_capture': days[0], 'last_capture': last,
+    return {'n': len(cases), 'uncertain': uncertain, 'from': min(estimates), 'to': max(estimates), 'first_capture': days[0], 'last_capture': last,
             'within': count('within'), 'within_after': sum(c[0] == 'within' and c[2] is not None and c[1] > 0 for c in cases),
             'later': len(later), 'later_listed': sum(c[2] is None for c in later), 'earlier': count('earlier'),
             'median_late': int(statistics.median(c[1] for c in later)) if later else None}
@@ -678,7 +688,7 @@ def differences(doc, site):
 
 
 def publish_research(site, events, history, snapshots, meta, current, register_packs, members, release, folder=kanta.FOLDER, end_date_changes=None, register_date=None, group_key=None):
-    """Write site/r/summary.json and the files of their own beside it (date-moves, next-listed, came-back, left-end), or nothing when no question can be answered or the document differs from the published files (reason codes
+    """Write site/r/summary.json and the files of their own beside it (date-moves, next-listed, end-dates, came-back, left-end), or nothing when no question can be answered or the document differs from the published files (reason codes
     returned, a warning printed). Never raises; an old file is removed first."""
     out = Path(site) / 'r'
     try:
@@ -695,6 +705,7 @@ def publish_research(site, events, history, snapshots, meta, current, register_p
             files = {'date-moves.json': {'v': MOVES_V, 'generated_at': doc['generated_at'], 'f': moves}} if moves else {}
             # Written without an answer too (null), so that the page never asks for a file that is missing.
             files['next-listed.json'] = {'v': NEXT_V, 'generated_at': doc['generated_at'], 'g': following}
+            files['end-dates.json'] = {'v': ENDS_V, 'generated_at': doc['generated_at'], 'uncertain': doc['b'].pop('uncertain', None) if doc['b'] else None}
             files['came-back.json'] = {'v': BACK_V, 'generated_at': doc['generated_at'], 'back': doc.pop('back')}
             end = doc['c'].pop('end', None) if doc['c'] else None
             files['left-end.json'] = {'v': END_V, 'generated_at': doc['generated_at'], 'end': end}

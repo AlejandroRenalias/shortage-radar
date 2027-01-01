@@ -5,12 +5,13 @@ const BX_KEY = 'sr-names-v1', BX_MAX = 30, BX_ROWS = 8, BX_MANY = 24, BX_WAIT = 
 let bxDoc = null, bxState = 'idle', bxEvents = new Map(), bxOpen = '';   // bxState: 'idle', 'loading', 'slow' (still loading after BX_WAIT ms: nothing waits for it any more), 'ready' or 'failed'; bxEvents: {package number: notice}; bxOpen: the key of the open box
 
 // ---- What is saved: {atc, name, strength}. An empty name is the whole substance, an empty strength every strength. A substance also has `title`, its Finnish and English name, for a visit
-// in which the file does not load. `form`, [Finnish, English], is there only when the visitor chose one of several forms; a box without it has every form.
+// in which the file does not load. `form`, [Finnish, English], is there only when the visitor chose one of several forms; a box without it has every form. One that is there and cannot be read is a fault of the whole entry: as a box of every form it would answer another question.
 const bxText = (x, size) => typeof x === 'string' && x.length <= size;
 function bxItem(x) {
   if (!(fwObject(x) && /^[A-Z]\d\d(?:[A-Z](?:[A-Z](?:\d\d)?)?)?$/.test(x.atc) && bxText(x.name, 200) && bxText(x.strength, 200))) return null;
   const titled = !x.name && Array.isArray(x.title) && x.title.length === 2 && x.title.every(name => bxText(name, 300) && name);
   const formed = Array.isArray(x.form) && x.form.length === 2 && x.form.every(form => bxText(form, 300)) && formKey(x.form);
+  if (!formed && x.form !== undefined) return null;
   return Object.assign({atc: x.atc, name: x.name, strength: x.strength}, titled && {title: [...x.title]}, formed && {form: [...x.form]});
 }
 // The form is known by its Finnish text, which is of the register: the English name is of scripts/form_names.py, and can be new or another one at the next visit.
@@ -23,13 +24,14 @@ function bxKey(item) {
   }
   return [item.atc, fold(item.name), normalizeStrength(item.strength), ...(form ? [fold(form[0] || form[1])] : [])].join('|');
 }
+// status: 'corrupt' when nothing could be read, 'part' when an entry is left out because it could not be read.
 function bxParse(text) {
   if (text === null || text === undefined) return {status: 'ok', items: []};
   let d;
   try { d = JSON.parse(text); } catch (_) { return {status: 'corrupt', items: []}; }
   if (!fwObject(d) || d.v !== 1 || !Array.isArray(d.items)) return {status: 'corrupt', items: []};
-  const seen = new Set();
-  return {status: 'ok', items: d.items.map(bxItem).filter(x => x && !seen.has(bxKey(x)) && seen.add(bxKey(x))).slice(0, BX_MAX)};
+  const seen = new Set(), read = d.items.map(bxItem), bad = read.filter(x => !x).length;
+  return {status: !bad ? 'ok' : bad < read.length ? 'part' : 'corrupt', items: read.filter(x => x && !seen.has(bxKey(x)) && seen.add(bxKey(x))).slice(0, BX_MAX)};
 }
 function bxRead() {
   let text;
@@ -43,8 +45,8 @@ function bxWrite(change) {
   if (items.length > BX_MAX) return 'limit';
   try { localStorage.setItem(BX_KEY, JSON.stringify({v: 1, items})); return ''; } catch (_) { return 'full'; }
 }
-// The newest is first: on a phone it is the box that the visitor sees after adding it.
-const bxAdd = item => bxWrite(items => [bxItem(Object.assign({}, item, bxDoc && bxDoc.pages[item.atc] && {title: bxDoc.pages[item.atc].slice(0, 2)})), ...items.filter(x => bxKey(x) !== bxKey(item))]);
+// The newest is first: on a phone it is the box that the visitor sees after adding it. A form that is not known is not saved.
+const bxAdd = item => bxWrite(items => [bxItem(Object.assign({}, item, item.form && !formKey(item.form) && {form: undefined}, bxDoc && bxDoc.pages[item.atc] && {title: bxDoc.pages[item.atc].slice(0, 2)})), ...items.filter(x => bxKey(x) !== bxKey(item))]);
 const bxRemove = key => bxWrite(items => items.filter(x => bxKey(x) !== key));
 
 // ---- The file. A row that does not fit withholds all of it, so that no count is ever made from a part.

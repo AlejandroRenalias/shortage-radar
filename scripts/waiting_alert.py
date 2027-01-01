@@ -32,7 +32,7 @@ def body_of(waiting):
              *(f'| {code(name)} | {atc} | {", ".join(groups)} |' for (name, atc), groups in found.items())]
     if more:
         lines += ['', f'And {more} more: `python scripts/word_groups.py` lists all after a build.']
-    lines += ['', 'For each product, read section 4.1 of its own product information at Fimea or EMA. When it names the illness, write the product into `data/word-groups-known.json`. When it does not, '
+    lines += ['', 'For each product, read section 4.1 of its own product information at Fimea or EMA. When it names the illness, write the product into `data/word-groups-known.json`, with its form, as it stands here. When it does not, '
               'write it into `without` or `own_use` in `data/word-groups.json`. This issue closes by itself when no product waits.',
               '', STATE + json.dumps([list(x) for x in found], separators=(',', ':')).replace('-->', '') + ' -->']
     return '\n'.join(lines)

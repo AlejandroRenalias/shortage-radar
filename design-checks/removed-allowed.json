@@ -1432,5 +1432,17 @@
     "kind": "warning",
     "text": "Seurantalista tallentuu tähän selaimeen. Et tarvitse tiliä. Jos seuraat, selain pyytää sivuston palvelimelta julkisia pakkaustietotiedostoja listasi perusteella.",
     "reason": "The note shows under Follow as soon as the package is followed, with the link to the list."
+  },
+  {
+    "page": "data.html*",
+    "kind": "warning",
+    "text": "Packages on the market. Not a stock count. In company rows: packages of the holder that the register flags as on the market, each VNR once. In group rows: packages of the group whose market dates allow them on that day; when a package has no entry date, its marked-as-marketed flag decides.In company and group rows.",
+    "reason": "The English meaning of on_market now gives the one rule for companies and groups. \"Not a stock count\" stays in it, and the old rules are named for the rows they made."
+  },
+  {
+    "page": "data.html*",
+    "kind": "warning",
+    "text": "Kaupan olevat pakkaukset. Ei varastosaldo. company-riveillä: haltijan pakkaukset, jotka rekisteri merkitsee kaupan oleviksi, kukin VNR kerran. group-riveillä: ryhmän pakkaukset, joiden markkinapäivät sallivat ne sinä päivänä; jos pakkauksella ei ole tulopäivää, ratkaisee sen kaupan oleva -merkintä.company- ja group-riveillä.",
+    "reason": "The Finnish meaning of on_market now gives the one rule for companies and groups. \"Ei varastosaldo\" stays in it, and the old rules are named for the rows they made."
   }
 ]

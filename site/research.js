@@ -2,6 +2,7 @@
 // Date moves are in a file of their own (r/date-moves.json): without it, or with one of another build, only that question is left out.
 // So are the other packs after a new listing (r/next-listed.json).
 // r/left-end.json adds the end date result to the week; without it the week says nothing about estimated end dates.
+// So are the estimated end dates (r/end-dates.json says how many listings are not counted): a summary of an earlier build counted those too, and the texts of today would be wrong beside it.
 // r/came-back.json adds to the returns how often a package that left was back within 30 days; without it that sentence is left out.
 // Each file is checked field by field (shape, types, and that its numbers agree with each other); anything else shows the one
 // neutral message. A question that the file does not answer (null) is not in the menu. Nothing is shown before the summary request has settled.
@@ -161,7 +162,8 @@ const QUESTIONS = [
     const rows = add(el('ul', 'rs-rows'), outcome(t.rsBWithin, b.within, t.rsBWithinFact(n(b.within_after))),
       outcome(t.rsBLater, b.later, b.later ? t.rsBLaterFact(n(b.later_listed), n(b.median_late)) : ''), outcome(t.rsBEarlier, b.earlier, ''));
     return [el('p', 'rs-warn', t.rsBNotProof), el('p', 'rs-answer', t.rsBAnswer(percent(b.within, b.n))),
-      el('p', 'rs-counts', t.rsBShort(n(b.n), shortDate(b.from, year), dateText(b.to))), rows,
+      el('p', 'rs-counts', t.rsBShort(n(b.n), shortDate(b.from, year), dateText(b.to))),
+      b.uncertain ? el('p', 'rs-counts', t.rsBUncertain(b.uncertain)) : null, rows,
       method([t.rsBHow, t.rsBWindow(dateText(b.first_capture), dateText(b.last_capture))])];
   }},
   {key: 'f', id: 'date-moves', text: 'rsF', value: f => noMoves(f) ? '–' : percent(f.moved, f.listed), menuText: f => noMoves(f) ? copy[language].rsFNoMenu : copy[language].rsFMenu(numberText(f.days)), body(f) {
@@ -255,11 +257,15 @@ function endOf(file, d) {
     && validRows(m.rows, ['date', 'end'], r => realDate(r.date) && ['on_end', 'off_by_end', 'unknown'].includes(r.end))
     && sum(m.rows.map(r => r.packs)) + c.left_unlisted === c.left ? m : null;
 }
+// How many listings are not counted in the estimated end dates, of a file of the same build as the summary, else null.
+const uncertainOf = (m, d) => sameKeys(m, ['v', 'generated_at', 'uncertain']) && m.v === 1 && m.generated_at === d.generated_at && isCount(m.uncertain) ? m.uncertain : null;
 // How often a package that left was back, of a file of the same build as the summary, else null.
 const backOf = (m, d) => sameKeys(m, ['v', 'generated_at', 'back']) && m.v === 1 && m.generated_at === d.generated_at && validBack(m.back) && m.back.last_capture === d.snapshot_date ? m.back : null;
 // Puts a question whose file came late into a page that is already shown. The others stay as they are: what is open and where the focus is.
 function addLate(key) {
-  const answered = QUESTIONS.filter(q => data[q.key]), at = answered.findIndex(q => q.key === key);
+  const answered = QUESTIONS.filter(q => data[q.key]);
+  if (answered.length === 1) { render(); return; }   // no question was shown before it
+  const at = answered.findIndex(q => q.key === key);
   const next = answered[at + 1], {item, panel} = question(answered[at]);
   const menu = document.querySelectorAll('.rs-menu')[0], panels = document.querySelectorAll('.rs-panels')[0];
   menu.insertBefore(item, next ? menu.children[at] : null);
@@ -279,8 +285,8 @@ function render() {
   const t = copy[language], root = $('research');
   if (!ready || !root) return;
   root.replaceChildren();
-  if (!data) { root.appendChild(el('p', 'state', t.rsUnavailable)); return; }
-  const answered = QUESTIONS.filter(q => data[q.key]);
+  const answered = data ? QUESTIONS.filter(q => data[q.key]) : [];
+  if (!answered.length) { root.appendChild(el('p', 'state', t.rsUnavailable)); return; }
   if (!answered.some(q => q.id === open)) open = (answered.find(q => q.id === fromAddress()) || answered[0]).id;
   const menu = el('ul', 'rs-menu'), panels = el('div', 'rs-panels');
   answered.forEach(q => {
@@ -294,9 +300,15 @@ function render() {
 }
 function loadResearch() {
   // The page is drawn as soon as the summary has settled. The questions with a file of their own never hold it back.
-  let moves = null, next = null, end = null, back = null;
+  let moves = null, next = null, end = null, back = null, dates = null;
   const withEnd = d => { const found = endOf(end, d); return found ? {...d.c, end: found} : d.c; };
   const withBack = d => { const found = d.e && backOf(back, d); return found ? {...d.e, back: found} : d.e; };
+  const withUncertain = d => { const found = d.b && uncertainOf(dates, d); return isCount(found) ? {...d.b, uncertain: found} : null; };
+  let summary = null;
+  fetchJson('r/end-dates.json').then(m => {
+    dates = m;
+    if (data && (data.b = withUncertain(summary))) addLate('b');
+  }).catch(() => {});
   fetchJson('r/left-end.json').then(m => {
     end = m;
     if (data && data.c && (data.c = withEnd(data)).end) redraw('c');
@@ -315,7 +327,8 @@ function loadResearch() {
   }).catch(() => {});
   fetchJson('r/summary.json').then(d => {
     // The same small file carries the source dates for the page chrome, but only a file that passes every check is used at all.
-    data = validData(d) ? {...d, c: withEnd(d), e: withBack(d), f: movesOf(moves, d), g: nextOf(next, d)} : null;
+    summary = d;
+    data = validData(d) ? {...d, b: withUncertain(d), c: withEnd(d), e: withBack(d), f: movesOf(moves, d), g: nextOf(next, d)} : null;
     if (data) { try { renderChrome(d); } catch (_) {} }
     ready = true; render();
   }, () => { ready = true; render(); });

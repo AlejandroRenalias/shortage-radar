@@ -71,6 +71,17 @@ def test_a_strength_of_today_is_not_called_old(tmp_path, as_built):
     assert any(file == 'names.json' and message.startswith('says that no package has a strength') for file, message in found)
 
 
+@built
+@pytest.mark.parametrize('name, change, message', [
+    ('r/end-dates.json', lambda d: d.update(uncertain=None), 'the listings that are not counted are of a question without an answer, or not said'),
+    ('r/summary.json', lambda d: d['b'].update(n=d['b']['n'] + 1), 'the listings by their end date do not add up')])
+def test_the_listings_by_their_end_date_are_checked(tmp_path, name, change, message):
+    if not json.loads((BUILT / 'site/r/summary.json').read_text(encoding='utf-8'))['b']:
+        pytest.skip('the question has no answer today')
+    before, after = ({f['message'] for f in built_rules.findings(folder)} for folder in (BUILT, broken(tmp_path, {name: change})))
+    assert message not in before and message in after
+
+
 def change_of(rule):
     """{file: change} that breaks one rule."""
     site = built_rules.Site(BUILT)
