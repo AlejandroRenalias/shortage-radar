@@ -68,13 +68,15 @@ def _value(element, field):
 
 
 def read(source):
-    """One pass over a register (a path, bytes or an open binary file): (facts, {record: count}, filled fields, bad flag values, packages on the market, broken references)."""
+    """One pass over a register (a path, bytes or an open binary file): (facts, {record: count}, filled fields, bad flag values, packages on the market, broken references,
+    {VNR or old VNR: its active-substance record with an ingredient that has no name, or that is not in the file})."""
     stream = io.BytesIO(source) if isinstance(source, bytes) else source if hasattr(source, 'read') else str(source)
     run_date, vnrs, old = '', set(), set()
     total, filled, bad_flags = Counter(), Counter(), Counter()
     on_market = 0
     ids = {'Laakevalmiste': set(), 'Laakeaine': set()}
     refs = {'Laakevalmiste': Counter(), 'Laakeaine': Counter()}
+    composition, nameless = {}, set()  # the substance records of each VNR and old VNR, and the records with an ingredient that has no name
     try:
         parser = ET.iterparse(stream, events=('start', 'end'))
         _, root = next(parser)
@@ -102,14 +104,23 @@ def read(source):
                 old.update(x.text for x in element.findall('VanhaVNR') if x.text)
                 on_market += register_flag(element, 'Kaupanolo/Kaupan') == '1'
                 refs['Laakevalmiste'][element.get('Laakevalmiste-ref')] += 1
-                refs['Laakeaine'].update(x.get('Laakeaine-ref') for x in element.findall('Pakkaus_Laakeaine'))
+                used = [x.get('Laakeaine-ref') for x in element.findall('Pakkaus_Laakeaine')]
+                refs['Laakeaine'].update(used)
+                # build.register finds a package by an old number too, also one that has no other number.
+                for number in (vnr, *(x.text for x in element.findall('VanhaVNR'))):
+                    if number:
+                        composition.setdefault(number, set()).update(used)
             else:
                 ids[tag].add(element.get('id'))
+                # One record lists every ingredient of a combination. Each needs its name: without one, the medicine would be shown with the others only.
+                if tag == 'Laakeaine' and not all(_value(x, 'Aine@value') for x in element.findall('VaikuttavaAine')):
+                    nameless.add(element.get('id'))
             element.clear()
     except (ET.ParseError, StopIteration) as error:
         raise RegisterInvalid(f'The register is not readable XML: {error}') from None
     broken = {tag: (sum(n for ref, n in used.items() if ref not in ids[tag]), sum(used.values())) for tag, used in refs.items()}
-    return Facts(run_date, vnrs, vnrs | old), total, filled, bad_flags, on_market, broken
+    unread = {vnr: ref for vnr, used in composition.items() for ref in used if ref in nameless or ref not in ids['Laakeaine']}
+    return Facts(run_date, vnrs, vnrs | old), total, filled, bad_flags, on_market, broken, unread
 
 
 def check(source, today, in_use=None, shortage_vnrs=()):
@@ -117,7 +128,7 @@ def check(source, today, in_use=None, shortage_vnrs=()):
 
     `in_use` is the Facts of the committed copy (the VNRs must largely be the same), `shortage_vnrs` the VNRs of the latest shortage rows.
     An old run date is not a problem here: the age is reported by source_age.py and the site's banner."""
-    facts, total, filled, bad_flags, on_market, broken = read(source)
+    facts, total, filled, bad_flags, on_market, broken, unread = read(source)
     problems = []
     ran = iso_day(facts.run_date)
     if not ran:
@@ -135,6 +146,8 @@ def check(source, today, in_use=None, shortage_vnrs=()):
     if on_market < MIN_ON_MARKET * total['Pakkaus']:
         problems.append(f'only {on_market} packages are on the market')
     problems += [f'{n} of {used} package references to {tag} have no record' for tag, (n, used) in broken.items() if n > used * 0.01]
+    if unread:
+        problems.append(f'an active substance cannot be read for {len(unread)} package numbers ({", ".join(f"{v} {ref}" for v, ref in sorted(unread.items())[:5])}{", ..." if len(unread) > 5 else ""})')
     if not MIN_VNRS <= len(facts.vnrs) <= MAX_VNRS:
         problems.append(f'{len(facts.vnrs)} VNRs, expected {MIN_VNRS} to {MAX_VNRS}')
     if any(not re.fullmatch(r'[0-9]{6}', v) for v in facts.vnrs):

@@ -1,10 +1,14 @@
 import json
+import os
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import build
 import ledger
+import pytest
 
 REGISTER = '''<Perusrekisteri><Ajopvm>2026-11-23</Ajopvm>
   <Pakkaus Laakevalmiste-ref="p1"><VNR-numero>012345</VNR-numero><Kaupanolo><Kaupan>1</Kaupan></Kaupanolo><SaatavuushairioTiedot><Saatavuushairio>1</Saatavuushairio></SaatavuushairioTiedot></Pakkaus>
@@ -80,3 +84,66 @@ def test_a_vnr_with_two_notices_gets_one_row_with_a_fixed_rule(tmp_path, monkeyp
     (tmp_path / 'data/snapshots/2026-11-22.txt').write_text(snapshot[0] + extra + ''.join(snapshot[1:]), encoding='utf-8')
     reversed_rows = ledger.rows_for('2026-11-23', build.read_snapshot(tmp_path / 'data/snapshots/2026-11-22.txt'), register, tmp_path / 'data/snapshots/2026-11-22.txt')
     assert [(r['vnr'], r['impact']) for r in reversed_rows] == [(r['vnr'], r['impact']) for r in rows]
+
+
+def row(day, vnr='012345'):
+    return json.dumps({k: None for k in ledger.ROW_KEYS} | {'date': day, 'vnr': vnr}) + '\n'
+
+
+MONTH = row('2026-11-23') + row('2026-11-23', '012347') + row('2026-11-24')
+
+
+@pytest.mark.parametrize('content, day, problem', [
+    (MONTH, '2026-11-25', None),
+    (MONTH, '2026-11-24', None),
+    (MONTH + row('2026-11-25') + row('2026-11-25', '012347'), '2026-11-25', None),
+    (MONTH + row('2026-11-25'), None, None),
+    (''.join(MONTH.splitlines(keepends=True)[1:]), '2026-11-25', 'changed or missing'),
+    (''.join(MONTH.splitlines(keepends=True)[1:]) + row('2026-11-25'), '2026-11-25', 'changed or missing'),
+    (MONTH.replace('012347', '012348'), '2026-11-25', 'changed or missing'),
+    (MONTH + row('2026-11-25') + row('2026-11-26'), None, 'not only for one day'),
+    (MONTH + row('2026-11-26'), '2026-11-25', 'not only for 2026-11-25'),
+    (MONTH + row('2026-11-24', '012348'), '2026-11-24', 'already has rows up to 2026-11-24'),
+])
+def test_a_month_only_grows_by_the_rows_of_one_later_day(tmp_path, content, day, problem):
+    path = tmp_path / '2026-11.jsonl'
+    path.write_bytes(content.encode())
+    if problem is None:
+        ledger.check_added(path, MONTH.encode(), day)
+    else:
+        with pytest.raises(ValueError, match=problem):
+            ledger.check_added(path, MONTH.encode(), day)
+
+
+def test_the_workflow_commits_no_month_that_lost_a_row(tmp_path):
+    """scripts/ledger_guard.sh, which the daily job runs."""
+    root = Path(__file__).resolve().parents[1]
+    bash = shutil.which('bash')
+    if sys.platform == 'win32' or not bash:
+        pytest.skip('needs bash')
+    block = (root / 'scripts/ledger_guard.sh').read_text(encoding='utf-8').replace('python scripts/ledger.py', f'"{sys.executable}" "{root / 'scripts/ledger.py'}"')
+    def git(*args):
+        return subprocess.run(['git', '-c', 'user.name=a', '-c', 'user.email=a@b.c', *args], cwd=tmp_path, check=True, capture_output=True, text=True).stdout
+    folder = tmp_path / 'data/ledger'
+    folder.mkdir(parents=True)
+    old = {'2026-09.jsonl': row('2026-09-30'), '2026-10.jsonl': row('2026-10-30') + row('2026-10-31'), '2026-11.jsonl': MONTH}
+    for name, content in old.items():
+        (folder / name).write_bytes(content.encode())
+    git('init', '-q'); git('add', '-A'); git('commit', '-q', '-m', 'base')
+    (folder / '2026-09.jsonl').unlink()
+    (folder / '2026-10.jsonl').write_bytes(row('2026-10-31').encode())
+    (folder / '2026-11.jsonl').write_bytes((MONTH + row('2026-11-25')).encode())
+    (folder / '2026-12.jsonl').write_bytes(row('2026-12-01').encode())  # not the day of the run
+    run = subprocess.run([bash, '-e', '-c', block + '\ngit add data/ledger'], cwd=tmp_path, capture_output=True, text=True, env={**os.environ, 'LEDGER_DAY': '2026-11-25'})
+    assert run.returncode == 0, run.stderr
+    assert git('diff', '--cached', '--name-status').split() == ['M', 'data/ledger/2026-11.jsonl']
+    assert {p.name: p.read_bytes().decode() for p in folder.iterdir()} == {**old, '2026-11.jsonl': MONTH + row('2026-11-25')}
+
+
+def test_the_guard_runs_before_the_steps_that_read_the_rows_and_before_the_commit():
+    text = (Path(__file__).resolve().parents[1] / '.github/workflows/archive.yml').read_text(encoding='utf-8')
+    steps = text.split('      - name: ')
+    guards = [i for i, step in enumerate(steps) if 'bash scripts/ledger_guard.sh' in step]
+    place = {name: next(i for i, step in enumerate(steps) if step.startswith(name)) for name in ('Record daily ledger', 'Record daily counts', 'Validate the daily ledger', 'Commit changes')}
+    assert guards == [place['Record daily ledger'] + 1, place['Commit changes']] and guards[0] < place['Record daily counts'] < place['Validate the daily ledger']
+    assert all('LEDGER_DAY: ${{ steps.check.outputs.date }}' in steps[i] for i in guards)

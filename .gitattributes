@@ -8,6 +8,9 @@ data/snapshots/imported/*.txt -text whitespace=cr-at-eol
 data/kanta/releases/*.zip binary
 data/kanta/extract/*.csv text eol=lf
 
+# The daily job compares a month with its committed bytes.
+data/ledger/????-??.jsonl text eol=lf
+
 # The changes of a register day are tied to the exact bytes.
 data/register-history/*.xz binary
 data/register-history/*.jsonl -text

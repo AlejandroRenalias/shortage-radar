@@ -105,7 +105,8 @@ def remote(tmp_path):
     (work / 'data/triage-counts.json').write_text('[]\n', encoding='utf-8')
     store(work, '{"last_checked": "2026-11-01"}\n')
     (work / 'scripts').mkdir()
-    (work / 'scripts/check_date.py').write_bytes((ROOT / 'scripts/check_date.py').read_bytes())
+    for name in ('check_date.py', 'ledger_guard.sh'):
+        (work / 'scripts' / name).write_bytes((ROOT / 'scripts' / name).read_bytes())
     git(work, 'checkout', '-q', '-B', 'main')
     git(work, 'add', '-A')
     git(work, 'commit', '-q', '-m', 'base')
