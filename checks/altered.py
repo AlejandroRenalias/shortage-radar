@@ -60,6 +60,8 @@ class Register:
         records = [r + f'    </{tag}>\n' for r in text[start:end].split(f'    </{tag}>\n')[:-1]]
         if not all(r.startswith(f'    <{tag} ') for r in records):
             raise ValueError(f'the register has something between its records of {tag}')
+        # A record without content closes itself (`<Laakeaine id="RES1"/>`), so it is still in front of the next one.
+        records = [x for r in records for x in (re.split(f'(?<=\n)(?=    <{tag} )', r) if f'\n    <{tag} ' in r else [r])]
         return text[:start], records, text[end:]
 
     def text(self):

@@ -255,6 +255,12 @@ def test_the_register_is_cut_into_records_and_put_together_again():
         altered.Register(REGISTER.replace('    <Pakkaus Laakevalmiste-ref="REL222222">', '    <Other/>\n    <Pakkaus Laakevalmiste-ref="REL222222">'))
 
 
+def test_a_record_without_content_is_a_record_of_its_own():
+    text = REGISTER.replace('    <Laakeaine id="RES1">', '    <Laakeaine id="RES0"/>\n    <Laakeaine id="RES1">')
+    register = altered.Register(text)
+    assert [r.split('"')[1] for r in register.substances] == ['RES0', 'RES1'] and register.text() == text
+
+
 def test_the_group_of_a_product_is_read_from_its_id():
     """The register writes a choice from a list as an attribute. Read as text it is always empty, and then no package has a group."""
     record = '<Laakevalmiste id="REL1"><Kauppanimi> A  B </Kauppanimi><Vahvuus/><Substituutioryhma listname="Substitution Group" id="0701" value="x"/></Laakevalmiste>'
