@@ -541,7 +541,8 @@
   "id": "test-of-the-day",
   "command": ["python", "checks/clock.py", "later", "node", "--test", "tests/test_medicine_page.cjs"],
   "edits": [
-    ["tests/test_medicine_page.cjs", "const gone = {...EVENT, last_seen: day(-1), removed_on: day(0)};", "const gone = {...EVENT, removed_on: '2026-12-01'};"]
+    ["tests/test_medicine_page.cjs", "of({removed_on: '2026-12-01', UnavailableFrom: '2026-10-01', EndingDate: '2026-12-20'})", "of({removed_on: '2026-12-01', EndingDate: '2026-12-20'})"],
+    ["tests/test_medicine_page.cjs", "['Reported start 1 Oct 2026', 'Last listed 30 Nov 2026'", "[`Reported start ${short('en', day(-10))}`, 'Last listed 30 Nov 2026'"]
   ]
 },
 {
@@ -684,9 +685,9 @@
   "check": "altered",
   "only": ["hard"],
   "edits": [
-    ["scripts/substances.py", "from triage import exit_date, market_state, one_per_vnr", "from triage import exit_date, one_per_vnr"],
+    ["scripts/substances.py", "from triage import counting, exit_date, market_state, one_per_vnr", "from triage import counting, exit_date, one_per_vnr"],
     ["scripts/substances.py", "def form_of(pack, day, notices=()):", "def form_of(pack, _day, notices=()):"],
-    ["scripts/substances.py", "    states = [market_state([record], day) for record in pack.get('records', [])]\n    if 'yes' in states:\n        return settled({clean(p['form']) for p, state in zip(products, states) if state != 'no'})\n", ""],
+    ["scripts/substances.py", "    if any(market_state([record], day) == 'yes' for record in pack.get('records', [])):\n        return settled({clean(p['form']) for p in counting(pack, day)})\n", ""],
     ["scripts/substances.py", "form_of(register_packs[vnr], day, [now[vnr]] if vnr in now else [])", "form_of(register_packs[vnr], day)"]
   ]
 },
