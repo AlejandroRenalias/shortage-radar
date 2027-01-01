@@ -409,7 +409,8 @@
    "no_alternative": 65,
    "nogroup": 88,
    "vet": 33,
-   "critical": 65
+   "critical": 65,
+   "list_sha256": "a30b909d58191ee98553b829700853caa9f90515d7827b22a112e8b303d6c913"
   }
  ]
 }
