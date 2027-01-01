@@ -4,7 +4,8 @@ A calendar asks for its file again from time to time, so its days move when the 
 package now, the one that the medicine page shows (lib.js, lookup):
 - on the list: the reported start, and the company's estimated end when there is one;
 - off the list: the first saved list without the package.
-No day says that the package is available, and every text says the day of the list it is from, because a calendar can stop asking.
+No day says that the package is available. Every text says the day of the list it is from and the day of the last check for a new one: a calendar can stop asking,
+and only the day of the check shows it, because the list keeps its day while Fimea has no new one.
 
 There is one file for every number that a package has had (its notices' number, its number in the register and its old numbers), so that the address
 in a calendar keeps working when the register gives the package a new number. The files are written from the published p/NN.json, read back from disk.
@@ -34,7 +35,9 @@ TEXTS = {
         'left_text': 'The first saved list without the package is from this day. This does not mean that a pharmacy has it.',
         'left_gap': 'The package left the list after {seen} and by this day. This does not mean that a pharmacy has it.',
         'ask': 'Ask your pharmacy.',
-        'as_of': 'From Fimea’s list of {day}. If this date is old, your calendar has stopped updating.',
+        'as_of': 'From Fimea’s list of {day}.',
+        'checked': 'Shortage Radar last checked for a new list on {checked}. If that check was more than a week ago, these dates may be out of date.',
+        'unchecked': 'If this date is old, Fimea may not have a newer list, or your calendar may have stopped updating.',
         'source': 'Source: Fimea, CC BY 4.0. Shortage Radar selected and changed the data. Not medical advice.',
         'about': 'Days that companies have reported to Fimea. This calendar does not show pharmacy stock.',
     },
@@ -49,7 +52,9 @@ TEXTS = {
         'left_text': 'Ensimmäinen tallennettu lista ilman pakkausta on tältä päivältä. Se ei tarkoita, että apteekissa on pakkausta.',
         'left_gap': 'Pakkaus poistui listalta päivän {seen} jälkeen ja viimeistään tänä päivänä. Se ei tarkoita, että apteekissa on pakkausta.',
         'ask': 'Kysy apteekista.',
-        'as_of': 'Tiedot ovat Fimean listalta {day}. Jos päivä on vanha, kalenterisi ei enää päivity.',
+        'as_of': 'Tiedot ovat Fimean listalta {day}.',
+        'checked': 'Saatavuustutka tarkisti viimeksi {checked}, onko uutta listaa. Jos tarkistuksesta on yli viikko, nämä päivät voivat olla vanhentuneita.',
+        'unchecked': 'Jos päivä on vanha, Fimealla ei ehkä ole uudempaa listaa tai kalenterisi ei ehkä enää päivity.',
         'source': 'Lähde: Fimea, CC BY 4.0. Saatavuustutka on valinnut ja muokannut tietoja. Ei lääketieteellinen neuvo.',
         'about': 'Päiviä, jotka yritykset ovat ilmoittaneet Fimealle. Kalenteri ei näytä apteekkien varastotietoja.',
     },
@@ -91,18 +96,20 @@ def fold(line):
     return '\r\n '.join(out)
 
 
-def calendar(number, e, snapshot_date, lang, built):
+def calendar(number, e, snapshot_date, lang, built, checked=None):
     """The text of the calendar file of one package number, from the notice `e` that stands for the package. `built` is the time of the build, the revision of the events: the list
-    can change twice in a day. There is no METHOD, because the file is a calendar to read and not a scheduling message, which would need an organizer (RFC 5546, 3.2.1)."""
+    can change twice in a day. `checked` is the day of the last successful check (`last_checked`), None when it is not known; one before the day of the list is not used. There is no METHOD, because the file is a calendar to read and not a scheduling message, which would need an organizer (RFC 5546, 3.2.1)."""
     t, stamp = TEXTS[lang], datetime.fromisoformat(built).astimezone(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
     pack = (e.get('pack_label') or {}).get(lang) or e.get('pack') or ''
     name = ', '.join(filter(None, (name_with_strength(e.get('name') or number, e.get('strength') or '', lang, pack), pack)))
+    known = real_day(checked) and checked >= snapshot_date
+    as_of = f"{t['as_of'].format(day=date_text(snapshot_date, lang))} {t['checked'].format(checked=date_text(checked, lang)) if known else t['unchecked']}"
     page = f'{SITE_URL}medicine.html?vnr={number}'
     lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Shortage Radar//Medicine shortages in Finland//' + lang.upper(), 'CALSCALE:GREGORIAN',
              'NAME:' + escape(t['calendar'].format(name=name)), 'X-WR-CALNAME:' + escape(t['calendar'].format(name=name)), 'X-WR-CALDESC:' + escape(t['about']),
              'REFRESH-INTERVAL;VALUE=DURATION:PT12H', 'X-PUBLISHED-TTL:PT12H']
     for kind, day, key, values in days_of(e, snapshot_date):
-        text = ' '.join((t[key].format(**{k: date_text(v, lang) for k, v in values.items()}), t['ask'])) + '\n\n' + t['as_of'].format(day=date_text(snapshot_date, lang)) + '\n' + t['source'] + '\n' + page
+        text = ' '.join((t[key].format(**{k: date_text(v, lang) for k, v in values.items()}), t['ask'])) + '\n\n' + as_of + '\n' + t['source'] + '\n' + page
         # The same identity while the day moves: the calendar moves the day instead of adding another.
         lines += ['BEGIN:VEVENT', f'UID:{number}-{kind}@{HOST}', 'DTSTAMP:' + stamp, 'LAST-MODIFIED:' + stamp, f'DTSTART;VALUE=DATE:{day:%Y%m%d}', f'DTEND;VALUE=DATE:{day + timedelta(1):%Y%m%d}',
                   'SUMMARY:' + escape(t[kind].format(name=name)), 'DESCRIPTION:' + escape(text), 'URL:' + page, 'TRANSP:TRANSPARENT', 'CLASS:PRIVATE', 'END:VEVENT']
@@ -139,7 +146,7 @@ def publish_calendars(site, meta):
     try:
         clear()
         by_number, day = published_notices(site, meta['generated_at'])
-        files = {(lang, number): calendar(number, standing_notice(notices), day, lang, meta['generated_at']) for number, notices in by_number.items() if number.isdigit() and len(number) == 6 for lang in LANGS}
+        files = {(lang, number): calendar(number, standing_notice(notices), day, lang, meta['generated_at'], meta.get('last_checked')) for number, notices in by_number.items() if number.isdigit() and len(number) == 6 for lang in LANGS}
         for lang in LANGS:
             (folder / lang).mkdir(parents=True, exist_ok=True)
         for (lang, number), text in files.items():

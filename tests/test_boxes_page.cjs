@@ -267,7 +267,7 @@ test('Add never saves a medicine with another name than the typed one', async ()
     assert.ok(page.get('pt-results').innerHTML.includes('Tap your medicine, then “Add”.'), typed);
   }
   // The beginning of the only name is enough, once the everyday words are read and it is none of them.
-  const page = await home({files: {...files, 'words.json': {v: 2, not_names: [], names: {}, ...meta, medicines: [], groups: []}}});
+  const page = await home({files: {...files, 'words.json': {v: 2, not_names: [], names: {}, limits: {}, ...meta, medicines: [], groups: []}}});
   await page.add('Tuzu');
   assert.deepEqual(page.saved(), ['N06BA04|Tuzulby|']);
 });
@@ -297,7 +297,7 @@ test('a comma in the English name does not make a substance a combination', asyn
 });
 
 test('an everyday word is not a medicine: Add says to type a name', async () => {
-  const page = await home({files: {'words.json': {v: 2, not_names: [], ...meta, medicines: [['B01AA03', 'varfariini', 'warfarin', '', 0, 0, 3]], names: {}, groups: [{id: 'blood', fi: 'Verenohennuslääkkeet', en: 'Blood thinners', fi_words: ['verenohennus'], en_words: ['blood thinner'], rows: [0]}]}}});
+  const page = await home({files: {'words.json': {v: 2, not_names: [], ...meta, medicines: [['B01AA03', 'varfariini', 'warfarin', '', 0, 0, 3]], names: {}, limits: {}, groups: [{id: 'blood', fi: 'Verenohennuslääkkeet', en: 'Blood thinners', fi_words: ['verenohennus'], en_words: ['blood thinner'], rows: [0]}]}}});
   await page.add('blood thinner');
   assert.match(text(page.get('pt-results').innerHTML), /^To add a medicine, type its name\. Blood thinners/);
   assert.equal(page.saved(), undefined);
@@ -569,7 +569,7 @@ const KETIPINOR = {...FILES(), 'boxes.json': boxes({forms: [['depottabletti', 'P
   B02BD06: ['tekijä', 'Factor', '', 0, [], [['Haemate', 2, '500 IU', '0']], []]}}),
   'current.json': {...meta, events: [notice('386574', 'Ketipinor', '200 mg', 'N05AH04', {substances: 'Quetiapine', substance_fi: 'ketiapiini', form: 'depottabletti'})], source_metadata: {}},
   'names.json': {...meta, names: ['Ketipinor|25 mg|200 mg', 'Seroquel Prolong|200 mg', 'Haemate|500 IU'], substances: ['Quetiapine', 'ketiapiini'], codes: ['N05AH04', 'B02BD06'], name_pages: [0, 0, 1], substance_pages: [0, 0]},
-  'words.json': {v: 2, not_names: [], names: {}, ...meta, medicines: [], groups: []}};
+  'words.json': {v: 2, not_names: [], names: {}, limits: {}, ...meta, medicines: [], groups: []}};
 const ket = more => home({files: KETIPINOR, ...more}), KET200 = {atc: 'N05AH04', name: 'Ketipinor', strength: '200 mg'}, softless = html => html.replace(/\u00ad/g, '').replace(/\u00a0/g, ' ');
 const hashOf = html => [...html.matchAll(/<li><a href="([^"]*)"/g)].map(m => Object.fromEntries(new URLSearchParams(m[1].replace(/&amp;/g, '&').split('#')[1])));
 const IN = {
@@ -875,11 +875,14 @@ test('forms with one English name are one line of an open box, with all their pa
   assert.match(lines[0], /injection\/infusion.*1 of 4/); assert.match(lines[1], /injection .*0 of 1/);
 });
 
-test('a saved form that is not one is left out, and the box stays', async () => {
-  for (const form of ['x', [], ['a'], [1, 2], ['', ''], {}, ['a'.repeat(400), '']]) {
-    const page = await ket({saved: [{...KET200, form}]});
-    assert.deepEqual(shown(page.get('pt-boxes').innerHTML), [['Ketipinor 200 mg, 2 forms', '10', 'on', '1 of 2 on the list']], JSON.stringify(form));
+test('a saved box with a form that cannot be read is no box of all forms', async () => {
+  for (const form of ['x', '', null, 0, [], ['a'], ['bad'], [1, 2], ['', ''], {}, ['a'.repeat(400), '']]) {
+    const page = await ket({saved: [{...KET200, form}, {atc: 'N05AH04', name: 'Ketipinor', strength: '300 mg'}]}), names = shown(page.get('pt-boxes').innerHTML).map(x => x[0]);
+    assert.ok(names.length === 1 && names[0].startsWith('Ketipinor 300 mg'), JSON.stringify([form, names]));
   }
+  // A medicine is saved without a form that is not known, as a box of all forms.
+  const added = await ket(); added.env.item = {...KET200, form: ['', '']}; vm.runInContext('bxAdd(item)', added.env);
+  assert.deepEqual(JSON.parse(added.map.get(KEY)).items, [KET200]);
   // The form of a box can leave the market: the box keeps its form and says that it has no package.
   const gone = await ket({saved: [{...KET200, form: ['kapseli', 'Capsule']}]});
   assert.deepEqual(shown(gone.get('pt-boxes').innerHTML), [['Ketipinor 200 mg, Capsule', '', 'unknown', 'No packages in the data now']]);

@@ -184,14 +184,24 @@ def real_day(text):
 def market_state(records, day):
     """Is a package on the market, from its register records (each {'market', 'entry', 'exit'}): 'yes', 'no', or None when the data does not tell.
     The flag `Kaupan` 0 says no. The flag 1 says yes when the market dates allow it; on the date of leaving itself the flag decides. The flag 1 with a date of leaving that has
-    passed (a register from before that date), or with a coming date of entry, does not agree with itself and tells nothing, as a record without the flag, or records that disagree.
+    passed (a register from before that date), with or without a date of entry, or with a coming date of entry, does not agree with itself and tells nothing, as a record without the flag, or records that disagree.
     exit_state (leaving.py) says "leaves" and "left" by this answer. An alternative needs more: is_available_alternative. This says nothing about pharmacy stock."""
     def of(p):
         if p.get('market') != '1':
             return 'no' if p.get('market') == '0' else None
+        if not p.get('entry') and p.get('exit') and p['exit'] < day:
+            return None  # without a date of entry, on_market reads the flag alone
         return 'yes' if on_market(p, day) or p.get('exit') == day >= (p.get('entry') or '') else None
     states = {of(p) for p in records}
     return states.pop() if len(states) == 1 else None
+
+
+def marketed_records(records, day):
+    """The register records of one package that say that it is on the market on the register's own day (`market_state`). None of them when another record whose market dates
+    apply that day does not have the market flag: the records disagree, and the package is not counted. An old record, whose dates do not apply, does not count."""
+    if any(p.get('market') != '1' for p in records if market_dates_apply(p, day)):
+        return []
+    return [p for p in records if market_state([p], day) == 'yes']
 
 
 def counting(pack, day):
@@ -229,7 +239,7 @@ def is_available_alternative(p, listed, day, register_day=False):
     A register package `p` of the same substitution group is an available alternative on `day` when
     1. neither its VNR nor an old VNR is in `listed`, the shortage file of that day, and
     2. it is on the market that day: its market entry and exit dates say so (`on_market`), and
-    3. on the register's own day, the register's flags agree: market flag `Kaupan` is 1 and shortage flag `Saatavuushairio` is 0.
+    3. on the register's own day, the register's flags agree: market flag `Kaupan` is 1 and agrees with the dates (`market_state`), and shortage flag `Saatavuushairio` is 0.
 
     The register describes only today and has no past flags, so for one record 3 is the only difference between the current view
     (`register_day` true: the impact levels, the medicine page, and the capture of the history dated the same day as the register's `Ajopvm`)
@@ -241,7 +251,7 @@ def is_available_alternative(p, listed, day, register_day=False):
     """
     if ({p['vnr']} | p['old']) & listed or not on_market(p, day):
         return False
-    return not register_day or (p['market'] == '1' and p.get('shortage_flag', '0') == '0')
+    return not register_day or (market_state([p], day) == 'yes' and p.get('shortage_flag', '0') == '0')
 
 
 def groups_of_numbers(members):

@@ -27,9 +27,12 @@ const wordCache = new WeakMap();
 // that are not approved for the illness, so it is not used.
 const wordNames = (names, medicines) => Boolean(names) && typeof names === 'object' && !Array.isArray(names) && Object.entries(names).every(([i, parts]) => /^\d+$/.test(i) && medicines[i]
   && Array.isArray(parts) && [2, 3].includes(parts.length) && parts.every(part => Array.isArray(part) && part.every(x => typeof x === 'string' && x)) && parts.some(part => part.length));
+// `limits` has the size of each entry of `names` ({place: [only these, not these, waiting]}): without it an entry that is missing, or that has lost a part, would look like a medicine whose products all count.
+const wordLimits = (names, limits) => Boolean(limits) && typeof limits === 'object' && !Array.isArray(limits) && Object.keys(limits).length === Object.keys(names).length
+  && Object.entries(limits).every(([i, sizes]) => names[i] && Array.isArray(sizes) && sizes.length === 3 && sizes.every((n, k) => n === (names[i][k] || []).length));
 const wordValid = d => Boolean(d && d.v === 2 && Array.isArray(d.medicines) && Array.isArray(d.groups)
   && d.medicines.every(m => Array.isArray(m) && /^[A-Z]\d\d/.test(m[0]) && m[1] && m[2] && Number.isInteger(m[5]) && Number.isInteger(m[6]) && m[5] >= 0 && m[5] <= m[6] && m[6] > 0 && (m[7] === undefined || Array.isArray(m[7])))
-  && wordNames(d.names, d.medicines) && Array.isArray(d.not_names) && d.groups.every(g => g && g.fi && g.en && Array.isArray(g.fi_words) && Array.isArray(g.en_words) && Array.isArray(g.rows) && g.rows.length && g.rows.every(i => d.medicines[i])));
+  && wordNames(d.names, d.medicines) && Array.isArray(d.not_names) && wordLimits(d.names, d.limits) && d.groups.every(g => g && g.fi && g.en && Array.isArray(g.fi_words) && Array.isArray(g.en_words) && Array.isArray(g.rows) && g.rows.length && g.rows.every(i => d.medicines[i])));
 // {word: its groups} of the two languages. A title belongs to its own group only, because it is what a choice between groups searches for.
 function wordIndex(doc) {
   let index = wordCache.get(doc);

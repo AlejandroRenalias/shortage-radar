@@ -368,7 +368,7 @@ def test_the_outcomes_of_the_end_dates_and_no_company_anywhere():
     for d, rows in captures(spans_not_counted):
         dict(snapshots)[d].extend(rows)
     found = question_b(snapshots)
-    assert found == {'n': 61, 'from': day[20], 'to': day[40], 'first_capture': day[0], 'last_capture': day[79],
+    assert found == {'n': 61, 'uncertain': 0, 'from': day[20], 'to': day[40], 'first_capture': day[0], 'last_capture': day[79],
                      'within': 40, 'within_after': 30, 'later': 12, 'later_listed': 12, 'earlier': 9, 'median_late': 59}
     assert 'Salainen' not in json.dumps(found)
 
@@ -389,6 +389,26 @@ def test_a_package_gone_fourteen_days_after_its_date_is_on_time():
     day = days_from('2026-09-01', 40)
     found = question_b(captures({str(i): (day[10], range(0, 24)) for i in range(research.MIN_CASES)}, n=40))
     assert (found['within'], found['later']) == (research.MIN_CASES, 0)
+
+
+def test_a_package_that_left_between_two_captures_counts_only_when_all_its_days_have_one_outcome():
+    """The estimate is offset 15, and the list was saved up to offset 22 and again on offset 35 (the case of 16 September, 23 September and 6 October 2026)."""
+    day = days_from('2026-09-01', 80)
+    sure = {f's{i}': (day[10], range(0, 11)) for i in range(research.MIN_CASES)}
+    def found(estimate, listed, first_without):
+        spans = dict(sure, x=(day[estimate], range(0, listed + 1)))
+        return question_b([s for i, s in enumerate(captures(spans)) if not listed < i < first_without])
+    unsure = found(15, 22, 35)                                   # 8 to 20 days late
+    assert (unsure['n'], unsure['uncertain'], unsure['within'], unsure['later'], unsure['to']) == (50, 1, 50, 0, day[10])
+    for estimate, listed, first_without, outcome in ((15, 22, 29, 'within'), (15, 22, 30, None), (15, 28, 35, None), (15, 29, 35, 'later'),
+                                                     (40, 12, 25, 'earlier'), (40, 12, 26, None), (40, 25, 27, 'within')):
+        b = found(estimate, listed, first_without)
+        assert (b['n'], b['uncertain']) == ((51, 0) if outcome else (50, 1)), (estimate, listed, first_without)
+        assert outcome is None or b[outcome] == (51 if outcome == 'within' else 1)
+        assert b['within'] + b['later'] + b['earlier'] == b['n']
+    assert found(15, 29, 35)['median_late'] == 15                # the least that it can be late
+    assert found(20, 18, 21)['within_after'] == found(20, 18, 20)['within_after'] == 50      # it may have left on the date itself
+    assert found(20, 20, 23)['within_after'] == 51
 
 
 def test_b_uses_the_captures_after_the_last_long_gap_and_needs_enough_periods():
@@ -576,6 +596,20 @@ def test_back_has_its_own_file_and_is_checked(tmp_path, monkeypatch):
         summary = json.loads((site / 'r/summary.json').read_text(encoding='utf-8'))
         assert 'back' not in summary
         assert json.loads((site / 'r/came-back.json').read_text(encoding='utf-8')) == {'v': 1, 'generated_at': summary['generated_at'], 'back': found}
+
+
+def test_the_periods_that_b_does_not_count_have_their_own_file(tmp_path, monkeypatch):
+    site, args = site_of(tmp_path)
+    counted = {'n': 50, 'within': 30, 'within_after': 20, 'later': 15, 'later_listed': 5, 'earlier': 5, 'median_late': 20}
+    for uncertain in (3, 0, None):
+        b = dict(counted, uncertain=uncertain) if uncertain is not None else None
+        monkeypatch.setattr(research, 'question_b', lambda *a: b and dict(b))
+        monkeypatch.setattr(research, 'back_within', lambda *a: dict(back({}), last_capture=args[3]['snapshot_date']))
+        assert publish_research(site, *args, release=None, end_date_changes=end_date_changes, group_key=group_key) == []
+        summary = json.loads((site / 'r/summary.json').read_text(encoding='utf-8'))
+        # A page loaded before a deploy accepts only the earlier keys.
+        assert summary['b'] == (b and counted)
+        assert json.loads((site / 'r/end-dates.json').read_text(encoding='utf-8')) == {'v': 1, 'generated_at': summary['generated_at'], 'uncertain': uncertain}
 
 
 def test_back_says_that_off_the_list_is_not_available():

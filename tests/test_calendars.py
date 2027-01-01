@@ -87,6 +87,28 @@ def test_the_notice_is_the_one_of_the_medicine_page():
     assert standing_notice([b, a]) is a
 
 
+def test_the_day_of_the_list_and_of_the_last_check_are_told_apart():
+    """The list keeps its day while Fimea has no new one, so only the day of the check can tell that the calendar stopped."""
+    said = lambda lang, checked: read(calendar('000001', notice(), DAY, lang, BUILT, checked))[1]['DESCRIPTION'].split('\n')[2]
+    assert said('en', '2026-12-28') == ('From Fimea’s list of 21 Dec 2026. Shortage Radar last checked for a new list on 28 Dec 2026. '
+                                        'If that check was more than a week ago, these dates may be out of date.')
+    assert said('fi', '2026-12-28') == ('Tiedot ovat Fimean listalta 21.12.2026. Saatavuustutka tarkisti viimeksi 28.12.2026, onko uutta listaa. '
+                                        'Jos tarkistuksesta on yli viikko, nämä päivät voivat olla vanhentuneita.')
+    # Without the day of the check, or with one before the list, an old list has two possible reasons.
+    for checked in (None, '', '2026-12-20', 'soon'):
+        assert said('en', checked) == 'From Fimea’s list of 21 Dec 2026. If this date is old, Fimea may not have a newer list, or your calendar may have stopped updating.'
+        assert said('fi', checked) == 'Tiedot ovat Fimean listalta 21.12.2026. Jos päivä on vanha, Fimealla ei ehkä ole uudempaa listaa tai kalenterisi ei ehkä enää päivity.'
+    assert '28 Dec 2026' in said('en', '2026-12-28') and said('en', DAY).count('21 Dec 2026') == 2
+
+
+def test_the_day_of_the_check_changes_nothing_else(tmp_path):
+    one, two = (read(calendar('000001', notice(), DAY, 'en', BUILT, checked)) for checked in ('2026-12-28', '2026-12-29'))
+    assert [dict(e, DESCRIPTION='') for e in one[1:]] == [dict(e, DESCRIPTION='') for e in two[1:]] and one[0] == two[0]
+    site = shards(tmp_path, [notice()])
+    publish_calendars(site, {'generated_at': BUILT, 'last_checked': '2026-12-28'})
+    assert '28 Dec 2026' in read((site / 'c/en/000001.ics').read_bytes().decode('utf-8'))[1]['DESCRIPTION']
+
+
 def test_lines_are_folded_by_bytes_and_text_cannot_break_out():
     line = 'SUMMARY:' + 'ä€x' * 60
     folded = fold(line)

@@ -84,6 +84,41 @@ def test_group_rows_use_the_repo_rules_for_market_and_alternatives(tmp_path, mon
                               'holders_not_in_shortage': 0, 'register_date': DAY}
 
 
+def market_rows(tmp_path, monkeypatch, **packages):
+    """((on_market, holders_on_market) of group 0042, {holder: on_market}) on DAY. `packages`: {'v012348': the `Kaupanolo` records of that number, each (flag, entry, exit)}."""
+    register, folder = setup(tmp_path, monkeypatch)
+    text = REGISTER
+    for name, records in packages.items():
+        old = next(x for x in REGISTER.splitlines(keepends=True) if f'<VNR-numero>{name[1:]}</VNR-numero>' in x)
+        text = text.replace(old, ''.join(old.replace('<Kaupan>1</Kaupan>', f'<Kaupan>{flag}</Kaupan><Kauppaantulopaiva>{entry}</Kauppaantulopaiva><Kaupastapoistumispaiva>{exit_}</Kaupastapoistumispaiva>')
+                                         for flag, entry, exit_ in records))
+    register.write_text(text, encoding='utf-8')
+    rec(DAY, folder, register)
+    ledger_rows = [r for r in ledger.read_rows(folder) if r['date'] == DAY]
+    assert validate_daily.check_counts(ledger_rows, read(folder)).status == 'PASS'
+    group = next(r for r in read(folder) if r.get('group') == '0042')
+    return (group['on_market'], group['holders_on_market']), {r['company']: r['on_market'] for r in read(folder) if r['type'] == 'company'}
+
+
+def test_company_and_group_rows_use_one_market_rule(tmp_path, monkeypatch):
+    # Without a change: 012345 and 012346 of Alfa Oy, which also has two packages in group 0043, and 012348 of Beta Oy.
+    cases = {'the flag is 0 after the date of entry': ([('0', '2020-01-01', '')], False),
+             'it leaves today and the flag is still 1': ([('1', '2020-01-01', DAY)], True),
+             'it left before today and the flag is still 1': ([('1', '2020-01-01', '2026-11-22')], False),
+             'the same without a date of entry': ([('1', '', '2026-11-22')], False),
+             'it enters the market tomorrow': ([('1', '2026-11-24', '')], False),
+             'it is back after an earlier exit': ([('1', '2026-01-01', '2025-01-01')], True),
+             'an old record does not count beside the one of today': ([('0', '2010-01-01', '2015-01-01'), ('1', '2015-01-01', '')], True),
+             'nor beside one that leaves today': ([('0', '2010-01-01', '2015-01-01'), ('1', '2015-01-01', DAY)], True),
+             'two records of today disagree': ([('0', '2020-01-01', ''), ('1', '2020-01-01', '')], False),
+             'two records of today agree': ([('1', '2020-01-01', ''), ('1', '2021-01-01', '')], True)}
+    for i, (case, (records, on)) in enumerate(cases.items()):
+        group, companies = market_rows(tmp_path / f'beta{i}', monkeypatch, v012348=records)
+        assert group == ((3, 2) if on else (2, 1)), case
+        group, companies = market_rows(tmp_path / f'alfa{i}', monkeypatch, v012346=records)
+        assert (group, companies['Alfa Oy']) == (((3, 2), 4) if on else ((2, 2), 3)), case
+
+
 def test_licence_holders_not_in_shortage_are_the_holders_of_the_alternatives_only(tmp_path, monkeypatch):
     register, folder = setup(tmp_path, monkeypatch)
     # 012346 (Alfa Oy) is flagged short in the register but not in the shortage file: it is on the market, not an alternative.

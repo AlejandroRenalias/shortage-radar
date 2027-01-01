@@ -52,7 +52,8 @@ const nb = s => s.replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
 
 // `moves` is the answer for r/date-moves.json: its content, nothing for a file that is not there, or 'held' for no answer yet (`pending`).
 // `next` is the same for r/next-listed.json, and `back` for r/came-back.json.
-async function flow(answer, lang = 'en', moves, end, next, back) {
+// `dates` is the same for r/end-dates.json.
+async function flow(answer, lang = 'en', moves, end, next, back, dates) {
   const pending = {};
   doc.root = new Node('div'); doc.root.textContent = 'LOADING';
   ctx.fetch = url => new Promise((resolve, reject) => { pending[url] = {resolve, reject}; });
@@ -67,6 +68,8 @@ async function flow(answer, lang = 'en', moves, end, next, back) {
   else pending['r/next-listed.json'].resolve({ok: false});
   if (back === 'held') {} else if (back) pending['r/came-back.json'].resolve({ok: true, json: () => Promise.resolve(back)});
   else pending['r/came-back.json'].resolve({ok: false});
+  if (dates === 'held') {} else if (dates) pending['r/end-dates.json'].resolve({ok: true, json: () => Promise.resolve(dates)});
+  else pending['r/end-dates.json'].resolve({ok: false});
   if (answer === 'reject') pending['r/summary.json'].reject(new Error('network'));
   else if (answer === 'status') pending['r/summary.json'].resolve({ok: false});
   else pending['r/summary.json'].resolve({ok: true, json: () => Promise.resolve(answer)});
@@ -79,7 +82,7 @@ const state = () => [buttons().map(b => b.attrs['aria-expanded']).join(), panels
 
 test('the menu has a real button for each question, and one answer is open at a time', async () => {
   const f = await flow(sample());
-  assert.deepEqual(f.requests.sort(), ['r/came-back.json', 'r/date-moves.json', 'r/left-end.json', 'r/next-listed.json', 'r/summary.json']);
+  assert.deepEqual(f.requests.sort(), ['r/came-back.json', 'r/date-moves.json', 'r/end-dates.json', 'r/left-end.json', 'r/next-listed.json', 'r/summary.json']);
   assert.equal(f.before, 'LOADING');
   assert.equal(buttons().length, 5);
   for (const [i, b] of buttons().entries()) {
@@ -149,7 +152,7 @@ test('the answers: first five rows, the rest behind Show all, a note of what is 
   assert.match(nb(b.textContent), /How long after the estimated end date do notices leave the list\?/);
   assert.doesNotMatch(nb(b.textContent), /hold\?/);
   assert.match(nb(b.textContent), /Fimea removes a notice automatically after its estimated end date\. Leaving the list does not prove that the medicine is available again\./);
-  assert.match(nb(b.textContent), /40 of these left only after the date had passed/);
+  assert.match(nb(b.textContent), /at least 40 of these left only after the date had passed/);
   assert.equal(b.find('a').length, 0);                                  // totals only: nothing is named
   assert.match(nb(c.textContent), /3 packages were new on the list and 2 left it/);
   assert.match(nb(c.textContent), /starts 8 Dec/);
@@ -520,4 +523,32 @@ test('a file on the returns that arrives late is added in place, but not to a pa
     assert.equal(/474/.test(returns().textContent), !inUse);
     assert.deepEqual(panels().filter(p => !p.hidden).map(p => p.attrs['data-q']), ['come-back']);
   }
+});
+
+// r/end-dates.json: how many listings are in none of the groups of the estimated end dates.
+test('the end dates say how many listings are not counted, and every share stays one of those that are', async () => {
+  const file = (d, uncertain, extra) => ({v: 1, generated_at: d.generated_at, uncertain, ...extra});
+  const values = () => panels()[1].byClass('rs-val').map(n => nb(n.textContent));
+  for (const [lang, shares, many, one, how] of [
+    ['en', ['54% (54)', '40% (40)', '6% (6)'], /1,028 more listings are not counted\. No list was saved on some days, so we cannot tell if they left within 2 weeks of the date or not\./, /One more listing is not counted/, /It is counted only when all those days belong to the same group\./],
+    ['fi', ['54 % (54)', '40 % (40)', '6 % (6)'], /Laskusta puuttuu 1 028 jaksoa\. Kaikilta päiviltä ei ole tallennettua listaa/, /Laskusta puuttuu yksi jakso\./, /kun kaikki nämä päivät kuuluvat samaan ryhmään\./]]) {
+    const d = sample(), not = /not counted|Laskusta puuttuu/;
+    await flow(d, lang, undefined, undefined, undefined, undefined, file(d, 1028));
+    assert.match(nb(panels()[1].textContent), many); assert.match(nb(panels()[1].textContent), how); assert.deepEqual(values(), shares);
+    await flow(d, lang, undefined, undefined, undefined, undefined, file(d, 1));
+    assert.match(nb(panels()[1].textContent), one);
+    for (const other of [undefined, file(d, 0), file(d, null), file(d, -1), file(d, 3, {generated_at: 'other'}), file(d, 3, {v: 2}), file(d, 3, {extra: 1})]) {
+      await flow(d, lang, undefined, undefined, undefined, undefined, other);
+      assert.equal(buttons().length, 5); assert.doesNotMatch(nb(panels()[1].textContent), not); assert.deepEqual(values(), shares);
+    }
+    // A file that comes late adds its sentence, and a question that the summary does not answer stays out.
+    const f = await flow(d, lang, undefined, undefined, undefined, undefined, 'held');
+    assert.doesNotMatch(nb(panels()[1].textContent), not);
+    f.pending['r/end-dates.json'].resolve({ok: true, json: () => Promise.resolve(file(d, 1028))});
+    await new Promise(r => setTimeout(r, 5));
+    assert.match(nb(panels()[1].textContent), many); assert.deepEqual(values(), shares);
+    await flow({...d, b: null}, lang, undefined, undefined, undefined, undefined, file(d, null));
+    assert.equal(buttons().length, 4);
+  }
+  run("language='en'");
 });
