@@ -28,6 +28,7 @@ Shortage Radar is a static site and archive of reported medicine shortages in Fi
 - Start of a session: list the latest pull requests before planning, and read the text of those that touch the task: `gh api 'repos/{owner}/{repo}/pulls?state=all&sort=updated&direction=desc&per_page=10' --jq '.[] | [.number, .state, .title] | @tsv'`.
 - Commit and push each finished step to the branch, so that a new session can continue from it.
 - Before a pull request that changes `site/`, `scripts/` or `data/` is marked ready or merged: `/verify`. If it links a medicine or a search word to a use or an illness, also `/verify-medicine`.
+- The independent review in `/verify` is by Codex when the owner's computer can be reached, else by a Claude subagent: `.claude/skills/verify/independent-review.md`. The report says which.
 - Review blockers on a pull request: `/fix-blockers`.
 
 ## Design and data rules
