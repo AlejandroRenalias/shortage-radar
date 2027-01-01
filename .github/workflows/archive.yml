@@ -8,7 +8,11 @@ on:
   workflow_dispatch:
     inputs:
       allow_large_drop:
-        description: Accept a reduction of more than 15% (notices past their end date not counted) after checking the source
+        description: Accept a list that is refused because packages are missing (notices past their end date not counted) after checking the source
+        type: boolean
+        default: false
+      allow_older:
+        description: Accept a list with an earlier modification time than the saved one after checking the source
         type: boolean
         default: false
 concurrency:
@@ -61,14 +65,14 @@ jobs:
         id: check
         env:
           ALLOW_LARGE_DROP: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_large_drop }}
+          ALLOW_OLDER: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_older }}
           TZ: Europe/Helsinki
           REJECTED_DOWNLOAD: ${{ runner.temp }}/rejected-shortages.txt
         run: |
-          if [ "$ALLOW_LARGE_DROP" = true ]; then
-            python scripts/archive.py --allow-large-drop
-          else
-            python scripts/archive.py
-          fi
+          set --
+          if [ "$ALLOW_LARGE_DROP" = true ]; then set -- "$@" --allow-large-drop; fi
+          if [ "$ALLOW_OLDER" = true ]; then set -- "$@" --allow-older; fi
+          python scripts/archive.py "$@"
           echo "date=$(date +%F)" >> "$GITHUB_OUTPUT"
       - name: Record impact triage counts
         # The register has no history, so the counts are kept with the register of the day. A failure here does not stop the archive,
@@ -153,18 +157,22 @@ jobs:
           if-no-files-found: ignore
       - name: Commit changes
         id: commit
+        env:
+          LEDGER_DAY: ${{ steps.check.outputs.date }}
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add data/snapshots data/source/metadata.json data/triage-counts.json
           # The ledger is optional output: it does not exist when its step failed before writing the first file.
           # ledger guard start
-          # A month file that is not complete is never committed: the committed version is restored, a new file is removed. Temporary files are never staged.
+          # A month file that is not complete, or that is not the committed one with at most the rows of this day added, is never committed: the committed
+          # version is restored, a new file is removed. A committed file that is gone is restored too. Temporary files are never staged.
           rm -f data/ledger/.tmp-*
+          git ls-files 'data/ledger/????-??.jsonl' | while read -r f; do [ -e "$f" ] || git checkout -- "$f"; done
           for f in data/ledger/????-??.jsonl; do
             [ -e "$f" ] || continue
             if ! python scripts/ledger.py --check "$f"; then
-              echo "::error::$f is not a complete ledger month and is not committed"
+              echo "::error::$f is not a complete ledger month that only grew and is not committed"
               if git ls-files --error-unmatch "$f" >/dev/null 2>&1; then git checkout -- "$f"; else rm -f "$f"; fi
             fi
           done

@@ -172,6 +172,9 @@ def test_current_file_stale_and_next_present(folder, monkeypatch):
     (lambda x: register(first=200000), 'VNRs of the register in use'),
     (lambda x: register(number=10), 'expected 20 to 60'),
     (lambda x: x[:len(x) // 2], 'not readable XML'),
+    (lambda x: x.replace(b'</VaikuttavaAine></Laakeaine>', b'</VaikuttavaAine><VaikuttavaAine><Maara>5</Maara></VaikuttavaAine></Laakeaine>'), 'an active substance cannot be read'),
+    (lambda x: x.replace(b'</VaikuttavaAine></Laakeaine>', b'</VaikuttavaAine><VaikuttavaAine><Aine value=" "/></VaikuttavaAine></Laakeaine>'), 'an active substance cannot be read'),
+    (lambda x: x.replace(b'<Pakkaus_Laakeaine Laakeaine-ref="RES1"/>', b'<Pakkaus_Laakeaine Laakeaine-ref="RES1"/><Pakkaus_Laakeaine Laakeaine-ref="RES2"/>', 1), 'for 1 packages (100000 RES2)'),
     (lambda x: x.replace(b'2026-12-04', b'2027-12-04'), 'in the future'),
     (lambda x: x.replace(b'2026-12-04', b'yesterday'), 'run date'),
     (lambda x: x.replace(b'2026-12-04', b'2026-11-01'), 'days old'),
@@ -297,6 +300,15 @@ def test_flags_with_white_space_are_read_like_plain_flags(folder, tmp_path):
     assert holders[0]['Yritys']['on_market'] == PACKAGES and audit[0] == ('1', '0')
     strip_hash = lambda out: [{k: v for k, v in r.items() if k != 'register_sha256'} for r in out]
     assert strip_hash(padded_seen[3]) == strip_hash(rows)
+
+
+@pytest.mark.parametrize('change', [
+    lambda x: x.replace(b'</Perusrekisteri>', b''.join(b'<Laakeaine id="RES%d"><VaikuttavaAine><Aine value="Enalapril"/></VaikuttavaAine></Laakeaine>' % i for i in range(20, 60))
+                        + b'<Laakeaine id="RES9"><VaikuttavaAine/></Laakeaine></Perusrekisteri>'),  # no package uses RES9
+    lambda x: x.replace(b'</VaikuttavaAine></Laakeaine>', b'</VaikuttavaAine><VaikuttavaAine><Aine value="Valsartan"/></VaikuttavaAine></Laakeaine>'),
+])
+def test_a_register_with_every_used_ingredient_named_is_accepted(folder, change):
+    register_check.check(change(register()), TODAY)
 
 
 def test_the_repository_has_a_usable_committed_copy():

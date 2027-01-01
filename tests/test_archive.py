@@ -21,13 +21,18 @@ def test_the_download_of_the_day_loads_nothing_of_the_site():
     assert loaded('fetch_register') == {'archive', 'snapshots', 'periods', 'gaps', 'fetch_register', 'register_check', 'source_age', 'triage'}
 
 
-def content(count):
+def content(count, first=0):
     buffer = io.StringIO(newline='')
     writer = csv.writer(buffer, delimiter=';')
     writer.writerow(HEADER)
-    for n in range(count):
+    for n in range(first, first + count):
         writer.writerow([f'{n:06}', 'K', '2026-11-01', '2026-12-01', '2026-10-01', '2026-11-01', 'Company'])
     return buffer.getvalue().encode()
+
+
+def later(count):
+    """The list of 751 packages without its first ones: packages left it, and its end is still there."""
+    return content(count, 751 - count)
 
 
 @pytest.fixture
@@ -73,7 +78,7 @@ def test_new_bytes_without_a_header_do_not_get_the_old_files_time(repository, mo
     """Content A with Last-Modified 19 Nov, then content B on 23 Nov with no header: B's time is unknown, not A's."""
     root, metadata = repository
     metadata.write_text('{"shortages_last_modified": "Thu, 19 Nov 2026 10:00:00 GMT", "snapshot_date": "2026-11-01"}' + chr(10), encoding='utf-8')
-    monkeypatch.setattr(archive, 'download', lambda _: (content(700), None))
+    monkeypatch.setattr(archive, 'download', lambda _: (later(720), None))
     archive.main('2026-11-23')
     assert json.loads(metadata.read_text()) == {'shortages_last_modified': None, 'snapshot_date': '2026-11-23'}
     # The same bytes again, still without a header, stay unknown instead of becoming a time.
@@ -85,7 +90,7 @@ def test_versions_saved_in_the_same_minute_all_survive(repository, monkeypatch):
     """Three accepted versions at 10:30:01, :11 and :21 UTC: A and B are both kept; only the newest is the day's snapshot."""
     from datetime import datetime, timezone
     root, _ = repository
-    versions = {1: content(700), 11: content(710), 21: content(720)}
+    versions = {1: later(720), 11: later(730), 21: later(740)}
     for second, data in versions.items():
         monkeypatch.setattr(archive, 'download', lambda _, data=data: (data, f'at {second}'))
         archive.main('2026-11-02', now=datetime(2026, 11, 2, 10, 30, second, tzinfo=timezone.utc))
@@ -93,7 +98,7 @@ def test_versions_saved_in_the_same_minute_all_survive(repository, monkeypatch):
     assert kept == sorted([versions[1], versions[11]])
     assert (root / 'data/snapshots/2026-11-02.txt').read_bytes() == versions[21]
     # A replacement in the very same second keeps distinct bytes apart too.
-    monkeypatch.setattr(archive, 'download', lambda _: (content(730), None))
+    monkeypatch.setattr(archive, 'download', lambda _: (later(745), None))
     archive.main('2026-11-02', now=datetime(2026, 11, 2, 10, 30, 21, tzinfo=timezone.utc))
     assert versions[21] in [p.read_bytes() for p in (root / 'data/snapshots/superseded').iterdir()]
     assert len(list((root / 'data/snapshots/superseded').iterdir())) == 3
@@ -104,13 +109,13 @@ def test_same_day_refetch_with_changed_content_does_not_fail_and_keeps_both_vers
     every later step of the workflow. Now the day's snapshot is the newer content and the earlier one is kept with its time."""
     from datetime import datetime, timezone
     root, metadata = repository
-    monkeypatch.setattr(archive, 'download', lambda _: (content(700), 'first'))
+    monkeypatch.setattr(archive, 'download', lambda _: (later(720), 'first'))
     archive.main('2026-11-02', now=datetime(2026, 11, 2, 4, 35, tzinfo=timezone.utc))
-    monkeypatch.setattr(archive, 'download', lambda _: (content(720), 'second'))
+    monkeypatch.setattr(archive, 'download', lambda _: (later(740), 'second'))
     archive.main('2026-11-02', now=datetime(2026, 11, 2, 10, 5, tzinfo=timezone.utc))
-    assert (root / 'data/snapshots/2026-11-02.txt').read_bytes() == content(720)
+    assert (root / 'data/snapshots/2026-11-02.txt').read_bytes() == later(740)
     superseded = list((root / 'data/snapshots/superseded').iterdir())
-    assert len(superseded) == 1 and superseded[0].name.startswith('2026-11-02T100500Z-') and superseded[0].read_bytes() == content(700)
+    assert len(superseded) == 1 and superseded[0].name.startswith('2026-11-02T100500Z-') and superseded[0].read_bytes() == later(720)
     assert json.loads(metadata.read_text()) == {'shortages_last_modified': 'second', 'snapshot_date': '2026-11-02'}
     assert 'Same-day refetch' in capsys.readouterr().out
     # A third run with the same content changes nothing.
@@ -125,14 +130,14 @@ def test_later_steps_still_run_after_a_same_day_refetch(repository, monkeypatch,
     import build
     import ledger
     root, _ = repository
-    monkeypatch.setattr(archive, 'download', lambda _: (content(700), 'first'))
+    monkeypatch.setattr(archive, 'download', lambda _: (later(720), 'first'))
     archive.main('2026-11-02')
-    monkeypatch.setattr(archive, 'download', lambda _: (content(720), 'second'))
+    monkeypatch.setattr(archive, 'download', lambda _: (later(740), 'second'))
     archive.main('2026-11-02')
     monkeypatch.setattr(ledger, 'ROOT', root)
     monkeypatch.setattr(build, 'ROOT', root)
     (root / 'data/source/register.xml').write_text('<Perusrekisteri><Ajopvm>2026-11-02</Ajopvm></Perusrekisteri>', encoding='utf-8')
-    assert ledger.record('2026-11-02', tmp_path / 'ledger', root / 'data/source/register.xml') == 720
+    assert ledger.record('2026-11-02', tmp_path / 'ledger', root / 'data/source/register.xml') == 740
 
 
 def test_partial_file_is_rejected_without_writes(repository, monkeypatch):
@@ -147,9 +152,9 @@ def test_partial_file_is_rejected_without_writes(repository, monkeypatch):
 
 def test_changed_download_records_snapshot_and_source_time(repository, monkeypatch):
     root, metadata = repository
-    monkeypatch.setattr(archive, 'download', lambda _: (content(700), 'source timestamp'))
+    monkeypatch.setattr(archive, 'download', lambda _: (later(720), 'source timestamp'))
     archive.main('2026-11-02')
-    assert (root / 'data/snapshots/2026-11-02.txt').read_bytes() == content(700)
+    assert (root / 'data/snapshots/2026-11-02.txt').read_bytes() == later(720)
     assert json.loads(metadata.read_text()) == {'shortages_last_modified': 'source timestamp', 'snapshot_date': '2026-11-02'}
 
 
@@ -166,7 +171,7 @@ def test_invalid_status_rejects_the_whole_download(repository, monkeypatch, stat
     rejected = root / 'rejected.txt'
     monkeypatch.setenv('REJECTED_DOWNLOAD', str(rejected))
     monkeypatch.setattr(archive, 'download', lambda _: (original, 'valid source time'))
-    archive.main('2026-12-06')
+    archive.main('2026-12-06', allow_large_drop=True)  # not the list of the fixture
     saved = captures / '2026-12-06.txt'
     assert saved.read_bytes() == original
     rows = {r['NordicArticleNumber']: r['Valid'] for r in read_snapshot(saved)}
@@ -193,22 +198,22 @@ def test_large_drop_rejected(repository, monkeypatch, count):
         archive.main('2026-11-02')
 
 
-def ending(ends):
+def ending(ends, first=0):
     """A shortage file with one row for each end date of `ends`."""
-    lines = content(len(ends)).decode().splitlines(keepends=True)
+    lines = content(len(ends), first).decode().splitlines(keepends=True)
     return ''.join(lines[:1] + [line.replace('2026-12-01', end) for line, end in zip(lines[1:], ends)]).encode()
 
 
 @pytest.mark.parametrize('day, kept, accepted', [
     ('2027-01-01', 600, True),    # the 151 that ended on 31 Dec are gone, nothing else
-    ('2027-01-01', 510, True),    # exactly 85% of the 600 others
-    ('2027-01-01', 509, False),   # one fewer: the limit is as strict as before for the rows that should be there
+    ('2027-01-01', 564, True),    # exactly 94% of the 600 others, two days later
+    ('2027-01-01', 563, False),   # one fewer: the limit is as strict as on other days for the rows that should be there
     ('2026-12-31', 600, False),   # on the end date itself the notices are still listed, so their absence is unexpected
 ])
 def test_notices_past_their_end_date_are_not_an_unexpected_drop(repository, monkeypatch, day, kept, accepted):
     root, _ = repository
     (root / 'data/snapshots/2026-12-30.txt').write_bytes(ending(['2027-03-01'] * 600 + ['2026-12-31'] * 151))
-    monkeypatch.setattr(archive, 'download', lambda _: (ending(['2027-03-01'] * kept), None))
+    monkeypatch.setattr(archive, 'download', lambda _: (ending(['2027-03-01'] * kept, 600 - kept), None))
     if accepted:
         archive.main(day)
     else:
@@ -260,6 +265,84 @@ def test_no_saved_list_has_a_notice_past_its_end_date():
     paths = [p for folder in (root, root / 'imported') for p in folder.glob('????-??-??.txt') if p.stem <= '2026-12-21']
     assert len(paths) >= 50
     assert not [(p.stem, r['NordicArticleNumber']) for p in paths for r in read_snapshot(p) if archive.past_end(r, p.stem)]
+
+
+@pytest.mark.parametrize('days, most', [(1, 37), (3, 52), (11, 112), (30, 112)])
+def test_how_many_packages_may_be_missing(repository, monkeypatch, days, most):
+    root, _ = repository
+    from datetime import date, timedelta
+    day = (date(2026, 11, 1) + timedelta(days)).isoformat()
+    monkeypatch.setattr(archive, 'download', lambda _: (later(751 - most - 1), None))
+    with pytest.raises(ValueError, match='packages of the previous list are missing|Unexpected drop'):
+        archive.main(day)
+    monkeypatch.setattr(archive, 'download', lambda _: (later(751 - most), None))
+    archive.main(day)
+    assert (root / f'data/snapshots/{day}.txt').exists()
+
+
+def test_as_many_new_packages_do_not_hide_the_missing_ones(repository, monkeypatch):
+    monkeypatch.setattr(archive, 'download', lambda _: (content(751, 100), None))
+    with pytest.raises(ValueError, match='100 packages of the previous list are missing, more than 5%'):
+        archive.main('2026-11-02')
+
+
+@pytest.mark.parametrize('cut, accepted', [(4, True), (5, False), (37, False)])
+def test_a_list_without_its_end_is_refused(repository, monkeypatch, cut, accepted):
+    monkeypatch.setattr(archive, 'download', lambda _: (content(751 - cut), None))
+    if accepted:
+        return archive.main('2026-11-02')
+    with pytest.raises(ValueError, match=f'the last {cut} packages of the previous list are all missing'):
+        archive.main('2026-11-02')
+    archive.main('2026-11-02', allow_large_drop=True)
+
+
+def test_every_saved_list_is_a_whole_list_after_the_one_before():
+    """What the limits rest on. The first lists are older than the daily job, which saves each change."""
+    from datetime import date
+    paths = sorted((Path(__file__).resolve().parents[1] / 'data/snapshots').glob('????-??-??.txt'))
+    for before, after in zip(paths, paths[1:]):
+        archive.require_whole(read_snapshot(before), read_snapshot(after), after.stem, (date.fromisoformat(after.stem) - date.fromisoformat(before.stem)).days)
+
+
+OLD, NEW = 'Sat, 31 Oct 2026 23:20:00 GMT', 'Sun, 01 Nov 2026 23:20:00 GMT'
+
+
+def stored(metadata, time):
+    metadata.write_text(json.dumps({'shortages_last_modified': time, 'snapshot_date': '2026-11-01'}), encoding='utf-8')
+
+
+def test_an_older_file_does_not_replace_a_newer_one(repository, monkeypatch, tmp_path):
+    root, metadata = repository
+    stored(metadata, NEW)
+    before = metadata.read_bytes()
+    monkeypatch.setenv('REJECTED_DOWNLOAD', str(tmp_path / 'rejected.txt'))
+    monkeypatch.setattr(archive, 'download', lambda _: (later(740), OLD))
+    with pytest.raises(ValueError, match='older than the saved one'):
+        archive.main('2026-11-02')
+    assert metadata.read_bytes() == before and [p.name for p in (root / 'data/snapshots').iterdir()] == ['2026-11-01.txt']
+    assert (tmp_path / 'rejected.txt').read_bytes() == later(740)
+    with pytest.raises(ValueError, match='older than the saved one'):
+        archive.main('2026-11-02', allow_large_drop=True)
+    archive.main('2026-11-02', allow_older=True)
+    assert json.loads(metadata.read_text())['shortages_last_modified'] == OLD
+
+
+@pytest.mark.parametrize('saved, served', [(NEW, NEW), (OLD, NEW), (NEW, None), (NEW, 'yesterday'), (None, OLD), ('unknown', OLD), ('Thu, 01 Nov 2096 23:20:00 GMT', OLD)])
+def test_a_time_that_is_not_earlier_or_not_known_refuses_nothing(repository, monkeypatch, saved, served):
+    root, metadata = repository
+    stored(metadata, saved)
+    monkeypatch.setattr(archive, 'download', lambda _: (later(740), served))
+    archive.main('2026-11-02')
+    assert (root / 'data/snapshots/2026-11-02.txt').exists()
+
+
+def test_the_same_bytes_with_an_earlier_time_keep_the_later_one(repository, monkeypatch):
+    _, metadata = repository
+    stored(metadata, NEW)
+    before = metadata.read_bytes()
+    monkeypatch.setattr(archive, 'download', lambda _: (content(751), OLD))
+    archive.main('2026-11-02')
+    assert metadata.read_bytes() == before
 
 
 def test_explicit_override_allows_large_drop(repository, monkeypatch):

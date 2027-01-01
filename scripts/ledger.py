@@ -21,6 +21,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 from datetime import date, datetime
 from pathlib import Path
@@ -68,6 +69,25 @@ def check_month(path, month=None):
             ok = False
         if not ok:
             raise ValueError(f'line {number} is not a ledger row of {month}')
+
+
+def committed(path):
+    """The bytes of the file in the last commit; b'' when the commit does not have it. Any other failure of git is an error: it must not read as a new file."""
+    def git(*args):
+        return subprocess.run(['git', *args], cwd=path.resolve().parent, check=True, capture_output=True).stdout
+    return git('show', f'HEAD:./{path.name}') if git('ls-tree', 'HEAD', '--', path.name) else b''
+
+
+def check_added(path, before, day=None):
+    """Raises ValueError unless the month file is `before` (its committed bytes), unchanged, or followed by the rows of one later day, `day` when it is given."""
+    content = path.read_bytes()
+    if not content.startswith(before):
+        raise ValueError('the rows that were committed before are changed or missing')
+    days = [{json.loads(line)['date'] for line in part.decode('utf-8').splitlines() if line.strip()} for part in (before, content[len(before):])]
+    if len(days[1]) > 1 or day and days[1] - {day}:
+        raise ValueError(f'rows are added for {", ".join(sorted(days[1]))}, not only for {day or "one day"}')
+    if days[0] and days[1] and min(days[1]) <= max(days[0]):
+        raise ValueError(f'rows are added for {min(days[1])}, but the file already has rows up to {max(days[0])}')
 
 
 def sha256(path):
@@ -184,15 +204,16 @@ def replace_month(path, added):
 
 def main(argv=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument('--check', nargs='+', metavar='FILE', help='exit 1 when a ledger month file is not complete')
+    parser.add_argument('--check', nargs='+', metavar='FILE', help='exit 1 when a ledger month file is not complete, or is not the committed file with at most the rows of one later day (LEDGER_DAY) added')
     args = parser.parse_args(argv)
     if args.check:
         bad = 0
         for name in args.check:
             try:
                 check_month(Path(name))
-            except ValueError as error:
-                print(f'::error::{name} is not a complete ledger month: {error}')
+                check_added(Path(name), committed(Path(name)), run_day())
+            except (ValueError, subprocess.CalledProcessError) as error:
+                print(f'::error::{name} is not a complete ledger month that only grew: {error}')
                 bad = 1
         return bad
     print(record(run_day()))
