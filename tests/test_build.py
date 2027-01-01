@@ -331,6 +331,16 @@ def test_a_listed_number_of_another_package_does_not_hide_an_alternative(tmp_pat
     assert group_states('2026-12-01', rows, members, groups_of_numbers(members), True) == {'1': False, '2': True}
 
 
+@pytest.mark.parametrize('owner, market', [('first', '1'), ('second', '0')])
+def test_a_listed_number_that_can_mean_the_package_itself_still_rules_it_out(tmp_path, owner, market):
+    """The package that has the number now is of the same group, or its record is retired: the notice can still mean 000002, which had the number before."""
+    path = claims_register(tmp_path, [('000001', 'first', ''), ('000002', 'first', '000003'), ('000003', owner, '')], {'first': '1', 'second': '2'})
+    text = path.read_text(encoding='utf-8')
+    i = text.index('<VNR-numero>000003<')
+    path.write_text(text[:i] + text[i:].replace('<Kaupan>1<', f'<Kaupan>{market}<', 1), encoding='utf-8')
+    assert register(path, {'000001', '000003'}, {'000001', '000003'})['000001']['other_packages_count'] == 0
+
+
 def test_available_packages_exclude_shortages_and_old_vnrs(tmp_path):
     path = tmp_path / 'register.xml'
     def pack(vnr, ref, market='1', short='0', old=''):

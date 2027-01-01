@@ -263,10 +263,15 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
             if names is not None:
                 names['substances'].update(' '.join(x.split()) for x in substances[el.get('id')] if x.strip())
             el.clear()
-    # A number that a package has as its own is that package's (the order of the join): another record that has it as an old number says nothing about its listing today.
-    own_numbers = {c[1] for c in candidates if c[1]}
+    # A listed number is no sign of a shortage of a package that had it before when a package of another group has it now and is on the market: the notice means that one.
+    # In the same group, or when the record with the number is retired, the notice can mean either, so the package does not count as an alternative.
+    holders = {}
     for c in candidates:
-        c[2].difference_update(own_numbers)
+        if c[1]:
+            holders.setdefault(c[1], []).append((c[3], group_key(products.get(c[0], {}))))
+    for c in candidates:
+        group = group_key(products.get(c[0], {}))
+        c[2].difference_update([old for old in c[2] if any(market == '1' for market, _ in holders.get(old, ())) and all(other != group for _, other in holders[old])])
     # Products with one active substance pair that substance with the one-word ATC name of the product (finnish_pairs).
     single = {(ref, names[0]) for ref, refs in pack_refs for names in [list(dict.fromkeys(s for r in refs for s in substances.get(r, []) if s))] if len(names) == 1 and ref in products}
     dictionary = finnish_pairs((substance, products[ref]['atc'], products[ref]['atc_name']) for ref, substance in single)
