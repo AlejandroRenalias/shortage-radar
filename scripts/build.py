@@ -171,6 +171,11 @@ def agreed_fields(rows):
     return {k: value for k, value in rows[0].items() if all(row[k] == value for row in rows[1:])}
 
 
+def applicable_records(rows, day):
+    """The (package, dates) records of one number whose market dates allow them on `day`, or all of them if none do."""
+    return [(package, dates) for package, dates in rows if market_dates_apply(dates, day)] or rows
+
+
 # Whether a package needs a prescription, by the id of `Reseptistatus` ("Legal Status of Supply Package"). The register writes the meaning beside each: R "Resepti", K "Itsehoito".
 SUPPLY = {'R': 'prescription', 'K': 'self-care'}
 
@@ -220,11 +225,8 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
                                entry, exit_, package[2], package[4]))
             if vnr in wanted:
                 exact.setdefault(vnr, []).append((package, {'market': market, 'entry': entry, 'exit': exit_}))
-            for old in (x.text for x in el.findall('VanhaVNR')):
-                if old in wanted and old not in exact:
-                    previous = packages.get(old)
-                    if previous is None or (not previous[3] and vnr):
-                        packages[old] = package
+            for old in old_vnrs & wanted:
+                packages.setdefault(old, []).append((package, {'market': market, 'entry': entry, 'exit': exit_}))
             el.clear()
         elif el.tag == 'Laakevalmiste':
             atc, form, group = el.find('ATC-koodi'), el.find('Laakemuoto'), el.find('Substituutioryhma')
@@ -251,6 +253,10 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
             if names is not None:
                 names['substances'].update(' '.join(x.split()) for x in substances[el.get('id')] if x.strip())
             el.clear()
+    # A number that a package has as its own is that package's (the order of the join): another record that has it as an old number says nothing about its listing today.
+    own_numbers = {c[1] for c in candidates if c[1]}
+    for c in candidates:
+        c[2].difference_update(own_numbers)
     # Products with one active substance pair that substance with the one-word ATC name of the product (finnish_pairs).
     single = {(ref, names[0]) for ref, refs in pack_refs for names in [list(dict.fromkeys(s for r in refs for s in substances.get(r, []) if s))] if len(names) == 1 and ref in products}
     dictionary = finnish_pairs((substance, products[ref]['atc'], products[ref]['atc_name']) for ref, substance in single)
@@ -330,9 +336,17 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
 
     result = {}
     for vnr in sorted(packages.keys() | exact.keys()):
-        if vnr in exact:
-            rows = exact[vnr]
-            applicable = [(package, dates) for package, dates in rows if market_dates_apply(dates, day)] or rows
+        if vnr in exact or len(packages[vnr]) > 1:
+            if vnr in exact:
+                applicable = applicable_records(exact[vnr], day)
+            else:
+                # An old number that several records claim: those with a number of their own come first. When they are of different packages, nothing tells which
+                # one the notice means, so only what all of them say is published, whatever their order in the file.
+                claims = {}
+                for package, dates in packages[vnr]:
+                    claims.setdefault(package[3], []).append((package, dates))
+                numbered = [rows for number, rows in claims.items() if number] or list(claims.values())
+                applicable = [x for rows in numbered for x in applicable_records(rows, day)]
             if any(package[0] not in products for package, _ in applicable):
                 continue
             public_rows, detail_rows = zip(*(enrich(package) for package, _ in applicable))
@@ -344,9 +358,10 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
                 detail['unresolved_search'] = [dict(zip(label_fields, label)) for label in labels]
             # Null means the records disagree. An empty string means the register gives no group.
             product.setdefault('substitution_group', None)
+            product.setdefault('current_vnr', '')
             records = [dates for _, dates in applicable]
         else:
-            package = packages[vnr]
+            package = packages[vnr][0][0]
             if package[0] not in products:
                 continue
             product, detail = enrich(package)

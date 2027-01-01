@@ -244,6 +244,18 @@ def is_available_alternative(p, listed, day, register_day=False):
     return not register_day or (p['market'] == '1' and p.get('shortage_flag', '0') == '0')
 
 
+def groups_of_numbers(members):
+    """{number: the group of its package}: a package's own number first, then an old one. An old number that packages of several groups claim is left out: nothing
+    tells which of them a notice means."""
+    own, old = {}, {}
+    for g, packs in members.items():
+        for p in packs:
+            own.setdefault(p['vnr'], g)
+            for v in p['old']:
+                old.setdefault(v, set()).add(g)
+    return {**{v: min(groups) for v, groups in old.items() if len(groups) == 1}, **own}
+
+
 def group_states(day, rows, members, alias, register_day=False):
     """{group: True when no member is an available alternative} for every group with a package listed in this capture.
     `register_day` is true only for a capture dated the same day as the register; see is_available_alternative."""
@@ -256,11 +268,7 @@ def none_left_since(snapshots, members, register_date=None):
     """{group: day} for the substitution groups without an available alternative in the last capture: the first day of the unbroken stretch of captures that all say so.
     '' when the stretch reaches the first capture or a gap of more than MAX_GAP_DAYS, because it can be older. Unlike `newly_critical` it needs no second capture:
     a group that had an alternative for one day begins again after it."""
-    alias = {}
-    for g, packs in members.items():
-        for p in packs:
-            for v in {p['vnr']} | p['old']:
-                alias.setdefault(v, g)
+    alias = groups_of_numbers(members)
     since, open_ = {}, None
     for i in range(len(snapshots) - 1, -1, -1):
         day, rows = snapshots[i]
@@ -284,11 +292,7 @@ def newly_critical(snapshots, members, register_date=None):
     group changes state only when the new state holds in CONFIRM_CAPTURES consecutive captures, each at most
     MAX_GAP_DAYS apart. A change to critical is an event, dated by the first capture of the new state and the capture before it.
     """
-    alias = {}
-    for g, packs in members.items():
-        for p in packs:
-            for v in {p['vnr']} | p['old']:
-                alias.setdefault(v, g)
+    alias = groups_of_numbers(members)
     days = [d for d, _ in snapshots]
     raw = [group_states(d, rows, members, alias, d == register_date) for d, rows in snapshots]
     listed = [{r['NordicArticleNumber'] for r in rows} for _, rows in snapshots]

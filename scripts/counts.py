@@ -40,8 +40,9 @@ from triage import UNKNOWN, holder_count, holder_name, is_available_alternative,
 
 def holder_pass(path, wanted):
     """One pass over the register: ({holder: Counter(on_market, on_market_vet)} over every package with `Kaupan` 1,
-    {wanted VNR: (holder, is_vet)}). A VNR is found by its own number first, then by an old VNR, as in build.register."""
-    market, owners, exact, listed, seen = Counter(), {}, set(), {}, set()
+    {wanted VNR: (holder, is_vet)}). A VNR is found by its own number first, then by an old VNR, as in build.register. An old VNR that packages of several holders
+    claim has no holder."""
+    market, owners, listed, claims, seen = Counter(), {}, {}, {}, set()
     for _, el in ET.iterparse(path, events=('end',)):
         if el.tag == 'Pakkaus':
             ref, vnr = el.get('Laakevalmiste-ref'), el.findtext('VNR-numero')
@@ -51,10 +52,9 @@ def holder_pass(path, wanted):
                 seen.add(vnr)
             if vnr in wanted:
                 listed[vnr] = ref
-                exact.add(vnr)
             for old in (x.text for x in el.findall('VanhaVNR')):
-                if old in wanted and old not in exact and (old not in listed or vnr):
-                    listed[old] = ref
+                if old in wanted:
+                    claims.setdefault(old, {}).setdefault(bool(vnr), set()).add(ref)
             el.clear()
         elif el.tag == 'Laakevalmiste':
             atc = el.find('ATC-koodi')
@@ -66,7 +66,11 @@ def holder_pass(path, wanted):
         c = on_market_by_holder.setdefault(holder, Counter())
         c['on_market'] += n
         c['on_market_vet'] += n if vet else 0
-    return on_market_by_holder, {v: owners.get(ref, ('', False)) for v, ref in listed.items()}
+    found = {}
+    for old, refs in claims.items():
+        named = {owners.get(ref, ('', False)) for ref in refs.get(True) or refs[False]}
+        found[old] = named.pop() if len(named) == 1 else ('', False)
+    return on_market_by_holder, {**found, **{v: owners.get(ref, ('', False)) for v, ref in listed.items()}}
 
 
 def rows_for(day, rows, register_path, ledger_rows):
