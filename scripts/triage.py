@@ -196,6 +196,14 @@ def market_state(records, day):
     return states.pop() if len(states) == 1 else None
 
 
+def marketed_records(records, day):
+    """The register records of one package that say that it is on the market on the register's own day (`market_state`). None of them when another record whose market dates
+    apply that day does not have the market flag: the records disagree, and the package is not counted. An old record, whose dates do not apply, does not count."""
+    if any(p.get('market') != '1' for p in records if market_dates_apply(p, day)):
+        return []
+    return [p for p in records if market_state([p], day) == 'yes']
+
+
 def counting(pack, day):
     """The products of a package whose words count: when one of its records is on the market on `day`, those that are not do not count beside it. Else all of them. What the counting ones do not
     agree on is not known (medicine_map.one, substances.form_of). Products that cannot be matched with their records all count."""

@@ -12,10 +12,10 @@ package, it is in no company and no group row. When the register's records disag
 company row counts it too, and in the second case the group row as well.
 
 - company: one row for each register holder (`Myyntilupa/Haltija`) with at least one package on the shortage list:
-  `listed` (packages on the shortage list, one for each VNR), `on_market` (register packages with `Kaupan` 1), each also split in
+  `listed` (packages on the shortage list, one for each VNR), `on_market` (packages on the market by triage.marketed_records), each also split in
   `_human` and `_vet` (veterinary: ATC starting with Q, as in triage.level), and `register_date`.
 - group: one row for each substitution group with at least one listed package: `on_market` (packages of the group on the market by
-  triage.on_market on that day), `listed`, `alternatives` (the value the ledger writes for the group, read from the ledger rows of the day),
+  the same rule), `listed`, `alternatives` (the value the ledger writes for the group, read from the ledger rows of the day),
   `holders_on_market` (distinct licence holders, `Myyntilupa/Haltija`, of the packages counted in `on_market`), `holders_not_in_shortage`
   (distinct licence holders of the packages counted in `alternatives`: on the market, not in the shortage file, as triage.is_available_alternative
   says, and with register records that agree; null when `alternatives` is null) and `register_date`. The two holder fields are new from the day they were first written; a day file without them was written before
@@ -35,32 +35,35 @@ from pathlib import Path
 from build import ROOT, group_key, helsinki_today, old_number_records, read_snapshot, register
 from ledger import LEDGER, read_rows, run_day, sha256, snapshot_candidates
 from source_age import register_date
-from triage import UNKNOWN, holder_count, holder_name, is_available_alternative, on_market, register_flag
+from triage import UNKNOWN, holder_count, holder_name, is_available_alternative, market_state, marketed_records, register_flag
 
 
-def holder_pass(path, wanted, day=None):
-    """One pass over the register: ({holder: Counter(on_market, on_market_vet)} over every package with `Kaupan` 1,
+def holder_pass(path, wanted, day=None, marketed=None):
+    """One pass over the register: ({holder: Counter(on_market, on_market_vet)} over every package on the market on `day` (triage.marketed_records),
     {wanted VNR: (holder, is_vet)}). A VNR is found by its own number first, then by an old VNR, as in build.register. An old VNR that several
-    packages claim has no holder (build.old_number_records)."""
-    market, owners, listed, claims, seen = Counter(), {}, {}, {}, set()
+    packages claim has no holder (build.old_number_records). When `marketed` is a set, it is filled with the numbers of the packages on the market."""
+    day = day or helsinki_today()
+    records, owners, listed, claims = {}, {}, {}, {}
     for _, el in ET.iterparse(path, events=('end',)):
         if el.tag == 'Pakkaus':
             ref, vnr = el.get('Laakevalmiste-ref'), el.findtext('VNR-numero')
-            # A VNR written twice in the register counts once, as in the ledger, which counts packages by VNR.
-            if register_flag(el, 'Kaupanolo/Kaupan') == '1' and not (vnr and vnr in seen):
-                market[ref] += 1
-                seen.add(vnr)
+            record = {'ref': ref, 'market': register_flag(el, 'Kaupanolo/Kaupan'), 'entry': el.findtext('Kaupanolo/Kauppaantulopaiva'), 'exit': el.findtext('Kaupanolo/Kaupastapoistumispaiva')}
+            records.setdefault(vnr or f'#{len(records)}', []).append(record)  # without a number each record is a package of its own, as in build.register
             if vnr in wanted:
                 listed[vnr] = ref
             for old in (x.text for x in el.findall('VanhaVNR')):
                 if old in wanted:
-                    claims.setdefault(old, []).append(((ref, vnr or ''), {'entry': el.findtext('Kaupanolo/Kauppaantulopaiva'), 'exit': el.findtext('Kaupanolo/Kaupastapoistumispaiva')}))
+                    claims.setdefault(old, []).append(((ref, vnr or ''), record))
             el.clear()
         elif el.tag == 'Laakevalmiste':
             atc = el.find('ATC-koodi')
             owners[el.get('id')] = (holder_name(el.findtext('Myyntilupa/Haltija', '')), (atc.get('id', '') if atc is not None else '').startswith('Q'))
             el.clear()
-    on_market_by_holder = {}
+    # A VNR written twice in the register counts once, as in the ledger, which counts packages by VNR.
+    on_market = {number: found[0]['ref'] for number, rows in records.items() if (found := marketed_records(rows, day))}
+    if marketed is not None:
+        marketed.update(on_market)
+    market, on_market_by_holder = Counter(on_market.values()), {}
     for ref, n in market.items():
         holder, vet = owners.get(ref, ('', False))
         c = on_market_by_holder.setdefault(holder, Counter())
@@ -68,8 +71,8 @@ def holder_pass(path, wanted, day=None):
         c['on_market_vet'] += n if vet else 0
     found = {}
     for old, rows in claims.items():
-        records, shared = old_number_records(rows, day or helsinki_today(), lambda package: package[1])
-        named = {owners.get(ref, ('', False)) for (ref, _), _ in records}
+        meant, shared = old_number_records(rows, day, lambda package: package[1])
+        named = {owners.get(ref, ('', False)) for (ref, _), _ in meant}
         found[old] = named.pop() if len(named) == 1 and not shared else ('', False)
     return on_market_by_holder, {**found, **{v: owners.get(ref, ('', False)) for v, ref in listed.items()}}
 
@@ -81,7 +84,8 @@ def rows_for(day, rows, register_path, ledger_rows):
     members = {}
     register(register_path, vnrs, vnrs, members=members, day=day)
     ran = register_date(register_path)
-    on_market_by_holder, owner = holder_pass(register_path, vnrs, day)
+    numbers_on_market = set()
+    on_market_by_holder, owner = holder_pass(register_path, vnrs, day, numbers_on_market)
     # Listed packages: one for each VNR of the file; the company is the register holder of the package.
     listed = {}
     for v in sorted(vnrs):
@@ -107,7 +111,7 @@ def rows_for(day, rows, register_path, ledger_rows):
     for group in sorted(group_alternatives):
         packs = members.get(group, [])
         listed_vnrs = {p['vnr'] for p in packs if ({p['vnr']} | p['old']) & shortage_vnrs}
-        marketed = [p for p in packs if on_market(p, day)]
+        marketed = [p for p in packs if p['vnr'] in numbers_on_market and market_state([p], day) == 'yes']
         # The same packages as `alternatives`: the rule of triage.is_available_alternative, with the register's flags as the ledger reads them,
         # without those whose register records disagree (`disputed`, build.register).
         not_in_shortage = [p for p in packs if is_available_alternative(p, shortage_vnrs, day, True) and not p.get('disputed')]
