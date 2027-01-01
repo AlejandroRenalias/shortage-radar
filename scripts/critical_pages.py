@@ -74,11 +74,12 @@ def note_text(r, index):
         parts = [plain('note.ingredient-mismatch', index, list=r['list_description'].title(), have=', '.join(r['substance_list']) or plain('note.none_given', index))]
     elif match_type == 'exact':
         parts = [plain('note.exact', index)]
-    elif r.get('route_status') == 'unclear':
-        parts = [plain('note.unclear', index)]
     else:
-        routes = [x if index == 0 else ROUTE_FI.get(x, x) for x in r['product_routes']]
-        parts = [plain('note.route-mismatch', index, product=', '.join(routes), list=r['list_route'])]
+        routes = ', '.join(x if index == 0 else ROUTE_FI.get(x, x) for x in r['product_routes'])
+        if r.get('route_status') != 'unclear':
+            parts = [plain('note.route-mismatch', index, product=routes, list=r['list_route'])]
+        else:
+            parts = [plain('note.unclear.known', index, product=routes) if routes else plain('note.unclear', index)]
     if flag == '0':
         parts.append(plain('note.flag0.exact' if match_type == 'exact' else 'note.flag0', index))
     elif flag == '1' and match_type != 'exact':

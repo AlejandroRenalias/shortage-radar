@@ -221,6 +221,8 @@ COPY = {
     'note.exact': ('The ATC code and the active ingredient are on the list and the route fits.', 'ATC-koodi ja vaikuttava aine ovat luettelossa ja antoreitti sopii.'),
     'note.unclear': ('The ATC code is on the list. Route unclear: Fimea gives no usable route for this product, so no route match is made.',
                      'ATC-koodi on luettelossa. Antoreitti epäselvä: Fimea ei anna tälle valmisteelle käyttökelpoista antoreittiä, joten antoreittiä ei täsmätä.'),
+    'note.unclear.known': ('The ATC code is on the list. Route unclear: the known route ({product}) does not fit, and another route that Fimea gives cannot be compared with the list, so no route match is made.',
+                           'ATC-koodi on luettelossa. Antoreitti epäselvä: tunnettu antoreitti ({product}) ei sovi, ja toista Fimean antamaa antoreittiä ei voi verrata luetteloon, joten antoreittiä ei täsmätä.'),
     'note.route-mismatch': ('The ATC code is on the list, but the route does not fit. Product route: {product}. List route: {list}.',
                             'ATC-koodi on luettelossa, mutta antoreitti ei sovi. Valmisteen antoreitti: {product}. Luettelon antoreitti: {list}.'),
     'note.flag0.exact': ('Fimea does not flag this product as EU-critical; the ATC code, ingredient and route match the list.',

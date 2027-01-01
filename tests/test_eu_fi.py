@@ -55,7 +55,7 @@ def test_the_finnish_site_terms_are_the_ones_the_site_uses():
 def test_finnish_row_notes_follow_the_english_notes_of_every_case():
     ongoing = dict(status='ongoing', start='2026-11-20', end='2026-12-01', notified='2026-11-20', company='Co')
     records = [T.match('A02BC05', ['1047'], flag='1'), T.match('A02BC05', ['1047'], flag='0'), T.match('H01BA02', ['1070'], flag='0'), T.match('H01BA02', ['1070'], flag='1'),
-               T.match('H01BA02', ['1070', '1055'], flag='1'), T.match('H01BA02', ['1065'], flag='0'), T.match('B05BB01', ['1047'], flag='1', substances=['Sodium chloride']),
+               T.match('H01BA02', ['1070', '1055'], flag='1'), T.match('H01BA02', ['1065'], flag='0'), T.match('A02BC05', ['1055', '9999'], flag='0'), T.match('B05BB01', ['1047'], flag='1', substances=['Sodium chloride']),
                T.match('A02BC05', ['1047'], flag='0', substances=[]), C.classify('999999', None, {}, T.EU, T.ROUTES, T.FORMS, T.RULES),
                C.classify('999998', T.product('Z99ZZ99'), T.detail(['1055'], '1'), T.EU, T.ROUTES, T.FORMS, T.RULES)]
     kinds = {r['match_type'] for r in records}

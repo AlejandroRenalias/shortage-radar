@@ -101,8 +101,8 @@ def route_fit(product_routes, list_route, table):
     """Does one of the package's Fimea routes fit a route of the EU list row? Returns (status, labels).
 
     `product_routes` is a list of (Fimea route id, Finnish text); `table` is the routes.json content.
-    status is `fits`, `no` or `unclear`; `unclear` when the package has no route, or only routes that
-    say nothing or that the table does not know. No keyword rules: only the table decides.
+    status is `fits`, `no` or `unclear`; `unclear` when the package has no route, or when no known route fits and
+    one of its routes says nothing or is not in the table. No keyword rules: only the table decides.
     """
     wanted = set(list_routes(list_route))
     known, fits = [], False
@@ -115,7 +115,7 @@ def route_fit(product_routes, list_route, table):
             fits = True
     if fits:
         return 'fits', known
-    return ('no' if known else 'unclear'), known
+    return ('no' if known and len(known) == len(product_routes) else 'unclear'), known
 
 
 def note_for(match_type, status, flag, record):
@@ -128,6 +128,8 @@ def note_for(match_type, status, flag, record):
         parts.append(f"The ATC code is on the list, but the active ingredient is not confirmed. List substance: {record['list_description'].title()}. Product ingredients: {have}.")
     elif match_type == 'exact':
         parts.append('The ATC code and the active ingredient are on the list and the route fits.')
+    elif status == 'unclear' and record['product_routes']:
+        parts.append(f"The ATC code is on the list. Route unclear: the known route ({', '.join(record['product_routes'])}) does not fit, and another route that Fimea gives cannot be compared with the list, so no route match is made.")
     elif status == 'unclear':
         parts.append('The ATC code is on the list. Route unclear: Fimea gives no usable route for this product, so no route match is made.')
     else:
