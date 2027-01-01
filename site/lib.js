@@ -311,6 +311,8 @@ const labelMatches = (e, parsed) => labelMatch(e, parsed) !== null;
 // Whether a trade name is `head` or begins with it as whole words: "Marevan Forte" and "Burana-Caps" begin with "Marevan" and "Burana", "Buranagel" does not. Names that share it are of one
 // medicine only when they also share the ATC code.
 const nameStarts = (name, head) => { const n = fold(name), h = fold(head); return n === h || (n.startsWith(h) && /^[\s-]/.test(n.slice(h.length))); };
+// The same for a package with unclear register data: when its records give it several names, they are written "A / B" (scripts/substances.py), and it can be of each.
+const unclearNamed = (names, head) => [names, ...names.split(' / ')].some(name => nameStarts(name, head));
 // How many mistakes a typed word may have: none for short words, one for 5-7 letters, two from 8.
 const typoLimit = word => word.length >= 8 ? 2 : word.length >= 5 ? 1 : 0;
 const nameWords = new WeakMap(), closeCache = new Map();

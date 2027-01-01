@@ -71,7 +71,7 @@ def test_finnish_uses_one_word_for_a_capture():
 
 def test_the_finnish_wording_faults_are_fixed():
     assert 'Mediaani on kesto, jota lyhyempi puolet häiriöistä on.' in FI_PART
-    assert 'puolet niistä on kestänyt jo ${w}, ja ne ovat yhä listalla' in FI_PART
+    assert 'puolet niistä on kestänyt jo ${w}.' in FI_PART
     assert 'Fimean ${shortages} päivätyllä saatavuushäiriölistalla: ryhmästä' in FI_PART
     assert 'Saatavuustutka on valinnut, muuntanut ja yhdistänyt tiedot.' in FI_PART and 'Shortage Radar' not in FI_PART
     assert text_of('en', 'histUnknown') == '"The days between captures are not known."'

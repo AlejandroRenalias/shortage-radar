@@ -127,6 +127,11 @@ def test_a_package_that_cannot_be_placed_is_counted_and_not_guessed():
     [form], [row] = page['forms'], page['unclear_of']
     assert row == [form['strengths'][0]['packs'][0]['name'], form['fi'], form['en'], form['strengths'][0]['strength'], 2]
     assert not {'unclear', 'unnumbered'} & set(made({'000001': pack()})[0]['N05AH04']) and made({'000002': torn})[0] == {}
+    # The strength is spelled as on the page, also when the form differs; one that is not known stays so.
+    def unclear(**change):
+        return dict(pack(**change), market=None)
+    register = {'000001': pack(strength='1000 mg'), '000002': unclear(strength='1 g'), '000003': unclear(strength='1000 mg'), '000004': unclear(strength='1 g', form='kapseli, kova'), '000005': unclear(strength='2 g'), '000006': unclear(strength='')}
+    assert sorted((r[1], r[3], r[4]) for r in made(register)[0]['N05AH04']['unclear_of']) == [('kapseli, kova', '1000 mg', 1), ('tabletti', '', 1), ('tabletti', '1000 mg', 2), ('tabletti', '2 g', 1)]
     # On the list it has its row, whatever the register says about the market.
     assert numbers(made({'000002': torn}, [notice('000002')])[0]['N05AH04']) == [['000002']]
 

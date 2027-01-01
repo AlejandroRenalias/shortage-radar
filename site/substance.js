@@ -104,9 +104,9 @@ const sbBoxForm = page => page.forms.some(f => formKey([f.fi, f.en]) === sbBox.f
 const sbOwn = p => Boolean(sbBox.name) && nameStarts(p.name, sbBox.name);
 const sbCame = (s, f, form) => s.packs.some(p => p.vnr === sbVnr || (p.old || []).includes(sbVnr))
   || Boolean(sbBox.name || sbBox.strength || form) && (!form || ['', form].includes(formKey([f.fi, f.en]))) && (!sbBox.name || s.packs.some(sbOwn)) && (!sbBox.strength || normalizeStrength(s.strength) === normalizeStrength(sbBox.strength));
-// The heading is the substance. A visitor who came from a trade name also sees that name, with its own count. An unclear package of the name can be on the list, so "not on the list" says that there is one, as the box does.
+// The heading is the substance. A visitor who came from a trade name also sees that name, with its own count. "Not on the list" does not speak for an unclear package of the name, so it says that there is one, as the box does.
 function sbNamed(page, packs) {
-  const t = copy[language], own = packs.filter(sbOwn), on = own.filter(p => p.on).length, unclear = (page.unclear_of || []).filter(r => nameStarts(r[0], sbBox.name)).reduce((n, r) => n + r[4], 0);
+  const t = copy[language], own = packs.filter(sbOwn), on = own.filter(p => p.on).length, unclear = (page.unclear_of || []).filter(r => unclearNamed(r[0], sbBox.name)).reduce((n, r) => n + r[4], 0);
   return own.length && own.length < packs.length ? `<p class="sp-named"><b>${esc(sbBox.name)}</b>: ${esc(!on ? (unclear ? t.sbNotUnclear(unclear) : t.sbNot) : own.length === 1 ? t.sbOnList : t.bxOn(numberText(on), numberText(own.length)))}</p>` : '';
 }
 // The packages by medicine: a code can have several ("timolol, combinations"), and `of` on a form begins the next one. What the visitor came from is first.

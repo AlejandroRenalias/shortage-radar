@@ -42,7 +42,7 @@ PAGES = {
     'my': {'file': 'my.html', 'nav': None, 'script': ('boxes.js', 'my.js'), 'title': 'My medicines | Shortage Radar',
            'description': 'Medicine packages you follow on this device, and what changed on Fimea’s shortage list since you last looked.', 'form_action': "'none'"},
     'research': {'file': 'research.html', 'nav': None, 'title': 'Research: questions about Fimea’s list | Shortage Radar',
-                 'description': 'Questions about Fimea’s shortage list, one answer at a time: medicines with no other pack, estimated end dates, this week’s changes, how long packages stay on the list and which medicines come back.', 'form_action': "'none'"},
+                 'description': 'Questions about Fimea’s shortage list, one answer at a time: medicines with no other pack, estimated end dates, this week’s changes, how long until a package leaves the list and which medicines come back.', 'form_action': "'none'"},
     'map': {'file': 'map.html', 'nav': None, 'title': 'The medicine map: shortages in Finland in one picture | Shortage Radar',
             'description': 'Medicine packs in Finland as squares on one map, and how Fimea’s shortage list has moved across them day by day.', 'form_action': "'none'"},
     # map.js: the stress test draws its picture with the functions of the medicine map.

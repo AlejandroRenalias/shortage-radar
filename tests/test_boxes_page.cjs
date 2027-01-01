@@ -155,6 +155,14 @@ test('a closed box with unclear packages never speaks for them', async () => {
   const box = {atc: 'N06BA04', name: 'Concerta', strength: '18 mg'}, rows = [['Concerta', 0, '18 mg', 1], ['Concerta', 0, '36 mg', 3], ['Concerta', 1, '', 5]];
   assert.equal(await count(rows, box), 6); assert.equal(await count(rows, {...box, strength: ''}), 9); assert.equal(await count(rows, {...box, form: ['depottabletti', 'prolonged-release tablet']}), 1);
   assert.equal(await count([['Concerta', 0, '36 mg', 1]], box), 0);
+  // A package whose records have two names is of both.
+  assert.equal(await count([['Aaa / Concerta', 0, '18 mg', 1]], box), 1); assert.equal(await count([['Aaa Concerta', 0, '18 mg', 1]], box), 0);
+  // A box with no other package says how many are unclear, not that there are none.
+  for (const [lang, n, said] of [['en', 1, '1 package, its data unclear'], ['en', 2, '2 packages, their data unclear'], ['fi', 1, '1 pakkaus, tiedot epäselvät'], ['fi', 2, '2 pakkausta, tiedot epäselvät']]) {
+    const page = await home({lang, files: {'boxes.json': boxes({pages: pages([['Onlyone', 0, '', n]])})}}); await page.add('concerta');
+    page.env.item = {atc: 'N06BA04', name: 'Onlyone', strength: ''};
+    assert.deepEqual([...vm.runInContext('bxBand(item, {all: 0, now: 0, on: 0})', page.env)], ['unknown', said]);
+  }
 });
 
 test('several names: the visitor chooses, and nothing is added by guess', async () => {

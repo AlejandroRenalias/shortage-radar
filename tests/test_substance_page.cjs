@@ -225,6 +225,7 @@ test('unclear packages are told at the top of the page, and beside a name that i
   assert.match(say('Other'), /Other : not on the list Not on the list does/); assert.match(say('Listed'), /Listed : on the list Not on the list does/);
   assert.equal(say('Differin').match(/Not counted/g).length, 1);
   assert.match(say('Differin', 'en', {...more, unclear_of: [['Differin', '', '', '', 2], ['Differin Forte', '', '', '', 1]]}), /not on the list, 3 packages unclear/);
+  assert.match(say('Differin', 'en', {...more, unclear_of: [['Adaferin / Differin', '', '', '', 3]]}), /not on the list, 3 packages unclear/);
   for (const bad of [{}, [['Differin', 1]], [['Differin', 'x', 'X', '1 mg', 0]], [['Differin', 'x', 'X', null, 1]]]) assert.equal(valid(sample({...more, unclear_of: bad})), false);
 });
 

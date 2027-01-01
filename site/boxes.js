@@ -122,21 +122,21 @@ const bxLabel = item => [bxTitle(item), bxSmall(item, bxRowsOf(item))].filter(Bo
 const bxUnresolved = item => Boolean(item.name && bxDoc.unresolved.some(label => labelMatches(label, parseLabel(item.name))));
 // What is said when a box is added or removed: its name, with the strength and the form that the visitor chose.
 const bxSaid = item => [bxTitle(item), item.strength ? strengthText({strength: item.strength}) : '', item.form ? formName(bxFormNow(item.form)) : ''].filter(Boolean).join(', ');
-// How many packages of a box have unclear register data: they have no square, and whether they are on the list is not known. One whose strength or form is not known can be of any box of its name.
+// How many packages of a box have unclear register data: they have no square and no row, so nothing is said of them but their number. One whose strength or form is not known can be of any box of its name.
 function bxUnclear(item) {
   const page = bxDoc && bxDoc.pages[item.atc], form = item.form && formKey(bxFormNow(item.form));
-  return page ? page[4].filter(r => (!item.name || nameStarts(r[0], item.name)) && (!item.strength || !r[2] || normalizeStrength(r[2]) === normalizeStrength(item.strength)) && (!form || ['', form].includes(formKey(bxDoc.forms[r[1]])))).reduce((n, r) => n + r[3], 0) : 0;
+  return page ? page[4].filter(r => (!item.name || unclearNamed(r[0], item.name)) && (!item.strength || !r[2] || normalizeStrength(r[2]) === normalizeStrength(item.strength)) && (!form || ['', form].includes(formKey(bxDoc.forms[r[1]])))).reduce((n, r) => n + r[3], 0) : 0;
 }
 // The band of a box: [colour, words, date]. Red: on the list. Amber: on the list, starts later. Black: every package leaves the market. A box that is not on the list has no colour.
-// An unclear package can be on the list, or stay on the market: the band then speaks for the others only, and says so.
+// An unclear package can stay on the market, and one without a number cannot be found on the list: the band then speaks for the others only, and says so.
 function bxBand(item, facts) {
   const t = copy[language];
   if (bxState !== 'ready') return ['unknown', bxState === 'failed' ? t.myUnchecked : t.ptLoading];
   if (bxUnresolved(item)) return ['unknown', t.myUnchecked];
-  if (!facts.all) return ['unknown', t.bxNone];
+  const unclear = bxUnclear(item);
+  if (!facts.all) return ['unknown', unclear ? t.bxOnlyUnclear(unclear) : t.bxNone];
   if (facts.now) return ['on', t.bxOn(numberText(facts.on), numberText(facts.all))];
   if (facts.on) return ['soon', t.bxSoon(numberText(facts.on), numberText(facts.all))];
-  const unclear = bxUnclear(item);
   return unclear ? ['off', t.bxNotUnclear(unclear)] : facts.leaves ? ['go', t.myLeaves, facts.leaves] : ['off', t.bxNot];
 }
 const bxSquares = digits => `<span class="sp-squares${digits.length > BX_MANY ? ' bx-many' : ''}" aria-hidden="true">${[...digits].map(d => `<i class="mm-${['off', 'on', 'soon'][d]}"></i>`).join('')}</span>`;
