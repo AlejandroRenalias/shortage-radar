@@ -4,13 +4,15 @@ A box is a trade name, or a substance, that a visitor adds on the home page (sit
 medicines somebody has. The packages are those of the medicine pages (site/a/*.json, substances.py), which the boxes link to, so both say the same.
 A row is one name, form and strength: [name, place in `forms`, strength, one digit for each package (0 not on the list, 1 on it, 2 on it and starts later),
 the package numbers of the digits that are not 0, {place of a package: its date of leaving the market}]; empty fields at the end are left out.
-A row of packages with unclear register data is [name, place in `forms`, strength, how many]: a form or a strength that is not known is empty.
+A row of packages with unclear register data is [name, place in `forms`, strength, how many, [other spellings of the strength]]: a form or a strength that is not known is empty.
+The other spellings are there only when the page writes the strength in several ways ("1 g", "1000 mg") and no form settles which: the package can be in a box of each.
 A page is [Finnish name, English name, trade name when all have one, 1 or 2 when a name is Finnish or English in both languages, rows of the packages with unclear register data, rows,
 codes of the other pages with the same medicine]."""
 import json
 from pathlib import Path
 
-from substances import packs_of, read_pages
+from research import strength_signature
+from substances import form_key, packs_of, read_pages
 
 V = 1
 META_KEYS = ('snapshot_date', 'generated_at')
@@ -38,6 +40,20 @@ def rows_of(page, forms):
     return out
 
 
+def unclear_rows(page, forms):
+    """The rows of the packages with unclear register data. `forms`: see rows_of."""
+    spelled, own = {}, set()
+    for form in page['forms']:
+        for strength in form['strengths']:
+            spelled.setdefault(strength_signature(strength['strength']), set()).add(strength['strength'])
+            own.add((form_key(form['fi']), strength['strength']))
+    out = []
+    for name, fi, en, strength, n in page.get('unclear_of', []):
+        others = sorted(spelled.get(strength_signature(strength), set()) - {strength}) if strength and not (fi and (form_key(fi), strength) in own) else []
+        out.append([name, forms.setdefault((fi, en), len(forms)), strength, n, *([others] if others else [])])
+    return out
+
+
 def build(pages, meta, current):
     """The document of site/boxes.json. A page without a package on the market or on the list has no rows and is left out. `unresolved` has the names of listed
     packages whose register data disagree: a box with such a name does not say that it is not on the list."""
@@ -45,8 +61,7 @@ def build(pages, meta, current):
     for code, page in sorted(pages.items()):
         if rows := rows_of(page, forms):
             foreign = 1 if page.get('finnish') else 2 if page.get('english') else 0
-            unclear = [[name, forms.setdefault((fi, en), len(forms)), strength, n] for name, fi, en, strength, n in page.get('unclear_of', [])]
-            out[code] = [page['fi'], page['en'], page.get('brand', ''), foreign, unclear, rows, [x['atc'] for x in page.get('also', [])]]
+            out[code] = [page['fi'], page['en'], page.get('brand', ''), foreign, unclear_rows(page, forms), rows, [x['atc'] for x in page.get('also', [])]]
     unresolved = [label for event in current['events'] for label in event.get('unresolved_search', [])]
     return dict({'v': V}, **{k: meta[k] for k in META_KEYS}, forms=[list(form) for form in forms], pages=out, unresolved=unresolved)
 
