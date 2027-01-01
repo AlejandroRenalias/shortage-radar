@@ -250,6 +250,8 @@ The same `site/` folder is published twice. Canonical addresses, feeds, the site
 
 **Pushes of the daily job.** The archive and Kanta jobs push straight to `main` with a deploy key, the secret `DATA_PUSH_KEY` of the environment `data-push`. A rule for `main` that asks for `all-checks` refuses the token of the workflow and lets deploy keys through. The environment must allow `main`, and it gives the key to no other branch, so a run started by hand on another branch fails. A push with a deploy key starts workflows, which a push with the token does not. The commit messages therefore have `[skip actions]`: GitHub then starts no workflow, and Cloudflare, which does not read that marker, still builds. A marker that Cloudflare reads, such as `[skip ci]`, would stop the Cloudflare site.
 
+**Versions of the GitHub actions.** The workflows name each action by its commit, with the version beside it, because a tag can be moved to other code (`tests/test_workflow_pins.py`). Once a month GitHub looks for new versions and puts them together in one pull request (`.github/dependabot.yml`). A version is proposed 14 days after its release at the earliest. Nothing is merged by itself: the pull request needs the same checks as every other one. Known limit: the checks of a pull request do not run the daily job or a deploy, so read the release notes of an action that only those use, and look at the first daily run and deploy after the merge.
+
 ## Checks
 
 `docs/guardrails.md` describes the general checks of a pull request (`checks/`): what each one stops, how to run it and what to do when it fails. Two of them concern a change of the build:
