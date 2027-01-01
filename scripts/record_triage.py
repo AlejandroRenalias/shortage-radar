@@ -2,7 +2,8 @@
 
 The basic register has no history: a later register may move a package to another group or off the market. These counts
 are computed with the register of the day, the same way as the site, and kept in data/triage-counts.json, one entry per
-snapshot date. A later run on the same date replaces that date's entry.
+snapshot date. A later run on the same date replaces that date's entry. A day without a new shortage file has no entry of its own, and its register
+does not change the entry of the last snapshot when that one was made with the register of its own date.
 """
 import json
 
@@ -33,8 +34,9 @@ def migrate(c):
 def record(path=PATH, register_path=ROOT / 'data/source/register.xml'):
     snapshots, _ = load_snapshots()
     day, rows = snapshots[-1]
-    data = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {'note': NOTE, 'counts': []}
-    latest = entry(day, rows, register_path)
+    data: dict = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {'note': NOTE, 'counts': []}
+    own_day = [c for c in data['counts'] if c['date'] == day == c.get('register_date')]
+    latest = migrate(own_day[-1]) if own_day and register_date(register_path) != day else entry(day, rows, register_path)
     data['note'] = NOTE
     kept = [migrate(c) for c in data['counts'] if c['date'] != day]
     data['counts'] = sorted(kept + [latest], key=lambda c: c['date'])
