@@ -1,0 +1,13 @@
+# The workflows name each action by its commit, so a new version comes only through a pull request. GitHub opens at most one a month, with all new versions together.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    # A version that was published with harmful code is usually found within days, so a new one waits. Security updates do not wait.
+    cooldown:
+      default-days: 14
+    groups:
+      actions:
+        patterns: ['*']
