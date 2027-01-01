@@ -32,16 +32,17 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path
 
-from build import ROOT, group_key, read_snapshot, register
+from build import ROOT, group_key, helsinki_today, old_number_records, read_snapshot, register
 from ledger import LEDGER, read_rows, run_day, sha256, snapshot_candidates
 from source_age import register_date
 from triage import UNKNOWN, holder_count, holder_name, is_available_alternative, on_market, register_flag
 
 
-def holder_pass(path, wanted):
+def holder_pass(path, wanted, day=None):
     """One pass over the register: ({holder: Counter(on_market, on_market_vet)} over every package with `Kaupan` 1,
-    {wanted VNR: (holder, is_vet)}). A VNR is found by its own number first, then by an old VNR, as in build.register."""
-    market, owners, exact, listed, seen = Counter(), {}, set(), {}, set()
+    {wanted VNR: (holder, is_vet)}). A VNR is found by its own number first, then by an old VNR, as in build.register. An old VNR that several
+    packages claim has no holder (build.old_number_records)."""
+    market, owners, listed, claims, seen = Counter(), {}, {}, {}, set()
     for _, el in ET.iterparse(path, events=('end',)):
         if el.tag == 'Pakkaus':
             ref, vnr = el.get('Laakevalmiste-ref'), el.findtext('VNR-numero')
@@ -51,10 +52,9 @@ def holder_pass(path, wanted):
                 seen.add(vnr)
             if vnr in wanted:
                 listed[vnr] = ref
-                exact.add(vnr)
             for old in (x.text for x in el.findall('VanhaVNR')):
-                if old in wanted and old not in exact and (old not in listed or vnr):
-                    listed[old] = ref
+                if old in wanted:
+                    claims.setdefault(old, []).append(((ref, vnr or ''), {'entry': el.findtext('Kaupanolo/Kauppaantulopaiva'), 'exit': el.findtext('Kaupanolo/Kaupastapoistumispaiva')}))
             el.clear()
         elif el.tag == 'Laakevalmiste':
             atc = el.find('ATC-koodi')
@@ -66,7 +66,12 @@ def holder_pass(path, wanted):
         c = on_market_by_holder.setdefault(holder, Counter())
         c['on_market'] += n
         c['on_market_vet'] += n if vet else 0
-    return on_market_by_holder, {v: owners.get(ref, ('', False)) for v, ref in listed.items()}
+    found = {}
+    for old, rows in claims.items():
+        records, shared = old_number_records(rows, day or helsinki_today(), lambda package: package[1])
+        named = {owners.get(ref, ('', False)) for (ref, _), _ in records}
+        found[old] = named.pop() if len(named) == 1 and not shared else ('', False)
+    return on_market_by_holder, {**found, **{v: owners.get(ref, ('', False)) for v, ref in listed.items()}}
 
 
 def rows_for(day, rows, register_path, ledger_rows):
@@ -76,7 +81,7 @@ def rows_for(day, rows, register_path, ledger_rows):
     members = {}
     register(register_path, vnrs, vnrs, members=members, day=day)
     ran = register_date(register_path)
-    on_market_by_holder, owner = holder_pass(register_path, vnrs)
+    on_market_by_holder, owner = holder_pass(register_path, vnrs, day)
     # Listed packages: one for each VNR of the file; the company is the register holder of the package.
     listed = {}
     for v in sorted(vnrs):

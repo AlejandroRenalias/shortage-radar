@@ -257,6 +257,90 @@ def test_old_vnr_prefers_nonempty_current_number(tmp_path, reverse):
     assert (product['name'], product['current_vnr']) == ('Filled', '123456')
 
 
+def claims_register(tmp_path, packs, groups):
+    """`packs`: (number, product, old number). `groups`: {product: group}; its name is the product in capitals."""
+    path = tmp_path / 'register.xml'
+    path.write_text('<Perusrekisteri>' + ''.join(
+        f'<Pakkaus Laakevalmiste-ref="{ref}"><VNR-numero>{vnr}</VNR-numero><VanhaVNR>{old}</VanhaVNR><Kaupanolo><Kaupan>1</Kaupan></Kaupanolo>'
+        '<SaatavuushairioTiedot><Saatavuushairio>0</Saatavuushairio></SaatavuushairioTiedot></Pakkaus>' for vnr, ref, old in packs)
+        + ''.join(f'<Laakevalmiste id="{ref}"><Kauppanimi>{ref.upper()}</Kauppanimi><Vahvuus>5 mg</Vahvuus><Substituutioryhma value="{group}"/><Myyntilupa><Haltija>{ref} Oy</Haltija></Myyntilupa></Laakevalmiste>'
+                  for ref, group in groups.items()) + '</Perusrekisteri>', encoding='utf-8')
+    return path
+
+
+@pytest.mark.parametrize('reverse', [False, True])
+def test_an_old_number_of_two_packages_names_neither(tmp_path, reverse):
+    import counts
+    packs = [('000001', 'first', '999999'), ('000002', 'second', '999999'), ('000003', 'first', '')]
+    path = claims_register(tmp_path, packs[::-1] if reverse else packs, {'first': '1', 'second': '2'})
+    members, details = {}, {}
+    product = register(path, {'999999', '000003'}, {'999999'}, members, details)['999999']
+    assert 'name' not in product and product['strength'] == '5 mg' and product['substitution_group'] is None
+    assert product['current_vnr'] == '' and product['other_packages_count'] is None and 'package_vnr' not in product
+    assert [x['name'] for x in details['999999']['unresolved_search']] == ['FIRST', 'SECOND']
+    assert counts.holder_pass(path, {'999999', '000003'})[1] == {'999999': ('', False), '000003': ('first Oy', False)}
+    from triage import groups_of_numbers
+    assert groups_of_numbers(members) == {'000001': '1', '000003': '1', '000002': '2'}
+
+
+@pytest.mark.parametrize('second', ['1', ''])
+def test_an_old_number_of_two_packages_has_no_group_also_when_only_one_group_is_there(tmp_path, second):
+    """The two share the group, or only one of them has a group: the notice has none, no level, no holder and no place in the history of the groups."""
+    import counts
+    from triage import group_states, groups_of_numbers, level
+    path = claims_register(tmp_path, [('000001', 'first', '999999'), ('000002', 'second' if not second else 'first', '999999')], {'first': '1', 'second': second})
+    members, details = {}, {}
+    product = register(path, {'999999'}, {'999999'}, members, details)['999999']
+    assert product['substitution_group'] is None and product['current_vnr'] == '' and product['other_packages_count'] is None and level(product) == 'unknown'
+    assert details['999999']['exit'] == (None, '') and not details['999999']['leaves']
+    assert '999999' not in groups_of_numbers(members)
+    assert group_states('2026-12-01', [{'NordicArticleNumber': '999999'}], members, groups_of_numbers(members), True) == {}
+    assert counts.holder_pass(path, {'999999'})[1] == {'999999': ('', False)}
+
+
+def test_the_record_of_today_gives_the_holder_of_an_old_number(tmp_path):
+    import counts
+    path = claims_register(tmp_path, [('000001', 'first', '999999'), ('000001', 'second', '999999')], {'first': '1', 'second': '2'})
+    dates = ('<Kauppaantulopaiva>2010-01-01</Kauppaantulopaiva><Kaupastapoistumispaiva>2015-01-01</Kaupastapoistumispaiva>', '<Kauppaantulopaiva>2015-01-01</Kauppaantulopaiva>')
+    text = path.read_text(encoding='utf-8')
+    for x in dates:
+        text = text.replace('<Kaupan>1</Kaupan></Kaupanolo>', f'<Kaupan>1</Kaupan>{x}</Kaupanolo>', 1)
+    path.write_text(text, encoding='utf-8')
+    assert register(path, {'999999'}, {'999999'}, day='2026-12-01')['999999']['name'] == 'SECOND'
+    assert counts.holder_pass(path, {'999999'}, '2026-12-01')[1] == {'999999': ('second Oy', False)}
+
+
+def test_an_old_number_of_two_records_of_one_package_still_names_it(tmp_path):
+    path = claims_register(tmp_path, [('000001', 'first', '999999'), ('000001', 'first', '999999'), ('', 'second', '999999')], {'first': '1', 'second': '2'})
+    product = register(path, {'999999'}, {'999999'})['999999']
+    assert (product['name'], product['current_vnr'], product['substitution_group']) == ('FIRST', '000001', '1')
+
+
+@pytest.mark.parametrize('reverse', [False, True])
+def test_a_listed_number_of_another_package_does_not_hide_an_alternative(tmp_path, reverse):
+    """000002 had the number 000003 before; now another medicine has it, and that one is on the list."""
+    from build import group_lists
+    from triage import group_states, groups_of_numbers
+    packs = [('000001', 'first', ''), ('000002', 'first', '000003'), ('000003', 'second', '')]
+    path = claims_register(tmp_path, packs[::-1] if reverse else packs, {'first': '1', 'second': '2'})
+    members, listed = {}, {'000001', '000003'}
+    found = register(path, listed, listed, members)
+    assert found['000001']['other_packages_count'] == 1 and found['000003']['name'] == 'SECOND'
+    rows = [{'NordicArticleNumber': v, 'substitution_group': found[v]['substitution_group']} for v in sorted(listed)]
+    assert [p['vnr'] for p in group_lists(rows, members, listed)['1']['available']] == ['000002']
+    assert group_states('2026-12-01', rows, members, groups_of_numbers(members), True) == {'1': False, '2': True}
+
+
+@pytest.mark.parametrize('owner, market', [('first', '1'), ('second', '0')])
+def test_a_listed_number_that_can_mean_the_package_itself_still_rules_it_out(tmp_path, owner, market):
+    """The package that has the number now is of the same group, or its record is retired: the notice can still mean 000002, which had the number before."""
+    path = claims_register(tmp_path, [('000001', 'first', ''), ('000002', 'first', '000003'), ('000003', owner, '')], {'first': '1', 'second': '2'})
+    text = path.read_text(encoding='utf-8')
+    i = text.index('<VNR-numero>000003<')
+    path.write_text(text[:i] + text[i:].replace('<Kaupan>1<', f'<Kaupan>{market}<', 1), encoding='utf-8')
+    assert register(path, {'000001', '000003'}, {'000001', '000003'})['000001']['other_packages_count'] == 0
+
+
 def test_available_packages_exclude_shortages_and_old_vnrs(tmp_path):
     path = tmp_path / 'register.xml'
     def pack(vnr, ref, market='1', short='0', old=''):

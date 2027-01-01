@@ -171,6 +171,21 @@ def agreed_fields(rows):
     return {k: value for k, value in rows[0].items() if all(row[k] == value for row in rows[1:])}
 
 
+def applicable_records(rows, day):
+    """The (package, dates) records of one number whose market dates allow them on `day`, or all of them if none do."""
+    return [(package, dates) for package, dates in rows if market_dates_apply(dates, day)] or rows
+
+
+def old_number_records(rows, day, number):
+    """(the records that an old number can mean on `day`, whether it is shared). `rows`: the (package, dates) records that have it as an old number, `number` gives
+    a package's own number, '' without one. Records with a number of their own come first. Two different numbers share it: nothing tells which one a notice means."""
+    claims = {}
+    for package, dates in rows:
+        claims.setdefault(number(package), []).append((package, dates))
+    numbered = [found for own, found in claims.items() if own]
+    return [x for found in numbered or claims.values() for x in applicable_records(found, day)], len(numbered) > 1
+
+
 # Whether a package needs a prescription, by the id of `Reseptistatus` ("Legal Status of Supply Package"). The register writes the meaning beside each: R "Resepti", K "Itsehoito".
 SUPPLY = {'R': 'prescription', 'K': 'self-care'}
 
@@ -180,7 +195,7 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
     on the market, not flagged short in the register and not in the current shortage file.
 
     When `members` is a dict, it is filled with {group: [package]} for every package with a substitution group, for the
-    history of the groups and for the list of alternatives on the medicine page. `disputed`: the register records of the number disagree
+    history of the groups and for the list of alternatives on the medicine page. `shared_old`: its old numbers that a package with another number claims too, in any group. `disputed`: the register records of the number disagree
     (pack_size.unsettled_numbers), so nothing counts it as an alternative today.
     `other_packages_count` of a product is the number of available alternatives without the disputed ones. None: it is not known if there is one,
     because the records disagree on the group of the product itself, or because every alternative that was found is disputed.
@@ -220,11 +235,8 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
                                entry, exit_, package[2], package[4]))
             if vnr in wanted:
                 exact.setdefault(vnr, []).append((package, {'market': market, 'entry': entry, 'exit': exit_}))
-            for old in (x.text for x in el.findall('VanhaVNR')):
-                if old in wanted and old not in exact:
-                    previous = packages.get(old)
-                    if previous is None or (not previous[3] and vnr):
-                        packages[old] = package
+            for old in old_vnrs & wanted:
+                packages.setdefault(old, []).append((package, {'market': market, 'entry': entry, 'exit': exit_}))
             el.clear()
         elif el.tag == 'Laakevalmiste':
             atc, form, group = el.find('ATC-koodi'), el.find('Laakemuoto'), el.find('Substituutioryhma')
@@ -251,18 +263,32 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
             if names is not None:
                 names['substances'].update(' '.join(x.split()) for x in substances[el.get('id')] if x.strip())
             el.clear()
+    # A listed number is no sign of a shortage of a package that had it before when a package of another group has it now and is on the market: the notice means that one.
+    # In the same group, or when the record with the number is retired, the notice can mean either, so the package does not count as an alternative.
+    holders = {}
+    for c in candidates:
+        if c[1]:
+            holders.setdefault(c[1], []).append((c[3], group_key(products.get(c[0], {}))))
+    for c in candidates:
+        group = group_key(products.get(c[0], {}))
+        c[2].difference_update([old for old in c[2] if any(market == '1' for market, _ in holders.get(old, ())) and all(other != group for _, other in holders[old])])
     # Products with one active substance pair that substance with the one-word ATC name of the product (finnish_pairs).
     single = {(ref, names[0]) for ref, refs in pack_refs for names in [list(dict.fromkeys(s for r in refs for s in substances.get(r, []) if s))] if len(names) == 1 and ref in products}
     dictionary = finnish_pairs((substance, products[ref]['atc'], products[ref]['atc_name']) for ref, substance in single)
     if names is not None:
         names['substances'].update(set(dictionary.values()))
+    claimants = {}
+    for c in candidates:
+        for old in c[2] if c[1] else ():
+            claimants.setdefault(old, set()).add(c[1])
+    shared_numbers = {old for old, numbers in claimants.items() if len(numbers) > 1}
     available = {}
     for ref, vnr, old_vnrs, market, shortage, entry, exit_, pack, unit in candidates:
         product = products.get(ref, {})
         key = group_key(product)
         if not (key and vnr):
             continue
-        member = {'vnr': vnr, 'old': old_vnrs, 'market': market, 'short': shortage == '1', 'shortage_flag': shortage, 'entry': entry, 'exit': exit_,
+        member = {'vnr': vnr, 'old': old_vnrs, 'shared_old': old_vnrs & shared_numbers, 'market': market, 'short': shortage == '1', 'shortage_flag': shortage, 'entry': entry, 'exit': exit_,
                   'name': product['name'], 'strength': product['strength'], 'pack': pack, 'unit': unit, 'form': product['form'], 'routes': tuple(r[0] for r in product['routes']), 'pack_label': pack_label(pack, unit, product['form']), 'company': product['holder']}
         # The same rule as the history of newly critical groups (triage.is_available_alternative); today's register reads the flags.
         if is_available_alternative(member, current_shortages, day, True):
@@ -330,9 +356,11 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
 
     result = {}
     for vnr in sorted(packages.keys() | exact.keys()):
-        if vnr in exact:
-            rows = exact[vnr]
-            applicable = [(package, dates) for package, dates in rows if market_dates_apply(dates, day)] or rows
+        if vnr in exact or len(packages[vnr]) > 1:
+            if vnr in exact:
+                applicable, shared = applicable_records(exact[vnr], day), False
+            else:
+                applicable, shared = old_number_records(packages[vnr], day, lambda package: package[3])
             if any(package[0] not in products for package, _ in applicable):
                 continue
             public_rows, detail_rows = zip(*(enrich(package) for package, _ in applicable))
@@ -345,8 +373,12 @@ def register(path, wanted, current_shortages=(), members=None, details=None, day
             # Null means the records disagree. An empty string means the register gives no group.
             product.setdefault('substitution_group', None)
             records = [dates for _, dates in applicable]
+            if shared:
+                # Only what all claimants say is published. Also a group that they share is withheld: each of them can be the listed one, so neither counts as its alternative.
+                product.update(substitution_group=None, current_vnr='')
+                records = []
         else:
-            package = packages[vnr]
+            package = packages[vnr][0][0]
             if package[0] not in products:
                 continue
             product, detail = enrich(package)

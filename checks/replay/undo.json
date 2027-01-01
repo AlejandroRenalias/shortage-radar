@@ -37,7 +37,7 @@
   "check": "altered",
   "only": ["hard"],
   "edits": [
-    ["scripts/build.py", "                if old in wanted and old not in exact:", "                if False:"]
+    ["scripts/build.py", "            for old in old_vnrs & wanted:", "            for old in ():"]
   ]
 },
 {
@@ -53,7 +53,7 @@
   "check": "altered",
   "only": ["hard"],
   "edits": [
-    ["scripts/build.py", "            applicable = [(package, dates) for package, dates in rows if market_dates_apply(dates, day)] or rows", "            applicable = rows[-1:]"]
+    ["scripts/build.py", "                applicable, shared = applicable_records(exact[vnr], day), False", "                applicable, shared = exact[vnr][-1:], False"]
   ]
 },
 {

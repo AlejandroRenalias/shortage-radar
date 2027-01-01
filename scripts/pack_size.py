@@ -110,7 +110,9 @@ def verify(release, listed, products, group_key):
     """Checks 3 and 4 against the listed packages of the day. Returns the release, or an unusable one with the reason."""
     if not release.ok:
         return release
-    human = [v for v in sorted(listed) if v in products and level(products[v]) != 'vet']
+    # An old number that several packages claim has no number of today to look for (build.old_number_records), so its absence says nothing about the release.
+    unnamed = {v for v in listed if v in products and products[v].get('substitution_group', '') is None and not products[v].get('current_vnr', v)}
+    human = [v for v in sorted(listed) if v in products and v not in unnamed and level(products[v]) != 'vet']
     found = {v: entry for v in human if (entry := _entry(release, products[v], v))}
     if not human or len(found) < MIN_MATCHED * len(human):
         return unusable(f'only {len(found)} of {len(human)} listed human packages are in the release', release.version)

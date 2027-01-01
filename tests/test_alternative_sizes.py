@@ -222,7 +222,7 @@ def disputed(tmp_path, xml, listed):
     records = tmp_path, products, members, packs
     found, release = assess(records, listed=listed)
     assert release.ok, release.reason
-    vnr = next(iter(listed))
+    vnr = min(listed)
     classes = size_classes(release, listed, products, members, build.group_key, unsettled_numbers(packs)).get(vnr, {})
     return label(records, vnr, listed=listed), found[vnr], classes
 
@@ -243,7 +243,8 @@ def with_old_number(*claimants):
 
 
 def test_an_old_number_claimed_by_two_packages_is_not_compared(tmp_path):
-    assert disputed(tmp_path, with_old_number('100001', '100002'), {'100009'}) == ({'key': 'unsure'}, fields('unknown'), {})
+    # 200001 is an ordinary listed package, by which the release is accepted. The group of 100009 is not known, so no label is given at all.
+    assert disputed(tmp_path, with_old_number('100001', '100002'), {'100009', '200001'}) == (None, fields('unknown'), {})
 
 
 def test_an_old_number_of_one_package_is_compared(tmp_path):
