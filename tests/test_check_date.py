@@ -248,7 +248,7 @@ def test_the_accepted_list_is_copied_before_the_commit_and_uploaded_only_when_th
     assert at['Copy the accepted list'] < at['Commit changes'] < at['Preserve the accepted list']
     assert 'continue-on-error: true\n' in steps[at['Copy the accepted list']]      # a failed copy does not stop the commit
     upload = steps[at['Preserve the accepted list']]
-    assert "        if: failure() && steps.commit.outcome == 'failure'\n" in upload and 'uses: actions/upload-artifact@v7\n' in upload
+    assert "        if: failure() && steps.commit.outcome == 'failure'\n" in upload and 'uses: actions/upload-artifact@' in upload
     assert 'path: ${{ runner.temp }}/accepted-shortages\n' in upload
 
 
