@@ -626,6 +626,20 @@ test('one request for each distinct data file, and nothing but the own data file
   assert.deepEqual(home.requests.filter(u => u.startsWith('p/')).sort(), ['p/11.json', 'p/22.json']);
 });
 
+test('My medicines says that an added medicine could not be read, and shows no box of all forms for it', async () => {
+  const bad = {atc: 'G03CA03', name: 'Estradot', strength: '', form: ['bad']}, good = {atc: 'G03CA03', name: 'Estradot', strength: ''};
+  for (const language of ['en', 'fi']) {
+    const open = async items => { const map = new Map([[NAMES, JSON.stringify({v: 1, items})]]), page = await myPage({storage: storageOf(map), files: nameFiles(), language}); return [page, map, page.run(`copy.${language}`)]; };
+    const [alone, map, t] = await open([bad]);
+    assert.ok(faceOf(alone).includes(t.myNamesCorrupt) && !alone.doc.nameBoxes.join('').includes('Estradot'), faceOf(alone));
+    assert.equal(map.get(NAMES), JSON.stringify({v: 1, items: [bad]}), 'the saved text stays');
+    const [some] = await open([bad, good]);
+    assert.ok(faceOf(some).includes(t.myNamesPart) && !faceOf(some).includes(t.myNamesCorrupt) && some.doc.nameBoxes.join('').includes('Estradot'), faceOf(some));
+    // The same medicine twice, and no medicine at all, are no damage.
+    for (const items of [[good, good], []]) { const [page] = await open(items); assert.ok(!faceOf(page).includes(t.myNamesPart) && !faceOf(page).includes(t.myNamesCorrupt), faceOf(page)); }
+  }
+});
+
 // ---- corrupt, blocked and full storage
 
 test('a corrupt value reads as empty and is not overwritten until the visitor acts', async () => {

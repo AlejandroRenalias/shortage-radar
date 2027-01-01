@@ -875,11 +875,14 @@ test('forms with one English name are one line of an open box, with all their pa
   assert.match(lines[0], /injection\/infusion.*1 of 4/); assert.match(lines[1], /injection .*0 of 1/);
 });
 
-test('a saved form that is not one is left out, and the box stays', async () => {
-  for (const form of ['x', [], ['a'], [1, 2], ['', ''], {}, ['a'.repeat(400), '']]) {
-    const page = await ket({saved: [{...KET200, form}]});
-    assert.deepEqual(shown(page.get('pt-boxes').innerHTML), [['Ketipinor 200 mg, 2 forms', '10', 'on', '1 of 2 on the list']], JSON.stringify(form));
+test('a saved box with a form that cannot be read is no box of all forms', async () => {
+  for (const form of ['x', '', null, 0, [], ['a'], ['bad'], [1, 2], ['', ''], {}, ['a'.repeat(400), '']]) {
+    const page = await ket({saved: [{...KET200, form}, {atc: 'N05AH04', name: 'Ketipinor', strength: '300 mg'}]}), names = shown(page.get('pt-boxes').innerHTML).map(x => x[0]);
+    assert.ok(names.length === 1 && names[0].startsWith('Ketipinor 300 mg'), JSON.stringify([form, names]));
   }
+  // A medicine is saved without a form that is not known, as a box of all forms.
+  const added = await ket(); added.env.item = {...KET200, form: ['', '']}; vm.runInContext('bxAdd(item)', added.env);
+  assert.deepEqual(JSON.parse(added.map.get(KEY)).items, [KET200]);
   // The form of a box can leave the market: the box keeps its form and says that it has no package.
   const gone = await ket({saved: [{...KET200, form: ['kapseli', 'Capsule']}]});
   assert.deepEqual(shown(gone.get('pt-boxes').innerHTML), [['Ketipinor 200 mg, Capsule', '', 'unknown', 'No packages in the data now']]);
