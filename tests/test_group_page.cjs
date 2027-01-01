@@ -173,32 +173,34 @@ test('a well-formed code that is not in the data gets a dated answer; an invalid
   for (const [search, valid] of [['?g=', false], ['?g=0052' + '1'.repeat(500), false], ['?g=%3Cscript%3E', false], ['?g=0052', true], ['', false]]) assert.equal(run(`validCode(codeFromSearch(${JSON.stringify(search)}))`), valid, search);
 });
 
-// The loading flow, with the one request (the group's file) answered by a script.
+// The loading flow, with the requests (the group's file, and source.json with the build that it must be of) answered by a script.
 const FOUND = GROUP(1, ['Teva'], [pack('1', 'A', true), pack('2', 'B', false)]);
 const SHARD = groups => Object.assign({v: 1, groups}, META);
-function flow({shardAnswer, lang = 'en', g = '0733', during}) {
+function flow({shardAnswer, sourceAnswer = 'fail', lang = 'en', g = '0733', during}) {
   const root = {innerHTML: 'LOADING'}, pending = {};
   ctx.document = {title: '', getElementById: () => root};
   ctx.fetch = url => new Promise((resolve, reject) => { pending[url] = {resolve, reject}; });
-  run(`language='${lang}'; code='${g}'; ready=false; shard=null; renderChrome = () => {}`);
+  run(`language='${lang}'; code='${g}'; ready=false; mixed=false; shard=null; sourcePromise=null; renderChrome = () => {}`);
   run('loadGroup()');
   const answer = (url, a) => { if (a === 'fail') pending[url].resolve({ok: false}); else if (a === 'syntax') pending[url].resolve({ok: true, json: () => Promise.reject(new SyntaxError('x'))}); else pending[url].resolve({ok: true, json: () => Promise.resolve(a)}); };
   const settle = () => new Promise(r => setTimeout(r, 5));
   return {root, pending, answer, settle, async run() {
     if (during) await during(root);                    // the request is still pending
-    answer(g.length === 4 && /^[0-9]+$/.test(g) ? `g/${g.slice(-2)}.json` : 'source.json', shardAnswer);
+    const ok = g.length === 4 && /^[0-9]+$/.test(g);
+    if (ok) answer('source.json', sourceAnswer);
+    answer(ok ? `g/${g.slice(-2)}.json` : 'source.json', shardAnswer);
     await settle();
     return text(root.innerHTML);
   }};
 }
 const ABSENT_EN = /has no package of this group/, WITHHELD_EN = /We cannot show this group page now\./;
 
-test('nothing is rendered until the group file has arrived; a language switch meanwhile shows no result', async () => {
+test('nothing is rendered until the files have arrived; a language switch meanwhile shows no result', async () => {
   const seen = [];
   const f = flow({shardAnswer: SHARD({'0733': FOUND}), during: async root => { seen.push(root.innerHTML); run("language='fi'; render()"); seen.push(root.innerHTML); run("language='en'"); }});
   assert.match(await f.run(), /1 package of this group/);
   assert.deepEqual(seen, ['LOADING', 'LOADING']);
-  assert.deepEqual(Object.keys(f.pending), ['g/33.json']);        // one request, no second file
+  assert.deepEqual(Object.keys(f.pending), ['g/33.json', 'source.json']);
 });
 
 test('a usable file: a found group shows its rows, a withheld entry the neutral message, a code that is not in it the dated absence answer', async () => {

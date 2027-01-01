@@ -195,6 +195,23 @@ test('the page of a substance shows no package from a file of another build, and
   }
 });
 
+test('the page of a group shows no package from a file of another build, and shows the page of one build or without source.json', async () => {
+  const pack = (vnr, listed) => ({vnr, name: 'Oxynorm', strength: '5 mg', pack_label: {en: '28', fi: '28'}, company: 'Co', listed, alt: !listed, link: ''});
+  const group = {heading: {substance: 'Oxycodone', strength: '5 mg', form: 'kapseli'}, counts: {listed: 1, alternatives: 1, companies: 1}, alt_companies: ['Co'], packages: [pack('000001', true), pack('000002', false)]};
+  const file = (stamp, groups = {'0733': group}) => ({v: 1, ...meta(stamp, '2026-12-02'), groups});
+  const shown = async (shard, source) => (await open('group.js', {page: 'group', search: '?g=0733', files: {'g/33.json': shard, ...(source ? {'source.json': source} : {})}})).get('group').innerHTML;
+  // A file without the group would say that no package of it is on the list.
+  for (const shard of [file(OLD), file(OLD, {}), {...file(OLD), generated_at: undefined}]) for (const [x, y] of [[shard, NEW], [{...shard, generated_at: shard.generated_at && NEW}, OLD]]) {
+    const html = await shown(x, meta(y, '2026-12-02'));
+    assert.ok(html.includes(en.mixedBuild) && html.includes(en.myUnchecked), html);
+    for (const text of ['Oxynorm', 'Oxycodone', en.grpOffList, en.grpOnList, 'no package of this group', 'grp-row']) assert.ok(!html.includes(text), text);
+  }
+  for (const source of [meta(NEW, '2026-12-02'), null]) {
+    const html = await shown(file(NEW), source);
+    assert.ok(html.includes('Oxynorm') && !html.includes(en.mixedBuild), html);
+  }
+});
+
 test('D5: the medicine page of one build shows its status; without source.json there is nothing to compare with', async () => {
   for (const source of [meta(NEW, '2026-12-02'), null]) {
     const {get} = await medicine(shard(NEW, '2026-12-02', [notice()]), source);
