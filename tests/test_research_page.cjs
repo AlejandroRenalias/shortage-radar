@@ -161,8 +161,8 @@ test('the answers: first five rows, the rest behind Show all, a note of what is 
   // D: the median in weeks with its range, the ongoing shortages said to be included, the groups in the order of the file, none of them ranked or linked.
   assert.match(nb(dd.textContent), /Half of the packages leave the list within about 7 weeks of the reported start of their shortage \(95% range: 6–8 weeks\)/);
   assert.match(nb(dd.textContent), /half of them have lasted at least 13 weeks and are still on the list/);
-  // Leaving the list is all that the captures show: nothing says that a shortage ended.
-  assert.doesNotMatch(nb(dd.textContent), /shortages? (has |have )?end|\d ended|still going/i); assert.match(nb(dd.textContent), /Leaving the list does not prove that the medicine is available again/);
+  // Leaving the list is all that the captures show: the word "ended" in the method is explained so.
+  assert.doesNotMatch(nb(dd.textContent), /shortages end|still going/i); assert.match(nb(dd.textContent), /An ended shortage here means that the package left the list/); assert.match(nb(dd.textContent), /Leaving the list does not prove that the medicine is available again/);
   assert.match(nb(dd.textContent), /Shortages that are still on the list are included as still running/);
   assert.match(nb(dd.textContent), /Approximate/);
   assert.match(nb(dd.textContent), /not by length/);
