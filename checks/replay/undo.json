@@ -241,8 +241,7 @@
   "id": "small-text",
   "command": ["python", "scripts/check_pages.py", "--build", "--base", "{root}"],
   "edits": [
-    ["site/style.css", ".tl-item small,.tl-earlier small{display:block;color:var(--muted);font-size:16px;", ".tl-item small,.tl-earlier small{display:block;color:var(--muted);font-size:.8rem;"],
-    ["site/style.css", "[data-page=\"medicine\"] .tl-item strong,[data-page=\"medicine\"] .tl-item small,[data-page=\"medicine\"] .tl-earlier small{font-size:16px;", "[data-page=\"medicine\"] .tl-item strong,[data-page=\"medicine\"] .tl-item small,[data-page=\"medicine\"] .tl-earlier small{font-size:.85rem;"]
+    ["site/style.css", ".tl-item small,.tl-earlier small{display:block;color:var(--muted);font-size:16px;", ".tl-item small,.tl-earlier small{display:block;color:var(--muted);font-size:.8rem;"]
   ]
 },
 {
@@ -779,7 +778,10 @@
 },
 {
   "id": "open-pack-size-search",
-  "still_there": {"check": "searching", "file": "shortages.html", "rule": "a-listed-package-is-found", "message": "a search for its name and pack size does not show the package"}
+  "check": "searching",
+  "edits": [
+    ["site/lib.js", "  return typedEnds(query).some(([head, end]) => keys.includes(end) && textMatches(e, head));\n", "  return false;\n"]
+  ]
 },
 {
   "id": "open-pack-unit-finnish",

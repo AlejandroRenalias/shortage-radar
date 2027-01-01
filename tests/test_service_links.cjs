@@ -41,7 +41,7 @@ test('the addresses use six digits with leading zeros, and there is none without
   assert.equal(run(ctx, "farmastoUrl(' 8641 ')"), 'https://www.farmasto.fi/search?q=008641');
   for (const none of ["''", 'undefined', 'null', "'  '", "'000000'", '0', "'1234567'", "'12a456'", "'-12345'", "'12 456'", "'123456&x=1'"]) {
     for (const f of ['apteekkiUrl', 'farmastoUrl']) assert.equal(run(ctx, `${f}(${none})`), '', `${f}(${none})`);
-    assert.equal(run(ctx, `primaryAction(${none}, false)`), '', `primaryAction ${none}`);
+    assert.doesNotMatch(run(ctx, `primaryAction(${none}, false)`), /<a |<button|Apteekki/, `primaryAction ${none}`);
     assert.doesNotMatch(run(ctx, `actionsMarkup(${none})`), /farmasto/, `actionsMarkup ${none}`);
     assert.equal(run(ctx, `stockLink({vnr: ${none}, name: 'X'})`), '', `stockLink ${none}`);
   }
@@ -80,14 +80,14 @@ test('the medicine page has the stock button and the information link, each sayi
       assert.ok(html.indexOf('class="btn stock-btn"') < html.indexOf('class="stock-note"'), 'the note is under the button');
       // The Farmasto filter is explained only when the register does not mark the package as on the market.
       assert.ok(text(html).includes(t.infoNote), `${lang}: no market mark`);
-      assert.ok(html.indexOf('id="tl-title"') > 0 && html.indexOf('id="tl-title"') < html.indexOf('class="btn stock-btn"'));
+      assert.ok(html.indexOf('class="hero-date"') > 0 && html.indexOf('class="hero-date"') < html.indexOf('class="btn stock-btn"'));
       if (!event.removed_on) assert.ok(html.indexOf('class="btn stock-btn"') < html.indexOf('impact-panel'));
     }
     const [ctx] = env('medicine.js', lang);
     assert.ok(!text(run(ctx, "actionsMarkup('011111', 'yes')")).includes(TEXTS[lang].infoNote));
     // The page of all packages with the substance is linked only when the package's file names its code.
-    assert.ok(!run(ctx, "actionsMarkup('011111', 'yes')").includes('substance.html'));
-    assert.match(run(ctx, "actionsMarkup('011111', 'yes', 'N02BE01')"), lang === 'en' ? /<a href="substance\.html\?atc=N02BE01&vnr=011111">All packages of this medicine<\/a>/ : /<a href="substance\.html\?atc=N02BE01&vnr=011111">Lääkkeen kaikki pakkaukset<\/a>/);
+    assert.equal(run(ctx, "substanceLink('011111', undefined)"), '');
+    assert.match(run(ctx, "substanceLink('011111', 'N02BE01')"), lang === 'en' ? /<a href="substance\.html\?atc=N02BE01&vnr=011111">All packages of this medicine<\/a>/ : /<a href="substance\.html\?atc=N02BE01&vnr=011111">Lääkkeen kaikki pakkaukset<\/a>/);
   }
 });
 

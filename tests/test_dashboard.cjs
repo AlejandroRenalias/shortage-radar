@@ -233,6 +233,43 @@ test('the list search takes a pack size and an everyday word for the form, and o
   const pens = {name: 'NovoRapid', strength: '100 U/ml', form: 'injektioneste, liuos, sylinteriampulli', form_names: ['injektioneste, liuos, sylinteriampulli', 'Solution for injection in cartridge'], pack_label: {en: '5 x 3 ml', fi: '5 x 3 ml'}};
   for (const q of ['NovoRapid 5 x 3 ml', 'novorapid 5x3ml', 'NovoRapid kynä', 'NovoRapid pen']) assert.equal(hit(q, pens), true, q);
   assert.equal(hit('NovoRapid 10 x 3 ml', pens), false);
+  // A pack text that is not a count, as the row shows it: only the whole text of the package itself.
+  const nuwiq = {name: 'Nuwiq', strength: '500 IU', substances: 'Simoctocog alfa', pack_label: {en: '500 IU + 2.5 ml', fi: '500 IU + 2,5 ml'}, pack: '500 IU + 2.5 ml'};
+  for (const q of ['Nuwiq 500 IU + 2,5 ml', 'nuwiq 500 IU + 2.5 ml', 'Nuwiq 500IU+2,5ml', 'simoctocog 500 IU + 2,5 ml', 'Nuwiq 500 IU 500 IU + 2,5 ml']) assert.equal(hit(q, nuwiq), true, q);
+  for (const q of ['Nuwiq 1000 IU + 2,5 ml', 'Nuwiq 500 IU + 5 ml', 'Nuwiq 500 IU + 2,5', 'Botox 500 IU + 2,5 ml', '500 IU + 2,5 ml', 'Nuwiq 250 IU 500 IU + 2,5 ml', 'Nuwiq 50 0 IU + 2,5 ml', 'Nuwiq 5 00 IU + 2,5 ml', 'Nuwiq 500 IU + 2,5 m l 5']) assert.equal(hit(q, nuwiq), false, q);
+  assert.equal(hit('Nuwiq 1 000 IU + 2,5 ml', {...nuwiq, strength: '1000 IU', pack: '1000 IU + 2.5 ml', pack_label: undefined}), true);
+  const botox = {name: 'Botox', strength: '100 Allergan-yksikköä', pack_label: {en: '100 U', fi: '100 U'}};
+  assert.equal(hit('Botox 100 U', botox), true); assert.equal(hit('Botox 200 U', botox), false); assert.equal(hit('Botox 100 IU', botox), false); assert.equal(hit('Botox 5 x 100 U', botox), false); assert.equal(hit('Botox 5x 100 U', botox), false); assert.equal(hit('Botox 50 / 100 U', botox), false);
+  // A comma before it, as in the texts of the site itself, "×" for "x", a size that begins with a bracket, and microlitres.
+  for (const q of ['Botox, 100 U', 'Botox; 100 U', 'Botox , 100 U']) assert.equal(hit(q, botox), true, q);
+  assert.equal(hit('Botox, 5 x 100 U', botox), false);
+  const own = (text, q) => hit(q, {...botox, pack: text, pack_label: {en: text, fi: text}});
+  assert.equal(own('2 x 100 mg', 'Botox 2 × 100 mg'), true); assert.equal(own('2 x 100 mg', 'Botox 2×100 mg'), true); assert.equal(own('2 x 100 mg', 'Botox 100 mg'), false);
+  assert.equal(own('(500IU+500IU) +5 ml', 'Botox (500IU+500IU) +5 ml'), true); assert.equal(own('90 mikrol', 'Botox 90 mikrol'), true);
+  // A number alone is not a pack size after a name, and the end of a longer size or strength is not the size.
+  for (const q of ['Ketipinor 100', 'Ketipinor 10 x 100 tablets']) assert.equal(hit(q, {...depot, pack: '100'}), false, q);
+  const vial = {name: 'Oxaliplatin Accord', strength: '5 mg/ml', form: 'infuusiokonsentraatti, liuosta varten', pack: '10 ml', pack_label: {en: '10 ml', fi: '10 ml'}};
+  assert.equal(hit('Oxaliplatin Accord 10 ml', vial), true);
+  for (const q of ['Oxaliplatin Accord 5 x 10 ml', 'Oxaliplatin Accord 5 mg / 10 ml']) assert.equal(hit(q, vial), false, q);
+});
+
+test('the list search finds a package by the whole title of its medicine page', () => {
+  const [env] = patientEnv(), hit = (q, e) => vm.runInContext(`searchMatches(${JSON.stringify(e)}, ${JSON.stringify(q)})`, env);
+  const factor = {name: 'Nuwiq', strength: '500 IU', substances: 'Simoctocog alfa', atc: 'B02BD02', page_names: ['hyytymistekijä VIII', 'Coagulation factor VIII']};
+  for (const q of ['Hyytymistekijä VIII', 'hyytymistekijä  viii ', 'Coagulation factor VIII', 'nuwiq']) assert.equal(hit(q, factor), true, q);
+  // Not a part of it, and nothing for a package without a page.
+  for (const q of ['Coagulation factor', 'factor VIII', 'Coagulation factor VIII 1000 IU', 'Coagulation factor VIII + 500 IU', 'Coagulation factor VIIIa 500 IU', 'Coagulation factor VIII Refacto']) assert.equal(hit(q, factor), false, q);
+  assert.equal(hit('Coagulation factor VIII', {...factor, page_names: undefined}), false);
+  // A strength or the name after the title counts when the package has it.
+  for (const q of ['Coagulation factor VIII 500 IU', 'coagulation factor viii, 500 IU', 'Hyytymistekijä VIII Nuwiq 500 IU']) assert.equal(hit(q, factor), true, q);
+  const three = {name: 'Efavirenz/Emtricitabine/Tenofovir disoproxil Zentiva', strength: '600 mg / 200 mg / 245 mg', page_names: ['efavirentsi, emtrisitabiini ja tenofoviiri', 'Efavirenz + Emtricitabine + Tenofovir']};
+  assert.equal(hit('Efavirenz + Emtricitabine + Tenofovir 600 mg / 200 mg / 245 mg', three), true); assert.equal(hit('Efavirenz + Emtricitabine + Tenofovir 300 mg', three), false);
+  // A number alone after the title is a whole number: not the start of a longer one, and not that of a package number.
+  const apixaban = {name: 'Apixaban Krka', strength: '2.5 mg', NordicArticleNumber: '506263', page_names: ['apiksabaani', 'Apixaban']};
+  for (const [q, e] of [['Coagulation factor VIII 5', factor], ['Coagulation factor VIII 50', factor], ['Apixaban 5', apixaban], ['Apixaban 50', apixaban]]) assert.equal(hit(q, e), false, q);
+  for (const [q, e] of [['Coagulation factor VIII 500', factor], ['Apiksabaani 2,5', apixaban], ['Apixaban 506263', apixaban], ['Coagulation factor VIII nuw', factor]]) assert.equal(hit(q, e), true, q);
+  const prasugrel = {name: 'Prasugrel Stada', substances: 'Prasugrel', page_names: ['prasugreeli', 'Prasugrel', 'Efient']};
+  assert.equal(hit('Prasugrel (Efient)', prasugrel), true); assert.equal(hit('Prasugrel (Plavix)', prasugrel), false); assert.equal(hit('Efient', prasugrel), false);
 });
 
 test('an everyday word stands for every form that it means, and for no other', () => {
@@ -564,6 +601,22 @@ test('freshness uses the successful check date and distinguishes a build-only fa
   assert.match(fallback.text, /^Checked by Shortage Radar: unknown\. Page built: 17 Nov 2026/);
   assert.equal(fallback.stale, true);
   assert.equal(context.freshnessInfo({}, today, today).text, '');
+});
+
+test('without the dates of the data the page says that it cannot tell how recent the data is', () => {
+  const [env, get] = pageEnv(['home.js']), today = new Date().toISOString().slice(0, 10);
+  get('stale'); get('stale-text'); get('source-times').textContent = 'as built';
+  // `{}` is what the pages use when the file did not load.
+  for (const file of [{}, {snapshot_date: today, last_checked: today}, {last_checked: today, source_metadata: {}}]) {
+    env.renderChrome(file);
+    assert.equal(get('stale').hidden, false, JSON.stringify(file));
+    assert.equal(get('stale-text').textContent, 'The dates of the data could not be loaded, so we cannot say how recent it is.');
+  }
+  env.renderChrome({snapshot_date: today, last_checked: today, source_metadata: {}});
+  assert.equal(get('stale').hidden, true);
+  // The dates in the page stay when no date came.
+  get('source-times').textContent = 'as built'; env.renderChrome({});
+  assert.equal(get('source-times').textContent, 'as built');
 });
 
 test('the stale-data warning is shown on every page that loads data', () => {
@@ -1280,8 +1333,9 @@ test('a package that left the list shows when it was listed, not days until the 
   assert.match(html, /On the list in our captures from 3 Nov 2026 to 18 Nov 2026\./);
   assert.doesNotMatch(html, /until the estimate|so far|Today/);
   assert.match(env.timelineMarkup({...gone, listed_at_first_capture:true}, true), /Already on the list in our first capture on 3 Nov 2026; last listed 18 Nov 2026\./);
-  const label = env.labelMarkup(gone, 'left');
-  assert.match(label, /<p class="pkg-tab">No longer on the list<\/p>/); assert.match(label, /last listed on 18 Nov 2026/);
+  const hero = env.heroMarkup(gone, 'left');
+  assert.match(hero, /<p class="hero-status">No longer on the list<\/p>/); assert.match(hero, /<p class="hero-date">18 November 2026<\/p>/); assert.match(hero, /last listed on 18 Nov 2026/);
+  assert.doesNotMatch(hero, /from now|estimate can change/);
   vm.runInContext("language='fi'", env);
   assert.match(env.timelineMarkup(gone, true), /Listalla tilannekuvissamme 3\.11\.2026–18\.11\.2026\./);
 });
@@ -1454,10 +1508,10 @@ const CURRENT = [{NordicArticleNumber:'100001', name:'Buranagel', strength:'50 m
 // Everyday words that loaded, without a group: "nothing found" is an answer only once they are read.
 const NO_WORDS = {v: 2, not_names: [], names: {}, medicines: [], groups: []};
 // Runs shortages.js against a fake page with the given search; fetch serves current.json, removed.json and words.json and records what was asked for.
-async function listPage(search, {failRemoved = false, lang = 'en', gate = null, after = null, words = NO_WORDS} = {}) {
+async function listPage(search, {removed = {events: REMOVED}, failRemoved = false, lang = 'en', gate = null, after = null, words = NO_WORDS} = {}) {
   const elements = {}, requested = [];
   const get = id => elements[id] ||= {textContent:'', innerHTML:'', hidden:false, value:'', parentElement:{hidden:false}, dataset:{}, handlers:{}, addEventListener(type, fn){ this.handlers[type] = fn; }, setAttribute(){}, open:false};
-  const files = {'current.json': {events: CURRENT, snapshot_date:'2026-11-21'}, 'removed.json': {events: REMOVED}, 'words.json': words};
+  const files = {'current.json': {events: CURRENT, snapshot_date:'2026-11-21'}, 'removed.json': removed, 'words.json': words};
   const fetch = url => { requested.push(url); return failRemoved && url === 'removed.json' ? Promise.reject(Error(url)) : (url === 'current.json' && gate ? gate : Promise.resolve()).then(() => ({ok:true, json:() => Promise.resolve(files[url])})); };
   const root = {dataset:{}, classList:{remove(){}}};
   const document = {getElementById:get, documentElement:root, querySelector:() => ({checked:false, value:''}), querySelectorAll:() => []};
@@ -1481,7 +1535,7 @@ test('the shortage list has the warning about belly pain above the packages for 
 
 test('the shortage list answers an emergency with 112, and stomach pain with a line above the usual answer', async () => {
   const words = {v:2, not_names:[], medicines:[['M02AA13', 'ibuprofeeni', 'Ibuprofen', '', 0, 1, 1]], groups:[{id:'other', fi:'Muut', en:'Other medicines', fi_words:['muu'], en_words:['other'], rows:[0]}]};
-  for (const [q, lang, start] of [['chest pain', 'en', 'Call 112 now'], ['heart atack', 'en', 'Call 112 now'], ['rintakipu', 'fi', 'Soita heti 112'], ['aivohalvaus&impact=no_alternative', 'fi', 'Soita heti 112'],
+  for (const [q, lang, start] of [['chest pain', 'en', 'Call 112 now'], ['heart atack', 'en', 'Call 112 now'], ['storke', 'en', 'Call 112 now'], ['strok', 'en', 'Call 112 now'], ['child is seizing', 'en', 'Call 112 now'], ['rintakipu', 'fi', 'Soita heti 112'], ['aivohalvaus&impact=no_alternative', 'fi', 'Soita heti 112'],
     ['suicide', 'en', 'Are you thinking about suicide'], ['overdose', 'en', 'Unconscious, trouble breathing or a seizure? Call 112 now.'], ['myrkytys', 'fi', 'Tajuttomuus, hengitysvaikeus tai kouristelu? Soita heti 112.']]) {
     const page = await listPage(`?q=${q}`, {words, lang});
     assert.ok(page.get('urgent').innerHTML.startsWith(`<p class="care-note"><b>${start}`), q);
@@ -1605,6 +1659,9 @@ test('the empty state keeps "not on the list" apart from "not available" and sur
   assert.match(failed.list, /No match on the current list for this search\./);
   assert.match(failed.list, /Earlier captures could not be loaded/);
   assert.equal(failed.requested.filter(x => x === 'removed.json').length, 1);
+  // A file without its list is no file either.
+  const listless = await listPage('?q=elvanse', {removed:{}});
+  assert.match(listless.list, /Earlier captures could not be loaded/);
 });
 
 test('the wording about earlier listings never says supply returned or the medicine is available', () => {
@@ -1926,6 +1983,14 @@ test('Home and Trends read the old count key in files saved before the rename, a
   const table = get('triage-record').innerHTML;
   assert.match(table, /<td>24 Nov 2026<\/td><td>1<\/td><td>61<\/td><td>2<\/td><td>3<\/td>/);
   assert.match(table, /<td>23 Nov 2026<\/td><td>1<\/td><td>0<\/td><td>2<\/td><td>3<\/td>/);
+  // A label without a number in the file is not known: no 0. Without the counts the page says that they did not load.
+  trends.drawCritical({history, max_gap_days: 14, newly_critical: [], triage_counts: [row('2026-11-24', {substitute: undefined, no_alternative: 0}), row('2026-11-23', {})]});
+  assert.match(get('triage-record').innerHTML, /<td>24 Nov 2026<\/td><td>—<\/td><td>0<\/td><td>2<\/td><td>3<\/td>/);
+  assert.match(get('triage-record').innerHTML, /<td>23 Nov 2026<\/td><td>1<\/td><td>—<\/td><td>2<\/td><td>3<\/td>/);
+  trends.drawCritical({history, max_gap_days: 14, newly_critical: []});
+  assert.match(get('triage-record').innerHTML, /History could not be loaded/);
+  trends.drawCritical({history, max_gap_days: 14, newly_critical: [], triage_counts: []});
+  assert.equal(get('triage-record').innerHTML, '');
 });
 
 test('Trends says that the history could not be loaded, never "none" or 0, when the newly critical groups are missing', () => {

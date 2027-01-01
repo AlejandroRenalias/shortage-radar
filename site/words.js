@@ -87,6 +87,10 @@ const OTTI = 'otin|otti|ottanut|soin|soi|syonyt|nielin|nieli|niellyt|nielaisin|n
 // The start of a pattern for a text without these words. An animal needs a vet.
 const NOT_WITH = words => `^(?!.*\\b(?:${words})\\b)`;
 const NOT_ANIMAL = NOT_WITH('dogs?|cats?|pets?|puppy|kitten|koira[a-z]*|kissa[a-z]*|lemmik[a-z]*|elai[a-z]*');
+// Medicines against seizures, asked for as such: someone with epilepsy looks for them. Only as the whole text, so "having a seizure, medicine" is still an emergency.
+const SEIZURE_MEDICINE = '(?:seizure (?:medicines?|medications?|meds|drugs?|tablets?|pills?)|(?:medicines?|medications?|meds|drugs?|tablets?|pills?) for seizures|laak(?:e|keet|etta|keita|itys) (?:epilepsia|kouristus) ?kohtauksiin)$';
+// A stiff muscle or joint, only when every word of the text is about it: "arms and legs are seizing" and "he is back seizing again" are a seizure.
+const STIFF = '(?=.*\\b(?:muscles?|knees?|backs?|necks?|hips?|shoulders?|joints?|jaws?)\\b)(?:(?:my|the|both|left|right|lower|upper|and|is|are|keeps?|in|for|at|night|medicines?|pains?|muscles?|knees?|backs?|necks?|hips?|shoulders?|joints?|jaws?|s(?:ei|ie)zing)(?: |$))+$';
 const URGENT = [
   // A stroke that can already be over. "Halvaus" is also a facial palsy, polio ("lapsihalvaus") and sleep paralysis, so only alone.
   ['tia', new RegExp([String.raw`^tia$|\btia(?::?n)? ?(?:kohtau|oire|attack|symptom)|\b(?:had|has|having|after) (?:a )?tia\b|\bmini ?strokes?\b|\btransient isch|\bohimenev[a-z]* aivo`,
@@ -97,11 +101,11 @@ const URGENT = [
     String.raw`(?<!\brasitu(?:s|ksen) )\brinta ?(?:kehan? ?|lastan? ?)?ki[pv]u|\bsydan ?(?:kohtau|infarkt|ki[pv]u|pysahdy|veritulp)|\bsydamen ?(?:kohtau|pysahdy)|\binfarkt`,
     String.raw`\baivo ?(?:infarkt|halvau|verenvuo|tuko|veritulp|verenkiertohairio)|\baivoverenkierron hairio`,
     // Not awake, not breathing, choking and a seizure. "Kouristus" alone or of a child is a seizure, but it can also be a cramp in the stomach or a leg.
-    String.raw`\bunconscious|\b(?:lost|los(?:s of|es|ing)) consciousness|\bunresponsive\b|\b(?:passed|blacked) out\b|\b(?:not|stopped|isnt|doesnt|wont|cant) (?:breathing|breathes|wake|waking)\b|\b(?:doesnt|does not|isnt|will not) breathe?\b|\bdoes not wake|\bchok(?:ing|ed)\b|(?<!\banti )\bseizures?\b|\bconvuls(?:ion|ing)|\b(?:epileptic|having a) fits?\b`,
-    String.raw`\btajuton|\btajuttom|\btajunnan ?(?:menet|hair)|\bmenet[a-z]* tajun|\btaju(?:nta(?:ni|nsa)?)? (?:on )?(?:pois|meni|lahti|menny|menetet)|\b(?:en|ei) (?:heraa|hengita)\b|\btukeh(?:tu|du)|\b(?:kouristus|epilep[a-z]*) ?kohtau|\bkuumekouristu|^kouristu(?:s|sta|kset|ksia|ksen)$`,
+    String.raw`\bunconscious|\b(?:lost|los(?:s of|es|ing)) consciousness|\bunresponsive\b|\b(?:passed|blacked) out\b|\b(?:not|stopped|isnt|doesnt|wont|cant) (?:breathing|breathes|wake|waking)\b|\b(?:doesnt|does not|isnt|will not) breathe?\b|\bdoes not wake|\bchok(?:ing|ed)\b|^(?!${SEIZURE_MEDICINE}).*(?<!\banti )\bseizures?\b|^(?!${STIFF}).*\bs(?:ei|ie)zing\b(?! up\b)|\b(?:child|baby|toddler|infant|kid|son|daughter|he|she|husband|wife|mother|mum|mom|father|dad|man|woman|person)\b.*\bs(?:ei|ie)zing up\b|\bconvuls(?:ion|ing)|\b(?:epileptic|having a) fits?\b`,
+    String.raw`\btajuton|\btajuttom|\btajunnan ?(?:menet|hair)|\bmenet[a-z]* tajun|\btaju(?:nta(?:ni|nsa)?)? (?:on )?(?:pois|meni|lahti|menny|menetet)|\b(?:en|ei) (?:heraa|hengita)\b|\btukeh(?:tu|du)|^(?!${SEIZURE_MEDICINE}).*\b(?:kouristus|epilep[a-z]*) ?kohtau|\bkuumekouristu|^kouristu(?:s|sta|kset|ksia|ksen)$`,
     String.raw`^(?!.*\b(?:vats|maha|masu|jala|jalk|pohke|pohje|varpa|reis|reid|lihas|kuukaut)).*(?:\bkouristel|\bkourist.*\b(?:lapse|lapsi|vauva)|\b(?:lapse|lapsi|vauva).*\bkourist)`,
     PAIN_IN('rintaa?n?i?|rinnassa(?:ni)?|rintakeha[a-z]*|rintalasta[a-z]*|sydameen(?:i)?|sydameni|sydamessa(?:ni)?|sydanta(?:ni)?')].join('|')),
-    ['chest pain', 'heart attack', 'stroke', 'rintakipu', 'sydankohtaus', 'sydaninfarkti', 'aivoinfarkti', 'aivohalvaus', 'unconscious', 'seizure', 'tajuton', 'kouristuskohtaus']],
+    ['chest pain', 'heart attack', 'stroke', 'rintakipu', 'sydankohtaus', 'sydaninfarkti', 'aivoinfarkti', 'aivohalvaus', 'unconscious', 'seizure', 'seizing', 'tajuton', 'kouristuskohtaus']],
   // A swallowed battery, or one in the nose or an ear. "Button battery" alone too, but not beside a device that uses it.
   ['battery', new RegExp(NOT_ANIMAL + String.raw`(?:${NOT_WITH('meters?|hearing|watch|remote|thermometer|scales?|cr ?\\d+|kuulo[a-z]*|[a-z]*mittar[a-z]*|kello[a-z]*|kauko[a-z]*|vaaka[a-z]*')}.*(?:\bbutton (?:cell )?batter(?:y|ies)\b|\b(?:nappi|kolikko) ?(?:parist|patter))|.*(?:\b(?:swallow[a-z]*|ate|eaten|ingested) .*\bbatter(?:y|ies)\b|\bbatter(?:y|ies)\b.*\b(?:swallow[a-z]*|(?:in|into|up) (?:my |the |his |her |a )?(?:childs |babys |sons |daughters )?(?:nose|ear|throat|stomach|mouth))\b|\b(?:${OTTI}|niel[a-z]*)\b.*\b[a-z]*(?:parist|patteri)|\b[a-z]*(?:parist|patteri)[a-z]* .*\b(?:${OTTI}|niel[a-z]*|nena[a-z]*|sierai[a-z]*|korvassa|korvaan|kurku[a-z]*|vatsa[a-z]*|maha[a-z]*|ruokatorv[a-z]*|suussa|suuhun)\b))`),
     ['button battery', 'nappiparisto']],
@@ -125,14 +129,14 @@ const URGENT = [
     String.raw`\b(?:en|ei) (?:enaa )?(?:halua|jaksa|tahdo) (?:enaa )?elaa\b|\b(?:paat|lopet)[a-z]* (?:paiva|elama)(?:ni|nsa)\b`,
     String.raw`^(?!.*(?:\btait|\bkoira|\bkissa|\bhevo|\belai|bakteer|\bsien|\bmado|\bmato|\bpunk|\blois)).*(?:\b(?:tappav|kuolettav)[a-z]* (?:annos|annokse|maar)|\b(?:monta|montako|paljon|paljonko|mika|mitka)\b.*\btappa(?:a|vat|isi)(?:$| (?:ihmi|aikui|minu)))`].join('|')),
     ['suicide', 'suicidal', 'self harm', 'itsemurha', 'itsetuhoinen', 'itsetuhoisuus']],
-  ['sepsis', new RegExp(NOT_ANIMAL + String.raw`.*(?:\bsepsi|\bseptic shock|\bsepti[ck]a?emi|\bseptinen (?:infekt|s[ho]*kki)|\bblood ?(?:stream )?(?:poison|infection)|\binfection in (?:the |my |his |her )?blood|\bverenmyrkyty)`), ['sepsis', 'blood poisoning', 'verenmyrkytys']],
+  ['sepsis', new RegExp(NOT_ANIMAL + String.raw`.*(?:\bsepsi|\bseptic shock|\bsepti[ck]a?emi|\bseptinen (?:infekt|s[ho]*kki)|\bblood ?(?:stream )?(?:poison|infection)|\binfection in (?:the |my |his |her )?blood|\bverenmyrkyty)`), ['sepsis', 'septic shock', 'blood poisoning', 'verenmyrkytys', 'septinen sokki']],
   // Not "hypoglycaemic medicines", which lower the blood sugar, not food with little sugar, and not a question about a side effect.
   ['sugar', new RegExp(NOT_ANIMAL + NOT_WITH('caus(?:e|es|ed|ing)|side effects?|risk|without|aiheut[a-z]*|haittavaik[a-z]*|riski[a-z]*|ilman') + String.raw`.*(?:` + [String.raw`\bhypogl[yi][ck]a?emia|\bhypogl[yi]c(?:a?e)mic (?:episode|attack|shock|coma)|\bdiabetic hypo\b|\blow (?:blood ?)?(?:sugars?|glucose)$|\blow blood ?(?:sugars?|glucose)\b|\b(?:sugars?|glucose) (?:(?:is|are|was|went|goes|too|very|so|really|dangerously) )*low$|\bblood ?(?:sugars?|glucose) (?:(?:is|are|was|went|goes|too|very|so|really|dangerously) )*low\b|\bblood ?(?:sugar|glucose) (?:has )?(?:dropped|crashed)|\binsulin shock`,
     String.raw`\bhypoglykeemi(?:nen|sen) (?:kohtau|s[ho]*kki|kooma)|\b(?:matal|alha[il])[a-z]* ?(?:verensokeri|sokeri(?:t|ni)?$)|\b(?:veren)?sokeri(?:t|ni|nsa)? (?:(?:on|oli|ovat|menee|meni|liian|tosi|hyvin|todella) )*(?:matala|alhai|alhaal)|\bverensokeri(?:ni|nsa)? (?:laski|putosi|romahti|tippui)\b|\binsuliini ?s[ho]*k(?:ki|is)`].join('|') + ')'),
     ['hypoglykemia', 'hypoglycaemia', 'hypoglycemia', 'low blood sugar', 'matala verensokeri', 'insuliinisokki']],
   ['allergy', new RegExp([String.raw`\banaphyla|\ballergic (?:reaction|shock|attack)|\ballergy (?:attack|reaction)|\bthroat (?:is )?(?:closing|swelling)`,
-    String.raw`\banafyla|\ballergi(?:nen|sen|sta|seen|set|sia) ?(?:reakt|kohtau|s[ho]*kki)|\ballergia ?(?:reakt|kohtau|s[ho]*kki)|\byliherkkyys ?(?:reakt|kohtau|s[ho]*kki)|\bkurkku turpoaa`].join('|')),
-    ['anaphylaxis', 'allergic reaction', 'anafylaksia', 'allerginen reaktio']],
+    String.raw`\banafyla|\ballergi(?:nen|sen|sta|seen|set|sia) ?(?:reakt|kohtau|s[ho]*kki)|\ballergia ?(?:reakt|kohtau|s[ho]*kki)|\byliherkkyys ?(?:reakt|kohtau|s[ho]*kki)|\bkurkku(?:ni|nsa|si)? (?:(?:on|alkoi|alkaa|alkanut|nyt|nopeasti|akkia|yhtakkia) )*turpo(?:aa|o|si|aminen|amaan|amassa|ilee)\b|\bkurkku(?:ni|nsa|si)? (?:(?:on|nyt|nopeasti|akkia|yhtakkia) )*(?:alkaa|alkoi|alkanut) (?:(?:nyt|nopeasti|akkia|yhtakkia) )*turvota\b|\bkurkku(?:ni|nsa|si)? tuntuu turpoavan\b|\bkurkun turpoami`].join('|')),
+    ['anaphylaxis', 'allergic reaction', 'anafylaksia', 'allerginen reaktio', 'kurkku turpoaa']],
   ['breath', new RegExp([String.raw`\bshort(?:ness)? (?:of )?breath|\bbreathless|\bout of breath\b|\bdyspno?ea\b|\bgasping\b|\b(?:difficult|hard|trouble|struggl|problem)[a-z]* (?:to |in |with )?breath|\bbreathing (?:is )?(?:difficult|hard|problem|trouble)|\b(?:cant|cannot|can not|couldnt|could not|not able to|unable to) breathe?\b`,
     String.raw`\bhengen ?ahdist|\bhengitys ?(?:on )?vaike|\bhengitysongelm|\bvaike[a-z]* (?:hengitt|saada henk)|\bhengitt[a-z]* ?(?:on )?vaike|\bhenkea(?:ni|nsa)? ahdistaa|\bahdistaa henkea|\bhenki ei kulje|\b(?:en|ei) (?:voi|pysty|kykene) (?:kunnolla )?hengitta|\b(?:en|ei) saa (?:kunnolla |tarpeeksi )?(?:henke|happea|ilmaa)`].join('|')),
     ['shortness of breath', 'breathless', 'hengenahdistus', 'hengitysvaikeus']],
@@ -145,9 +149,10 @@ const alarmGroups = (doc, kind) => doc ? doc.groups.filter(g => g.id === ALARM_G
 // For these the message is the whole answer.
 const alarmAlone = kind => ['call', 'tia', 'battery', 'poison', 'crisis', 'sepsis'].includes(kind);
 const urgentOf = text => (URGENT.find(([, words]) => words.test(wordKey(text))) || [''])[0];
-// The same with one typing mistake after the first letter ("strok"), for a text that has no answer of its own. `shortest`: the letters that a word must have, because a page
-// that does not know the names of the register would take the beginning of a name ("strome", Stromease) for a mistyped "stroke".
-const nearUrgent = (text, shortest = 0) => { const q = wordKey(text); return urgentOf(text) || (q.length < 5 ? '' : (URGENT.find(([, , words]) => words.some(k => k.length >= shortest && k[0] === q[0] && editDistance(q, k, 1) === 1)) || [''])[0]); };
+// The same with one typing mistake after the first letter ("strok"), for a text that has no answer of its own. `names`: whether the
+// page knows the names of the register. One that does not would take the beginning of a name ("strome", Stromease) for a mistyped "stroke", so those are left out by hand. A test compares them with the register.
+const NAME_STARTS = ['strome', 'septis'];
+const nearUrgent = (text, names = true) => { const q = wordKey(text); return urgentOf(text) || (q.length < 5 || (!names && NAME_STARTS.includes(q)) ? '' : (URGENT.find(([, , words]) => words.some(k => k[0] === q[0] && editDistance(q, k, 1) === 1)) || [''])[0]); };
 // The message stands above everything under the search field, on both pages. Its own element is read out by a screen reader, and shows also before the data is here and when it cannot be loaded. The line
 // about the medicines (`found`: some stand under it) has another element, so that the message is not read out again when they come. When the message is the whole answer the rest is hidden (style.css).
 const poisonLine = t => `<b>${esc(t.urgentPoison)}</b> ${esc(t.urgentPoisonElse)} <a href="tel:0800147111">0800&nbsp;147&nbsp;111</a> ${esc(t.urgentPoisonFree)}`;

@@ -370,6 +370,46 @@
    "nogroup": 106,
    "vet": 35,
    "critical": 77
+  },
+  {
+   "date": "2026-12-29",
+   "register_date": "2026-12-29",
+   "total": 765,
+   "substitute": 555,
+   "no_alternative": 72,
+   "nogroup": 104,
+   "vet": 34,
+   "critical": 72
+  },
+  {
+   "date": "2026-12-30",
+   "register_date": "2026-12-30",
+   "total": 766,
+   "substitute": 555,
+   "no_alternative": 71,
+   "nogroup": 106,
+   "vet": 34,
+   "critical": 71
+  },
+  {
+   "date": "2026-12-31",
+   "register_date": "2026-12-31",
+   "total": 766,
+   "substitute": 555,
+   "no_alternative": 72,
+   "nogroup": 105,
+   "vet": 34,
+   "critical": 72
+  },
+  {
+   "date": "2027-01-01",
+   "register_date": "2027-01-01",
+   "total": 718,
+   "substitute": 532,
+   "no_alternative": 65,
+   "nogroup": 88,
+   "vet": 33,
+   "critical": 65
   }
  ]
 }

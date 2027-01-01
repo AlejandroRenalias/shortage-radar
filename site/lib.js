@@ -165,12 +165,34 @@ function typedPack(query) {
 // The package number of a text that is only that, as it is on a box or on a page ("371305", "37 13 05", "VNR 371305"), or ''.
 const numberTyped = text => /^(?:vnr[\s.:-]*)?\d(?:[\s-]?\d){5}$/i.test(text) ? text.replace(/\D/g, '') : '';
 // A pack size is read only when the whole text finds nothing, and then the package must have it.
+// The whole title of the medicine page finds its packages, in both languages: a title like "Macrogol, combinations" is in no other field. The page shows it with a brand too ("Prasugrel (Efient)"). A part of it is searched like any other text.
+// What is typed after the title (a strength, a name) has to be in the package itself. A sign that joins another substance ("+", "/") begins another title.
 function searchMatches(e, query) {
+  const [fi, en, brand] = e.page_names || [], typed = searchText(query.trim());
+  if (fi && [fi, en].flatMap(name => brand ? [`${name} (${brand})`, name] : [name]).map(searchText).some(title => typed === title
+    || (typed.startsWith(title) && /^(?:, ?| )[\p{L}\d(]/u.test(typed.slice(title.length)) && textMatches(e, typed.slice(title.length).replace(/^[, ]+/, ''), true)))) return true;
   if (textMatches(e, query)) return true;
-  const pack = typedPack(query);
-  return Boolean(pack) && [e.pack_label?.fi, e.pack_label?.en, e.pack].some(text => text && packKey(text) === pack.key) && textMatches(e, pack.text);
+  const pack = typedPack(query), labels = [e.pack_label?.fi, e.pack_label?.en, e.pack].filter(Boolean);
+  if (pack && labels.some(text => packKey(text) === pack.key) && textMatches(e, pack.text)) return true;
+  const keys = labels.map(plainPack).filter(key => PACK_AMOUNT.test(key));
+  return typedEnds(query).some(([head, end]) => keys.includes(end) && textMatches(e, head));
 }
-function textMatches(e, query) {
+// A pack text that is not a number of tablets or millilitres ("500 IU + 2,5 ml", "100 U"), typed after the name just as the row shows it: every beginning of the text with the rest of it. The rest has to be the whole pack
+// text of the package; only spaces, the decimal mark, "×" for "x" and a comma before it (the site itself writes "Nuwiq 500 IU, 500 IU + 2.5 ml") can differ. A count or a volume is left to typedPack: a "100" alone is more likely a strength ("Ketipinor 100"). What stands before "x", "/" or "+" belongs
+// to the amount after it, so "5 x 100 U" is not read as "100 U".
+const PACK_AMOUNT = /[+()/]|\d(?:mg|mikrog|iu|ky|u|microg|microl|mikrol)(?![a-z])/, PACK_OPEN = /(?:[/+×–-]|(?:^|[\s\d])x)$/i;
+// Two numbers with a space between them stay two: "50 0 IU" is not "500 IU".
+const plainPack = text => searchText(text).replace(/(?<!\d)\s+|\s+(?!\d)/g, '').replace(/×/g, 'x');
+let endsTyped = [null, []];
+function typedEnds(query) {
+  if (endsTyped[0] !== query) {
+    const words = String(query).trim().split(/\s+/).slice(0, 40);
+    endsTyped = [query, words.slice(1).map((_, i) => [words.slice(0, i + 1).join(' ').replace(/\s*[,;]$/, ''), plainPack(words.slice(i + 1).join(' '))]).filter(([head, end]) => /^[(\d]/.test(end) && !PACK_OPEN.test(head))];
+  }
+  return endsTyped[1];
+}
+// `rest`: the text is what follows a title that has matched, so a number alone in it is a whole number, as beside any other word.
+function textMatches(e, query, rest = false) {
   const number = numberTyped(query.trim());
   if (number && packageMatches(e, number)) return true;
   const q=searchText(query.trim());
@@ -178,11 +200,11 @@ function textMatches(e, query) {
   // substance_fi: the Finnish names of the package's active substances (scripts/build.py). A name matches from its start (typing), or in a Finnish case form ("galantamiinia", "galantamiinin", "galantamiinilla"); no other tail, and never inside another word. It finds packages only; it says nothing about supply.
   const fiWords=fold(e.substance_fi).split(' ').filter(Boolean);
   const fiStem=word=>word.length>=3 && !word.includes(' ') && fiWords.some(w=>w.startsWith(word) || (w.endsWith('i') && word.startsWith(w.slice(0,-1)) && FI_ENDINGS.includes(word.slice(w.length-1))));
-  if (fiStem(q) || fields.some(x=>termsFor(q).some(term=>textHas(x,term)))) return true;
+  if (!(rest && NUMBER.test(q)) && (fiStem(q) || fields.some(x=>termsFor(q).some(term=>textHas(x,term))))) return true;
   // Several words match across fields, so "apixaban 5 mg" finds the 5 mg packs of Apixaban Sandoz.
   const words=formTokens(q).map(word=>word.replace(/^(\d+),$/,'$1.'));
   const unitIn=word=>unitReadings(normalizeStrength(e.strength), normalizeStrength(word)).some(([have, typed])=>textHas(have,typed));
-  if (words.length < 2) return unitIn(q);
+  if (words.length < 2 && !rest) return unitIn(q);
   // The first group of a spaced thousands number stays a number of its own too, so "Nystatin 100" still finds "100 000 IU/ml" while it is typed.
   const heads=foldNumbers(fold(e.strength)).match(/(?<![\d.]|\d\s)\d{1,3}(?=\s\d{3}(?!\d))/g) || [];
   const text=[...fields, ...heads].join('\n');
@@ -330,6 +352,9 @@ const fuzzyMatches = (e, query) => fuzzyScore(e, query) > 0;
 let language = 'en';
 try { const saved = localStorage.getItem('language'); language = ['en','fi'].includes(saved) ? saved : detectLanguage(typeof navigator !== 'undefined' ? navigator : null); } catch (_) { language = detectLanguage(typeof navigator !== 'undefined' ? navigator : null); }
 // The note under "Left the list": how many of those packages were still listed on their estimated end date, when the week file says it.
+// Whether week.json has every number and date that the pages write. A file without one of them is treated like one that did not load, so no page shows "NaN" for it.
+// `null` is a file too: there was no capture to compare with.
+function weekValid(w) { return w === null || Boolean(w) && ['days', 'new', 'left', 'count_from', 'count_to'].every(k => Number.isInteger(w[k]) && w[k] >= 0) && Boolean(parsedDate(w.from)); }
 function leftNote(week, note) { const t = copy[language], n = week.left_on_end; return Number.isInteger(n) && n > 0 && n <= week.left && t.leftOnEnd ? `${note} ${t.leftOnEnd(numberText(n), n)}` : note; }
 const numberText = n => new Intl.NumberFormat(language === 'fi' ? 'fi-FI' : 'en-GB').format(n);
 // Ordered so specific forms are matched before general ingredients of their names.
@@ -650,7 +675,8 @@ let removedPromise;
 // The name index of the register (scripts/build.py name_index): every trade name and active substance name, so a name that was never short is not called "not found".
 let namesPromise;
 const loadNames = () => namesPromise || (namesPromise = fetchJson('names.json').catch(error => { namesPromise = undefined; throw error; }));
-const loadRemoved = () => removedPromise || (removedPromise = fetchJson('removed.json').catch(error => { removedPromise = undefined; throw error; }));
+// A file without its list is no file: an empty list would say that a package was never on it.
+const loadRemoved = () => removedPromise || (removedPromise = fetchJson('removed.json').then(d => { if (!Array.isArray(d.events)) throw Error('removed.json'); return d; }).catch(error => { removedPromise = undefined; throw error; }));
 function pastMatches(rows, query) { return rows.filter(e => searchMatches(e, query)); }
 // Whether the notice was on the list on its last seen estimated end date: `removed_vs_end` of the build (scripts/end_date.py), with the same sentences.
 function endDateText(e) {
@@ -800,8 +826,6 @@ function captureSentences(e, t) {
   if (e.removed_after_gap && e.removed_on) out.push(t.tlGap(d(e.last_seen), d(e.removed_on)));
   return out;
 }
-// "2 days ago" under a date that is labelled "Reported start"; the day itself is "Today".
-const agoText = (days, t) => days ? t.daysAgo(days) : t.tlToday;
 // One track with markers in time order and the actual dates next to each marker.
 // `opts.bare` gives the track and notes without a panel and title, for a page that draws several timelines; `opts.level` is the heading level of its earlier estimates.
 function timelineMarkup(e, archive, opts = {}) {
@@ -809,7 +833,7 @@ function timelineMarkup(e, archive, opts = {}) {
   const base = copy[language], t = opts.notice ? {...base, tlLastListed: base.mdLastListed, tlGone: base.mdGone, tlListedFrom: base.mdListedFrom, tlListedAtFirst: base.mdListedAtFirst, tlListedOne: base.mdListedOne} : base;
   const now = archive ? parsedDate(e.last_seen).valueOf() : todayUTC(), model = timelineModel(e, now);
   const items = {
-    start: [t.tlStart, dateText(e.UnavailableFrom), !archive && model.daysSinceStart !== null ? (opts.ago ? agoText(model.daysSinceStart, t) : t.tlDuration(model.daysSinceStart)) : !archive && model.startPassed ? t.startPassedShort : ''],
+    start: [t.tlStart, dateText(e.UnavailableFrom), !archive && model.daysSinceStart !== null ? t.tlDuration(model.daysSinceStart) : !archive && model.startPassed ? t.startPassedShort : ''],
     today: [archive ? t.tlLastListed : t.tlToday, dateText(new Date(now).toISOString().slice(0, 10)), archive && e.removed_on ? t.tlGone(dateText(e.removed_on)) : ''],
     end: [t.tlEnd, dateText(e.EndingDate), model.late ? t.tlPast(model.daysPastEstimate) : model.estimatePast ? t.estimatePassed : !archive && model.daysToEstimate !== null ? t.tlRemaining(model.daysToEstimate) : '']
   };
@@ -817,24 +841,18 @@ function timelineMarkup(e, archive, opts = {}) {
   const iso = {start: e.UnavailableFrom, end: e.EndingDate, today: new Date(now).toISOString().slice(0, 10)};
   const unknownBetween = (x, y) => { const [a, b] = [iso[x], iso[y]].sort(); return (e.gaps || []).some(g => g.from < b && g.to > a); };
   const tone = model.late ? 'late' : model.status === 'soon' ? 'soon' : 'now';
-  const todayAt = model.order.indexOf('today'), used = new Set();
+  const todayAt = model.order.indexOf('today');
   const track = model.order.map((key, i) => {
     const [label, date, note] = items[key], prev = model.order[i - 1];
     // The connector before a marker is solid when that stretch has happened, dashed when it is still ahead.
     const base = !prev ? '' : model.status === 'soon' && (model.startPassed || model.estimatePast) ? 'seg-ahead' : (prev === 'end' && key === 'today') ? 'seg-over' : (i - 1 >= todayAt) ? 'seg-ahead' : `seg-done seg-${tone}`;
     const seg = base && base !== 'seg-ahead' && unknownBetween(prev, key) ? 'seg-unknown' : base;
-    if (seg) used.add(seg.split(' ')[0]);
     return `<li class="tl-item tl-${key} ${seg}${key === 'end' && model.late ? ' is-late' : ''}"><span class="tl-dot" aria-hidden="true"></span><strong>${esc(label)}</strong><span class="tl-date">${esc(date)}</span>${note ? `<small>${esc(note)}</small>` : ''}${key === 'end' && model.late ? `<small class="late-flag">${esc(lateText(e, t))}</small>` : ''}</li>`;
   }).join('');
-  // `opts.noRange`: the page says elsewhere (its history section) when the notice was seen.
-  const range = !opts.noRange && (archive || (e.gaps && e.gaps.length)) ? `<p class="note">${esc(captureSentences(e, t).join(' '))}</p>` : '';
-  // `opts.key`: each line style that the track uses, in words.
-  const words = {'seg-done': archive ? t.tlKeyPast : t.tlKeyDone, 'seg-over': t.tlKeyOver, 'seg-ahead': model.status === 'soon' ? t.tlKeyUnconfirmed : t.tlKeyAhead, 'seg-unknown': t.tlKeyUnknown};
-  const key = opts.key ? `<ul class="tl-key">${Object.keys(words).filter(k => used.has(k)).map(k => `<li>${esc(words[k])}</li>`).join('')}</ul>` : '';
-  // `opts.foldEarlier` (the medicine page) keeps the earlier estimates closed, with their number in the summary.
+  const range = archive || (e.gaps && e.gaps.length) ? `<p class="note">${esc(captureSentences(e, t).join(' '))}</p>` : '';
   const h = opts.level || 3, list = model.earlier.length ? `${opts.bare ? '' : `<p>${esc(t.tlEarlierNote)}</p>`}<ul>${model.earlier.map(x => `<li><span class="tl-date">${esc(dateText(x.date))}</span><small>${esc(t.tlSeen(dateText(x.seen)))}</small></li>`).join('')}${model.hasEnd ? `<li class="is-now"><span class="tl-date">${esc(dateText(e.EndingDate))}</span><small>${esc(t.tlCurrent)}</small></li>` : ''}</ul>` : '';
-  const earlier = !list ? '' : opts.foldEarlier ? `<details class="tl-earlier read-more"><summary>${esc(t.tlEarlier)} (${model.earlier.length})</summary><div>${list}</div></details>` : `<div class="tl-earlier"><h${h}>${esc(t.tlEarlier)}</h${h}>${list}</div>`;
-  const body = `<ol class="tl-track tl-count-${model.order.length}">${track}</ol>${key}${range}${model.hasEnd ? '' : `<p class="note">${esc(t.tlNoEnd)}</p>`}${earlier}`;
+  const earlier = !list ? '' : `<div class="tl-earlier"><h${h}>${esc(t.tlEarlier)}</h${h}>${list}</div>`;
+  const body = `<ol class="tl-track tl-count-${model.order.length}">${track}</ol>${range}${model.hasEnd ? '' : `<p class="note">${esc(t.tlNoEnd)}</p>`}${earlier}`;
   return opts.bare ? `<div class="timeline">${body}</div>` : `<section class="panel timeline" aria-labelledby="tl-title"><h2 id="tl-title">${esc(t.timelineTitle)}</h2>${body}</section>`;
 }
 
@@ -872,6 +890,7 @@ function wireMenu() {
 let chromeData = null;
 // The register sentence of the old-data warning: the static medicine pages (laake.js) show no interchangeable packages, so they use their own.
 let staleRegisterKey = 'staleRegister';
+// `{}` stands for a file that did not load. Without the dates nobody can tell whether the data is old, so the notice for old data says that.
 function renderChrome(d) {
   chromeData = d;
   const t = copy[language], meta = d.source_metadata || {}, times = [], days = sourceDays(meta);
@@ -880,7 +899,7 @@ function renderChrome(d) {
   if (days.register) times.push(t.registerDate(dateText(days.register)));
   const checked = parsedDate(d.last_checked), snapshot = parsedDate(d.snapshot_date), newer = checked && snapshot && d.snapshot_date > d.last_checked;
   const freshness = freshnessInfo(d), show = !newer && freshness.text;
-  if ($('source-times')) $('source-times').textContent = [t.latest(dateText(d.snapshot_date)), show ? freshness.text : '', ...times].filter(Boolean).map(x => x.replace(/\.$/, '')).join('. ') + '.';
+  if ($('source-times') && snapshot) $('source-times').textContent = [t.latest(dateText(d.snapshot_date)), show ? freshness.text : '', ...times].filter(Boolean).map(x => x.replace(/\.$/, '')).join('. ') + '.';
   // Next to the headline on the home page: when Fimea's file last changed (HTTP Last-Modified) and when our job last checked it.
   if ($('hero-fresh')) {
     $('hero-file').textContent = t.heroFile(days.shortages ? dateText(days.shortages) : t.dateUnknown);
@@ -891,6 +910,8 @@ function renderChrome(d) {
   if ($('stale')) {
     const warnings = staleSources(meta).map(x => x.file === 'shortages' ? t.staleFile(dateText(x.date)) : t[staleRegisterKey](dateText(x.date)));
     if (!newer && freshness.stale) warnings.push(freshness.warning);
+    // An older i18n.js that a browser kept does not have the text.
+    if ((!snapshot || !d.source_metadata) && t.sourceDown) warnings.push(t.sourceDown);
     $('stale').hidden = !warnings.length; $('stale-text').textContent = warnings.join(' ');
   }
 }

@@ -8,6 +8,7 @@ from gaps import is_gap
 from packs import name_with_strength, strength_label
 from periods import first_key, notice_key
 from site_url import FEED_ID_URL, SITE_URL, page_url
+from triage import package_numbers
 
 TAG_BASE = 'tag:alejandrorenalias.github.io,2026:shortage-radar/'
 WEEK_DAYS = 7
@@ -71,11 +72,27 @@ def _replaced(snapshots):
     return lambda vnr, day: day is not None and vnr in listed.get(day, ())
 
 
+def renumbered(es, snapshots):
+    """{(capture, number)} of the numbers that came or went in a capture because one package has another number there: it is not new and has not left.
+    Each number that went stands for one that came, so the packages before, plus the new and minus the left ones, are still the packages after."""
+    numbers, out = package_numbers(es), set()
+    listed = [(day, {r['NordicArticleNumber'] for r in rows}) for day, rows in snapshots]
+    for (_, before), (day, after) in zip(listed, listed[1:]):
+        went, came = {}, {}
+        for found, changed in ((went, before - after), (came, after - before)):
+            for number in sorted(changed & numbers.keys()):
+                found.setdefault(numbers[number], []).append(number)
+        out |= {(day, number) for package in went.keys() & came.keys() for pair in zip(went[package], came[package]) for number in pair}
+    return out
+
+
 def _arrivals_and_exits(es, snapshots, since):
-    """New and removed events after `since`. A package whose record was only replaced by a changed one is not counted."""
-    listed = _replaced(snapshots)
-    new = [e for e in es if e['first_seen'] > since and not e['listed_at_first_capture'] and not listed(e['NordicArticleNumber'], e['first_seen_after'])]
-    left = [e for e in es if e['removed_on'] and e['removed_on'] > since and not e.get('vnr_listed_at_removal')]
+    """New and removed events after `since`. A package whose record was only replaced by a changed one is not counted,
+    also when the changed one has the new number of the package (package_number in triage.py)."""
+    listed, same = _replaced(snapshots), renumbered(es, snapshots)
+    new = [e for e in es if e['first_seen'] > since and not e['listed_at_first_capture'] and not listed(e['NordicArticleNumber'], e['first_seen_after'])
+           and (e['first_seen'], e['NordicArticleNumber']) not in same]
+    left = [e for e in es if e['removed_on'] and e['removed_on'] > since and not e.get('vnr_listed_at_removal') and (e['removed_on'], e['NordicArticleNumber']) not in same]
     return new, left
 
 

@@ -54,7 +54,7 @@ from changes import week_events
 from end_date import OFF, ON, UNKNOWN
 from gaps import add_capture, days_between, is_gap
 from history_cards import counted_changes
-from triage import is_available_alternative, medicine_name, one_per_vnr
+from triage import is_available_alternative, medicine_name, one_per_vnr, package_numbers, with_package_number
 
 # r/summary.json keeps the version and the keys that a page loaded before a deploy accepts; a later question has its own file.
 V = 2
@@ -628,14 +628,17 @@ def build_research(events, history, snapshots, meta, current, register_packs, me
             raise why
         return question_a(current, register_packs, members, medicines)
     found_a = _attempt('a', a)
+    # How long a package is on the list and whether it came back: a package that got a new number has not left.
+    numbers = package_numbers(events)
+    packages, notices = [(day, with_package_number(rows, numbers)) for day, rows in snapshots], with_package_number(events, numbers)
     found = {'a': found_a,
-             'b': _attempt('b', lambda: question_b(snapshots)),
+             'b': _attempt('b', lambda: question_b(packages)),
              'c': _attempt('c', lambda: question_c(events, snapshots, history, medicines, found_a['rows'] if found_a else ())),
-             'd': _attempt('d', lambda: question_d(snapshots, events)),
-             'e': _attempt('e', lambda: question_e(snapshots, events, medicines)),
-             'back': _attempt('e, back within 30 days,', lambda: back_within(snapshots)),
+             'd': _attempt('d', lambda: question_d(packages, notices)),
+             'e': _attempt('e', lambda: question_e(packages, notices, medicines)),
+             'back': _attempt('e, back within 30 days,', lambda: back_within(packages)),
              'f': _attempt('f', lambda: question_f(events, snapshots, history, end_date_changes)),
-             'g': _attempt('g', lambda: question_g(events, snapshots, members, group_key, register_date))}
+             'g': _attempt('g', lambda: question_g(notices, packages, members, group_key, register_date))}
     return dict({'v': V}, **{k: meta[k] for k in META_KEYS}, kanta={'version': release.version} if found_a else None, **found)
 
 

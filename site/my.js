@@ -229,7 +229,7 @@ if (typeof document !== 'undefined' && document.documentElement.dataset && docum
   read();
   start(render);
   check();
-  loadSource().then(renderChrome).catch(() => {});
+  loadSource().then(renderChrome).catch(() => renderChrome({}));
   window.addEventListener('storage', e => { if (e.key === null || e.key === FOLLOW_KEY || e.key === BX_KEY) refresh(); });
   window.addEventListener('focus', refresh);
   markReady();

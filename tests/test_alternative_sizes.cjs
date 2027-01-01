@@ -111,18 +111,7 @@ test('without Kanta data there is no label and no filter, and a shared size filt
   }
 });
 
-test('the card of the medicine page says the same, and nothing when the data is missing or the package left', () => {
-  const ctx = vm.createContext({Intl, Date, URL, URLSearchParams, setTimeout, clearTimeout, navigator: {language: 'fi'}, localStorage: {getItem: () => 'fi', setItem() {}},
-    document: {documentElement: {dataset: {}}, getElementById: () => null}, location: {search: '', href: 'http://x/'}});
-  vm.runInContext(['i18n.js', 'lib.js', 'medicine.js'].map(read).join('\n') + '\nglobalThis.card = labelMarkup; language = "fi";', ctx);
-  const text = (e, status = 'now', known = true) => ctx.card(e, status, '', known).replace(/<[^>]+>/g, '').replace(/ /g, ' ');
-  assert.match(text(EVENTS[1]), /Samassa koossa: ei vaihtopakkausta · Muussa koossa: 3/);
-  assert.match(text(EVENTS[2]), /Samassa koossa: 1 vaihtopakkaus · Yhdeltä yritykseltä/);
-  assert.match(text(EVENTS[5]), /Ei vaihtokelpoisuusryhmää aineistossa · Kysy apteekista tai lääkkeen määrääjältä, mitkä vaihtoehdot ovat mahdollisia\./);
-  for (const html of [text(EVENTS[1], 'now', false), text(EVENTS[1], 'left'), text(EVENTS[9]), text(EVENTS[10])]) assert.doesNotMatch(html, /Samassa koossa|Ei vaihtokelpoisuusryhmää/);
-});
-
-// The whole medicine page: the card, the panel and its folded text make one claim.
+// The whole medicine page: the panel and its folded text make one claim.
 function page(lang, event, classes = {}, others = []) {
   const elements = {};
   const get = id => elements[id] ||= {textContent: '', innerHTML: '', hidden: true, dataset: {}, addEventListener() {}, setAttribute() {}};
@@ -141,10 +130,10 @@ const NONE_TEXT = {en: /no other interchangeable package|No interchangeable pack
 
 test('with a possible match the page never says none, and a confirmed count stays as a lower bound', () => {
   for (const [lang, zero, some] of [
-    ['en', [/could be confirmed · A possible match is not verified/, /No interchangeable pack of the same size could be confirmed\. A possible match remains unverified\. This does not mean there is no treatment\. Ask your pharmacy\./],
-      [/at least 2 interchangeable packs/, /At least 2 confirmed in the same pack-size class\. A possible match remains unverified/]],
-    ['fi', [/ei voitu vahvistaa · Mahdollista vastaavaa pakkausta ei ole vahvistettu/, /Yhtään samankokoista vaihtopakkausta ei voitu vahvistaa\./],
-      [/ainakin 2 vaihtopakkausta/, /vahvistettu ainakin 2\./]]]) {
+    ['en', [/No interchangeable pack of the same size could be confirmed\. A possible match remains unverified\. This does not mean there is no treatment\. Ask your pharmacy\./],
+      [/At least 2 confirmed in the same pack-size class\. A possible match remains unverified/]],
+    ['fi', [/Yhtään samankokoista vaihtopakkausta ei voitu vahvistaa\./],
+      [/vahvistettu ainakin 2\./]]]) {
     for (const [html, expected] of [[page(lang, open(0, 0)), zero], [page(lang, open(2, 3), {'200001': 'same', '200002': 'same', '200003': 'unconfirmed'}, ['200001', '200002', '200003']), some]]) {
       for (const text of expected) assert.match(html, text);
       assert.doesNotMatch(html, NONE_TEXT[lang]);
@@ -161,7 +150,6 @@ test('a real none and a real confirmed count read as before', () => {
   assert.match(none, /No interchangeable package found in the data: no other package/);
   assert.doesNotMatch(none, /possible match/i);
   const one = page('en', notice('100003', size('same_size', 1, 0, 1)), {'200001': 'same'}, ['200001']);
-  assert.match(one, /Same size: 1 interchangeable pack · From one company/);
   assert.match(one, /1 in the same pack-size class \(1 licence holder\)/);
   assert.match(one, /Other 200001/);
   assert.doesNotMatch(one, /possible match/i);

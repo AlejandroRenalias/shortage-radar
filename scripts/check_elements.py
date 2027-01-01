@@ -26,9 +26,9 @@ SAFETY_KEYS = (
     'aboutImpact_substitute', 'aboutImpact_critical', 'aboutImpact_nogroup', 'aboutImpact_vet', 'impactCaveat1', 'impactCaveatRule', 'impactCaveat2',
     'impactCaveat3', 'impactCaveat4', 'privacyText', 'feedbackPublic', 'listNoteSizes', 'sizeFilterNote',
     # Footer, freshness and sources
-    'footerTag', 'footerTransform', 'footerNote', 'footerEma', 'stale', 'staleBuild', 'mixedBuild', 'historyError',
+    'footerTag', 'footerTransform', 'footerNote', 'footerEma', 'stale', 'staleBuild', 'sourceDown', 'mixedBuild', 'historyError',
     # Home, list, professionals, trends, research
-    'ptInfoStock', 'ptInfoSource', 'ptNotListed', 'ptNotOnMarket', 'ptLeftAsk', 'ptNotListedNote', 'ptOldStrengthNote', 'ptAnimalNote', 'ptNotFound', 'ptNotFoundNote', 'ptNotFoundNext', 'ptUnchecked', 'ptNamesLimited', 'ptWordNote', 'ptWordMissing', 'bellyPain', 'urgentCall', 'urgentLimit', 'urgentName', 'urgentPain', 'urgentBreath', 'urgentBreathNote', 'urgentPoison', 'urgentPoisonElse', 'urgentPoisonFree', 'urgentPoisonNote', 'urgentCrisis', 'urgentCrisisDanger', 'urgentCrisisTalk', 'urgentCrisisOpen', 'urgentCrisisMore', 'urgentCrisisUrl', 'urgentCrisisAsk', 'urgentAllergy', 'urgentAllergyPen', 'urgentAllergyNote', 'urgentTia', 'urgentBattery', 'urgentSepsis', 'urgentSepsisCall', 'urgentSugar', 'urgentSugarGlucagon', 'urgentSugarAwake',
+    'ptInfoStock', 'ptInfoSource', 'ptNotListed', 'ptNotOnMarket', 'ptLeftAsk', 'ptNotListedNote', 'ptOldStrengthNote', 'ptAnimalNote', 'ptNotFound', 'ptNotFoundNote', 'ptNotFoundNext', 'ptUnchecked', 'ptNamesLimited', 'ptBoxesDown', 'pastError', 'bfPartDown', 'ptWordNote', 'ptWordMissing', 'bellyPain', 'urgentCall', 'urgentLimit', 'urgentName', 'urgentPain', 'urgentBreath', 'urgentBreathNote', 'urgentPoison', 'urgentPoisonElse', 'urgentPoisonFree', 'urgentPoisonNote', 'urgentCrisis', 'urgentCrisisDanger', 'urgentCrisisTalk', 'urgentCrisisOpen', 'urgentCrisisMore', 'urgentCrisisUrl', 'urgentCrisisAsk', 'urgentAllergy', 'urgentAllergyPen', 'urgentAllergyNote', 'urgentTia', 'urgentBattery', 'urgentSepsis', 'urgentSepsisCall', 'urgentSugar', 'urgentSugarGlucagon', 'urgentSugarAwake',
     'ptShortageNext', 'ptVnrNext', 'bxSaved', 'bxCannot', 'myEmptyIntro', 'pastNote', 'empty', 'emptyFilteredSearch', 'noNameNote', 'heroReading', 'heroSub', 'stripSubNote', 'triageVetNote', 'triageHint',
     'triageNote_substitute', 'triageNote_no_alternative', 'triageNote_nogroup', 'listIntro', 'listNote', 'startPassed', 'startPassedShort',
     'factNewNote', 'factLeftNote', 'fallNote', 'longestNote', 'byGroupNote', 'newCritIntro', 'citeIntro', 'aboutCite', 'rsLead', 'rsStock',
@@ -37,8 +37,8 @@ SAFETY_KEYS = (
     'bfSafety', 'bfUnavailable', 'bfLostNote', 'bfHowDays', 'bfHowMoved', 'bfHowLost', 'bfHowMonth', 'bfHowLeaving', 'bfLeavingNote',
     'sbNote', 'sbNotSame', 'split_0', 'split_2', 'split_3', 'split_4', 'splitSource', 'splitWhole', 'splitCrush', 'splitAsk', 'sbEndsText', 'sbEndedText', 'sbEndsAsk', 'sbEndedAsk', 'sbNf', 'sbUnavailable',
     # Medicine, group and history pages, My medicines
-    'medUnknown', 'tlNoEnd', 'tlEarlierNote', 'tlKeyUnconfirmed', 'tlKeyUnknown', 'whatText', 'whatTextRest', 'whatTextVet', 'whatUrgent', 'noStock',
-    'estCanChange', 'altNoReport', 'sizeSameNote', 'sizeOtherNote', 'sizeOtherAsk', 'altSumNone', 'altSumNogroup', 'altSumNoRegister', 'altNote',
+    'medUnknown', 'tlNoEnd', 'tlEarlierNote', 'whatText', 'whatTextRest', 'whatTextVet', 'whatUrgent', 'noStock',
+    'estCanChange', 'estSame', 'othNone', 'altPrices', 'altNoReport', 'sizeSameNote', 'sizeOtherNote', 'sizeOtherAsk', 'altSumNone', 'altSumNogroup', 'altSumNoRegister', 'altNote',
     'linkStockNote', 'linkInfoNote', 'impactText_substitute', 'impactText_no_alternative', 'impactText_nogroup', 'impactText_unknown', 'impactText_vet',
     'histLeftNote', 'histFirstArchive', 'histFirstSeries', 'histTimesNote', 'histUnknown', 'mdReading', 'mdPackagesNote', 'mdLeftNote', 'grpStock',
     'grpWithheld', 'followNote', 'calNote', 'calPrivacy', 'calMissing', 'pharmNotShown', 'myChNote', 'myStorage',

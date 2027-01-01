@@ -96,6 +96,44 @@ test('D5: a week.json or history.json saved before they had a build time is not 
   assert.equal(get('chart').innerHTML, '');
 });
 
+test('a week.json or history.json without one of its parts shows no number, and the page says that it did not load', async () => {
+  const without = (d, key) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== key));
+  for (const key of ['from', 'days', 'new', 'left', 'count_from', 'count_to']) {
+    const files = trendsFiles(fresh.summary, without(fresh.week, key), fresh.history), {get} = await open('trends.js', {page: 'trends', files});
+    assert.deepEqual([get('week').hidden, get('week-window').textContent, get('week-facts').innerHTML], [false, en.weekError, ''], key);
+    assert.match(get('chart').innerHTML, /<svg/);
+    const pros = await open('home.js', {page: 'professionals', files});
+    assert.ok(!/NaN|undefined/.test(pros.get('facts').innerHTML) && pros.get('facts').innerHTML.includes(en.factTotal), key);
+    assert.equal(pros.get('facts-since').textContent, en.weekError, key);
+  }
+  for (const key of ['history', 'max_gap_days', 'first_capture_count']) {
+    const {get} = await open('trends.js', {page: 'trends', files: trendsFiles(fresh.summary, fresh.week, without(fresh.history, key))});
+    assert.equal(get('chart').innerHTML, '', key);
+    for (const id of ['history-note', 'end-changes-note', 'new-crit-method']) assert.equal(get(id).textContent, en.historyError, `${key} ${id}`);
+  }
+  // A count below zero is no count either, and the changed end dates have a note of their own: the rest of the history stays.
+  for (const change of [{history: [{date: '2026-12-02', count: -1, gap_days: 0}]}, {first_capture_count: -1}]) assert.equal((await open('trends.js', {page: 'trends', files: trendsFiles(fresh.summary, fresh.week, {...fresh.history, ...change})})).get('chart').innerHTML, '');
+  const whole = {current: 5, changed: 2, from: '2026-11-25', to: '2026-12-02', max_gap_days: 14};
+  for (const changes of [{current: 3}, ...Object.keys(whole).map(key => without(whole, key)), {...whole, changed: 6}, undefined]) {
+    const page = await open('trends.js', {page: 'trends', files: trendsFiles(fresh.summary, fresh.week, {...fresh.history, end_changes: changes})});
+    assert.deepEqual([page.get('end-changes-text').textContent, page.get('end-changes-note').textContent], ['', en.historyError]);
+    assert.match(page.get('chart').innerHTML, /<svg/);
+  }
+  const shown = await open('trends.js', {page: 'trends', files: trendsFiles(fresh.summary, fresh.week, {...fresh.history, end_changes: whole})});
+  assert.match(shown.get('end-changes-text').textContent, /^2 of the 5 /);
+  // A broken summary.json is not a script error of its own when the week comes after it.
+  const lost = [], note = error => lost.push(error.message);
+  process.on('unhandledRejection', note);
+  await open('home.js', {page: 'professionals', files: trendsFiles(without(fresh.summary, 'newest'), fresh.week, fresh.history)});
+  await new Promise(resolve => setTimeout(resolve, 20));
+  process.off('unhandledRejection', note);
+  assert.deepEqual(lost, []);
+  // No capture to compare with is no fault: the page has no week then.
+  const {get} = await open('trends.js', {page: 'trends', files: trendsFiles(fresh.summary, null, fresh.history)});
+  assert.deepEqual([get('week').hidden, get('week-window').textContent], [true, '']);
+  assert.equal((await open('home.js', {page: 'professionals', files: trendsFiles(fresh.summary, null, fresh.history)})).get('facts-since').textContent, '');
+});
+
 test('D5: the week panel closes with the count of week.json itself, and files of one build show everything', async () => {
   const {get} = await open('trends.js', {page: 'trends', files: trendsFiles({...fresh.summary, total: 999}, fresh.week, fresh.history)});
   assert.ok(get('week-facts').innerHTML.includes(en.weekTotalNote('756', '757', '23 Nov 2026')), get('week-facts').innerHTML);
@@ -139,14 +177,14 @@ test('D5: the medicine page shows no status from a p/NN.json of another build', 
   const {get} = await medicine(shard(OLD, '2026-11-30', [left]), meta(NEW, '2026-12-02'));
   const html = get('medicine').innerHTML;
   assert.ok(html.includes(en.mixedBuild) && html.includes(en.myUnchecked), html);
-  for (const text of ['Lixiana', en.medLeft, en.medNow, 'status-line', 'follow-btn']) assert.ok(!html.includes(text), text);
+  for (const text of ['Lixiana', en.medLeft, en.statusNow, 'hero-status', 'follow-btn']) assert.ok(!html.includes(text), text);
 });
 
 test('D5: the medicine page of one build shows its status; without source.json there is nothing to compare with', async () => {
   for (const source of [meta(NEW, '2026-12-02'), null]) {
     const {get} = await medicine(shard(NEW, '2026-12-02', [notice()]), source);
     const html = get('medicine').innerHTML;
-    assert.ok(html.includes(en.medNow) && !html.includes(en.mixedBuild), html);
+    assert.ok(html.includes(en.statusNow) && !html.includes(en.mixedBuild), html);
   }
 });
 

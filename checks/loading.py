@@ -50,6 +50,8 @@ ABSENT = {
     'found': re.compile(r"\bnot found|did not find|no (match|result|record)|not in (the|fimea)[^.]* register|\bei löydy|\bei löytynyt|emme löytäneet|ei (osumia|tuloksia)|ei ole[^.]*rekisterissä", re.I),
     'there at all': re.compile(r"\bno (reported|packages?|medicines?|shortages?|longer)\b|\b0 [a-z]|\bei (yhtään|enää)\b|\b0 (pakkau|lääke|osuma|tulos|puut)", re.I),
 }
+# What only a screen reader hears when the words come after the answer was drawn (`ptLoaded` of site/i18n.js). Whether it is there depends on the speed of the machine, not on the builds of the files.
+SPOKEN = ('The list has loaded.', 'Lista on ladattu.')
 NOT_A_VALUE = re.compile(r'\bundefined\b|\bNaN\b|\bnull\b|\[object |Invalid Date|\bInfinity\b')
 
 READ = """() => {
@@ -320,10 +322,11 @@ def judge_older(good, again, bad, missing, data):
     """The same for a file of an older build. `again` is the second visit with nothing broken, `missing` the visit in which the file did not come."""
     if missing is None:  # every file is older: the page shows one build, and only what it saves is judged
         data = data[:1]
-    now, then = sentences(bad['lines']), sentences(missing['lines']) if missing else None
+    said = lambda visit: sentences([line for line in visit['lines'] if line not in SPOKEN])
+    now, then = said(bad), said(missing) if missing else None
     # Without its main file the page is not there, and with an older one it is the page of that build. The file of the other build is then judged in its own turn.
-    main = missing and sum((sentences(good['lines']) - then).values()) > 0.5 * sum(sentences(good['lines']).values())
-    if len(data) > 1 and not main and now != then and now != sentences(good['lines']) and not any(FAILED.search(s) for s in now if s not in sentences(good['lines'])):
+    main = missing and sum((said(good) - then).values()) > 0.5 * sum(said(good).values())
+    if len(data) > 1 and not main and now != then and now != said(good) and not any(FAILED.search(s) for s in now if s not in sentences(good['lines'])):
         yield 'mixed-builds', 'shows the files of two builds as one', f'{list((now - sentences(good["lines"])).keys())[:2]}'
     for key in again['saved'].keys() | bad['saved'].keys():
         if again['saved'].get(key) != bad['saved'].get(key):

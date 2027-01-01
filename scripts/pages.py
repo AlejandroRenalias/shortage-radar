@@ -34,7 +34,7 @@ PAGES = {
     'about': {'file': 'about.html', 'nav': 'navAbout', 'title': 'About the data | Shortage Radar',
               'description': 'What a medicine shortage is, what to do about one, and how this site gets and uses Fimea’s open data.', 'form_action': "'none'"},
     'medicine': {'file': 'medicine.html', 'nav': None, 'noindex': True, 'title': 'Medicine | Shortage Radar',
-                 'description': 'One medicine package on Fimea’s shortage list: status, timeline and what to do.', 'form_action': "'self'"},
+                 'description': 'One medicine package on Fimea’s shortage list: status, dates and what to do.', 'form_action': "'self'"},
     'group': {'file': 'group.html', 'nav': None, 'noindex': True, 'title': 'Packages of one group | Shortage Radar',
               'description': 'One group of interchangeable packages and which of them are on Fimea’s shortage list.', 'form_action': "'none'"},
     'substance': {'file': 'substance.html', 'nav': None, 'noindex': True, 'title': 'All packages of one medicine | Shortage Radar',
@@ -323,7 +323,7 @@ def pilot_links():
 
 
 def shortages():
-    return f'''<div class="wrap page-head"><h1 data-i18n="listTitle">Medicine shortages</h1><p class="lead" data-i18n="listIntro">Every package Fimea lists as short or soon to be short. Open a package to see its timeline.</p></div>
+    return f'''<div class="wrap page-head"><h1 data-i18n="listTitle">Medicine shortages</h1><p class="lead" data-i18n="listIntro">Every package Fimea lists as short or soon to be short. Open a package to see its dates and what to do.</p></div>
 <div class="wrap list-layout">
 <div class="wrap finder needs-js">
 <form id="finder" role="search" novalidate>

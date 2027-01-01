@@ -21,7 +21,7 @@ from changes import date_text
 from gaps import MAX_GAP_DAYS, days_between as _days, is_gap
 from packs import strength_label
 from periods import first_key
-from triage import one_per_vnr, shown_exit
+from triage import one_per_vnr, package_numbers, shown_exit
 from site_url import SITE_URL, page_url
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -297,15 +297,16 @@ def history(events, matches, capture_days=()):
 def new_alerts(events, matches, snapshots, since):
     """[(shortage, match)] for exact matches whose shortage first appeared in a capture after `since`: the alert feed, one for each shortage.
 
-    A shortage listed in the first capture of the archive, or whose VNR was already listed in the capture before it, is not
-    new. An edit of the start date does not make a new shortage (scripts/periods.py).
+    A shortage listed in the first capture of the archive, or whose package was already listed in the capture before it, by this
+    VNR or by another one that the register confirms, is not new. An edit of the start date does not make a new shortage (scripts/periods.py).
     """
-    listed = {day: {r['NordicArticleNumber'] for r in rows} for day, rows in snapshots}
+    numbers = package_numbers(events)
+    listed = {day: {numbers.get(r['NordicArticleNumber'], r['NordicArticleNumber']) for r in rows} for day, rows in snapshots}
     out = []
     for n in shortages(events, [d for d, _ in snapshots]):
         m = matches.get(n['NordicArticleNumber'])
         if (m and m['match_type'] == 'exact' and n['first_seen'] > since and not n['start_unknown']
-                and n['NordicArticleNumber'] not in listed.get(n['first_seen_after'], ())):
+                and numbers[n['NordicArticleNumber']] not in listed.get(n['first_seen_after'], ())):
             out.append((n, m))
     out.sort(key=lambda x: (x[0]['first_seen'], x[1]['atc'], x[0]['NordicArticleNumber']), reverse=True)
     return out

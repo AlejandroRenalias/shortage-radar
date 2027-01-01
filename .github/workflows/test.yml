@@ -215,3 +215,15 @@ jobs:
       # The first parent of the pull request's merge commit is the tip of the base branch.
       - run: git worktree add ../base HEAD^1
       - run: python scripts/check_pages.py --build --base ../base --shard ${{ matrix.shard }}/4
+  # One check for the protection of `main`: green only when every job above passed (checks/gate.py). It always runs, also after a failure or a cancelled job:
+  # GitHub counts a skipped job as passed. A new job must be in `needs` (tests/test_checks_gate.py).
+  all-checks:
+    needs: [test, days, lint, changes, data, visitor, daily, pages-build, design]
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 checks/gate.py
+        env:
+          NEEDS: ${{ toJSON(needs) }}

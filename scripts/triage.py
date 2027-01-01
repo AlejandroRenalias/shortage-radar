@@ -70,6 +70,16 @@ def package_number(e):
     return e.get('package_vnr', e['NordicArticleNumber'])
 
 
+def package_numbers(events):
+    """{number: the current number} of every number that build.register has checked to be of one package."""
+    return {number: package_number(e) for e in events for number in (e['NordicArticleNumber'], *(e.get('package_aliases') or []))}
+
+
+def with_package_number(rows, numbers):
+    """The notices with the current number of their package (`numbers`: package_numbers), so that a package that got a new number is one package."""
+    return [dict(r, NordicArticleNumber=numbers.get(r['NordicArticleNumber'], r['NordicArticleNumber'])) for r in rows]
+
+
 def representative(notices):
     """The notice that stands for a package that left the list: of the most recently seen notices, the one of triage.one_per_vnr.
     Of equal notices the lowest VNR wins, as in site/lib.js, so the order of the notices does not matter."""
