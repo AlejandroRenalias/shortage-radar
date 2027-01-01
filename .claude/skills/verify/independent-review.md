@@ -7,7 +7,7 @@ The reviewer must not be the agent that wrote the change. Codex reviews when it 
    - The session runs in the cloud and has a tool that starts a session on the owner's computer: start one in its copy of this repository and give it the steps under "Codex". Ask once.
    - Anything else: take the Claude subagent.
 2. Take the Claude subagent (step 6 of `SKILL.md`) also when the computer is off, the request is declined or not answered within about 15 minutes, or Codex is missing, signed out, out of its usage limit, fails, or gives no review within 20 minutes. Do not sign in for the owner and do not use an API key.
-3. Say in the report who reviewed: "Reviewed by Codex" or "Reviewed by a Claude subagent, because ...". Never present the second as the first.
+3. Say in the report who reviewed: "Reviewed by Codex (model, reasoning effort)", as the header of `codex review` names them, or "Reviewed by a Claude subagent, because ...". Never present the second as the first.
 
 ## Codex
 
@@ -22,8 +22,8 @@ codex review -c 'sandbox_mode="read-only"' --base <the commit that merge-base pr
 ```
 
 - Always keep the read-only part: the owner's own Codex settings can allow more. Do not loosen it when a command of the review fails.
-- It takes about five minutes, so run it in the background. Remove the worktree afterwards with `git worktree remove <temporary folder>`.
-- Return the review word for word. Codex changes nothing and posts nothing on GitHub.
+- It takes two to five minutes, so run it in the background. Remove the worktree afterwards with `git worktree remove <temporary folder>`.
+- Return the review word for word, with the model and the reasoning effort of its header. Codex changes nothing and posts nothing on GitHub.
 - Run it once for each pull request, when the change is finished: every run uses the owner's Codex limit. Run it again only when the owner asks or the fixes changed the approach.
 - Read only, Codex cannot build the site or run pytest. Steps 1 to 4 of `SKILL.md` are still needed.
 - For a change that needs the `verify-medicine` skill, a Claude subagent also reviews the medical facts: in an earlier review Codex could not open Fimea or EMA.
