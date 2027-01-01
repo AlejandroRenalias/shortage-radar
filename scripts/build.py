@@ -543,7 +543,8 @@ def load_snapshots():
 
 def read_triage_counts():
     path = ROOT / 'data/triage-counts.json'
-    return json.loads(path.read_text(encoding='utf-8'))['counts'] if path.exists() else []
+    # `list_sha256` is for record_triage.py only.
+    return [{k: v for k, v in c.items() if k != 'list_sha256'} for c in json.loads(path.read_text(encoding='utf-8'))['counts']] if path.exists() else []
 
 
 def group_lists(current, members, current_vnrs, day=None):
@@ -703,10 +704,10 @@ def build():
     from word_groups import publish_words
     codes = pages['codes'] if pages else ()
     # Also the packages without a page (`left`): one that has left the market can still be on the shortage list.
-    left = {}
+    left, now_listed = {}, {e['NordicArticleNumber'] for e in current}
     for vnr, pack in register_packs.items():
         for x in pack['products']:
-            left.setdefault(x['atc'], []).append({'vnr': vnr, 'old': sorted(pack['old']), 'name': x['name'], 'strength': x['strength'], 'form': x['form']})
+            left.setdefault(x['atc'], []).append({'vnr': vnr, 'old': sorted(pack['old']), 'name': x['name'], 'strength': x['strength'], 'form': x['form'], 'on': bool(({vnr} | pack['old']) & now_listed)})
     publish_words(ROOT / 'site', meta, codes, {vnr: pack['supply'] for vnr, pack in register_packs.items() if 'supply' in pack}, left)
     # The medicine boxes of the home page (boxes.json) (boxes.py): made from the same pages; whatever happens there, the build goes on.
     from boxes import publish_boxes

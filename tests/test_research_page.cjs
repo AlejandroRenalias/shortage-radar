@@ -52,9 +52,10 @@ const nb = s => s.replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
 
 // `moves` is the answer for r/date-moves.json: its content, nothing for a file that is not there, or 'held' for no answer yet (`pending`).
 // `next` is the same for r/next-listed.json, and `back` for r/came-back.json.
-// `dates` is the same for r/end-dates.json.
+// `dates` is the same for r/end-dates.json, but nothing stands for a good file that counts every listing, and 'none' for a file that is not there.
 async function flow(answer, lang = 'en', moves, end, next, back, dates) {
   const pending = {};
+  if (dates === undefined) dates = {v: 1, generated_at: answer.generated_at, uncertain: answer.b ? 0 : null};
   doc.root = new Node('div'); doc.root.textContent = 'LOADING';
   ctx.fetch = url => new Promise((resolve, reject) => { pending[url] = {resolve, reject}; });
   run(`language='${lang}'; data=null; ready=false; open=''; renderChrome = () => {}`);
@@ -68,7 +69,7 @@ async function flow(answer, lang = 'en', moves, end, next, back, dates) {
   else pending['r/next-listed.json'].resolve({ok: false});
   if (back === 'held') {} else if (back) pending['r/came-back.json'].resolve({ok: true, json: () => Promise.resolve(back)});
   else pending['r/came-back.json'].resolve({ok: false});
-  if (dates === 'held') {} else if (dates) pending['r/end-dates.json'].resolve({ok: true, json: () => Promise.resolve(dates)});
+  if (dates === 'held') {} else if (dates !== 'none') pending['r/end-dates.json'].resolve({ok: true, json: () => Promise.resolve(dates)});
   else pending['r/end-dates.json'].resolve({ok: false});
   if (answer === 'reject') pending['r/summary.json'].reject(new Error('network'));
   else if (answer === 'status') pending['r/summary.json'].resolve({ok: false});
@@ -528,6 +529,7 @@ test('a file on the returns that arrives late is added in place, but not to a pa
 // r/end-dates.json: how many listings are in none of the groups of the estimated end dates.
 test('the end dates say how many listings are not counted, and every share stays one of those that are', async () => {
   const file = (d, uncertain, extra) => ({v: 1, generated_at: d.generated_at, uncertain, ...extra});
+  const f0 = () => nb(doc.root.textContent).trim();
   const values = () => panels()[1].byClass('rs-val').map(n => nb(n.textContent));
   for (const [lang, shares, many, one, how] of [
     ['en', ['54% (54)', '40% (40)', '6% (6)'], /1,028 more listings are not counted\. No list was saved on some days, so we cannot tell if they left within 2 weeks of the date or not\./, /One more listing is not counted/, /It is counted only when all those days belong to the same group\./],
@@ -537,13 +539,24 @@ test('the end dates say how many listings are not counted, and every share stays
     assert.match(nb(panels()[1].textContent), many); assert.match(nb(panels()[1].textContent), how); assert.deepEqual(values(), shares);
     await flow(d, lang, undefined, undefined, undefined, undefined, file(d, 1));
     assert.match(nb(panels()[1].textContent), one);
-    for (const other of [undefined, file(d, 0), file(d, null), file(d, -1), file(d, 3, {generated_at: 'other'}), file(d, 3, {v: 2}), file(d, 3, {extra: 1})]) {
+    await flow(d, lang, undefined, undefined, undefined, undefined, file(d, 0));
+    assert.equal(buttons().length, 5); assert.doesNotMatch(nb(panels()[1].textContent), not); assert.deepEqual(values(), shares);
+    // The summary of an earlier build counted the uncertain ones too, and has no such file beside it: the question is left out, and the others stay.
+    for (const other of ['none', file(d, null), file(d, -1), file(d, 3, {generated_at: 'other'}), file(d, 3, {v: 2}), file(d, 3, {extra: 1})]) {
       await flow(d, lang, undefined, undefined, undefined, undefined, other);
-      assert.equal(buttons().length, 5); assert.doesNotMatch(nb(panels()[1].textContent), not); assert.deepEqual(values(), shares);
+      assert.equal(buttons().length, 4); assert.ok(panels().every(p => p.attrs.id !== 'rs-panel-end-dates'));
     }
-    // A file that comes late adds its sentence, and a question that the summary does not answer stays out.
+    // The only answered question: the neutral message until its file is there.
+    const only = {...d, kanta: null, a: null, c: null, d: null, e: null};
+    await flow(only, lang, undefined, undefined, undefined, undefined, 'none');
+    assert.equal(buttons().length, 0); assert.equal(f0(), run('copy[language].rsUnavailable'));
+    const late = await flow(only, lang, undefined, undefined, undefined, undefined, 'held');
+    late.pending['r/end-dates.json'].resolve({ok: true, json: () => Promise.resolve(file(d, 1))});
+    await new Promise(r => setTimeout(r, 5));
+    assert.equal(buttons().length, 1); assert.match(nb(panels()[0].textContent), one);
+    // A file that comes late puts its question in its place, and a question that the summary does not answer stays out.
     const f = await flow(d, lang, undefined, undefined, undefined, undefined, 'held');
-    assert.doesNotMatch(nb(panels()[1].textContent), not);
+    assert.equal(buttons().length, 4);
     f.pending['r/end-dates.json'].resolve({ok: true, json: () => Promise.resolve(file(d, 1028))});
     await new Promise(r => setTimeout(r, 5));
     assert.match(nb(panels()[1].textContent), many); assert.deepEqual(values(), shares);

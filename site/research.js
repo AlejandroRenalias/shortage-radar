@@ -2,7 +2,7 @@
 // Date moves are in a file of their own (r/date-moves.json): without it, or with one of another build, only that question is left out.
 // So are the other packs after a new listing (r/next-listed.json).
 // r/left-end.json adds the end date result to the week; without it the week says nothing about estimated end dates.
-// r/end-dates.json adds to the estimated end dates how many listings are not counted; without it that sentence is left out.
+// So are the estimated end dates (r/end-dates.json says how many listings are not counted): a summary of an earlier build counted those too, and the texts of today would be wrong beside it.
 // r/came-back.json adds to the returns how often a package that left was back within 30 days; without it that sentence is left out.
 // Each file is checked field by field (shape, types, and that its numbers agree with each other); anything else shows the one
 // neutral message. A question that the file does not answer (null) is not in the menu. Nothing is shown before the summary request has settled.
@@ -263,7 +263,9 @@ const uncertainOf = (m, d) => sameKeys(m, ['v', 'generated_at', 'uncertain']) &&
 const backOf = (m, d) => sameKeys(m, ['v', 'generated_at', 'back']) && m.v === 1 && m.generated_at === d.generated_at && validBack(m.back) && m.back.last_capture === d.snapshot_date ? m.back : null;
 // Puts a question whose file came late into a page that is already shown. The others stay as they are: what is open and where the focus is.
 function addLate(key) {
-  const answered = QUESTIONS.filter(q => data[q.key]), at = answered.findIndex(q => q.key === key);
+  const answered = QUESTIONS.filter(q => data[q.key]);
+  if (answered.length === 1) { render(); return; }   // no question was shown before it
+  const at = answered.findIndex(q => q.key === key);
   const next = answered[at + 1], {item, panel} = question(answered[at]);
   const menu = document.querySelectorAll('.rs-menu')[0], panels = document.querySelectorAll('.rs-panels')[0];
   menu.insertBefore(item, next ? menu.children[at] : null);
@@ -283,8 +285,8 @@ function render() {
   const t = copy[language], root = $('research');
   if (!ready || !root) return;
   root.replaceChildren();
-  if (!data) { root.appendChild(el('p', 'state', t.rsUnavailable)); return; }
-  const answered = QUESTIONS.filter(q => data[q.key]);
+  const answered = data ? QUESTIONS.filter(q => data[q.key]) : [];
+  if (!answered.length) { root.appendChild(el('p', 'state', t.rsUnavailable)); return; }
   if (!answered.some(q => q.id === open)) open = (answered.find(q => q.id === fromAddress()) || answered[0]).id;
   const menu = el('ul', 'rs-menu'), panels = el('div', 'rs-panels');
   answered.forEach(q => {
@@ -301,10 +303,11 @@ function loadResearch() {
   let moves = null, next = null, end = null, back = null, dates = null;
   const withEnd = d => { const found = endOf(end, d); return found ? {...d.c, end: found} : d.c; };
   const withBack = d => { const found = d.e && backOf(back, d); return found ? {...d.e, back: found} : d.e; };
-  const withUncertain = d => { const found = d.b && uncertainOf(dates, d); return found ? {...d.b, uncertain: found} : d.b; };
+  const withUncertain = d => { const found = d.b && uncertainOf(dates, d); return isCount(found) ? {...d.b, uncertain: found} : null; };
+  let summary = null;
   fetchJson('r/end-dates.json').then(m => {
     dates = m;
-    if (data && data.b && (data.b = withUncertain(data)).uncertain) redraw('b');
+    if (data && (data.b = withUncertain(summary))) addLate('b');
   }).catch(() => {});
   fetchJson('r/left-end.json').then(m => {
     end = m;
@@ -324,6 +327,7 @@ function loadResearch() {
   }).catch(() => {});
   fetchJson('r/summary.json').then(d => {
     // The same small file carries the source dates for the page chrome, but only a file that passes every check is used at all.
+    summary = d;
     data = validData(d) ? {...d, b: withUncertain(d), c: withEnd(d), e: withBack(d), f: movesOf(moves, d), g: nextOf(next, d)} : null;
     if (data) { try { renderChrome(d); } catch (_) {} }
     ready = true; render();

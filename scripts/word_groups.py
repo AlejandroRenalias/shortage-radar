@@ -81,8 +81,9 @@ def entries_of(p, names):
 
 def counts_as(p, names):
     """Which packages of a product count, by its entry among the known products: 'prescription' or 'self-care' when the entry ends with one, '' for all, None when the product is not known in
-    the form of the package (form_key in substances.py)."""
-    return next((kind for form, kind in entries_of(p, names) if form_key(form) == form_key(p.get('form') or '')), None)
+    the form of the package (form_key in substances.py), or when its entries do not agree."""
+    found = {kind for form, kind in entries_of(p, names) if form_key(form) == form_key(p.get('form') or '')}
+    return found.pop() if len(found) == 1 else None
 
 
 def marks_of(p, names):
@@ -115,6 +116,11 @@ def known_faults(groups, own_use, known):
             out += [f'{g["id"]}: {name} has a form that cannot be read' for name, _, _ in read if '[' in name or ']' in name]
             out += [f'{g["id"]}: {entry} is known and left out' for entry, (name, form, _) in zip(plain, read) if of_product(name, left_out(code, g, own_use), form or '')]
             out += [f'{g["id"]}: {name} is written twice' for name in sorted({n for n in plain if plain.count(n) > 1})]
+            # Other spellings of a name or a form are the same product (counts_as), which cannot count in two ways.
+            kinds = {}
+            for entry, (name, form, kind) in zip(plain, read):
+                kinds.setdefault((' '.join(name.split()).casefold(), form_key(form or '')), set()).add((entry, kind))
+            out += [f'{g["id"]}: {name} has entries that do not agree' for (name, _), found in kinds.items() if min(len(set(x)) for x in zip(*found)) > 1]
     return out
 
 
@@ -214,7 +220,7 @@ def build(groups, pages, meta, own_use={}, not_names=(), known=None, new=None, s
     that are not known or do not count (a third list, only when there are some)]}. `limits` has the size of each of these entries (limits_of).
     With `known`, the products that are not in that list are left out, and added to the list `new` as (group, code, entry_of the product). `supply` ({number: 'prescription' or 'self-care'}) tells
     the packages of a product with a mark apart; one without a status does not count for it, and does not wait for a check either. `left` ({code: packages}) has the packages
-    of the register, of which those without a page count here. A group without medicines is left out. `not_names` are everyday words without a group for which the search guesses no similar names (medicines for cancer, a poisoning)."""
+    of the register, of which those without a page count here; `on` when the package is on the shortage list now. A group without medicines is left out. `not_names` are everyday words without a group for which the search guesses no similar names (medicines for cancer, a poisoning)."""
     medicines, place, names, notes, out = [], {}, {}, {}, []
     for group in groups:
         rows = []
@@ -230,8 +236,11 @@ def build(groups, pages, meta, own_use={}, not_names=(), known=None, new=None, s
                 kinds = [(p, counts_as(p, known.get(group['id'], {}).get(code, ()))) for p in packs]
                 unknown = [p for p, kind in kinds if kind is None]
                 other = [p for p, kind in kinds if kind and supply.get(p['vnr']) != kind]
-                # A package without a page has left the market, and can still be on the shortage list. Its product need not be known in its form.
+                # A package without a page has left the market, and can still be on the shortage list: then it waits for a check like one with a page. In the earlier rows of the list its
+                # product need not be known in its form.
                 paged = {p['vnr'] for p in every}
+                unknown += [p for p in left.get(code, ()) if p.get('on') and p['vnr'] not in paged and (not only or of_product(product(p), only, p['form']))
+                            and not of_product(product(p), without, p['form']) and counts_as(p, known.get(group['id'], {}).get(code, ())) is None]
                 gone = [p for p in left.get(code, ()) if p['vnr'] not in paged and (marks := marks_of(p, known.get(group['id'], {}).get(code, ()))) and not marks & {'', supply.get(p['vnr'])}]
                 waiting = tuple(sorted({v for p in unknown + other + gone for v in (p['vnr'], *p.get('old', ()))}))
                 packs = [p for p in packs if p not in unknown and p not in other]
@@ -287,7 +296,7 @@ def publish_words(site, meta, codes, supply={}, left={}):
             print(f'::warning::{untold} packages have no prescription status: they do not count for a use of only the prescription or only the self-care packages of a product')
         print(f'everyday words: {len(doc["groups"])} groups, {sum(len(g["fi_words"]) + len(g["en_words"]) for g in doc["groups"])} words, {len(doc["medicines"])} medicines')
         if new:
-            print(f'::warning::Left out of the groups for an illness until checked against section 4.1: {len(new)} ({ascii("; ".join(" ".join(x) for x in new[:5]))})')
+            print(f'::warning::Left out of the groups for an illness until checked against section 4.1: {len(new)} ({ascii("; ".join(" ".join((group, code, ENTRY.fullmatch(entry)[1])) for group, code, entry in new[:5]))}). `python scripts/word_groups.py` lists all with their form')
     return why
 
 

@@ -199,7 +199,8 @@ def market_state(records, day):
 def marketed_records(records, day):
     """The register records of one package that say that it is on the market on the register's own day (`market_state`). None of them when another record whose market dates
     apply that day does not have the market flag: the records disagree, and the package is not counted. An old record, whose dates do not apply, does not count."""
-    if any(p.get('market') != '1' for p in records if market_dates_apply(p, day)):
+    # On the date of leaving itself the flag decides (market_state), so a record that leaves today has a say too.
+    if any(p.get('market') != '1' for p in records if market_dates_apply(p, day) or p.get('exit') == day >= (p.get('entry') or '')):
         return []
     return [p for p in records if market_state([p], day) == 'yes']
 

@@ -158,7 +158,7 @@ def test_the_file_is_written(tmp_path, monkeypatch):
 def test_the_build_warns_of_a_product_that_nobody_has_checked_and_leaves_it_out(tmp_path, monkeypatch, capsys):
     assert publish(tmp_path, monkeypatch, [group(), group('other', fi=('muu',), en=('other',)), dict(group('kind', fi=('laji',), en=('kind',)), kind=True)]) == []
     assert [g['id'] for g in json.loads((tmp_path / 'words.json').read_text(encoding='utf-8'))['groups']] == ['pressure', 'kind']
-    assert 'until checked against section 4.1: 1 (\'other C02AC05 Moxon [tabletti]\')' in capsys.readouterr().out
+    assert 'until checked against section 4.1: 1 (\'other C02AC05 Moxon\'). `python scripts/word_groups.py` lists all' in capsys.readouterr().out
 
 
 def test_a_new_product_is_not_in_a_group_for_an_illness_before_it_is_checked():
@@ -205,6 +205,23 @@ def test_each_form_has_its_own_kind_of_packages():
     supply, new = {'000000': 'prescription', '000001': 'self-care', '000002': 'self-care', '000007': 'self-care', '000008': 'self-care'}, []
     doc = word_groups.build([group('gout', codes=['M01AE02'])], pages, META, known=known, new=new, supply=supply, left=left)
     assert doc['names'] == {'0': [[], [], ['000002', '000007']]} and new == []
+
+
+def test_a_listed_package_without_a_page_waits_when_its_form_or_product_is_not_checked():
+    left = {'M01AE02': [{'vnr': vnr, 'old': old, 'name': name, 'strength': '5 mg', 'form': form, 'on': on} for vnr, old, name, form, on in (
+        ('000007', [], 'Example', 'tabletti', True), ('000008', ['000018'], 'Example', 'geeli', True), ('000009', [], 'Other', 'tabletti', True), ('000010', [], 'Example', 'geeli', False),
+        ('000011', [], 'Third', 'tabletti', True))]}
+    new, known = [], {'gout': {'M01AE02': ['Example 5 mg [tabletti]']}}
+    doc = word_groups.build([dict(group('gout', codes=['M01AE02']), without={'M01AE02': ['Third']})], {'M01AE02': forms_of('tabletti')}, META, known=known, new=new, left=left)
+    assert doc['names'] == {'0': [[], ['Third'], ['000008', '000009', '000018']]} and new == [('gout', 'M01AE02', 'Example 5 mg [geeli]'), ('gout', 'M01AE02', 'Other 5 mg [tabletti]')]
+
+
+def test_entries_of_one_product_that_do_not_agree_let_nothing_in():
+    names = ['Example 5 mg [injektio-/infuusioneste, liuos]', 'example 5 mg [injektio/infuusioneste, liuos] (prescription)']
+    p = {'name': 'Example', 'strength': '5 mg', 'form': 'injektio-/infuusioneste, liuos'}
+    assert [word_groups.counts_as(p, x) for x in (names[:1], names[1:], names, names[::-1])] == ['', 'prescription', None, None]
+    faults = lambda entries: word_groups.known_faults([group('gout', codes=['M01AE02'])], {}, {'gout': {'M01AE02': entries}})
+    assert faults(names) == ['gout: example 5 mg has entries that do not agree'] and faults([names[0], names[1].removesuffix(' (prescription)')]) == []
 
 
 def kinds(*packs, form=('tabletti', 'Tablet')):
