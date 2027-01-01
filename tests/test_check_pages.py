@@ -408,6 +408,7 @@ def research_site(folder):
     (folder / 'r/summary.json').write_text(json.dumps(RESEARCH_SUMMARY), encoding='utf-8')
     (folder / 'r/date-moves.json').write_text(json.dumps(RESEARCH_MOVES), encoding='utf-8')
     (folder / 'r/next-listed.json').write_text(json.dumps(RESEARCH_NEXT), encoding='utf-8')
+    (folder / 'r/end-dates.json').write_text(json.dumps({'v': 1, 'generated_at': RESEARCH_SUMMARY['generated_at'], 'uncertain': 3}), encoding='utf-8')
 
 
 REMOVE_NOTE = """([question, selector, start]) => {
