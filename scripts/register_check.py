@@ -69,14 +69,14 @@ def _value(element, field):
 
 def read(source):
     """One pass over a register (a path, bytes or an open binary file): (facts, {record: count}, filled fields, bad flag values, packages on the market, broken references,
-    {VNR: its active-substance record with an ingredient that has no name, or that is not in the file})."""
+    {VNR or old VNR: its active-substance record with an ingredient that has no name, or that is not in the file})."""
     stream = io.BytesIO(source) if isinstance(source, bytes) else source if hasattr(source, 'read') else str(source)
     run_date, vnrs, old = '', set(), set()
     total, filled, bad_flags = Counter(), Counter(), Counter()
     on_market = 0
     ids = {'Laakevalmiste': set(), 'Laakeaine': set()}
     refs = {'Laakevalmiste': Counter(), 'Laakeaine': Counter()}
-    composition, nameless = {}, set()  # the substance records of each VNR, and the records with an ingredient that has no name
+    composition, nameless = {}, set()  # the substance records of each VNR and old VNR, and the records with an ingredient that has no name
     try:
         parser = ET.iterparse(stream, events=('start', 'end'))
         _, root = next(parser)
@@ -106,8 +106,10 @@ def read(source):
                 refs['Laakevalmiste'][element.get('Laakevalmiste-ref')] += 1
                 used = [x.get('Laakeaine-ref') for x in element.findall('Pakkaus_Laakeaine')]
                 refs['Laakeaine'].update(used)
-                if vnr:
-                    composition.setdefault(vnr, set()).update(used)
+                # build.register finds a package by an old number too, also one that has no other number.
+                for number in (vnr, *(x.text for x in element.findall('VanhaVNR'))):
+                    if number:
+                        composition.setdefault(number, set()).update(used)
             else:
                 ids[tag].add(element.get('id'))
                 # One record lists every ingredient of a combination. Each needs its name: without one, the medicine would be shown with the others only.
@@ -145,7 +147,7 @@ def check(source, today, in_use=None, shortage_vnrs=()):
         problems.append(f'only {on_market} packages are on the market')
     problems += [f'{n} of {used} package references to {tag} have no record' for tag, (n, used) in broken.items() if n > used * 0.01]
     if unread:
-        problems.append(f'an active substance cannot be read for {len(unread)} packages ({", ".join(f"{v} {ref}" for v, ref in sorted(unread.items())[:5])}{", ..." if len(unread) > 5 else ""})')
+        problems.append(f'an active substance cannot be read for {len(unread)} package numbers ({", ".join(f"{v} {ref}" for v, ref in sorted(unread.items())[:5])}{", ..." if len(unread) > 5 else ""})')
     if not MIN_VNRS <= len(facts.vnrs) <= MAX_VNRS:
         problems.append(f'{len(facts.vnrs)} VNRs, expected {MIN_VNRS} to {MAX_VNRS}')
     if any(not re.fullmatch(r'[0-9]{6}', v) for v in facts.vnrs):

@@ -94,6 +94,14 @@ jobs:
           TZ: Europe/Helsinki
           LEDGER_DAY: ${{ steps.check.outputs.date }}
         run: python scripts/ledger.py
+      - name: Keep the committed ledger rows
+        # Undoes a month file that lost or changed an earlier row. It runs before the counts and the validation, which read the day's rows: without them no counts are
+        # written, the validation fails and its alert opens, and a later run of the day writes everything.
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          LEDGER_DAY: ${{ steps.check.outputs.date }}
+        run: bash scripts/ledger_guard.sh
       - name: Record daily counts
         # Writes the day's company and group counts once, as the whole file data/ledger/counts/YYYY-MM-DD.jsonl (temporary file, then rename); an existing day file is not touched. The day is LEDGER_DAY. A failure here does not stop the archive; check 9 of the validation reports a missing file.
         continue-on-error: true
@@ -164,19 +172,8 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add data/snapshots data/source/metadata.json data/triage-counts.json
           # The ledger is optional output: it does not exist when its step failed before writing the first file.
-          # ledger guard start
-          # A month file that is not complete, or that is not the committed one with at most the rows of this day added, is never committed: the committed
-          # version is restored, a new file is removed. A committed file that is gone is restored too. Temporary files are never staged.
-          rm -f data/ledger/.tmp-*
-          git ls-files 'data/ledger/????-??.jsonl' | while read -r f; do [ -e "$f" ] || git checkout -- "$f"; done
-          for f in data/ledger/????-??.jsonl; do
-            [ -e "$f" ] || continue
-            if ! python scripts/ledger.py --check "$f"; then
-              echo "::error::$f is not a complete ledger month that only grew and is not committed"
-              if git ls-files --error-unmatch "$f" >/dev/null 2>&1; then git checkout -- "$f"; else rm -f "$f"; fi
-            fi
-          done
-          # ledger guard end
+          # Again, after all steps that could write there.
+          bash scripts/ledger_guard.sh
           # counts guard start
           # A committed counts day is never changed or deleted: whatever happened to it in this run is undone. A new day file that is not a complete
           # UTF-8 day is removed, never staged. Temporary files are never staged.

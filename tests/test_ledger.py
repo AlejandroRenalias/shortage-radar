@@ -116,14 +116,12 @@ def test_a_month_only_grows_by_the_rows_of_one_later_day(tmp_path, content, day,
 
 
 def test_the_workflow_commits_no_month_that_lost_a_row(tmp_path):
-    """The guard of archive.yml, run as it is written there."""
+    """scripts/ledger_guard.sh, which the daily job runs."""
     root = Path(__file__).resolve().parents[1]
     bash = shutil.which('bash')
     if sys.platform == 'win32' or not bash:
         pytest.skip('needs bash')
-    text = (root / '.github/workflows/archive.yml').read_text(encoding='utf-8')
-    block = text[text.index('# ledger guard start'):text.index('# ledger guard end')].replace('python scripts/ledger.py', f'"{sys.executable}" "{root / 'scripts/ledger.py'}"')
-    assert text[:text.index('# ledger guard start')].rindex('LEDGER_DAY: ${{ steps.check.outputs.date }}') > text.index('- name: Commit changes')
+    block = (root / 'scripts/ledger_guard.sh').read_text(encoding='utf-8').replace('python scripts/ledger.py', f'"{sys.executable}" "{root / 'scripts/ledger.py'}"')
     def git(*args):
         return subprocess.run(['git', '-c', 'user.name=a', '-c', 'user.email=a@b.c', *args], cwd=tmp_path, check=True, capture_output=True, text=True).stdout
     folder = tmp_path / 'data/ledger'
@@ -140,3 +138,12 @@ def test_the_workflow_commits_no_month_that_lost_a_row(tmp_path):
     assert run.returncode == 0, run.stderr
     assert git('diff', '--cached', '--name-status').split() == ['M', 'data/ledger/2026-11.jsonl']
     assert {p.name: p.read_bytes().decode() for p in folder.iterdir()} == {**old, '2026-11.jsonl': MONTH + row('2026-11-25')}
+
+
+def test_the_guard_runs_before_the_steps_that_read_the_rows_and_before_the_commit():
+    text = (Path(__file__).resolve().parents[1] / '.github/workflows/archive.yml').read_text(encoding='utf-8')
+    steps = text.split('      - name: ')
+    guards = [i for i, step in enumerate(steps) if 'bash scripts/ledger_guard.sh' in step]
+    place = {name: next(i for i, step in enumerate(steps) if step.startswith(name)) for name in ('Record daily ledger', 'Record daily counts', 'Validate the daily ledger', 'Commit changes')}
+    assert guards == [place['Record daily ledger'] + 1, place['Commit changes']] and guards[0] < place['Record daily counts'] < place['Validate the daily ledger']
+    assert all('LEDGER_DAY: ${{ steps.check.outputs.date }}' in steps[i] for i in guards)

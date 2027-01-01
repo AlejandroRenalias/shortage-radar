@@ -66,13 +66,13 @@ def past_end(row, day):
 
 
 def source_time(text, now):
-    """A Last-Modified as a time, or None when it is missing, unreadable or more than a day after `now`: such a time cannot say which file is newer."""
+    """A Last-Modified as a time, or None when it is missing, unreadable or after `now`: such a time cannot say which file is newer."""
     try:
         found = parsedate_to_datetime(text)
         found = found if found.tzinfo else found.replace(tzinfo=ZoneInfo('UTC'))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
-    return found if found <= now + timedelta(days=1) else None
+    return found if found <= now else None
 
 
 def require_whole(earlier, rows, limit, days):
@@ -82,9 +82,11 @@ def require_whole(earlier, rows, limit, days):
     drop = f'Unexpected drop from {len(earlier)} to {len(rows)} rows (from {expected} to {found} without those that had an end date before {limit})'
     if found * 100 < expected * 85:
         raise ValueError(f'{drop}; refusing snapshot')
-    listed = {row['NordicArticleNumber'] for row in rows}
-    gone = [row['NordicArticleNumber'] not in listed for row in earlier if not past_end(row, limit)]
-    at_end = next((n for n, missing in enumerate(reversed(gone)) if not missing), len(gone))
+    listed = {row['NordicArticleNumber'] for row in rows if not past_end(row, limit)}
+    # A package with several notices counts once, at the place of its last notice.
+    numbers = dict.fromkeys(row['NordicArticleNumber'] for row in reversed(earlier) if not past_end(row, limit))
+    gone = [number not in listed for number in numbers]
+    at_end = next((n for n, missing in enumerate(gone) if not missing), len(gone))
     if at_end >= CUT_ROWS:
         raise ValueError(f'{drop}: the last {at_end} packages of the previous list are all missing, as in a file that was cut; refusing snapshot')
     most = min(MISSING_FIRST + MISSING_PER_DAY * (max(days, 1) - 1), MISSING_MOST)

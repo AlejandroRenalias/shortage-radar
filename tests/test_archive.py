@@ -296,10 +296,34 @@ def test_a_list_without_its_end_is_refused(repository, monkeypatch, cut, accepte
     archive.main('2026-11-02', allow_large_drop=True)
 
 
-def test_every_saved_list_is_a_whole_list_after_the_one_before():
-    """What the limits rest on. The first lists are older than the daily job, which saves each change."""
+def again(data, *numbers, end='2027-03-01'):
+    """The list with a second notice, of another company, for some of its packages."""
+    return data + b''.join(f'{n:06};K;2026-11-01;{end};2026-10-01;2026-11-01;Other\r\n'.encode() for n in numbers)
+
+
+def test_a_package_with_several_notices_counts_once(repository, monkeypatch):
+    root, _ = repository
+    path = root / 'data/snapshots/2026-11-01.txt'
+    path.write_bytes(again(content(751), 0, 1, 2))
+    monkeypatch.setattr(archive, 'download', lambda _: (again(later(751 - 37), 750), None))
+    archive.main('2026-11-02')  # 37 packages are missing, with 40 notices
+    path.write_bytes(again(content(751), 750, 749))
+    (root / 'data/snapshots/2026-11-02.txt').unlink()
+    monkeypatch.setattr(archive, 'download', lambda _: (content(747), None))
+    archive.main('2026-11-02')  # the last 4 packages are missing, with 6 notices
+
+
+def test_a_notice_past_its_end_date_does_not_stand_for_a_missing_package(repository, monkeypatch):
+    monkeypatch.setattr(archive, 'download', lambda _: (again(content(746), 750, end='2026-11-01'), None))
+    with pytest.raises(ValueError, match='the last 5 packages'):
+        archive.main('2026-11-02')
+
+
+def test_every_list_saved_up_to_new_year_is_a_whole_list_after_the_one_before():
+    """What the limits rest on. Later lists are left out: one can be taken by hand although it breaks a limit."""
     from datetime import date
-    paths = sorted((Path(__file__).resolve().parents[1] / 'data/snapshots').glob('????-??-??.txt'))
+    paths = sorted(p for p in (Path(__file__).resolve().parents[1] / 'data/snapshots').glob('????-??-??.txt') if p.stem <= '2027-01-01')
+    assert len(paths) >= 42
     for before, after in zip(paths, paths[1:]):
         archive.require_whole(read_snapshot(before), read_snapshot(after), after.stem, (date.fromisoformat(after.stem) - date.fromisoformat(before.stem)).days)
 
@@ -327,12 +351,14 @@ def test_an_older_file_does_not_replace_a_newer_one(repository, monkeypatch, tmp
     assert json.loads(metadata.read_text())['shortages_last_modified'] == OLD
 
 
-@pytest.mark.parametrize('saved, served', [(NEW, NEW), (OLD, NEW), (NEW, None), (NEW, 'yesterday'), (None, OLD), ('unknown', OLD), ('Thu, 01 Nov 2096 23:20:00 GMT', OLD)])
+@pytest.mark.parametrize('saved, served', [(NEW, NEW), (OLD, NEW), (NEW, None), (NEW, 'yesterday'), (None, OLD), ('unknown', OLD), ('Thu, 01 Nov 2096 23:20:00 GMT', OLD),
+                                           ('Mon, 02 Nov 2026 20:00:00 GMT', NEW), ('Thu, 31 Dec 999999999999999 23:20:01 GMT', OLD), (NEW, 'Thu, 31 Dec 999999999999999 23:20:01 GMT')])
 def test_a_time_that_is_not_earlier_or_not_known_refuses_nothing(repository, monkeypatch, saved, served):
     root, metadata = repository
     stored(metadata, saved)
+    from datetime import datetime, timezone
     monkeypatch.setattr(archive, 'download', lambda _: (later(740), served))
-    archive.main('2026-11-02')
+    archive.main('2026-11-02', now=datetime(2026, 11, 2, 10, 0, tzinfo=timezone.utc))
     assert (root / 'data/snapshots/2026-11-02.txt').exists()
 
 

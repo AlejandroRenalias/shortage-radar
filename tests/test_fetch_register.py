@@ -172,9 +172,10 @@ def test_current_file_stale_and_next_present(folder, monkeypatch):
     (lambda x: register(first=200000), 'VNRs of the register in use'),
     (lambda x: register(number=10), 'expected 20 to 60'),
     (lambda x: x[:len(x) // 2], 'not readable XML'),
+    (lambda x: x.replace(b'</Pakkaus><Laakevalmiste', b'</Pakkaus><Pakkaus Laakevalmiste-ref="REL0"><VanhaVNR>700000</VanhaVNR><Pakkaus_Laakeaine Laakeaine-ref="RES2"/></Pakkaus><Laakevalmiste', 1), 'for 1 package numbers (700000 RES2)'),  # only an old number
     (lambda x: x.replace(b'</VaikuttavaAine></Laakeaine>', b'</VaikuttavaAine><VaikuttavaAine><Maara>5</Maara></VaikuttavaAine></Laakeaine>'), 'an active substance cannot be read'),
     (lambda x: x.replace(b'</VaikuttavaAine></Laakeaine>', b'</VaikuttavaAine><VaikuttavaAine><Aine value=" "/></VaikuttavaAine></Laakeaine>'), 'an active substance cannot be read'),
-    (lambda x: x.replace(b'<Pakkaus_Laakeaine Laakeaine-ref="RES1"/>', b'<Pakkaus_Laakeaine Laakeaine-ref="RES1"/><Pakkaus_Laakeaine Laakeaine-ref="RES2"/>', 1), 'for 1 packages (100000 RES2)'),
+    (lambda x: x.replace(b'<Pakkaus_Laakeaine Laakeaine-ref="RES1"/>', b'<Pakkaus_Laakeaine Laakeaine-ref="RES1"/><Pakkaus_Laakeaine Laakeaine-ref="RES2"/>', 1), 'for 2 package numbers (100000 RES2, 900000 RES2)'),
     (lambda x: x.replace(b'2026-12-04', b'2027-12-04'), 'in the future'),
     (lambda x: x.replace(b'2026-12-04', b'yesterday'), 'run date'),
     (lambda x: x.replace(b'2026-12-04', b'2026-11-01'), 'days old'),
