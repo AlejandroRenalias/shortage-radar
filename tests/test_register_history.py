@@ -398,6 +398,16 @@ def test_check_accepts_whole_files_and_refuses_the_rest(week, capsys):
     assert capsys.readouterr().out.count('::error::') == 2
 
 
+def test_check_refuses_a_path_that_is_not_the_recorded_file_of_its_day(week, capsys):
+    folder, _ = week
+    for path in folder.iterdir():
+        other = path.with_name(path.name.split('.')[0] + ('.xml.xz' if path.suffix == '.jsonl' else '.jsonl'))
+        assert history.main(['--check', str(path)]) == 0 and capsys.readouterr().out == ''
+        assert history.main(['--check', str(other)]) == 1
+        assert f'{other} cannot be used: the recorded file of {path.name[:10]} is {path.name}' in capsys.readouterr().out
+    assert history.main(['--check', str(folder / '2020-01-01.jsonl')]) == history.main(['--check', str(folder / 'none/2026-11-24.jsonl')]) == 1
+
+
 def test_an_interrupted_write_leaves_no_day_and_a_later_run_records_it(tmp_path, monkeypatch):
     real = os.replace
     monkeypatch.setattr(history.os, 'replace', lambda *_: (_ for _ in ()).throw(OSError('killed')))
