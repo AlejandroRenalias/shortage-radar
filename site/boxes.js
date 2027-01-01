@@ -51,7 +51,7 @@ const bxRemove = key => bxWrite(items => items.filter(x => bxKey(x) !== key));
 const bxRowValid = (r, forms) => Array.isArray(r) && [r[0], r[2], r[3]].every(x => typeof x === 'string') && r[0] !== '' && forms[r[1]] !== undefined && /^[012]+$/.test(r[3])
   && (r[4] || []).length === r[3].replace(/0/g, '').length && (r[4] || []).every(v => /^\d{6}$/.test(v)) && Object.entries(r[5] || {}).every(([i, day]) => Number(i) < r[3].length && fwDate(day));
 const bxValid = d => fwObject(d) && d.v === 1 && Array.isArray(d.forms) && fwObject(d.pages) && Array.isArray(d.unresolved)
-  && Object.values(d.pages).every(p => Array.isArray(p) && p[0] && p[1] && fwObject(p[4]) && Object.values(p[4]).every(n => Number.isInteger(n) && n > 0) && Array.isArray(p[5]) && p[5].length > 0 && p[5].every(r => bxRowValid(r, d.forms))
+  && Object.values(d.pages).every(p => Array.isArray(p) && p[0] && p[1] && Array.isArray(p[4]) && p[4].every(r => Array.isArray(r) && [r[0], r[2]].every(x => typeof x === 'string') && d.forms[r[1]] !== undefined && Number.isInteger(r[3]) && r[3] > 0) && Array.isArray(p[5]) && p[5].length > 0 && p[5].every(r => bxRowValid(r, d.forms))
     && Array.isArray(p[6]) && p[6].every(code => typeof code === 'string'));
 // Loads boxes.json once, and again after a failure. `build` is the current.json of this visit: a file of another build is not used, because the two would not agree.
 function bxLoad(build, done) {
@@ -122,10 +122,10 @@ const bxLabel = item => [bxTitle(item), bxSmall(item, bxRowsOf(item))].filter(Bo
 const bxUnresolved = item => Boolean(item.name && bxDoc.unresolved.some(label => labelMatches(label, parseLabel(item.name))));
 // What is said when a box is added or removed: its name, with the strength and the form that the visitor chose.
 const bxSaid = item => [bxTitle(item), item.strength ? strengthText({strength: item.strength}) : '', item.form ? formName(bxFormNow(item.form)) : ''].filter(Boolean).join(', ');
-// The packages of its name whose register data is unclear: they have no square, and nothing is known about them.
+// How many packages of a box have unclear register data: they have no square, and whether they are on the list is not known. One whose strength or form is not known can be of any box of its name.
 function bxUnclear(item) {
-  const page = bxDoc && bxDoc.pages[item.atc];
-  return page ? Object.entries(page[4]).reduce((n, [name, x]) => !item.name || nameStarts(name, item.name) ? n + x : n, 0) : 0;
+  const page = bxDoc && bxDoc.pages[item.atc], form = item.form && formKey(bxFormNow(item.form));
+  return page ? page[4].filter(r => (!item.name || nameStarts(r[0], item.name)) && (!item.strength || !r[2] || normalizeStrength(r[2]) === normalizeStrength(item.strength)) && (!form || ['', form].includes(formKey(bxDoc.forms[r[1]])))).reduce((n, r) => n + r[3], 0) : 0;
 }
 // The band of a box: [colour, words, date]. Red: on the list. Amber: on the list, starts later. Black: every package leaves the market. A box that is not on the list has no colour.
 // An unclear package can be on the list, or stay on the market: the band then speaks for the others only, and says so.
