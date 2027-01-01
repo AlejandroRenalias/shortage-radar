@@ -34,7 +34,7 @@ from leaving import NAME_WORDS, by_substance, codes_of, exit_state, names_of, on
 from medicine_map import META_KEYS, STATUS, before_comma, code_english, english_name, one, owners, register_names, runs, states_by_pack, substance_names, words_of
 from research import recent_run, strength_signature
 from splitting import splitting
-from triage import counting, exit_date, market_state, one_per_vnr
+from triage import counting, exit_date, market_state, one_per_vnr, records_that_count
 
 V = 1
 GONE_DAYS = 365
@@ -224,7 +224,7 @@ def build_pages(snapshots, register_packs, notices, known, since, day):
             # It is still on the list.
             if vnr in has_left:
                 out['left'] = 1
-            group = one(p['group'] for p in pack['products'])
+            group = one(p['group'] for p in counting(pack, day))
             if notice and notice.get('impact') == 'no_alternative' and group in none_left:
                 out['alone'] = since.get(group, '')
             return out
@@ -476,7 +476,8 @@ def follow_rows(pages, register_packs, day):
         page = pages.get(code, {'forms': []})
         if state == 'left' and on < FOLLOWED_FROM and not any(p['vnr'] == vnr for p in packs_of(page) + page.get('gone', [])):
             continue
-        settled = state or not any(r['exit'] for r in pack['records']) and one(r['market'] for r in pack['records']) == '1'
+        records = records_that_count(pack['records'], day)
+        settled = state or not any(r['exit'] for r in records) and one(r['market'] for r in records) == '1'
         name, strength, label = words_of(pack, day)
         rows[vnr] = [name, strength, *label, code, on if state else '',
                      None if not settled else 0 if state != 'left' else 2 if code in ended else 1, '' if code in ended else page.get('ends', '')]
