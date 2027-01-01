@@ -454,6 +454,32 @@ def test_a_trade_name_leaves_only_when_every_package_on_the_market_does():
     assert index['names'] == ['A', 'B'] and index['leaving'] == {'0': '2027-02-01'}
 
 
+def used_again(exit_, old, now):
+    """A package number with an old record and one on the market, with the words of `old` and `now`."""
+    package = pack(exit_, **now)
+    package['records'].insert(0, {'market': '0', 'entry': '2004-04-15', 'exit': '2005-10-30'})
+    package['products'].insert(0, dict(package['products'][0], **old))
+    return dict(package, market=market_state(package['records'], DAY))
+
+
+def test_a_number_that_is_used_again_is_on_the_page_of_its_record_on_the_market():
+    page = made({'000001': used_again('', {'name': 'Old', 'strength': '5 mg'}, {'name': 'Now'})})[0]['N05AH04']
+    assert 'unclear' not in page and [(s['strength'], [p['name'] for p in s['packs']]) for f in page['forms'] for s in f['strengths']] == [('25 mg', ['Now'])]
+
+
+def test_the_date_of_leaving_of_a_number_that_is_used_again_is_not_one_of_its_old_name():
+    assert substances.leaving_names({'000001': used_again('2027-01-05', {'name': 'Old'}, {'name': 'Now'})}, DAY) == {'now': '2027-01-05'}
+
+
+def test_the_day_without_an_interchangeable_package_is_that_of_the_group_of_the_notice():
+    register = {'000001': used_again('', {'group': '1111'}, {'group': '2222'}), '000002': pack(group='2222')}
+    def alone(group):
+        rows = [notice('000001', substitution_group=group, impact='no_alternative'), notice('000002', substitution_group='2222', impact='no_alternative')]
+        pages = made(register, rows, since={'1111': '2026-12-01', '2222': '2026-12-10'})[0]
+        return {p['vnr']: p.get('alone') for s in pages['N05AH04']['forms'][0]['strengths'] for p in s['packs']}
+    assert alone('2222') == {'000001': '2026-12-10', '000002': '2026-12-10'} and alone('1111') == {'000001': None, '000002': '2026-12-10'}
+
+
 # ---- The names of which no package is on the market, for the search
 def gone(register, *withdrawn):
     return substances.gone_names(register, DAY, set(withdrawn))

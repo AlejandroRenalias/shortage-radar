@@ -185,7 +185,7 @@ def market_state(records, day):
     """Is a package on the market, from its register records (each {'market', 'entry', 'exit'}): 'yes', 'no', or None when the data does not tell.
     The flag `Kaupan` 0 says no. The flag 1 says yes when the market dates allow it; on the date of leaving itself the flag decides. The flag 1 with a date of leaving that has
     passed (a register from before that date), with or without a date of entry, or with a coming date of entry, does not agree with itself and tells nothing, as a record without the flag, or records that disagree.
-    A number can be used again: an old record that says no, and whose market dates are over, has no say beside one that says yes (marketed_records).
+    A number can be used again: an old record that says no, and whose market dates are real days that are over, has no say beside one that says yes (marketed_records).
     exit_state (leaving.py) says "leaves" and "left" by this answer. An alternative needs more: is_available_alternative. This says nothing about pharmacy stock."""
     def of(p):
         if p.get('market') != '1':
@@ -195,7 +195,8 @@ def market_state(records, day):
         return 'yes' if on_market(p, day) or p.get('exit') == day >= (p.get('entry') or '') else None
     states = {of(p) for p in records}
     if states == {'yes', 'no'}:
-        return 'yes' if marketed_records(records, day) else None
+        dated = all(real_day(p.get(key)) for p in records if of(p) == 'no' for key in ('entry', 'exit'))
+        return 'yes' if dated and marketed_records(records, day) else None
     return states.pop() if len(states) == 1 else None
 
 

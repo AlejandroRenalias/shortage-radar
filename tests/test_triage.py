@@ -170,6 +170,9 @@ def test_an_old_record_has_no_say_about_a_package_number_that_is_used_again():
     # So does one that tells nothing: no flag, or the flag after its date of leaving.
     for other in (dict(old, market=None), dict(old, market='1')):
         assert market_state([other, now], day) is None
+    # A text that is no real day does not show that a record is old.
+    for other in (dict(old, exit='2005-02-30'), dict(old, entry='2004', exit='2005-10-30'), dict(old, entry='soon')):
+        assert market_state([other, now], day) is market_state([now, other], day) is None
 
 
 def test_one_definition_of_an_available_alternative():

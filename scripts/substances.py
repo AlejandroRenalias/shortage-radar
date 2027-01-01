@@ -225,7 +225,7 @@ def build_pages(snapshots, register_packs, notices, known, since, day):
             if vnr in has_left:
                 out['left'] = 1
             group = one(p['group'] for p in counting(pack, day))
-            if notice and notice.get('impact') == 'no_alternative' and group in none_left:
+            if notice and notice.get('impact') == 'no_alternative' and group == notice.get('substitution_group') and group in none_left:
                 out['alone'] = since.get(group, '')
             return out
 
@@ -402,7 +402,7 @@ def leaving_names(register_packs, day):
     for pack in register_packs.values():
         state, gone = exit_state(pack, day)
         if state == 'leaves' or pack['market'] != 'no':
-            for name in {clean(product['name']).casefold() for product in pack['products']}:
+            for name in {clean(product['name']).casefold() for product in (counting(pack, day) if pack['market'] == 'yes' else pack['products'])}:
                 dates.setdefault(name, []).append(gone if state == 'leaves' else '')
     return {name: max(found) for name, found in dates.items() if all(found)}
 
