@@ -99,11 +99,16 @@ function bxSisters(item) {
 }
 // The forms of some rows, [Finnish, English], each once.
 const bxForms = rows => [...new Map(rows.map(r => [formKey(bxDoc.forms[r[1]]), bxDoc.forms[r[1]]])).values()];
+// The forms of a box: those of its packages, and then the known ones that only its unclear packages have. Without the last, a box of one form would count them as its own.
+function bxFormsOf(item) {
+  const forms = bxForms(bxRowsOf(item)), keys = new Set(forms.map(formKey));
+  return [...forms, ...bxForms(bxUnclearRows(item)).filter(form => formKey(form) && !keys.has(formKey(form)))];
+}
 // Under the name: the strength of the box, and its form, or how many forms it has. With sisters it also has what tells it from them: the first of its forms, the one trade name of the page, or its
 // strengths when the form is the same too.
 // Each part is [text, form]: `form` is the one that the text names and that is marked as Finnish when it has no English name (formHtml in lib.js).
 function bxParts(item, rows) {
-  const t = copy[language], sisters = rows.length ? bxSisters(item) : [], all = item.form ? [bxFormNow(item.form)] : bxForms(rows), known = all.filter(formKey), forms = known.length ? known : all, brand = sisters.length && !item.name && bxDoc.pages[item.atc][2], parts = [[item.strength ? strengthText({strength: item.strength}) : ''], [brand || '']];
+  const t = copy[language], sisters = rows.length ? bxSisters(item) : [], all = item.form ? [bxFormNow(item.form)] : bxFormsOf(item), known = all.filter(formKey), forms = known.length ? known : all, brand = sisters.length && !item.name && bxDoc.pages[item.atc][2], parts = [[item.strength ? strengthText({strength: item.strength}) : ''], [brand || '']];
   if (forms.length > 1) parts.push(sisters.length && !brand ? [t.ptWordOthers(formName(forms[0])), forms[0]] : [t.bxForms(numberText(forms.length))]);
   else if (forms.length) parts.push([formName(forms[0]), forms[0]]);
   // A form that is not known can be one of the others, so it is not counted with them.
@@ -182,7 +187,7 @@ function bxLine(item, line, forms) {
 }
 // Strengths with a package on the list come first; those after the eighth are behind "Show all". `id`: the id of the box. Its sheet and the button in it have their own ids after it, so the focus can come back after a redraw.
 function bxSheet(item, facts, saved, id) {
-  const t = copy[language], lines = bxLines(item, facts), forms = new Set(lines.map(x => formKey(bxDoc.forms[x.form]))).size > 1, key = esc(bxKey(item));
+  const t = copy[language], lines = bxLines(item, facts), forms = new Set(lines.map(x => formKey(bxDoc.forms[x.form]))).size > 1 || !item.form && bxFormsOf(item).filter(formKey).length > 1, key = esc(bxKey(item));
   const many = lines.length > BX_ROWS + 1, sorted = many ? [...lines.filter(x => /[12]/.test(x.digits)), ...lines.filter(x => !/[12]/.test(x.digits))] : lines, first = many ? Math.max(BX_ROWS, lines.filter(x => /[12]/.test(x.digits)).length) : lines.length;
   const list = part => `<ul class="bx-lines">${part.map(line => bxLine(item, line, forms)).join('')}</ul>`, unclear = bxUnclear(item);
   return `<div class="my-sheet bx-sheet" id="${id}-sheet">${list(sorted.slice(0, first))}${first < lines.length ? `<details class="rs-more"><summary>${esc(t.rsShowAll(numberText(lines.length)))}</summary>${list(sorted.slice(first))}</details>` : ''}`
@@ -257,14 +262,9 @@ function bxFind(text, substance, listed) {
   const other = x => normalizeStrength(x.item.strength) === parsed.strength ? 0 : 1;
   return found.map(x => [rank(x), x]).sort((x, y) => x[0] - y[0] || other(x[1]) - other(y[1]) || (x[0] > 1 ? x[1].item.name.localeCompare(y[1].item.name, language) : 0)).map(x => x[1]);
 }
-// Whether a box without a form would hold packages of several forms. A form that only unclear packages have counts too: without `form` the box would count them as its own.
-function bxSeveralForms(item) {
-  const keys = new Set(bxForms(bxRowsOf(item)).map(formKey));
-  return keys.size > 1 || bxForms(bxUnclearRows(item)).map(formKey).some(key => key && !keys.has(key));
-}
 // The boxes of bxFind for the forms that a text also asks for (`fits`: whether a form is one of them): one box for each form, so that each opens its own packages. A box with one form needs no `form`.
 function bxOfForms(found, fits) {
-  return found.flatMap(x => { const several = bxSeveralForms(x.item); return bxForms(bxRowsOf(x.item)).filter(fits).map(form => ({...x, item: several ? {...x.item, form: [...form]} : x.item})); });
+  return found.flatMap(x => { const forms = bxFormsOf(x.item); return forms.filter(fits).map(form => ({...x, item: forms.length > 1 ? {...x.item, form: [...form]} : x.item})); });
 }
 // The box for one package, by its number or by the row of the register that its data file has (followPack in lib.js). When the name and strength have several forms, it is of the form of the package
 // (`form`: [Finnish, English] of its data file, or the Finnish text of its notice), or of every form when that is not known.
@@ -274,5 +274,5 @@ function bxForPackage(e) {
   const row = own || same.find(r => isForm(bxDoc.forms[r[1]])), any = row || same[0];
   // Its own file can write the strength in another way (1500 mg, 1.5 g): the box is then of the name with every strength.
   const item = any ? {atc: e.atc, name: any[0], strength: any[2]} : rows.some(r => r[0] === e.name) ? {atc: e.atc, name: e.name, strength: ''} : null;
-  return row && formKey(bxDoc.forms[row[1]]) && bxSeveralForms(item) ? {...item, form: [...bxDoc.forms[row[1]]]} : item;
+  return row && formKey(bxDoc.forms[row[1]]) && bxFormsOf(item).length > 1 ? {...item, form: [...bxDoc.forms[row[1]]]} : item;
 }

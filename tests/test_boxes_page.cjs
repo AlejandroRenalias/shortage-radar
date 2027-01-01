@@ -620,6 +620,22 @@ for (const lang of ['en', 'fi']) {
     }
   });
 
+  test(`a form that only unclear packages have is named and can be chosen (${lang})`, async () => {
+    const d = KETIPINOR['boxes.json'], files = {...KETIPINOR, 'boxes.json': {...d, pages: {...d.pages, N05AH04: ['ketiapiini', 'Quetiapine', '', 0, [['Ketipinor', 0, '200 mg', 2]], [['Ketipinor', 1, '200 mg', '0']], []]}}};
+    const only = vm.runInContext('copy', (await home()).env)[lang].bxOnlyUnclear(2), unclear = vm.runInContext('copy', (await home()).env)[lang].bxNotUnclear(2);
+    // The typed word fits both forms: each has its box, and nothing is added without a choice.
+    const page = await ket({lang, files});
+    assert.deepEqual(shown(softless(await page.type(w.both))), [[`Ketipinor 200 mg, ${w.film}`, '0', 'off', w.off], [`Ketipinor 200 mg, ${w.depot}`, '', 'unknown', only]]);
+    await page.add(w.both); assert.equal(page.saved(), undefined);
+    assert.deepEqual(shown(softless(await (await ket({lang, files})).type(w.typed[0]))), [[`Ketipinor 200 mg, ${w.depot}`, '', 'unknown', only]]);
+    // The box of every form and that of one form do not have the same label.
+    const both = await ket({lang, files, saved: [KET200, {...KET200, form: ['tabletti, kalvopäällysteinen', 'Film-coated tablet']}]});
+    assert.deepEqual(shown(softless(both.get('pt-boxes').innerHTML)), [[`Ketipinor 200 mg, ${w.two}`, '0', 'off', unclear], [`Ketipinor 200 mg, ${w.film}`, '0', 'off', w.off]]);
+    // The open box of every form says which form its line is of.
+    await both.tap('pt-boxes', {bxOpen: 'N05AH04|ketipinor|200mg'}, 'pt-mine-0');
+    assert.deepEqual(hashOf(softless(both.get('pt-boxes').innerHTML)).map(x => x.form), ['film-coated tablet']);
+  });
+
   test(`a word that fits several forms gives a box for each, and nothing is added without a choice (${lang})`, async () => {
     const page = await ket({lang}), html = softless(await page.type(w.both));
     // The form that begins with the word is first ("tabletti" is also in "depottabletti").

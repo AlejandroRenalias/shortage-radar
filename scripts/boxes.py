@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 
 from research import strength_signature
-from substances import packs_of, read_pages
+from substances import form_key, packs_of, read_pages
 
 V = 1
 META_KEYS = ('snapshot_date', 'generated_at')
@@ -46,10 +46,10 @@ def unclear_rows(page, forms):
     for form in page['forms']:
         for strength in form['strengths']:
             spelled.setdefault(strength_signature(strength['strength']), set()).add(strength['strength'])
-            own.add((form['fi'], form['en'], strength['strength']))
+            own.add((form_key(form['fi']), strength['strength']))
     out = []
     for name, fi, en, strength, n in page.get('unclear_of', []):
-        others = sorted(spelled.get(strength_signature(strength), set()) - {strength}) if strength and not (fi and (fi, en, strength) in own) else []
+        others = sorted(spelled.get(strength_signature(strength), set()) - {strength}) if strength and not (fi and (form_key(fi), strength) in own) else []
         out.append([name, forms.setdefault((fi, en), len(forms)), strength, n, *([others] if others else [])])
     return out
 

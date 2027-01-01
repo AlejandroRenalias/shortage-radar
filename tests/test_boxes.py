@@ -59,6 +59,10 @@ def test_an_unclear_package_has_every_spelling_of_its_strength_that_it_can_be_li
     # The form is known and has the strength: it is in that row only. Without a strength, or with one spelling, there is nothing to add.
     assert unclear(('Marevan', 'tabletti', 'Tablet', '1000 mg', 1)) == [['Marevan', 1, '1000 mg', 1]]
     assert unclear(('Marevan', '', '', '', 1), ('Marevan', '', '', '500 mg', 1)) == [['Marevan', 2, '', 1], ['Marevan', 2, '500 mg', 1]]
+    # Two Finnish spellings of one form are that form (form_key in scripts/substances.py).
+    forms = [{'fi': 'injektio-/infuusioneste, liuos', 'en': 'Solution for injection/infusion', 'strengths': [{'strength': '1 g', 'packs': [pack('000001')]}]}, {'fi': 'tabletti', 'en': 'Tablet', 'strengths': [{'strength': '1000 mg', 'packs': [pack('000002')]}]}]
+    made = dict(page(), forms=forms, unclear_of=[['Marevan', 'injektio/infuusioneste, liuos', 'Solution for injection/infusion', '1 g', 1]])
+    assert boxes.build({'B01AA03': made}, META, CURRENT)['pages']['B01AA03'][4] == [['Marevan', 2, '1 g', 1]]
     # A known form without that strength on the page can be looked for under both.
     assert unclear(('Marevan', 'liuos', 'Solution', '1000 mg', 1)) == [['Marevan', 2, '1000 mg', 1, ['1 g']]]
 
