@@ -340,11 +340,25 @@ def publish_words(site, meta, codes, supply={}, left={}):
     return why
 
 
-if __name__ == '__main__':
-    # The products that the last build left out, one on a line: group, code, and the entry for data/word-groups-known.json (entry_of). With --json, their number and the first 200, for scripts/waiting_alert.py.
-    source, found = json.loads(SOURCE.read_text(encoding='utf-8')), []
-    shards = [json.loads(path.read_text(encoding='utf-8')) for path in sorted((ROOT / 'site/a').glob('*.json'))]
+def waiting_products(site=ROOT / 'site', register_file=ROOT / 'data/source/register.xml'):
+    """The products that the last build left out of the groups for an illness until they are checked, as (group, code, entry for data/word-groups-known.json), or None without a build. The same as the build warns of: also those
+    of a package on the shortage list that has no page, which only the register has."""
+    from build import helsinki_today, register
+    shards = [json.loads(path.read_text(encoding='utf-8')) for path in sorted((Path(site) / 'a').glob('*.json'))]
     if not shards:
+        return None
+    source, known, new, packs = json.loads(SOURCE.read_text(encoding='utf-8')), json.loads(KNOWN.read_text(encoding='utf-8')), [], {}
+    listed = {e['NordicArticleNumber'] for e in json.loads((Path(site) / 'current.json').read_text(encoding='utf-8'))['events']}
+    # What waits does not depend on the market state, so nor on the day for which the register is read.
+    day = helsinki_today()
+    register(register_file, set(), packs=packs, day=day)
+    build(source['groups'], {code: page for shard in shards for code, page in shard['pages'].items()}, shards[0], source['own_use'], (), known, new, left=register_packages(packs, day, listed))
+    return new
+
+
+if __name__ == '__main__':
+    # What waits for a check, one product on a line: group, code and entry. With --json, their number and the first 200, for scripts/waiting_alert.py.
+    found = waiting_products()
+    if found is None:
         raise SystemExit('Build the site first.')
-    build(source['groups'], {code: page for shard in shards for code, page in shard['pages'].items()}, shards[0], source['own_use'], (), json.loads(KNOWN.read_text(encoding='utf-8')), found)
     print(json.dumps({'count': len(found), 'rows': found[:200]}) if '--json' in sys.argv else '\n'.join('\t'.join(x) for x in found) or 'Every product of the groups for an illness is known.')

@@ -8,6 +8,20 @@ const BUILD = '2026-12-23T06:00:00Z';
 // Without a build the tests of the built file are skipped, except where REQUIRE_BUILD is set (the CI job that builds the site).
 const NOT_BUILT = !process.env.REQUIRE_BUILD && !fs.existsSync('site/words.json');
 const plain = value => JSON.parse(JSON.stringify(value));
+// A medicine can leave the market on any day, and the build then leaves it out, and a group without medicines too. So the tests of the built file read what a word means from all the hand-written groups, and ask
+// for a medicine only where the file has it. That a group has each medicine with a package that counts is tested against the medicine pages and the register (tests/test_word_groups.py).
+const SOURCE = JSON.parse(fs.readFileSync('data/word-groups.json', 'utf8')).groups, KNOWN = JSON.parse(fs.readFileSync('data/word-groups-known.json', 'utf8'));
+// The built words with every hand-written group. One without medicines has no rows, which the pages do not accept in a file (wordValid): only for the functions that find a group.
+function allWords() {
+  const built = JSON.parse(read('words.json'));
+  return {...built, groups: SOURCE.map(g => built.groups.find(x => x.id === g.id) || {id: g.id, fi: g.fi.title, en: g.en.title, fi_words: g.fi.words, en_words: g.en.words, rows: []})};
+}
+// Does the built file have a medicine in a group? One that it does not have must still be written for the group by hand, so a code that is taken out of a group is noticed.
+function carries(built, id, code) {
+  const there = Boolean(built.groups.find(g => g.id === id)?.rows.some(i => built.medicines[i][0] === code)), source = SOURCE.find(g => g.id === id);
+  assert.ok(there || (source.kind ? source.codes.some(c => code.startsWith(c)) : KNOWN[id]?.[code]?.length), `${code} is not a medicine of ${id}`);
+  return there;
+}
 const rows = [['C07AB07', 'bisoprololi', 'Bisoprolol', '', 0, 7, 45], ['C09AA02', 'enalapriili', 'Enalapril', '', 0, 6, 29], ['C08CA01', 'amlodipiini', 'Amlodipine', '', 0, 0, 60],
   ['N05CJ01', 'daridoreksantti', 'Daridorexant', 'QUVIVIQ', 0, 1, 3], ['R01AX06', 'mupirosiini', 'mupirosiini', '', 1, 0, 1], ['C01BD01', 'amiodaroni', 'Amiodarone', '', 0, 0, 3]];
 // `limits` as the build writes it: how many products and packages each entry of `names` has (limits_of in scripts/word_groups.py).
@@ -431,7 +445,7 @@ test('the built file passes the checks of the page', {skip: NOT_BUILT}, () => {
 
 // Words that stand for something else than the word they are near to, or for a possible emergency: neither a list nor a guess.
 test('the built file does not answer or guess for these words', {skip: NOT_BUILT}, () => {
-  const built = JSON.parse(read('words.json'));
+  const built = allWords();
   for (const text of ['bleeding', 'verenvuoto', 'haava', 'ruusu', 'silmäkipu', 'raskaus', 'huimaus', 'dizzy', 'rintakipu', 'chest pain', 'heart attack', 'stroke', 'aivohalvaus', 'sydäninfarkti', 'tajuton', 'unconscious', 'seizure', 'kouristus', 'tukehtuminen',
     'myrkytys', 'poisoning', 'overdose', 'itsemurha', 'suicide', 'medicine', 'medicines', 'lääke', 'lääkkeet', 'tabletti', 'matala verenpaine', 'keuhkoverenpaine', 'syöpä', 'cancer']) {
     assert.deepEqual([...found(text, built), ...near(text, built)], [], text);
@@ -439,15 +453,15 @@ test('the built file does not answer or guess for these words', {skip: NOT_BUILT
 });
 
 test('shortness of breath leads to the medicines for asthma and COPD and to no others, in the built file', {skip: NOT_BUILT}, () => {
-  const built = JSON.parse(read('words.json'));
+  const built = allWords();
   for (const text of ['hengenahdistus', 'hengenahdistusta', 'shortness of breath', 'cant breathe']) for (const lang of ['fi', 'en']) assert.deepEqual(foundIn(lang, text, built), ['asthma-copd'], text);
 });
 
 test('a severe allergic reaction leads to the adrenaline that is carried along and to nothing else, in the built file', {skip: NOT_BUILT}, () => {
-  const built = JSON.parse(read('words.json')), g = built.groups.find(x => x.id === 'adrenaline-carry');
+  const built = allWords(), g = built.groups.find(x => x.id === 'adrenaline-carry');
   for (const text of ['anafylaksia', 'anaphylaxis', 'allergic reaction', 'allerginen reaktio']) for (const lang of ['fi', 'en']) assert.deepEqual(foundIn(lang, text, built), ['adrenaline-carry'], text);
-  assert.equal(g.rows.length, 1);
-  assert.deepEqual(built.names[g.rows[0]][0], ['EURneffy', 'Epipen', 'Jext']);
+  assert.equal(g.rows.length, carries(built, 'adrenaline-carry', 'C01CA24') ? 1 : 0);
+  for (const i of g.rows) assert.deepEqual(built.names[i][0], ['EURneffy', 'Epipen', 'Jext']);
 });
 
 test('a row names the product of which only the prescription packages count', async () => {
@@ -482,21 +496,21 @@ const OPPOSITES = [['underactive-thyroid', 'overactive-thyroid'], ['low-blood-su
 const CHOICES = [[['stomach-acid', 'constipation', 'diarrhoea', 'nausea'], ['vatsa', 'vatsalääke', 'stomach', 'stomach medicine', 'tummy', 'belly']], [['birth-control', 'menopause'], ['hormoni', 'hormoneja', 'hormone']]];
 const medicinesOf = (lang, text, words) => new Set(foundIn(lang, text, words).flatMap(id => words.groups.find(g => g.id === id).rows).map(i => words.medicines[i][0]));
 test('opposite conditions have no medicine in common', {skip: NOT_BUILT}, () => {
-  const built = JSON.parse(read('words.json')), group = id => built.groups.find(g => g.id === id) || assert.fail(`no group ${id}`);
+  const built = allWords(), group = id => built.groups.find(g => g.id === id) || assert.fail(`no group ${id}`);
   const typed = g => [g.fi, g.en, ...[...g.fi_words, ...g.en_words].filter(w => !CHOICES.some(([, words]) => words.includes(w))).flatMap(w => [w, `${w} lääke`, `${w} medicine`, `medicine for ${w}`])];
   for (const lang of ['fi', 'en']) for (const [ids, words] of CHOICES) for (const text of words) assert.deepEqual(foundIn(lang, text, built), ids, `${lang} "${text}"`);
   for (const pair of OPPOSITES) for (const [one, other] of [pair, [...pair].reverse()]) {
     const wrong = new Set(group(other).rows.map(i => built.medicines[i][0]));
     for (const lang of ['fi', 'en']) for (const text of typed(group(one))) {
       const codes = medicinesOf(lang, text, built);
-      assert.ok(codes.size, `${lang} "${text}" finds nothing`);
+      assert.ok(foundIn(lang, text, built).length, `${lang} "${text}" finds nothing`);
       assert.deepEqual([...codes].filter(code => wrong.has(code)), [], `${lang} "${text}" gives medicines of ${other}`);
     }
   }
 });
 
 test('"angina" is chest pain: it gives no antibiotics in either language', {skip: NOT_BUILT}, () => {
-  const built = JSON.parse(read('words.json'));
+  const built = allWords();
   for (const lang of ['fi', 'en']) for (const text of ['angina', 'Angina', 'anginan', 'anginaan', 'anginaa', 'anginalääke', 'lääke anginaan', 'angina medicine', 'medicine for angina', 'angina pectoris']) {
     assert.deepEqual(foundIn(lang, text, built), ['angina'], `${lang} "${text}"`);
     assert.deepEqual([...medicinesOf(lang, text, built)].filter(code => code.startsWith('J01')), [], `${lang} "${text}"`);
@@ -509,37 +523,40 @@ test('"angina" is chest pain: it gives no antibiotics in either language', {skip
 
 // A word for a way of taking a medicine gives only the medicines that are taken that way: no tablets for eye drops.
 test('"eye drops" gives eye medicines only, and "nasal spray" medicines for the nose, with the sprays for other illnesses under their own title', {skip: NOT_BUILT}, () => {
-  const built = JSON.parse(read('words.json'));
+  const built = allWords();
   const eye = ['silmätipat', 'silmätippa', 'silmätippoja', 'silmätippoihin', 'silmätippojen', 'silmätippalääke', 'eye drops', 'eyedrops', 'eyedrop', 'eye drops medicine'];
   const nose = ['nenäsuihke', 'nenäsuihkeet', 'nenäsuihketta', 'nenäsumute', 'nenäsumutteen', 'nenäsumutteet', 'nenäsumutteita', 'nenätipat', 'nenätippa', 'nenätippoja', 'nuhasuihke', 'nose spray', 'nose sprays', 'nasal spray', 'nasal sprays', 'nosespray', 'nasalspray'];
   // The sprays for other illnesses, each by its code. Adrenaline (EURneffy) is not one of them.
   const other = ['H01CA02', 'J07BB03', 'N02CC01', 'N02CC03', 'N05CD08', 'N06AX27', 'V03AB15'];
-  assert.deepEqual([...medicinesOf('fi', 'nenäsumutteet muihin sairauksiin', built)].sort(), other);
+  assert.deepEqual(foundIn('fi', 'nenäsumutteet muihin sairauksiin', built), ['other-nasal-sprays']);
+  assert.deepEqual([...medicinesOf('fi', 'nenäsumutteet muihin sairauksiin', built)].sort(), other.filter(code => carries(built, 'other-nasal-sprays', code)));
   for (const [texts, code] of [[eye, /^S0[13]/], [nose, new RegExp(`^R01A|^(?:${other.join('|')})$`)]]) for (const lang of ['fi', 'en']) for (const text of texts) {
     const codes = medicinesOf(lang, text, built);
-    assert.ok(codes.size, `${lang} "${text}" finds nothing`);
+    assert.ok(foundIn(lang, text, built).length, `${lang} "${text}" finds nothing`);
     assert.deepEqual([...codes].filter(c => !code.test(c)), [], `${lang} "${text}"`);
   }
   // The same for a word that is almost finished, which offers five groups at most.
   for (const [text, ids] of [['silmätip', ['allergy-eyes', 'glaucoma-drops', 'eye-infection', 'dry-eyes', 'other-eye-drops']], ['nenäsuih', ['allergy-nose', 'nose-spray', 'other-nasal-sprays']], ['nasal spra', ['allergy-nose', 'nose-spray', 'other-nasal-sprays']]]) assert.deepEqual(near(text, built).sort(), [...ids].sort(), text);
   // The allergy medicines still have the tablets, the eye drops and the nasal sprays.
-  for (const code of ['R06AE07', 'S01GX08', 'R01AD09']) assert.ok(medicinesOf('fi', 'allergia', built).has(code) && medicinesOf('en', 'allergy', built).has(code), code);
+  for (const [lang, text] of [['fi', 'allergia'], ['en', 'allergy']]) assert.deepEqual(foundIn(lang, text, built), ['allergy'], text);
+  for (const code of ['R06AE07', 'S01GX08', 'R01AD09']) carries(built, 'allergy', code);
 });
 
 // Quetiapine, flupentixol and sulpiride are antipsychotics that are approved for depression too: they are medicines for the illness, not antidepressants.
 test('a word for antidepressants gives no antipsychotics, and the word for depression keeps quetiapine', {skip: NOT_BUILT}, () => {
-  const built = JSON.parse(read('words.json'));
+  const built = allWords();
   for (const lang of ['fi', 'en']) {
     for (const text of ['masennuslääke', 'Masennuslääkkeet', 'masennuslääkkeen', 'masennuslääkkeitä', 'masennuslääkitys', 'masennus lääke', 'masennus lääkkeet', 'mielialalääke', 'mielialalääkkeet', 'antidepressant', 'antidepressants', 'anti-depressant', 'anti depressants', 'antidepressant tablets', 'antidepresant', 'antidepressent']) {
       const codes = [...medicinesOf(lang, text, built)];
-      assert.ok(codes.includes('N06AB10'), `${lang} "${text}"`);
+      assert.deepEqual(foundIn(lang, text, built), ['antidepressant'], `${lang} "${text}"`);
       assert.deepEqual(codes.filter(code => !code.startsWith('N06A')), [], `${lang} "${text}"`);
     }
     for (const text of ['masennus', 'masennukseen', 'masennuksen', 'lääkkeet masennukseen', 'depression', 'depression medicine', 'medicine for depression']) {
-      const codes = medicinesOf(lang, text, built);
-      for (const code of ['N05AH04', 'N06AB10']) assert.ok(codes.has(code), `${lang} "${text}" ${code}`);
+      assert.deepEqual(foundIn(lang, text, built), ['depression'], `${lang} "${text}"`);
     }
   }
+  carries(built, 'antidepressant', 'N06AB10');
+  for (const code of ['N05AH04', 'N06AB10']) carries(built, 'depression', code);
 });
 
 // Hives are not every allergy: a word for hives gives the medicines whose section 4.1 names urticaria, and a word for allergy gives neither omalizumab nor dupilumab.
@@ -557,22 +574,22 @@ const HIVES_LONG = ['krooninen urtikaria', 'Krooninen Urtikaria', 'kroonisen urt
 const HIVES_ONLY = [['Xolair', '150 mg', 'R03DX05'], ['Xolair', '300 mg', 'R03DX05'], ['Omlyclo', '150 mg', 'R03DX05'], ['Omlyclo', '300 mg', 'R03DX05'], ['Dupixent', '200 mg', 'D11AH05'], ['Dupixent', '300 mg', 'D11AH05']];
 const NOT_HIVES = [['Xolair', '75 mg', 'R03DX05'], ['Omlyclo', '75 mg', 'R03DX05']];
 test('a word for hives finds Xolair, Omlyclo and Dupixent in the strengths approved for it, and a word for allergy does not', {skip: NOT_BUILT}, () => {
-  const [env] = page({}), built = JSON.parse(read('words.json'));
+  const [env] = page({}), built = allWords();
   env.words = built;
   const has = (ids, [name, strength, atc]) => { env.ids = ids; env.e = {name, strength, atc}; return vm.runInContext('words.groups.some(g => ids.includes(g.id) && wordHas(g, words, e))', env); };
   for (const lang of ['fi', 'en']) {
     for (const text of [...HIVES[lang], ...HIVES_LONG]) {
       const ids = foundIn(lang, text, built);
       assert.deepEqual(ids, ['hives'], `${lang} "${text}"`);
-      for (const product of HIVES_ONLY) assert.ok(has(ids, product), `${lang} "${text}" does not find ${product}`);
+      for (const product of HIVES_ONLY) assert.equal(has(ids, product), carries(built, 'hives', product[2]), `${lang} "${text}" does not find ${product}`);
       for (const product of NOT_HIVES) assert.ok(!has(ids, product), `${lang} "${text}" finds ${product}`);
-      assert.ok(has(ids, ['Zyrtec', '10 mg', 'R06AE07']), `${lang} "${text}" does not find cetirizine`);
+      assert.equal(has(ids, ['Zyrtec', '10 mg', 'R06AE07']), carries(built, 'hives', 'R06AE07'), `${lang} "${text}" does not find cetirizine`);
     }
     for (const text of ALLERGY[lang]) {
       const ids = foundIn(lang, text, built);
       assert.deepEqual(ids, ['allergy'], `${lang} "${text}"`);
       for (const product of [...HIVES_ONLY, ...NOT_HIVES]) assert.ok(!has(ids, product), `${lang} "${text}" finds ${product}`);
-      assert.ok(has(ids, ['Zyrtec', '10 mg', 'R06AE07']), `${lang} "${text}" does not find cetirizine`);
+      assert.equal(has(ids, ['Zyrtec', '10 mg', 'R06AE07']), carries(built, 'allergy', 'R06AE07'), `${lang} "${text}" does not find cetirizine`);
     }
   }
 });
@@ -581,12 +598,14 @@ test('the home page and the shortage list show the medicines for hives, in Finni
   const built = {...JSON.parse(read('words.json')), generated_at: BUILD, snapshot_date: '2026-12-23'};
   const list = [['400001', 'Omlyclo', '150 mg', 'R03DX05'], ['400002', 'Omlyclo', '75 mg', 'R03DX05'], ['400003', 'Dupixent', '300 mg', 'D11AH05'], ['400004', 'Zyrtec', '10 mg', 'R06AE07']]
     .map(([NordicArticleNumber, name, strength, atc]) => ({NordicArticleNumber, name, strength, atc, Valid: 'T', UnavailableFrom: '2027-01-04', EndingDate: '2027-02-01', removed_on: null}));
+  // The medicines of the list that the built file has in the group now.
+  const counted = (id, ...numbers) => list.filter(e => numbers.includes(e.NordicArticleNumber) && carries(built, id, e.atc)).map(e => e.NordicArticleNumber);
   for (const [lang, hives, allergy, medicines] of [['fi', 'nokkosihottuma', 'allergia', ['Omalitsumabi', 'Dupilumabi']], ['en', 'hives', 'allergy', ['Omalizumab', 'Dupilumab']], ['en', 'urticaria', 'hay fever', ['Omalizumab', 'Dupilumab']],
     ['fi', 'krooninen urtikaria', 'allergia', ['Omalitsumabi', 'Dupilumabi']], ['fi', 'krooniseen nokkosihottumaan', 'allergia', ['Omalitsumabi', 'Dupilumabi']], ['en', 'chronic spontaneous urticaria', 'allergy', ['Omalizumab', 'Dupilumab']], ['en', 'hives rash', 'allergy', ['Omalizumab', 'Dupilumab']]]) {
     const [yes, no] = [await search(hives, {words: built, lang}), await search(allergy, {words: built, lang})];
-    for (const name of medicines) assert.deepEqual([yes.includes(name), no.includes(name)], [true, false], `${lang} ${name}`);
+    for (const [i, name] of medicines.entries()) assert.deepEqual([yes.includes(name), no.includes(name)], [carries(built, 'hives', ['R03DX05', 'D11AH05'][i]), false], `${lang} ${name}`);
     const rows = async text => (await listFor(`?q=${encodeURIComponent(text)}`, {words: built, lang, list})).vnrs;
-    assert.deepEqual([await rows(hives), await rows(allergy)], [['400001', '400003', '400004'], ['400004']], lang);
+    assert.deepEqual([await rows(hives), await rows(allergy)], [counted('hives', '400001', '400003', '400004'), counted('allergy', '400004')], lang);
   }
 });
 
@@ -598,24 +617,28 @@ const OSTEOARTHRITIS = {words: {fi: ['nivelrikko', 'nivelrikkoon', 'nivelrikkol�
   has: [['Panadol Forte', '1000 mg', 'N02BE01', '383992'], ['Burana', '600 mg', 'M01AE01'], ['Ibuprofen Sandoz', '600 mg', 'M01AE01'], ['Keto', '100 mg', 'M01AE03'], ['Para-Tabs', '500 mg', 'N02BE01'], ['Dexavit', '4 mg/ml', 'H02AB02'], ['Voltaren Forte', '23.2 mg/g', 'M02AA15']],
   not: [['Burana', '400 mg', 'M01AE01', '436162'], ['Panadol', '500 mg', 'N02BE01'], ['Panadol Forte', '1000 mg', 'N02BE01', '519580'], ['Pamol', '1000 mg', 'N02BE01'], ['Voltaren', '50 mg', 'M01AB05'], ['Buranagel', '50 mg/g', 'M02AA13'], ['Diclofenac ratiopharm', '23.2 mg/g', 'M02AA15'], ['Dexalcex', '4 mg/ml', 'H02AB02']]};
 test('a word for gout or osteoarthritis finds the products whose text names it, on both pages and in both languages', {skip: NOT_BUILT}, async () => {
-  const built = {...JSON.parse(read('words.json')), generated_at: BUILD, snapshot_date: '2026-12-23'};
+  const built = {...JSON.parse(read('words.json')), generated_at: BUILD, snapshot_date: '2026-12-23'}, every = allWords();
   for (const [id, {words, has, not}] of [['gout', GOUT], ['joints', OSTEOARTHRITIS]]) {
     const list = [...has, ...not].map(([name, strength, atc, number], i) => ({NordicArticleNumber: number || String(410001 + i), name, strength, atc, Valid: 'T', UnavailableFrom: '2027-01-04', EndingDate: '2027-02-01', removed_on: null}));
     for (const lang of ['fi', 'en']) for (const text of words[lang]) {
-      assert.deepEqual(foundIn(lang, text, built), [id], `${lang} "${text}"`);
-      assert.deepEqual((await listFor(`?q=${encodeURIComponent(text)}`, {words: built, lang, list})).vnrs, list.slice(0, has.length).map(e => e.NordicArticleNumber).sort(), `${lang} "${text}"`);
+      assert.deepEqual(foundIn(lang, text, every), [id], `${lang} "${text}"`);
+      assert.deepEqual((await listFor(`?q=${encodeURIComponent(text)}`, {words: built, lang, list})).vnrs, list.slice(0, has.length).filter(e => carries(built, id, e.atc)).map(e => e.NordicArticleNumber).sort(), `${lang} "${text}"`);
     }
   }
-  for (const [lang, text, names] of [['fi', 'kihti', ['Ibuprofeeni', 'Naprokseeni', 'Ketoprofeeni', 'Metyyliprednisoloni', 'Kanakinumabi']], ['en', 'gout', ['Ibuprofen', 'Naproxen', 'Ketoprofen', 'Methylprednisolone', 'Canakinumab']],
-    ['fi', 'nivelrikko', ['Ibuprofeeni', 'Ketoprofeeni', 'Parasetamoli', 'Deksametasoni']], ['en', 'osteoarthritis', ['Ibuprofen', 'Ketoprofen', 'Paracetamol', 'Dexamethasone']]]) {
-    const html = await search(text, {words: built, lang});
-    for (const name of names) assert.ok(html.includes(name), `${lang} "${text}" does not show ${name}`);
+  // The names of the medicines, each with its code.
+  const named = {M01AE01: ['Ibuprofeeni', 'Ibuprofen'], M01AE02: ['Naprokseeni', 'Naproxen'], M01AE03: ['Ketoprofeeni', 'Ketoprofen'], H02AB04: ['Metyyliprednisoloni', 'Methylprednisolone'], L04AC08: ['Kanakinumabi', 'Canakinumab'],
+    N02BE01: ['Parasetamoli', 'Paracetamol'], H02AB02: ['Deksametasoni', 'Dexamethasone']};
+  for (const [id, fi, en, codes] of [['gout', 'kihti', 'gout', ['M01AE01', 'M01AE02', 'M01AE03', 'H02AB04', 'L04AC08']], ['joints', 'nivelrikko', 'osteoarthritis', ['M01AE01', 'M01AE03', 'N02BE01', 'H02AB02']]]) {
+    for (const [i, [lang, text]] of [['fi', fi], ['en', en]].entries()) {
+      const html = await search(text, {words: built, lang});
+      for (const code of codes) if (carries(built, id, code)) assert.ok(html.includes(named[code][i]), `${lang} "${text}" does not show ${named[code][i]}`);
+    }
   }
 });
 
 // What a word must find, by the language of the page: a word of one kind of medicine does not give the others.
 test('the built file answers these words with the right groups', {skip: NOT_BUILT}, () => {
-  const built = JSON.parse(read('words.json'));
+  const built = allWords();
   for (const [lang, text, ids] of [['fi', 'kilpirauhasen vajaatoiminta', ['underactive-thyroid']], ['fi', 'kilpirauhasen liikatoiminta', ['overactive-thyroid']], ['en', 'thyroid', ['thyroid']], ['fi', 'matala verensokeri', ['low-blood-sugar']],
     ['en', 'high blood sugar', ['high-blood-sugar']], ['fi', 'angiina', ['throat-infection']], ['fi', 'paine', ['blood-pressure', 'glaucoma']], ['fi', 'biologinen lääke', ['biological']], ['fi', 'influenssarokote', ['flu-vaccine']],
     ['fi', 'rokote', ['vaccine']], ['fi', 'rautatabletti', ['iron']], ['en', 'afib', ['arrhythmia', 'atrial-fibrillation']], ['fi', 'beetasalpaajat', ['beta-blocker']], ['fi', 'kortisonivoide', ['steroid-cream']],
@@ -856,7 +879,7 @@ test('each text that only asks for medicine for seizures finds the medicines for
   const [, english, finnish, ending] = vm.runInContext('SEIZURE_MEDICINE', env).match(/^\(\?:(.*)\|(laak.*)\)(\$)$/);
   const all = [...english.split('|(?:medicines').flatMap((x, i) => texts(i ? '(?:medicines' + x : x)), ...texts(finnish)];
   assert.ok(ending && all.length === 42 && all.includes('pill for seizures') && all.includes('laakitys kouristuskohtauksiin'), all.join());
-  const words = JSON.parse(read('words.json'));
+  const words = allWords();
   for (const text of all) assert.deepEqual([urgent(text), found(text, words).includes('epilepsy')], ['', true], text);
 });
 
@@ -1021,12 +1044,12 @@ test('no word of a group and no name in the register is a word of an emergency',
 });
 
 test('"prep" gives the medicines that prevent HIV, with the names that begin with it under them', {skip: NOT_BUILT}, () => {
-  const words = JSON.parse(fs.readFileSync('site/words.json', 'utf8'));
+  const words = allWords();
   for (const lang of ['en', 'fi']) for (const text of ['prep', 'PrEP', 'prep medicine', 'prep-lääke']) assert.deepEqual(foundIn(lang, text, words), ['hiv-prevention'], `${lang} ${text}`);
 });
 
 test('a Finnish word finds its group in its case forms, also when its stem changes', {skip: NOT_BUILT}, () => {
-  const built = JSON.parse(read('words.json'));
+  const built = allWords();
   const forms = {'rasitusrintakipu': ['rasitusrintakivusta', 'rasitusrintakivulla', 'rasitusrintakivuista'], 'kuukautiskipu': ['kuukautiskivusta', 'kuukautiskivuista'], 'päänsärky': ['päänsärystä', 'päänsäryssä'], 'silmätipat': ['silmätipoista', 'silmätipan'],
     'nenätipat': ['nenätipoista'], 'nivelrikko': ['nivelrikon', 'nivelrikossa', 'nivelrikosta'], 'kihti': ['kihdissä', 'kihdille'], 'artroosi': ['artroosin', 'artroosiin'], 'ummetus': ['ummetuksesta', 'ummetuksen'], 'lihavuus': ['lihavuuden', 'lihavuutta', 'lihavuudesta'],
     'verenpainetauti': ['verenpainetaudista', 'verenpainetaudissa'], 'kynsisieni': ['kynsisienestä'], 'hiustenlähtö': ['hiustenlähdön', 'hiustenlähdöstä'], 'nokkosrokko': ['nokkosrokosta'], 'kaljuuntuminen': ['kaljuuntumisen', 'kaljuuntumisesta'], 'antibiootti': ['antibiootista']};
@@ -1041,13 +1064,13 @@ test('a Finnish word finds its group in its case forms, also when its stem chang
 });
 
 test('one word of a longer name is not a mistyped name', {skip: NOT_BUILT}, () => {
-  const built = JSON.parse(read('words.json'));
+  const built = allWords();
   for (const text of ['krooninen', 'kroonisen', 'korkean', 'acute']) assert.deepEqual([...found(text, built), ...near(text, built)], [], text);
   for (const [text, id] of [['migreenni', 'migraine'], ['verenpaien', 'blood-pressure'], ['masenus', 'depression']]) assert.ok(near(text, built).includes(id), text);
 });
 
 test('other names of an illness and a word for a cream find their group', {skip: NOT_BUILT}, () => {
-  const built = JSON.parse(read('words.json'));
+  const built = allWords();
   const words = {gout: ['kihtiartriitti', 'gouty arthritis'], 'gout-attack': ['kihtikohtaus', 'akuutti kihti', 'acute gout', 'gout attack', 'gout attacks', 'gout flare'], joints: ['artroosi', 'arthrosis'],
     'eczema-cream': ['ihottumavoide', 'eczema cream', 'eczema creams'], 'psoriasis-cream': ['psoriasisvoide', 'psoriasis cream'], 'fungus-cream': ['sienivoide', 'antifungal cream'], 'hair-loss': ['baldness', 'kaljuuntuminen'], 'patchy-hair-loss': ['alopecia areata', 'pälvikalju'], ear: ['ear drop'], 'nose-spray': ['nose drops', 'nasal drops', 'nose drop']};
   for (const [id, texts] of Object.entries(words)) for (const text of texts) assert.deepEqual(found(text, built), [id], text);
@@ -1056,8 +1079,8 @@ test('other names of an illness and a word for a cream find their group', {skip:
   // HIV with an s, or "hives" without its e.
   for (const text of ['hivs', 'HIVs', "HIV's"]) assert.deepEqual(found(text, built).sort(), ['hiv', 'hives'], text);
   // Febuxostat must not be started during a gout attack, and most medicines for hives name only the chronic illness.
-  const codes = id => built.groups.find(g => g.id === id).rows.map(row => built.medicines[row][0]);
-  assert.deepEqual(codes('gout').filter(code => !codes('gout-attack').includes(code)).sort(), ['M04AA01', 'M04AA03']);
+  assert.deepEqual(Object.keys(KNOWN.gout).filter(code => !(code in KNOWN['gout-attack'])).sort(), ['M04AA01', 'M04AA03']);
+  assert.deepEqual(built.groups.find(g => g.id === 'gout-attack').rows.map(row => built.medicines[row][0]).filter(code => !(code in KNOWN['gout-attack'])), []);
   for (const text of ['acute hives', 'akuutti urtikaria']) assert.deepEqual(found(text, built), [], text);
   // No cream is approved for hives, so a word for one finds nothing.
   for (const text of ['hives cream', 'nokkosihottumavoide']) assert.deepEqual(found(text, built), [], text);
