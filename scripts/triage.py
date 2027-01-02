@@ -185,6 +185,7 @@ def market_state(records, day):
     """Is a package on the market, from its register records (each {'market', 'entry', 'exit'}): 'yes', 'no', or None when the data does not tell.
     The flag `Kaupan` 0 says no. The flag 1 says yes when the market dates allow it; on the date of leaving itself the flag decides. The flag 1 with a date of leaving that has
     passed (a register from before that date), with or without a date of entry, or with a coming date of entry, does not agree with itself and tells nothing, as a record without the flag, or records that disagree.
+    A number can be used again: an old record that says no, and whose market dates are real days that are over, has no say beside one that says yes (marketed_records).
     exit_state (leaving.py) says "leaves" and "left" by this answer. An alternative needs more: is_available_alternative. This says nothing about pharmacy stock."""
     def of(p):
         if p.get('market') != '1':
@@ -193,7 +194,15 @@ def market_state(records, day):
             return None  # without a date of entry, on_market reads the flag alone
         return 'yes' if on_market(p, day) or p.get('exit') == day >= (p.get('entry') or '') else None
     states = {of(p) for p in records}
+    if states == {'yes', 'no'}:
+        dated = all(real_day(p.get(key)) for p in records if of(p) == 'no' for key in ('entry', 'exit'))
+        return 'yes' if dated and marketed_records(records, day) else None
     return states.pop() if len(states) == 1 else None
+
+
+def records_that_count(records, day):
+    """The records that say whether and when a package leaves the market: of a package that is on the market, those that say so. An old record of the same number has an old date. Else all of them."""
+    return [p for p in records if market_state([p], day) == 'yes'] if market_state(records, day) == 'yes' else records
 
 
 def marketed_records(records, day):
@@ -221,7 +230,7 @@ def exit_date(records):
 
 def leaves_on(records, day):
     """The date, today or later, on which a package that is on the market leaves it, by its register records, or None."""
-    gone = exit_date(records)
+    gone = exit_date(records_that_count(records, day))
     return gone if gone >= day and market_state(records, day) == 'yes' else None
 
 

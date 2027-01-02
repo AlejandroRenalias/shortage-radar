@@ -3,7 +3,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from triage import counts, with_aliases, is_available_alternative, level, medicine_name, newly_critical, none_left_since, not_started, on_market, shown_exit
+from leaving import exit_state
+from triage import counts, with_aliases, is_available_alternative, leaves_on, level, market_state, medicine_name, newly_critical, none_left_since, not_started, on_market, shown_exit
 
 
 def test_levels_for_group_with_others_with_none_without_group_and_veterinary():
@@ -153,6 +154,25 @@ def test_records_that_leave_today_and_disagree_on_the_flag_are_not_counted():
     assert marketed_records([on], day) == [on] and marketed_records([off], day) == []
     # A record that left before today is an old one, and has no say.
     assert marketed_records([on, dict(off, exit='2026-11-22')], day) == [on]
+
+
+def test_an_old_record_has_no_say_about_a_package_number_that_is_used_again():
+    day = '2027-01-01'
+    old, now = {'market': '0', 'entry': '2004-04-15', 'exit': '2005-10-30'}, {'market': '1', 'entry': '2016-07-01', 'exit': None}
+    assert market_state([old, now], day) == market_state([now, old], day) == 'yes' and market_state([old, old], day) == 'no'
+    # The date of leaving is that of the record that counts.
+    leaves = dict(now, exit='2027-02-01')
+    assert leaves_on([old, leaves], day) == '2027-02-01' and leaves_on([old, now], day) is None
+    assert exit_state({'records': [old, leaves]}, day) == ('leaves', '2027-02-01') and exit_state({'records': [old, now]}, day) == (None, '')
+    # A record without the market flag whose dates do not say that it is old still disagrees: without dates, or leaving today.
+    for other in ({'market': '0', 'entry': None, 'exit': None}, {'market': '0', 'entry': '2020-01-01', 'exit': day}, {'market': '0', 'entry': '2020-01-01', 'exit': None}):
+        assert market_state([other, now], day) is None and leaves_on([other, leaves], day) is None
+    # So does one that tells nothing: no flag, or the flag after its date of leaving.
+    for other in (dict(old, market=None), dict(old, market='1')):
+        assert market_state([other, now], day) is None
+    # A text that is no real day does not show that a record is old.
+    for other in (dict(old, exit='2005-02-30'), dict(old, entry='2004', exit='2005-10-30'), dict(old, entry='soon')):
+        assert market_state([other, now], day) is market_state([now, other], day) is None
 
 
 def test_one_definition_of_an_available_alternative():
