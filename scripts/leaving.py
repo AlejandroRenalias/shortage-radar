@@ -12,7 +12,7 @@ whose records do not tell. It says nothing about which medicine can replace anot
 from datetime import date, timedelta
 
 from medicine_map import before_comma, one, owners, substance_names
-from triage import exit_date, leaves_on, market_state, medicine_name, on_market, one_per_vnr
+from triage import counting, exit_date, leaves_on, market_state, medicine_name, on_market, one_per_vnr, records_that_count
 
 AHEAD = 14
 BACK = 7
@@ -47,7 +47,7 @@ def codes_of(pack):
 def exit_state(pack, day):
     """('leaves' or 'left' or None, the date of leaving the market), by the one decision on the market state (triage.market_state): on the date itself the market flag decides.
     None without one date in all records, and when the flag does not agree with the date."""
-    gone = exit_date(pack['records'])
+    gone = exit_date(records_that_count(pack['records'], day))
     if leaves_on(pack['records'], day):
         return 'leaves', gone
     return ('left' if gone and gone <= day and market_state(pack['records'], day) == 'no' else None), gone
@@ -100,16 +100,16 @@ def leaving(register_packs, events, day, pages=None):
             (ahead if state == 'leaves' else past)[vnr] = gone
     index = by_substance(register_packs)
     last = {vnr for vnr in ahead | past if not others_stay(index, register_packs[vnr], until)}
-    return {'day': day, 'until': until, 'since': since, 'ahead': rows(ahead, register_packs, listed, known, last, pages or {}), 'past': rows(past, register_packs, listed, known, last, pages or {})}
+    return {'day': day, 'until': until, 'since': since, 'ahead': rows(ahead, register_packs, listed, known, last, pages or {}, day), 'past': rows(past, register_packs, listed, known, last, pages or {}, day)}
 
 
-def rows(found, register_packs, listed, known, last, pages):
+def rows(found, register_packs, listed, known, last, pages, day):
     """One row for each product, date and estimated end. `pack` is its pack size, None when the row joins several packages. `end` is the estimated end of a
     listed package when it is not before the date of leaving the market. `page` tells whether the site has a page for the package, `atc` is the code of the
     page of its substance, '' without one."""
     out = {}
     for vnr in sorted(found):
-        products, notice = register_packs[vnr]['products'], listed.get(vnr)
+        products, notice = counting(register_packs[vnr], day), listed.get(vnr)
         name, strength, form = (one(' '.join(p[key].split()) for p in products) for key in ('name', 'strength', 'form'))
         label = one((p['label']['en'], p['label']['fi']) for p in products)
         code = one(p['atc'] for p in products)

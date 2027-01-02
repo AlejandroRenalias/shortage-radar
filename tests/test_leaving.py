@@ -72,6 +72,13 @@ def test_a_package_has_left_only_when_the_market_flag_says_so_too():
     assert [r['vnr'] for r in out['ahead']] == ['000001'] and [r['vnr'] for r in out['past']] == ['000003']
 
 
+def test_a_number_that_is_used_again_leaves_with_the_words_of_its_record_on_the_market():
+    used = pack(record('2005-10-30', '2004-04-15'), record('2026-12-31'), name='Old')
+    used['products'].append(dict(used['products'][0], name='Current', strength='10 mg'))
+    [row] = made(v1=used)['ahead']
+    assert (row['name'], row['strength'], row['exit']) == ('Current', '10 mg', '2026-12-31')
+
+
 def test_a_package_with_unclear_records_or_without_a_number_is_in_no_list():
     assert made(v1=pack(record('2026-12-31'), record()), v2=pack(record('2026-12-31', market='0')))['ahead'] == []
     assert leaving({'#4': pack(record('2026-12-31'))}, [], DAY)['ahead'] == []
