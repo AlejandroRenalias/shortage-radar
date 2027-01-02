@@ -13,7 +13,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import build
-from medicine_map import one
+from medicine_map import one, owners
 import word_groups
 SITE = ROOT / 'site'
 META = {'snapshot_date': '2026-12-23', 'generated_at': '2026-12-23T06:00:00Z'}
@@ -377,10 +377,11 @@ def register_packs():
 @functools.lru_cache(maxsize=None)
 def in_register():
     """{code: packages} of the register (word_groups.register_packages). The market state is unknown of a number that gets no page whatever its state, as its records disagree on the code or
-    are not all for people (substances.build_pages)."""
+    are not all for people (substances.build_pages). A package on the shortage list now has a page whatever its market state, and counts here as one on the market."""
     placed = lambda vnr: all(x['human'] for x in register_packs()[vnr]['products']) and one(x['atc'] for x in register_packs()[vnr]['products'])
-    found = word_groups.register_packages(register_packs(), build_day())
-    return {code: [p if placed(p['vnr']) else dict(p, market='unknown') for p in packages] for code, packages in found.items()}
+    found, owner = word_groups.register_packages(register_packs(), build_day()), owners(register_packs())
+    listed = {owner.get(e['NordicArticleNumber']) for e in read('current.json')['events']}
+    return {code: [dict(p, market='unknown' if not placed(p['vnr']) else 'yes' if p['vnr'] in listed else p['market']) for p in packages] for code, packages in found.items()}
 
 
 def off_the_pages(name, exact=False):
@@ -393,7 +394,7 @@ def off_the_pages(name, exact=False):
 
 
 def needs_a_page(p):
-    """Is a package of the register on the market, with a number? The others have no page of their own (substances.py)."""
+    """Is a package of the register on the market or on the shortage list (in_register), with a number? The others have no page of their own (substances.py)."""
     return p['market'] == 'yes' and not p['vnr'].startswith('#')
 
 
@@ -911,7 +912,7 @@ def test_the_build_names_a_product_that_has_left_the_market_and_goes_on(tmp_path
     left = {'C03AA03': [package('000002', 'Gone'), package('000003', 'Unclear', market='unknown')]}
     assert publish(tmp_path, monkeypatch, [dict(group(codes=('C02', 'C03AA03')), without={'C03AA03': ['Gone 5 mg', 'Unclear 5 mg']})], left=left) == []
     out = capsys.readouterr().out
-    assert (tmp_path / 'words.json').exists() and "no longer on the market by the register: 1 ('C03AA03 Gone 5 mg')" in out and "does not say that they left the market: 2 ('C03AA03; C03AA03 Unclear 5 mg')" in out and '::warning::In data' not in out
+    assert (tmp_path / 'words.json').exists() and "off the market by the register: 1 ('C03AA03 Gone 5 mg')" in out and "does not say that they are off the market: 2 ('C03AA03; C03AA03 Unclear 5 mg')" in out and '::warning::In data' not in out
 
 
 def test_a_name_that_the_register_does_not_have_has_not_left_the_market(monkeypatch):

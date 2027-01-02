@@ -187,9 +187,9 @@ def register_packages(register_packs, day, listed=()):
 
 
 def without_packages(groups, own_use, pages, register):
-    """(the entries that have left the market, those of which the register does not say so, those that are not in the register) of the hand-written groups: the codes of `codes` and `not` and
+    """(the entries that are off the market, those of which the register does not say so, those that are not in the register) of the hand-written groups: the codes of `codes` and `not` and
     the products of `only`, `without` and `own_use` that have no package on the medicine pages, as (code, product), with '' for a code. `register` is {code: packages} (register_packages).
-    An entry has left when none of its packages there can be on the market. An entry of the first two kinds does no harm, and is right again when the product has a package on a page; one of
+    An entry is off the market when the register says so of all its packages there; it need not say that they were on it before. An entry of the first two kinds does no harm, and is right again when the product has a package on a page; one of
     the third is misspelled or has another code."""
     named = {(c, '') for g in groups for c in (*g['codes'], *g.get('not', ()))} | {(c, name) for c, products in own_use.items() for name in products}
     named |= {(c, name) for g in groups for x in ('only', 'without') for c, names in g.get(x, {}).items() for name in names}
@@ -332,7 +332,7 @@ def publish_words(site, meta, codes, supply={}, left={}):
         if untold:
             print(f'::warning::{untold} packages have no prescription status: they do not count for a use of only the prescription or only the self-care packages of a product')
         print(f'everyday words: {len(doc["groups"])} groups, {sum(len(g["fi_words"]) + len(g["en_words"]) for g in doc["groups"])} words, {len(doc["medicines"])} medicines')
-        for entries, text in ((gone, 'no longer on the market by the register'), (unsettled, 'on no medicine page, although the register does not say that they left the market')):
+        for entries, text in ((gone, 'off the market by the register'), (unsettled, 'on no medicine page, although the register does not say that they are off the market')):
             if entries:     # No `::warning::`: that is for what the site leaves out (checks/altered.py), and such an entry leaves nothing out.
                 print(f'In data/word-groups.json, and {text}: {len(entries)} ({ascii("; ".join(" ".join(x).strip() for x in entries[:20]))})')
         if new:
