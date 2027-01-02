@@ -11,6 +11,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import build
+from medicine_map import one
 import word_groups
 SITE = ROOT / 'site'
 META = {'snapshot_date': '2026-12-23', 'generated_at': '2026-12-23T06:00:00Z'}
@@ -368,14 +369,18 @@ def register_packs():
 
 @functools.lru_cache(maxsize=None)
 def in_register():
-    """{code: packages} of the register (word_groups.register_packages)."""
-    return word_groups.register_packages(register_packs(), day=read('summary.json')['snapshot_date'])
+    """{code: packages} of the register (word_groups.register_packages). The market state is unknown of a number that gets no page whatever its state, as its records disagree on the code or
+    are not all for people (substances.build_pages)."""
+    placed = lambda vnr: all(x['human'] for x in register_packs()[vnr]['products']) and one(x['atc'] for x in register_packs()[vnr]['products'])
+    found = word_groups.register_packages(register_packs(), day=read('summary.json')['snapshot_date'])
+    return {code: [p if placed(p['vnr']) else dict(p, market='unknown') for p in packages] for code, packages in found.items()}
 
 
-def off_the_pages(name):
+def off_the_pages(name, exact=False):
     """Is a product on no medicine page because the register has no package of it on the market, or does not settle it? One that is on the market and has no page is a fault. `name` is its name
-    and strength, with or without its form, or the beginning of it ("Zyban"). The register can write the strength in another way than the page (word_groups.entries_of): 1.5 g and 1500 mg."""
-    called = lambda packages: [p for p in packages if word_groups.of_product(word_groups.product(p), [name], p['form']) or word_groups.entries_of(p, [name])]
+    and strength, with or without its form, or without `exact` the beginning of it ("Zyban"). The register can write the strength in another way than the page (word_groups.entries_of): 1.5 g and 1500 mg."""
+    same = (lambda p: name in (word_groups.product(p), f'{word_groups.product(p)} {p["form"]}')) if exact else lambda p: word_groups.of_product(word_groups.product(p), [name], p['form'])
+    called = lambda packages: [p for p in packages if same(p) or word_groups.entries_of(p, [name])]
     there = [p for packages in in_register().values() for p in called(packages)]
     return not any(called(word_groups.strengths_of(page)) for page in built_pages().values()) and bool(there) and not any(map(needs_a_page, there))
 
@@ -386,9 +391,11 @@ def needs_a_page(p):
 
 
 def other_kind_only(id, name):
-    """Has the group a product for only its prescription or only its self-care packages, and are all its packages on the medicine pages of the other kind?"""
-    packs = [(p, KNOWN.get(id, {}).get(code, ())) for code, page in built_pages().items() for p in word_groups.strengths_of(page) if word_groups.of_product(word_groups.product(p), [name], p['form'])]
-    return bool(packs) and all((marks := word_groups.marks_of(p, names)) and not marks & {'', register_packs()[p['vnr']].get('supply')} for p, names in packs)
+    """Has the group a product for only its prescription or only its self-care packages, and are all its packages on the medicine pages, and all in the register that need a page, of the other kind?"""
+    called = lambda pages: [(p, KNOWN.get(id, {}).get(code, ())) for code, packages in pages.items() for p in packages if word_groups.of_product(word_groups.product(p), [name], p['form'])]
+    packs = called({code: word_groups.strengths_of(page) for code, page in built_pages().items()})
+    return bool(packs) and all((marks := word_groups.marks_of(p, names)) and not marks & {'', register_packs()[p['vnr']].get('supply')}
+                               for p, names in packs + [x for x in called(in_register()) if needs_a_page(x[0])])
 
 
 def on_market(id, code):
@@ -777,7 +784,7 @@ APPROVED = [
 @built
 def test_a_product_is_in_the_groups_of_its_approved_uses():
     groups = {id: products_of(id) for _, right, wrong in APPROVED for id in (*right.split(), *wrong.split())}
-    faults = [f'{name}: {"not " * (name not in groups[id])}in {id}' for name, right, wrong in APPROVED for ids, there in ((right, True), (wrong, False)) for id in ids.split() if (name in groups[id]) != there and not (there and (off_the_pages(name) or other_kind_only(id, name)))]
+    faults = [f'{name}: {"not " * (name not in groups[id])}in {id}' for name, right, wrong in APPROVED for ids, there in ((right, True), (wrong, False)) for id in ids.split() if (name in groups[id]) != there and not (there and (off_the_pages(name, exact=True) or other_kind_only(id, name)))]
     assert faults == [] and [name for name, n in Counter(row[0] for row in APPROVED).items() if n > 1] == []
 
 
@@ -904,6 +911,11 @@ def test_a_name_that_the_register_does_not_have_has_not_left_the_market(monkeypa
         monkeypatch.setitem(globals(), 'in_register', lambda market=market: {'N06AX12': [package('000001', 'Zyban', '150 mg', market)]})
         monkeypatch.setitem(globals(), 'built_pages', lambda pages=pages: pages)
         assert [off_the_pages(name) for name in names] == [left, left, left, False, False]
+        assert [off_the_pages(name, exact=True) for name in names] == [False, left, left, False, False]
+    # Another product whose name begins with the same words is still there.
+    monkeypatch.setitem(globals(), 'in_register', lambda: {'N06AX12': [package('000001', 'Zyban', ''), package('000000', 'Zyban Forte', '', 'yes')]})
+    monkeypatch.setitem(globals(), 'built_pages', lambda: {'N06AX12': forms_of('tabletti', name='Zyban Forte', strength='')})
+    assert off_the_pages('Zyban', exact=True) and not off_the_pages('Zyban') and not off_the_pages('Zyban Forte', exact=True)
 
 
 def test_the_packages_of_the_register_are_told_by_their_code_and_their_numbers():
