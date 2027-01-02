@@ -69,8 +69,8 @@ function box(item) {
   const t = copy[language], [color, words, date, was] = band(item.vnr), v = viewOf(item.vnr), [name, ...small] = nameParts(item.vnr), isOpen = opened === item.vnr, id = `my-box-${item.vnr}`;
   const b = control('', `my-box my-${color}`, id, () => { opened = isOpen ? '' : item.vnr; opening = !isOpen; focusId = id; render(); });
   b.setAttribute('aria-expanded', String(isOpen));
-  // A package on the list that also leaves the market has both dates: the band is of the shortage.
-  const old = struck(v && before(item.vnr, 'leaves', v.leaves)), leaves = v && v.listed && v.leaves ? node('span', 'my-goes', `${v.gone ? t.myLeft : t.myLeaves} `, old, old ? ' ' : '', shownDate(v.leaves)) : null;
+  // A package on the list that also leaves the market has both dates: the band is of the shortage, or of the leaving when that comes before the estimated end (followBand).
+  const old = struck(v && before(item.vnr, 'leaves', v.leaves)), leaves = v && v.listed && v.leaves && !(color === 'on' && followBand(v)[3] === 'leaves') ? node('span', 'my-goes', `${v.gone ? t.myLeft : t.myLeaves} `, old, old ? ' ' : '', shownDate(v.leaves)) : null;
   b.appendChild(node('span', 'my-what', pendingOf(item.vnr).length ? node('span', 'my-new', t.myNew) : null, nameNode(name), ...small.filter(Boolean).map(x => typeof x === 'string' ? node('span', '', x) : x), leaves));
   b.appendChild(node('span', 'my-band', node('span', '', words), struck(was), date ? node('strong', '', shownDate(date)) : null));
   return b;
@@ -85,7 +85,7 @@ function sheet(item) {
   const t = copy[language], v = viewOf(item.vnr), e = factsOf(item.vnr), pack = v && v.pack, news = pendingOf(item.vnr), told = kind => news.some(p => p.kind === kind), lines = news.map(changeText);
   if (v && v.found) {
     if (v.listed && !told('entered')) lines.push(t.myOn);
-    if (v.listed && statusOf(v.event) === 'soon' && !told('estimate')) lines.push(t.myEnd(v.end ? dateText(v.end) : t.notKnown));
+    if (v.listed && (statusOf(v.event) === 'soon' || followBand(v)[3] === 'leaves') && !told('estimate')) lines.push([t.myEnd(v.end ? dateText(v.end) : t.notKnown), v.end && followBand(v)[3] === 'leaves' && t.endNote].filter(Boolean).join('. '));
     if (!v.listed && !told('left')) lines.push([(v.event ? t.myOff : t.myNever)(dateText(v.date)), leftEnd(item.vnr, v.date)].filter(Boolean).join(' '));
     if (v.alone && !told('alone')) lines.push(t.sbAloneNow);
     if (pack && pack.ended) lines.push(`${t.sbEndedText} ${t.sbEndedAsk}`); else if (pack && pack.ends && v.leaves) lines.push(t.myEnds(dateText(pack.ends)));

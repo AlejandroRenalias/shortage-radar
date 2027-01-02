@@ -713,9 +713,10 @@ const listedAfterEstimate = e => Boolean(e.EndingDate && e.last_seen && e.last_s
 const lateText = (e, t) => listedAfterEstimate(e) ? t.late : t.estimatePassed;
 // The last date of a current notice: {label, date, exit}. A package that has no day on the market after the company's estimated end (it leaves by the day after it, the first day
 // without it, or has left) does not come back then, so the date of leaving (`market_exit`, by the register) stands in place of the estimate. The same rule as shown_exit in scripts/triage.py. `label` is the label of the estimate.
+// A day of leaving that has passed, and that the register has not confirmed yet, is only named: neither "leaves" nor "left" would be known.
 function endShown(e, label) {
   const t = copy[language], end = parsedDate(e.EndingDate), exit = parsedDate(e.market_exit);
-  return exit && !e.removed_on && (e.market_left || !end || exit - end <= DAY) ? {label: e.market_left ? t.leftLabel : t.leavesLabel, date: dateText(e.market_exit), exit: true}
+  return exit && !e.removed_on && (e.market_left || !end || exit - end <= DAY) ? {label: e.market_left ? t.leftLabel : exit.valueOf() < todayUTC() && t.exitDayLabel || t.leavesLabel, date: dateText(e.market_exit), exit: true}
     : {label, date: end ? dateText(e.EndingDate) : t.notKnown, exit: false};
 }
 // `medicine` is true for the lists that open a search result: the card then opens the medicine page when there is one.
@@ -1058,7 +1059,8 @@ function updateFollow(change) {
 // last_seen (a real date) and, when present, UnavailableFrom and EndingDate (real dates). Anything else makes the whole answer "unknown" (null): no status, no change, no write.
 const FW_STATES = ['K', 'E'];
 const fwOptDate = x => x === undefined || x === null || x === '' || fwDate(x);
-const fwRow = e => FW_STATES.includes(e.Valid) && (e.removed_on === null || fwDate(e.removed_on)) && fwDate(e.last_seen) && fwOptDate(e.UnavailableFrom) && fwOptDate(e.EndingDate);
+const fwRow = e => FW_STATES.includes(e.Valid) && (e.removed_on === null || fwDate(e.removed_on)) && fwDate(e.last_seen) && fwOptDate(e.UnavailableFrom) && fwOptDate(e.EndingDate)
+  && (e.market_exit === undefined || fwOptDate(e.market_exit) && (!e.market_exit || typeof e.market_left === 'boolean'));
 // `build`, when given, is the generated_at of the current.json of this visit: a file of another build is not used (mixed caches, a deployment in between).
 function usableShard(d, vnr, build) {
   if (!fwObject(d) || !Array.isArray(d.events) || !fwDate(d.snapshot_date)) return false;
@@ -1105,12 +1107,15 @@ function followPack(shard, vnr) {
     ? {name, strength, label: {en, fi}, atc, leaves: leaves || null, gone: left === null ? null : left > 0, ends: ends || null, ended: left === 2} : null;
 }
 // The band of a followed package: [colour, words, date, what the date is ('estimate' or 'leaves')]. Red: on the list. Amber: on the list, starts later. Black: the date of leaving the market of a
-// package that is not on the list.
+// package that is not on the list. A listed package that leaves the market before its estimated end has the date of leaving on the red band (endShown).
 function followBand(v) {
   const t = copy[language];
   if (!v || !v.found) return ['unknown', v === undefined ? t.myLoading : v === null ? t.myUnchecked : t.myNotFound];
   if (v.listed && statusOf(v.event) === 'soon') return ['soon', t.sbStarts, v.event.UnavailableFrom];
-  if (v.listed) return ['on', v.end && parsedDate(v.end).valueOf() < todayUTC() ? t.sbPassed : t.sbEnd, v.end || t.notKnown, 'estimate'];
+  const last = v.listed ? endShown(v.event, '') : {};
+  if (last.exit) return ['on', last.label.charAt(0).toLowerCase() + last.label.slice(1), v.event.market_exit, 'leaves'];
+  const ahead = v.end ? parsedDate(v.end).valueOf() - todayUTC() : 1;
+  if (v.listed) return ['on', ahead < 0 ? t.sbPassed : !ahead && t.myToday || t.sbEnd, v.end || t.notKnown, 'estimate'];
   return v.leaves ? ['go', v.gone ? t.myLeft : t.myLeaves, v.leaves, 'leaves'] : ['off', t.sbNot];
 }
 // The changes between the saved state of a followed package and what the file says now, at most one of each part (fwPart). What either side does not know is not a change.

@@ -226,6 +226,9 @@ test('the other packages and the market are changes of their own, and what one s
 test('what the register does not settle is not a change of the market', () => {
   const page = makePage({page: 'x', storage: storageOf()}); load(page, ['i18n.js', 'lib.js']);
   const view = left => plain(page.run(`followView('111111', ${JSON.stringify({...shardOf([ev('111111')]), packs: {'111111': ['Panadol', '500 mg', 'x', 'x', 'N02BE01', '', left, '']}})})`));
+  // A leaving that the notice does not give as a date and a true or false makes the file unusable: no band can then say that the package has left.
+  const leaving = over => page.run(`followView('111111', ${JSON.stringify(shardOf([ev('111111', over)]))})`);
+  for (const ok of [{}, {market_exit: '2027-01-15', market_left: false}]) assert.ok(leaving(ok)); for (const bad of [{market_exit: '2027-01-15', market_left: 'false'}, {market_exit: '2027-01-15'}, {market_exit: 'soon', market_left: false}]) assert.equal(leaving(bad), null);
   const kinds = v => plain(page.run(`followChanges(${JSON.stringify(item('111111', {leaves: '2026-12-31', gone: false}))}, ${JSON.stringify(v)})`)).map(p => p.kind);
   assert.deepEqual([view(null).pack.gone, view(null).leaves, view(null).gone], [null, undefined, undefined]); assert.deepEqual(kinds(view(null)), []); assert.deepEqual(kinds(view(0)), ['leaves']);
   assert.deepEqual(plain(page.run(`followFill(${JSON.stringify(item('111111', {alone: null, leaves: '2026-12-31', gone: false}))}, ${JSON.stringify(view(null))})`)).leaves, '2026-12-31', 'the date that was seen stays');
@@ -448,6 +451,15 @@ test('a listed package whose date of leaving the market moved has the earlier da
   const packs = {'111111': ['Alpha', '10 mg', '30 tablets', '30 tablettia', 'N02BE01', '2027-02-01', 0, '']}, storage = withStorage([item('111111', {alone: null, leaves: '2027-01-01', gone: false})], []);
   const page = await myPage({storage, files: filesOf({'p/11.json': {...shardOf([ev('111111')]), packs}})}), goes = page.doc.roots.my.all(e => e.className === 'my-goes')[0];
   assert.equal(goes.textContent.replace(/\u00a0/g, ' '), 'leaves the market earlier date 1 Jan 1 Feb'); assert.equal(goes.all(e => e.tagName === 'S').length, 1);
+});
+
+test('a listed package that leaves the market before its estimated end has the date of leaving on its band, and the estimate in the sheet', async () => {
+  const packs = {'111111': ['Alpha', '10 mg', '30 tablets', '30 tablettia', 'N02BE01', '2027-01-15', 0, '']}, event = {...ev('111111'), EndingDate: '2027-01-31', market_exit: '2027-01-15', market_left: false};
+  const page = await myPage({storage: withStorage([item('111111', {alone: null, leaves: '2027-01-15', gone: false})], []), files: filesOf({'p/11.json': {...shardOf([event]), packs}})}), plain = e => e.textContent.replace(/[\u00a0\u202f]/g, ' ');
+  assert.match(plain(boxOf(page, '111111')), /leaves the market15 Jan/); assert.equal(page.doc.roots.my.all(e => e.className === 'my-goes').length, 0, 'the date of leaving is there once');
+  assert.doesNotMatch(plain(boxOf(page, '111111')), /estimated end|31 Jan/);
+  boxOf(page, '111111').click();
+  assert.match(plain(page.doc.roots.my), /Company’s estimated end: 31 Jan 2027\. The estimate can change\./);
 });
 
 test('a crossed-out date is only the one that the saved change moved from', async () => {

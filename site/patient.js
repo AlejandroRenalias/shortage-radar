@@ -665,11 +665,13 @@ function drawAnswer() {
     if (answeredFor !== query) { answeredFor = query; bxOpen = boxes.length === 1 ? bxKey(boxes[0].item) : ''; }
     answerItems = new Map(boxes.map(({item}) => [bxKey(item), item]));
     // A name without a box that is just what was typed is not folded away ("Epanutin: not on the market"), except beside a substance: an old product was called "Insulin", and that says nothing about insulin.
-    const own = rest.filter(({lead, e}) => lead || (!boxes.some(({item}) => !item.name) && fold(e.base || e.name) === typed)), others = rest.filter(x => !own.includes(x)), listed = boxes.some(({item}) => bxFacts(item).on);
+    // An earlier package of a name that has a box (`before`) stands under the boxes: above them it reads as if the whole medicine had left the market.
+    const own = rest.filter(({lead, e}) => lead || (!boxes.some(({item}) => !item.name || fold(item.name) === typed) && fold(e.base || e.name) === typed)), before = rest.filter(x => !own.includes(x) && fold(x.e.base || x.e.name) === typed && boxes.some(({item}) => item.name && fold(item.name) === typed)), others = rest.filter(x => !own.includes(x) && !before.includes(x)), listed = boxes.some(({item}) => bxFacts(item).on);
     fill(box, why + note + resultsMarkup(own, false) + `<ul class="my-boxes" role="list">${bxBoxes(boxes.slice(0, limit).map(x => x.item), 'pt-box', item => saved.has(bxKey(item)))}</ul>`
       + (limit < boxes.length ? `<p class="pt-more"><button type="button" class="btn-quiet" data-bx-more="${limit}">${esc(t.more)}</button></p>` : '')
       + `<p class="pt-note">${esc([t.sbNote, listed ? t.ptShortageNext : ''].filter(Boolean).join(' '))}</p>`
-      + (others.length ? `<details class="rs-more pt-named"><summary>${esc(t.bxOthers(numberText(others.length)))}</summary>${resultsMarkup(others, false, own.length)}</details>` : '') + sourceLine(), top);
+      + (before.length ? resultsMarkup(before, false, own.length) : '')
+      + (others.length ? `<details class="rs-more pt-named"><summary>${esc(t.bxOthers(numberText(others.length)))}</summary>${resultsMarkup(others, false, own.length + before.length)}</details>` : '') + sourceLine(), top);
     $('pt-more-row').hidden = true;
     return;
   }
