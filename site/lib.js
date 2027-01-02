@@ -1105,11 +1105,13 @@ function followPack(shard, vnr) {
     ? {name, strength, label: {en, fi}, atc, leaves: leaves || null, gone: left === null ? null : left > 0, ends: ends || null, ended: left === 2} : null;
 }
 // The band of a followed package: [colour, words, date, what the date is ('estimate' or 'leaves')]. Red: on the list. Amber: on the list, starts later. Black: the date of leaving the market of a
-// package that is not on the list.
+// package that is not on the list. A listed package that leaves the market before its estimated end has the date of leaving on the red band (endShown).
 function followBand(v) {
   const t = copy[language];
   if (!v || !v.found) return ['unknown', v === undefined ? t.myLoading : v === null ? t.myUnchecked : t.myNotFound];
   if (v.listed && statusOf(v.event) === 'soon') return ['soon', t.sbStarts, v.event.UnavailableFrom];
+  const last = v.listed ? endShown(v.event, '') : {};
+  if (last.exit) return ['on', v.event.market_left ? t.myLeft : t.myLeaves, v.event.market_exit, 'leaves'];
   if (v.listed) return ['on', v.end && parsedDate(v.end).valueOf() < todayUTC() ? t.sbPassed : t.sbEnd, v.end || t.notKnown, 'estimate'];
   return v.leaves ? ['go', v.gone ? t.myLeft : t.myLeaves, v.leaves, 'leaves'] : ['off', t.sbNot];
 }

@@ -450,6 +450,15 @@ test('a listed package whose date of leaving the market moved has the earlier da
   assert.equal(goes.textContent.replace(/\u00a0/g, ' '), 'leaves the market earlier date 1 Jan 1 Feb'); assert.equal(goes.all(e => e.tagName === 'S').length, 1);
 });
 
+test('a listed package that leaves the market before its estimated end has the date of leaving on its band, and the estimate in the sheet', async () => {
+  const packs = {'111111': ['Alpha', '10 mg', '30 tablets', '30 tablettia', 'N02BE01', '2027-01-15', 0, '']}, event = {...ev('111111'), EndingDate: '2027-01-31', market_exit: '2027-01-15', market_left: false};
+  const page = await myPage({storage: withStorage([item('111111', {alone: null, leaves: '2027-01-15', gone: false})], []), files: filesOf({'p/11.json': {...shardOf([event]), packs}})}), plain = e => e.textContent.replace(/[\u00a0\u202f]/g, ' ');
+  assert.match(plain(boxOf(page, '111111')), /leaves the market15 Jan/); assert.equal(page.doc.roots.my.all(e => e.className === 'my-goes').length, 0, 'the date of leaving is there once');
+  assert.doesNotMatch(plain(boxOf(page, '111111')), /estimated end|31 Jan/);
+  boxOf(page, '111111').click();
+  assert.match(plain(page.doc.roots.my), /Company’s estimated end: 31 Jan 2027/);
+});
+
 test('a crossed-out date is only the one that the saved change moved from', async () => {
   // The data went back to the first date and that could not be saved: the box does not cross out the date that it shows.
   const old = {vnr: '111111', kind: 'estimate', date: '2026-11-25', from: '2027-01-31', to: '2027-02-15'};

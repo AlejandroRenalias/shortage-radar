@@ -190,8 +190,8 @@ function heroSays(e, status, kind) {
   const t = copy[language], model = timelineModel(e, todayUTC()), own = status === 'now' ? '' : statusText(e, status);
   const none = parsedDate(e.EndingDate) || kind === 'none' ? '' : t.tlNoEnd;
   if (kind === 'left') return [own, none].filter(Boolean).join(' ');
-  const past = model.late ? `${sentence(t.tlPast(model.daysPastEstimate))} ${sentence(lateText(e, t))}` : model.estimatePast ? sentence(t.estimatePassed) : '';
-  const estimate = !parsedDate(e.EndingDate) ? '' : [kind === 'end' ? sentence(estimatesOf(e).length > 1 ? t.estLatest : t.tlEnd) : `${t.tlEnd}: ${dateText(e.EndingDate)}.`, past, t.estCanChange].filter(Boolean).join(' ');
+  const past = model.late ? `${sentence(t.tlPast(model.daysPastEstimate))} ${sentence(lateText(e, t))}` : model.estimatePast ? sentence(t.estimatePassed) : kind === 'end' && e.EndingDate === todayIso() ? t.estToday || '' : '';
+  const estimate = !parsedDate(e.EndingDate) ? '' : [kind === 'end' ? sentence(estimatesOf(e).length > 1 ? t.estLatest : t.tlEnd) : `${t.tlEnd}: ${dateText(e.EndingDate)}.`, past, kind === 'end' && t.endNote || t.estCanChange].filter(Boolean).join(' ');
   const first = {start: sentence(t.tlStart), exit: e.market_left ? t.exitPastSays : t.exitSays}[kind] || '';
   return (kind === 'end' ? [estimate, own] : [first, own, estimate, none]).filter(Boolean).join(' ');
 }
@@ -201,6 +201,7 @@ function heroMarkup(e, status, {market = '', marketState = '', leaves = ''} = {}
   const line = text => text ? `<p class="hero-line">${esc(text)}</p>` : '';
   return `<section class="med-hero is-${status}" aria-label="${esc(t.heroLabel)}"><div class="hero-top"><p class="hero-status">${esc(left ? t.medLeft : statusLabel(status))}</p>`
     + (parsedDate(e.Updated) ? `<p class="hero-updated">${esc(t.noticeUpdated(dateText(e.Updated)))}</p>` : '') + '</div>'
+    + (head.kind === 'exit' ? `<p class="hero-kind">${esc(e.market_left ? t.leftLabel : t.leavesLabel)}</p>` : '')
     + (head.date ? `<p class="hero-date">${esc(longDate(head.date))}</p>` : `<p class="hero-date is-text">${esc(t.tlNoEnd)}</p>`)
     + (says ? `<p class="hero-says">${esc(says)}</p>` : '')
     + line(left ? endDateText(e) : '') + line(head.kind === 'exit' ? '' : leaves)

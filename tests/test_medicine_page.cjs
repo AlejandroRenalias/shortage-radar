@@ -86,12 +86,14 @@ const long = (lang, iso) => new Intl.DateTimeFormat(lang === 'fi' ? 'fi-FI' : 'e
 
 test('the card has the date that matters for each kind of notice, and says what it is', () => {
   const at = day(30), says = (change, lang = 'en') => opens(page(lang, {...EVENT, ...change}));
-  assert.deepEqual(says({}), [long('en', at), 'Company’s latest estimated end. The estimate can change.']);
-  assert.deepEqual(says({}, 'fi'), [long('fi', at), 'Yrityksen viimeisin arvio päättymisestä. Arvio voi muuttua.']);
+  assert.deepEqual(says({}), [long('en', at), 'Company’s latest estimated end. An estimated end can change. It does not mean that a pharmacy has the package then.']);
+  assert.deepEqual(says({}, 'fi'), [long('fi', at), 'Yrityksen viimeisin arvio päättymisestä. Arvioitu päättyminen voi muuttua. Se ei tarkoita, että pakkausta on silloin apteekissa.']);
   // "Latest" only when there was another one.
-  assert.equal(says({end_changes: [{date: at, seen: '2026-01-02'}]})[1], 'Company’s estimated end. The estimate can change.');
+  assert.equal(says({end_changes: [{date: at, seen: '2026-01-02'}]})[1], 'Company’s estimated end. An estimated end can change. It does not mean that a pharmacy has the package then.');
   // Past, with no claim that supply returned.
-  assert.match(says({EndingDate: day(-3), last_seen: day(0)})[1], /^Company’s latest estimated end\. 3 days past the estimate\. (Still listed after the company’s estimate|The estimate date has passed)\. The estimate can change\.$/);
+  assert.match(says({EndingDate: day(-3), last_seen: day(0)})[1], /^Company’s latest estimated end\. 3 days past the estimate\. (Still listed after the company’s estimate|The estimate date has passed)\. An estimated end can change\. It does not mean that a pharmacy has the package then\.$/);
+  // Today: the day itself is not a promise.
+  assert.match(says({EndingDate: day(0), last_seen: day(0)})[1], /^Company’s latest estimated end\. The estimated day is today\. It is not confirmed\. An estimated end can change\./);
   assert.deepEqual(says({EndingDate: '', end_changes: []}), ['The company has not given an end date.']);
   // Under a date that is not the estimate, the estimate is named with its own date.
   const named = `Company’s estimated end: ${short('en', at)}. The estimate can change.`;
@@ -100,6 +102,9 @@ test('the card has the date that matters for each kind of notice, and says what 
   assert.match(says({Valid: 'E', UnavailableFrom: day(-5), EndingDate: day(-2)})[1], /Company’s estimated end: [^.]*\. The estimate date has passed\. /);
   assert.deepEqual(says({market_exit: day(20)}), [long('en', day(20)), `The day this package leaves the market, by Fimea’s register. ${named}`]);
   assert.deepEqual(says({market_exit: day(-20), market_left: true}), [long('en', day(-20)), `The day this package left the market, by Fimea’s register. ${named}`]);
+  // The date of leaving has its name above it, so that it is not read as the day the package comes back. No other date has such a line.
+  const above = (change, lang = 'en') => (hero(page(lang, {...EVENT, ...change})).match(/<p class="hero-kind">([^<]*)<\/p><p class="hero-date">/) || [])[1];
+  assert.deepEqual([above({market_exit: day(20)}), above({market_exit: day(-20), market_left: true}), above({market_exit: day(20)}, 'fi'), above({}), above({market_exit: day(60)})], ['Leaves the market', 'Left the market', 'Poistuu kaupasta', undefined, undefined]);
   assert.equal(says({market_exit: day(60)})[0], long('en', at), 'on the market after the estimate: the estimate stays');
   // Off the list: the last listing, and nothing about the estimate.
   assert.deepEqual(says({removed_on: '2026-12-01'}), ['30 November 2026', 'This package was last listed on 30 Nov 2026. Leaving the list does not show that supply returned.']);

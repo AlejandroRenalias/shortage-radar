@@ -315,6 +315,14 @@ test('a name that left the market stands above the boxes, and the other names ar
   assert.equal(new Set(ids).size, ids.length, ids.join());
 });
 
+test('an earlier package of a name that has a box stands under the boxes, in the open', async () => {
+  const gone = {...notice('200009', 'Tuzulby', '5 mg', 'N06BA04'), removed_on: '2026-12-01', last_seen: '2026-11-30', leaves: '2026-11-17', left_market: '2026-11-17'};
+  const html = await (await home({files: {'removed.json': {...meta, events: [gone]}}})).type('Tuzulby'), old = html.indexOf('Not on the market since');
+  assert.ok(html.indexOf('my-boxes') > 0 && old > html.indexOf('my-boxes') && old > html.indexOf(NOTE) && !html.includes('<details class="rs-more pt-named">'), text(html));
+  const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(x => x[1]);
+  assert.equal(new Set(ids).size, ids.length, ids.join());
+});
+
 // ---- An open box
 test('an open box shows eight strengths and folds the others, says when an estimate has passed, and counts the unclear packages of its name', async () => {
   const rows = Array.from({length: 13}, (_, i) => ['Manymed', 1, `${i + 1} mg`, i === 12 ? '1' : '0', ...(i === 12 ? [['200001']] : [])]);
@@ -324,6 +332,25 @@ test('an open box shows eight strengths and folds the others, says when an estim
   assert.match(folded, /<summary>Show all 13<\/summary>/);
   assert.match(text(open), /13 mg 1 of 1 on the list Estimated end: 1 Dec 2026 \(estimate has passed\)/);
   assert.ok(text(html).includes(vm.runInContext('copy.en.sbUnclear(1)', page.env)));
+});
+
+test('dates of different packages in one line say of how many packages they are, and an estimated end is never a promise', async () => {
+  const line = async (digits, all, lang = 'en') => {
+    const numbers = all.map(([vnr]) => vnr), page = await home({lang, files: {...withPages({J07BC20: ['rokote', 'vaccine', '', 0, [], [['Mixmed', 1, '1 ml', digits, numbers]], []]}), 'current.json': {...meta, source_metadata: {}, events: all.map(([vnr, more]) => notice(vnr, 'Mixmed', '1 ml', 'J07BC20', more))}}});
+    vm.runInContext('todayUTC = () => Date.UTC(2027, 0, 2)', page.env);
+    const html = await page.type('Mixmed');
+    return {dates: [...html.matchAll(/<small class="bx-date[^"]*">([^<]*)<\/small>/g)].map(x => x[1].replace(/[\u00a0\u202f]/g, ' ')), note: html.split(vm.runInContext('copy[language].endNote', page.env)).length - 1};
+  };
+  const soon = ['300001', {Valid: 'E', UnavailableFrom: '2027-01-04', EndingDate: '2027-03-01'}], now = ['300002', {EndingDate: '2027-01-15'}], leaving = ['300003', {EndingDate: '2027-01-31', market_exit: '2027-01-15', market_left: false}], today = ['300004', {EndingDate: '2027-01-02'}];
+  assert.deepEqual(await line('21000', [soon, now]), {dates: ['1 package: reported start 4 Jan 2027', '1 package: estimated end 15 Jan 2027'], note: 1});
+  assert.deepEqual(await line('11', [leaving, now]), {dates: ['1 package: leaves the market 15 Jan 2027', '1 package: estimated end 15 Jan 2027'], note: 1});
+  // The other packages of the line stay on the market, or there are none.
+  assert.deepEqual(await line('100', [leaving]), {dates: ['1 package: leaves the market 15 Jan 2027'], note: 0});
+  assert.deepEqual(await line('1', [leaving]), {dates: ['Leaves the market: 15 Jan 2027'], note: 0});
+  assert.deepEqual(await line('1', [now]), {dates: ['Estimated end: 15 Jan 2027'], note: 1});
+  assert.deepEqual(await line('1', [today]), {dates: ['Estimated end: 2 Jan 2027 (today, not confirmed)'], note: 1});
+  assert.deepEqual(await line('21', [soon, today], 'fi'), {dates: ['1 pakkaus: ilmoitettu alku 4.1.2027', '1 pakkaus: arvioitu päättyminen 2.1.2027 (tänään, ei vahvistettu)'], note: 1});
+  assert.deepEqual(await line('2', [soon]), {dates: ['Reported start: 4 Jan 2027'], note: 0});
 });
 
 test('an opened box is brought into view with its lines, the box last', async () => {

@@ -152,18 +152,20 @@ const bxSquares = digits => `<span class="sp-squares${digits.length > BX_MANY ? 
 
 // ---- An open box: one line for each strength, with the dates of the packages on the list
 // The dates of some notices in words, as {soon, text}: one date, or the first and the last of several; estimates that have passed are apart from the others. A package that leaves the market has that date in place of the estimate (endShown in lib.js).
-function bxDates(numbers) {
+// Dates of different kinds are of different packages, so each then says of how many: "reported start 4 Jan" above "estimated end 15 Jan" is not one shortage of eleven days. So does the date of leaving the market when other packages of the line (`all`: how many it has) stay.
+// `estimate`: the text has an estimated end.
+function bxDates(numbers, all) {
   const t = copy[language], found = new Map();
   for (const e of numbers.map(v => bxEvents.get(v)).filter(Boolean)) {
     const soon = statusOf(e) === 'soon', last = endShown(e, t.sbEnd), [label, day] = soon ? [t.sbStarts, e.UnavailableFrom] : [last.label, last.exit ? e.market_exit : e.EndingDate];
-    const known = parsedDate(day), key = `${soon ? 1 : ''}|${!soon && !last.exit && known && known.valueOf() < todayUTC() ? 1 : ''}|${label}`;
-    if (!found.has(key)) found.set(key, new Set());
-    found.get(key).add(known ? day : '');
+    const known = parsedDate(day), ahead = known ? known.valueOf() - todayUTC() : 1, key = `${soon ? 1 : ''}|${soon || last.exit || ahead > 0 ? '' : ahead ? 'sbPassed' : 'sbToday'}|${last.exit && !soon ? 1 : ''}|${label}`;
+    if (!found.has(key)) found.set(key, {days: new Set(), events: new Set()});
+    found.get(key).days.add(known ? day : ''); found.get(key).events.add(e);
   }
-  return [...found].map(([key, days]) => {
-    const [soon, passed, label] = key.split('|');
+  return [...found].map(([key, {days, events}]) => {
+    const [soon, note, exit, label] = key.split('|'), part = (found.size > 1 || exit && events.size < all) && t.bxPart ? `${t.bxPart(events.size)}: ${label.charAt(0).toLowerCase()}${label.slice(1)}` : bxCap(label);
     const known = [...days].filter(Boolean).sort(), span = [...new Set([known[0], known[known.length - 1]])].filter(Boolean).map(dateText);
-    return {soon: Boolean(soon), text: `${bxCap(label)}: ${[span.join(' – '), days.has('') ? t.notKnown : ''].filter(Boolean).join(', ')}${passed ? ` (${t.sbPassed})` : ''}`};
+    return {soon: Boolean(soon), estimate: !soon && !exit && known.length > 0, text: `${part}${part.includes(':') ? ' ' : ': '}${[span.join(' – '), days.has('') ? t.notKnown : ''].filter(Boolean).join(', ')}${note && t[note] ? ` (${t[note]})` : ''}`};
   });
 }
 // Two Finnish texts can have one English name ("injektio/infuusioneste", "injektio-/infuusioneste"): they are one form, here as in the count of the forms.
@@ -181,7 +183,7 @@ function bxHref(item, strength, form = item.form && bxFormNow(item.form)) {
   return `substance.html?atc=${encodeURIComponent(item.atc)}${from ? `#${from}` : ''}`;
 }
 function bxLine(item, line, forms) {
-  const t = copy[language], form = bxDoc.forms[line.form], on = line.digits.replace(/0/g, '').length, [name] = line.names, dates = bxDates(line.numbers);
+  const t = copy[language], form = bxDoc.forms[line.form], on = line.digits.replace(/0/g, '').length, [name] = line.names, dates = bxDates(line.numbers, line.digits.length);
   // The link has said the form to a screen reader.
   const other = line.names.size === 1 && item.name && fold(name) !== fold(item.name) ? esc(name) : '', small = [other, forms ? `<span aria-hidden="true">${other ? ', ' : ''}${formHtml(form)}</span>` : ''].join('');
   return `<li><a href="${esc(bxHref(item, line.strength, forms ? form : undefined))}">${esc(line.strength ? strengthText({strength: line.strength}) : t.sbNoStrength)}${forms ? `<span class="sr-only">, ${formHtml(form, formName(form))}</span>` : ''}</a>${bxSquares(line.digits)}<span class="sp-n">${esc(t.mmOf(numberText(on), numberText(line.digits.length)))}<span class="sr-only"> ${esc(t.sbOnList)}</span></span>`
@@ -193,6 +195,7 @@ function bxSheet(item, facts, saved, id) {
   const many = lines.length > BX_ROWS + 1, sorted = many ? [...lines.filter(x => /[12]/.test(x.digits)), ...lines.filter(x => !/[12]/.test(x.digits))] : lines, first = many ? Math.max(BX_ROWS, lines.filter(x => /[12]/.test(x.digits)).length) : lines.length;
   const list = part => `<ul class="bx-lines">${part.map(line => bxLine(item, line, forms)).join('')}</ul>`, unclear = bxUnclear(item);
   return `<div class="my-sheet bx-sheet" id="${id}-sheet">${list(sorted.slice(0, first))}${first < lines.length ? `<details class="rs-more"><summary>${esc(t.rsShowAll(numberText(lines.length)))}</summary>${list(sorted.slice(first))}</details>` : ''}`
+    + (t.endNote && lines.some(line => bxDates(line.numbers, line.digits.length).some(x => x.estimate)) ? `<p class="bx-note">${esc(t.endNote)}</p>` : '')
     + (unclear ? `<p>${esc(t.sbUnclear(unclear))}</p>` : '')
     + `<div class="my-acts">${saved ? `<button type="button" class="my-act" id="${id}-act" data-bx-remove="${key}" aria-label="${esc(`${t.bxRemove}: ${bxLabel(item)}`)}">${esc(t.bxRemove)}</button>` : `<button type="button" class="my-act" id="${id}-act" data-bx-add="${key}" aria-label="${esc(`${t.bxAdd}: ${bxLabel(item)}`)}">${esc(t.bxAdd)}</button>`}`
     + `${facts.all ? `<a class="my-act" href="${esc(bxHref(item, ''))}">${esc(t.ptPacksOf(bxSubstance(item.atc)))}</a>` : ''}</div></div>`;
