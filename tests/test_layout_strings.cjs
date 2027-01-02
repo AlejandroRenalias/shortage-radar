@@ -66,10 +66,10 @@ test('search results keep every sentence, link only where a medicine page exists
 const MEDICINE = {
   en: {all: ['Saved in this browser, no account. The browser requests public package data based on your list.', 'Do not stop or change your medicine, or start a different product you have at home, without asking a pharmacist or doctor first.', 'Reported start'],
     current: ['Our reading of Fimea’s basic register, not Fimea’s statement. “On the market” is not a pharmacy stock check.', 'The pharmacist checks which one fits you.', 'Substitution group 0042.'],
-    listed: ['Company’s estimated end. An estimated end can change. It does not mean that a pharmacy has the package then.', 'Estimated end'], upcoming: ['Company’s estimated end', 'The reported start date has passed. The data does not confirm that the shortage has started.'], left: ['Estimated end', '1 Dec 2026']},
+    listed: ['Company’s estimated end. The estimate can change. It does not mean that a pharmacy has the package then.', 'Estimated end'], upcoming: ['Company’s estimated end', 'The reported start date has passed. The data does not confirm that the shortage has started.'], left: ['Estimated end', '1 Dec 2026']},
   fi: {all: ['Seurantalista tallentuu tähän selaimeen. Et tarvitse tiliä. Jos seuraat, selain pyytää sivuston palvelimelta julkisia pakkaustietotiedostoja listasi perusteella.', 'Älä lopeta tai vaihda lääkettäsi äläkä ota käyttöön kotona olevaa toista valmistetta kysymättä ensin farmaseutilta tai lääkäriltä.', 'Ilmoitettu alkamispäivä'],
     current: ['Oma tulkintamme Fimean perusrekisteristä, ei Fimean kannanotto. Kaupan oleminen ei kerro apteekin varastosta.'],
-    listed: ['Yrityksen arvioima päättyminen. Arvioitu päättyminen voi muuttua. Se ei tarkoita, että pakkausta on silloin apteekissa.', 'Arvioitu loppu'], upcoming: ['Yrityksen arvioima päättyminen', 'Ilmoitettu alkamispäivä on ohi. Aineisto ei vahvista, että häiriö on alkanut.'], left: ['Arvioitu loppu', '1.12.2026']}
+    listed: ['Yrityksen arvioima päättyminen. Arvio voi muuttua. Se ei tarkoita, että pakkausta on silloin apteekissa.', 'Arvioitu loppu'], upcoming: ['Yrityksen arvioima päättyminen', 'Ilmoitettu alkamispäivä on ohi. Aineisto ei vahvista, että häiriö on alkanut.'], left: ['Arvioitu loppu', '1.12.2026']}
 };
 
 test('the medicine page keeps every sentence for a listed, upcoming and left package', () => {

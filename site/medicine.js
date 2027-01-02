@@ -191,7 +191,7 @@ function heroSays(e, status, kind) {
   const none = parsedDate(e.EndingDate) || kind === 'none' ? '' : t.tlNoEnd;
   if (kind === 'left') return [own, none].filter(Boolean).join(' ');
   const past = model.late ? `${sentence(t.tlPast(model.daysPastEstimate))} ${sentence(lateText(e, t))}` : model.estimatePast ? sentence(t.estimatePassed) : kind === 'end' && e.EndingDate === todayIso() ? t.estToday || '' : '';
-  const estimate = !parsedDate(e.EndingDate) ? '' : kind === 'exit' && t.estAfterExit && e.EndingDate > e.market_exit ? [t.estAfterExit(dateText(e.EndingDate)), past].filter(Boolean).join(' ') : [kind === 'end' ? sentence(estimatesOf(e).length > 1 ? t.estLatest : t.tlEnd) : `${t.tlEnd}: ${dateText(e.EndingDate)}.`, past, kind !== 'start' && t.endNote || t.estCanChange].filter(Boolean).join(' ');
+  const estimate = !parsedDate(e.EndingDate) ? '' : kind === 'exit' && t.estAfterExit && e.EndingDate > e.market_exit ? [t.estAfterExit, `${t.tlEnd}: ${dateText(e.EndingDate)}.`, past, t.estCanChange].filter(Boolean).join(' ') : [kind === 'end' ? sentence(estimatesOf(e).length > 1 ? t.estLatest : t.tlEnd) : `${t.tlEnd}: ${dateText(e.EndingDate)}.`, past, kind !== 'start' && t.endNote || t.estCanChange].filter(Boolean).join(' ');
   const first = {start: sentence(t.tlStart), exit: e.market_left ? t.exitPastSays : t.exitSays}[kind] || '';
   return (kind === 'end' ? [estimate, own] : [first, own, estimate, none]).filter(Boolean).join(' ');
 }

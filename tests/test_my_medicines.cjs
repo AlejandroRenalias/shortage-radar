@@ -456,7 +456,7 @@ test('a listed package that leaves the market before its estimated end has the d
   assert.match(plain(boxOf(page, '111111')), /leaves the market15 Jan/); assert.equal(page.doc.roots.my.all(e => e.className === 'my-goes').length, 0, 'the date of leaving is there once');
   assert.doesNotMatch(plain(boxOf(page, '111111')), /estimated end|31 Jan/);
   boxOf(page, '111111').click();
-  assert.match(plain(page.doc.roots.my), /Company’s estimated end: 31 Jan 2027\. An estimated end can change\./);
+  assert.match(plain(page.doc.roots.my), /Company’s estimated end: 31 Jan 2027\. The estimate can change\./);
 });
 
 test('a crossed-out date is only the one that the saved change moved from', async () => {
