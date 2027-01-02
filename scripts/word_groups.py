@@ -23,6 +23,7 @@ from pathlib import Path
 from medicine_map import owners
 from research import strength_signature
 from substances import form_key, link, packs_of, read_pages
+from triage import market_state
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'data/word-groups.json'
@@ -170,14 +171,18 @@ def strengths_of(page):
     return [dict(p, strength=s['strength'], form=form.get('fi', '')) for form in page['forms'] for s in form['strengths'] for p in s['packs']]
 
 
-def register_packages(register_packs, listed=()):
-    """{code: packages} of every package of the register (`packs` of build.register), on the market or not (`market`, triage.market_state): `on` when its number, or an earlier one,
-    is in `listed`. An earlier number that another package has now is not its number any more (medicine_map.owners)."""
-    out, owner = {}, owners(register_packs, unnumbered=True)
+def register_packages(register_packs, listed=(), day=None):
+    """{code: packages} of every package of the register (`packs` of build.register for `day`), on the market or not: `on` when its number, or an earlier one, is in `listed`. An earlier number
+    that belongs to another package is not one of its own (medicine_map.owners, as on the medicine pages). `market` is that of the number (triage.market_state), or when the number is on the
+    market that of the record of the product: a number can have an old product and the one of today."""
+    out, owner = {}, owners(register_packs)
     for vnr, pack in register_packs.items():
         old = sorted(v for v in pack['old'] if owner.get(v, vnr) == vnr)
-        for x in pack['products']:
-            out.setdefault(x['atc'], []).append({'vnr': vnr, 'old': old, 'name': x['name'], 'strength': x['strength'], 'form': x['form'], 'on': not {vnr, *old}.isdisjoint(listed), 'market': pack['market']})
+        states = [market_state([record], day) for record in pack.get('records', ())] if pack['market'] == 'yes' else []
+        if len(states) != len(pack['products']):
+            states = [pack['market']] * len(pack['products'])
+        for x, state in zip(pack['products'], states):
+            out.setdefault(x['atc'], []).append({'vnr': vnr, 'old': old, 'name': x['name'], 'strength': x['strength'], 'form': x['form'], 'on': not {vnr, *old}.isdisjoint(listed), 'market': state})
     return out
 
 

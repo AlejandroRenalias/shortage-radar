@@ -704,7 +704,7 @@ def build():
     from word_groups import publish_words, register_packages
     codes = pages['codes'] if pages else ()
     # Also the packages without a page (`left`): one that has left the market can still be on the shortage list.
-    left = register_packages(register_packs, {e['NordicArticleNumber'] for e in current})
+    left = register_packages(register_packs, {e['NordicArticleNumber'] for e in current}, day)
     publish_words(ROOT / 'site', meta, codes, {vnr: pack['supply'] for vnr, pack in register_packs.items() if 'supply' in pack}, left)
     # The medicine boxes of the home page (boxes.json) (boxes.py): made from the same pages; whatever happens there, the build goes on.
     from boxes import publish_boxes
