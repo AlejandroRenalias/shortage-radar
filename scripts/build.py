@@ -701,13 +701,10 @@ def build():
     # The name index of the home page: every register name, so a name that was never short is not answered with "not found", and the page that it opens.
     (ROOT / 'site/names.json').write_text(json.dumps(name_index(names, metadata.get('register_date') or '', pages), ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     # Everyday words for the search of the home page (words.json) (word_groups.py): made from the medicine pages just written; whatever happens there, the build goes on.
-    from word_groups import publish_words
+    from word_groups import publish_words, register_packages
     codes = pages['codes'] if pages else ()
     # Also the packages without a page (`left`): one that has left the market can still be on the shortage list.
-    left, now_listed = {}, {e['NordicArticleNumber'] for e in current}
-    for vnr, pack in register_packs.items():
-        for x in pack['products']:
-            left.setdefault(x['atc'], []).append({'vnr': vnr, 'old': sorted(pack['old']), 'name': x['name'], 'strength': x['strength'], 'form': x['form'], 'on': bool(({vnr} | pack['old']) & now_listed)})
+    left = register_packages(register_packs, {e['NordicArticleNumber'] for e in current})
     publish_words(ROOT / 'site', meta, codes, {vnr: pack['supply'] for vnr, pack in register_packs.items() if 'supply' in pack}, left)
     # The medicine boxes of the home page (boxes.json) (boxes.py): made from the same pages; whatever happens there, the build goes on.
     from boxes import publish_boxes
