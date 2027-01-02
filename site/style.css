@@ -858,6 +858,8 @@ html[data-page="medicine"]{font-size:18px;line-height:1.55}
 .med-hero.is-soon .hero-status{color:var(--soon-ink)}
 .med-hero.is-soon .hero-status::before{background:var(--soon-mark)}
 .med-hero .hero-updated{font-size:.95rem;color:var(--muted)}
+.med-hero .hero-kind{margin-top:var(--gap-3);font-size:1.05rem;font-weight:700;line-height:1.4}
+.med-hero .hero-kind+.hero-date{margin-top:0}
 .med-hero .hero-date{max-width:none;margin-top:var(--gap-3);font-family:var(--head);font-size:clamp(1.5rem,8vw,2.6rem);font-weight:600;line-height:1.15;color:var(--ink)}
 html[lang="fi"] .med-hero .hero-date{font-size:clamp(1.2rem,6.4vw,2.6rem)}
 .med-hero .hero-date.is-text{font-size:clamp(1.4rem,6vw,2rem);line-height:1.25}
@@ -1712,6 +1714,7 @@ html[data-page="shortages"] .size-note{max-width:72ch;margin:0 0 var(--gap-2);fo
 .sp-date{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:0 10px;margin:4px 0 0;font-size:17px;line-height:1.45}
 .sp-date s{color:var(--muted);white-space:nowrap;text-decoration-color:var(--red);text-decoration-thickness:2px}
 .sp-date b{font-weight:700;white-space:nowrap}
+.sp-date .sp-exit{white-space:normal}
 .sp-moved{order:1;min-height:36px;padding:0;border:0;background:none;color:var(--link);font:inherit;font-size:16px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .sp-say{grid-column:1/-1;margin:0;font-size:16px;color:var(--muted)}
 .sp-say:not(:empty){padding:var(--s3) 0}

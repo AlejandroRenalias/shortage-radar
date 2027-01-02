@@ -185,14 +185,15 @@ const estimatesOf = e => (e.end_changes || []).filter((c, i, all) => !i || c.dat
 // stretch without captures (longer than `max_gap_days` of the package's file, scripts/gaps.py; a file without it proves nothing), or in such a stretch later on.
 const startUnseen = e => Boolean(e.listed_at_first_capture || !realDate(e.first_seen_after) || !(dayDiff(e.first_seen_after, e.first_seen) <= (shard || {}).max_gap_days));
 const movesUnseen = e => startUnseen(e) || Boolean(e.gaps && e.gaps.length);
-// One sentence or two under the large date: what the date is, and that an estimate can change. What is said about the estimate names it, because the large date can be another one.
+// One sentence or two under the large date: what the date is, and that an estimate can change. What is said about the estimate names it, because the large date can be another one. An estimate after the date of leaving is told by what it does not mean, because a date on its own reads as the day of the return.
 function heroSays(e, status, kind) {
   const t = copy[language], model = timelineModel(e, todayUTC()), own = status === 'now' ? '' : statusText(e, status);
   const none = parsedDate(e.EndingDate) || kind === 'none' ? '' : t.tlNoEnd;
   if (kind === 'left') return [own, none].filter(Boolean).join(' ');
-  const past = model.late ? `${sentence(t.tlPast(model.daysPastEstimate))} ${sentence(lateText(e, t))}` : model.estimatePast ? sentence(t.estimatePassed) : '';
-  const estimate = !parsedDate(e.EndingDate) ? '' : [kind === 'end' ? sentence(estimatesOf(e).length > 1 ? t.estLatest : t.tlEnd) : `${t.tlEnd}: ${dateText(e.EndingDate)}.`, past, t.estCanChange].filter(Boolean).join(' ');
-  const first = {start: sentence(t.tlStart), exit: e.market_left ? t.exitPastSays : t.exitSays}[kind] || '';
+  const past = model.late ? `${sentence(t.tlPast(model.daysPastEstimate))} ${sentence(lateText(e, t))}` : model.estimatePast ? sentence(t.estimatePassed) : e.EndingDate === todayIso() ? t.estToday || '' : '';
+  const estimate = !parsedDate(e.EndingDate) ? '' : endShown(e, '').exit && t.estAfterExit && e.EndingDate > e.market_exit ? [t.estAfterExit, `${t.tlEnd}: ${dateText(e.EndingDate)}.`, past, t.estCanChange].filter(Boolean).join(' ') : [kind === 'end' ? sentence(estimatesOf(e).length > 1 ? t.estLatest : t.tlEnd) : `${t.tlEnd}: ${dateText(e.EndingDate)}.`, past, t.endNote || t.estCanChange].filter(Boolean).join(' ');
+  // A day of leaving that has passed without the register saying so is not told as if the package leaves or has left.
+  const first = {start: sentence(t.tlStart), exit: e.market_left ? t.exitPastSays : e.market_exit < todayIso() && t.exitDaySays || t.exitSays}[kind] || '';
   return (kind === 'end' ? [estimate, own] : [first, own, estimate, none]).filter(Boolean).join(' ');
 }
 // The card: the status, the large date, the line of dates, and how the estimate has moved.
@@ -201,6 +202,7 @@ function heroMarkup(e, status, {market = '', marketState = '', leaves = ''} = {}
   const line = text => text ? `<p class="hero-line">${esc(text)}</p>` : '';
   return `<section class="med-hero is-${status}" aria-label="${esc(t.heroLabel)}"><div class="hero-top"><p class="hero-status">${esc(left ? t.medLeft : statusLabel(status))}</p>`
     + (parsedDate(e.Updated) ? `<p class="hero-updated">${esc(t.noticeUpdated(dateText(e.Updated)))}</p>` : '') + '</div>'
+    + (head.kind === 'exit' ? `<p class="hero-kind">${esc(endShown(e, '').label)}</p>` : '')
     + (head.date ? `<p class="hero-date">${esc(longDate(head.date))}</p>` : `<p class="hero-date is-text">${esc(t.tlNoEnd)}</p>`)
     + (says ? `<p class="hero-says">${esc(says)}</p>` : '')
     + line(left ? endDateText(e) : '') + line(head.kind === 'exit' ? '' : leaves)
@@ -208,9 +210,10 @@ function heroMarkup(e, status, {market = '', marketState = '', leaves = ''} = {}
 }
 // The reported start, today (or the last listing) and the estimated end on one line, in the order of time. Solid is reported time that has passed, dashed is
 // what the data does not confirm. The date in the middle stands where it falls between the other two, in tenths and never so near an end that the words would touch.
+// A package that leaves the market before its estimated end has the date of leaving in the place of that end.
 function trackMarkup(e, left) {
-  const t = copy[language], now = left ? parsedDate(e.last_seen).valueOf() : todayUTC(), model = timelineModel(e, now), past = left || model.status !== 'soon';
-  const words = {start: [t.tlStartShort, e.UnavailableFrom], today: [left ? t.tlLastListed : t.tlToday, new Date(now).toISOString().slice(0, 10)], end: [t.tlEndShort, e.EndingDate]};
+  const t = copy[language], now = left ? parsedDate(e.last_seen).valueOf() : todayUTC(), exit = !left && endShown(e, '').exit, model = timelineModel(exit ? {...e, EndingDate: e.market_exit} : e, now), past = left || model.status !== 'soon';
+  const words = {start: [t.tlStartShort, e.UnavailableFrom], today: [left ? t.tlLastListed : t.tlToday, new Date(now).toISOString().slice(0, 10)], end: exit ? [endShown(e, '').label, e.market_exit] : [t.tlEndShort, e.EndingDate]};
   // A date that is today is one point with both names, not two points with the same date. A line needs two points, so two are never made one.
   const same = model.order.length > 2 && ['end', 'start'].find(key => model.order.includes(key) && words[key][1] === words.today[1]), keys = same ? model.order.filter(key => key !== 'today') : model.order;
   if (same) words[same][0] += ` · ${words.today[0]}`;
@@ -222,11 +225,11 @@ function trackMarkup(e, left) {
 }
 // How the estimate has moved. On a wide screen one bar for each estimate, from the reported start to the date the company gave, all on one scale; on a phone the
 // same dates as a list, the latest first, with the reported start at its end. With one estimate there are no bars; a list with dates that nothing else shows is there at every width (`is-only`). When the company has taken its estimate back,
-// every line is an earlier one. The widths are SVG attributes, because the page allows no inline styles.
+// every line is an earlier one, and so it is when the package leaves the market before the estimate (`exit`): the date of leaving then stands first in the list, and no estimate looks like the day the package comes back. The widths are SVG attributes, because the page allows no inline styles.
 function storyMarkup(e, left) {
-  const t = copy[language], list = estimatesOf(e), n = list.length, taken = n > 0 && list[n - 1].date !== e.EndingDate, start = parsedDate(e.UnavailableFrom), at = iso => parsedDate(iso).valueOf();
+  const t = copy[language], exit = !left && endShown(e, '').exit, list = estimatesOf(e), n = list.length, taken = n > 0 && list[n - 1].date !== e.EndingDate, start = parsedDate(e.UnavailableFrom), at = iso => parsedDate(iso).valueOf();
   const year = dateYear(left ? e.last_seen : todayIso()), short = iso => dateYear(iso) === year ? dayMonth(iso) : dateText(iso), seen = c => t.estSeen(short(c.seen));
-  const last = i => i === n - 1 && !taken, tone = i => !last(i) ? '' : left ? ' is-last' : ` is-last is-${statusOf(e) === 'soon' ? 'soon' : 'now'}`;
+  const last = i => i === n - 1 && !taken, tone = i => !last(i) || exit ? '' : left ? ' is-last' : ` is-last is-${statusOf(e) === 'soon' ? 'soon' : 'now'}`;
   const first = startUnseen(e) ? t.estFirstSeen : t.estFirst;
   const longest = start ? Math.max(...list.map(c => at(c.date) - start.valueOf()), DAY) : 0;
   // Each row draws its piece of the thin line at the end of the first estimate, so that every later bar shows how far it goes past it.
@@ -236,10 +239,11 @@ function storyMarkup(e, left) {
   const name = i => last(i) ? left ? t.storyLast : n > 1 ? t.estLatestLong : t.tlEndShort : !i ? first : i === n - 2 && !taken ? t.estPrevious : t.storyOld;
   const rows = list.map((c, i) => `<li class="story-item${tone(i)}"><strong>${esc(dateText(c.date))}</strong> <span>${esc(name(i))} · ${esc(seen(c))}</span></li>`).reverse()
     .concat(start ? `<li class="story-item is-start"><strong>${esc(dateText(e.UnavailableFrom))}</strong> <span>${esc(t.tlStart)}</span></li>` : []);
+  if (exit && rows.length) rows.unshift(`<li class="story-item is-last is-${statusOf(e) === 'soon' ? 'soon' : 'now'}"><strong>${esc(dateText(e.market_exit))}</strong> <span>${esc(endShown(e, '').label)}</span></li>`);
   const items = rows.length ? `<ol class="story-list${bars || n < 2 && !taken ? '' : ' is-only'}">${rows.join('')}</ol>` : '';
   const gaps = (e.gaps || []).map(g => `<p class="story-note">${esc(t.tlGap(dateText(g.from), dateText(g.to)))}</p>`).join('');
   if (n < 2) return `<div class="story is-short">${n && !taken && !left ? `<p class="story-note">${esc(t.estSame)}</p>` : ''}${items}${gaps}</div>`;
-  const days = taken ? 0 : Math.round((at(list[n - 1].date) - at(list[n - 2].date)) / DAY), ahead = !left && !taken && at(e.EndingDate) > todayUTC() && !(statusOf(e) === 'soon' && startPassed(e));
+  const days = taken ? 0 : Math.round((at(list[n - 1].date) - at(list[n - 2].date)) / DAY), ahead = !left && !taken && at(exit ? e.market_exit : e.EndingDate) > todayUTC() && !(statusOf(e) === 'soon' && startPassed(e));
   return `<section class="story" aria-labelledby="story-title"><h2 id="story-title">${esc(taken ? t.tlEarlier : t.estMovedTitle(n - 1, movesUnseen(e)))}</h2>${days ? `<p class="story-note">${esc(t.estDiff(days))}</p>` : ''}`
     + bars + items + (bars ? `<p class="story-note story-key">${esc(t.storyNote)}${ahead ? ` ${esc(t.storyAhead)}` : ''}</p>` : '') + gaps + '</section>';
 }
