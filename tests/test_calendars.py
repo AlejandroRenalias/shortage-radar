@@ -71,6 +71,24 @@ def test_an_estimate_that_has_passed_says_that_the_package_was_still_listed():
     assert 'can change' in read(calendar('000001', notice(EndingDate=DAY), DAY, 'en', BUILT))[2]['DESCRIPTION']
 
 
+def test_a_package_that_leaves_the_market_first_has_that_day_and_no_end_of_the_shortage():
+    def of(lang='en', day=DAY, **change):
+        return read(calendar('000001', notice(**{'market_exit': '2027-01-15', 'market_left': False, **change}), day, lang, BUILT))[1:]
+    start, leaves = of()
+    assert (leaves['UID'], leaves['DTSTART;VALUE=DATE'], leaves['SUMMARY']) == ('000001-exit@shortage-radar.pages.dev', '20270115', 'Day of leaving the market: Ketipinor 2.5 mg, 100 tablets')
+    assert leaves['DESCRIPTION'].startswith('The day this package leaves the market, by Fimea’s register. A later estimated end does not mean that the package comes back. Company’s estimated end: 31 Jan 2027. The estimate can change. Ask your pharmacy.')
+    assert of('fi')[1]['SUMMARY'].startswith('Poistumispäivä kaupasta: ') and 'Yrityksen arvioima päättyminen: 31.1.2027.' in of('fi')[1]['DESCRIPTION']
+    # The day has passed: it is not told as if the package has left until the register says so.
+    assert of(day='2027-01-16')[1]['DESCRIPTION'].startswith('This is the day in Fimea’s register. The data does not confirm yet')
+    assert of(day='2027-01-16', market_left=True)[1]['DESCRIPTION'].startswith('The day this package left the market')
+    # The end is the last day on the market, or there is none: nothing is said of a later end.
+    for end in ('2027-01-14', '', None, '2027-02-30', 'soon'):
+        (only,) = [e for e in of(EndingDate=end) if '-start@' not in e['UID']]
+        assert '-exit@' in only['UID'] and 'estimated end' not in only['DESCRIPTION']
+    # It stays on the market after the estimate: the estimate is the day, as before.
+    assert [e['UID'].split('@')[0] for e in of(market_exit='2027-02-02')] == ['000001-start', '000001-end']
+
+
 def test_a_package_that_left_has_only_that_day_and_no_promise():
     gone = notice(removed_on='2026-12-05', last_seen='2026-12-04')
     parts = read(calendar('000001', gone, DAY, 'en', BUILT))
