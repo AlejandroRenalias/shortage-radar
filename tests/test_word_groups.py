@@ -220,6 +220,21 @@ def test_a_listed_package_without_a_page_waits_when_its_form_or_product_is_not_c
     assert doc['names'] == {'0': [[], ['Third'], ['000008', '000009', '000018']]} and new == [('gout', 'M01AE02', 'Example 5 mg [geeli]'), ('gout', 'M01AE02', 'Other 5 mg [tabletti]')]
 
 
+def test_the_list_for_the_alert_has_a_listed_package_without_a_page_as_the_build_does(tmp_path, monkeypatch):
+    assert word_groups.waiting_products(tmp_path) is None
+    (tmp_path / 'a').mkdir()
+    (tmp_path / 'a/C02.json').write_text(json.dumps(dict(META, pages={'C02AC05': page(1)})), encoding='utf-8')
+    (tmp_path / 'current.json').write_text(json.dumps({'events': [{'NordicArticleNumber': number} for number in ('000000', '000007')]}), encoding='utf-8')
+    product = lambda ref, name: f'<Laakevalmiste id="{ref}"><Kauppanimi>{name}</Kauppanimi><Vahvuus>5 mg</Vahvuus><HUM>1</HUM><ATC-koodi id="C02AC05" value="moksonidiini"/><Laakemuoto id="1" value="tabletti"/></Laakevalmiste>'
+    package = lambda ref, number: f'<Pakkaus Laakevalmiste-ref="{ref}"><VNR-numero>{number}</VNR-numero><Kaupanolo><Kaupan>0</Kaupan></Kaupanolo></Pakkaus>'
+    # Only the first of the two packages without a page is on the shortage list.
+    (tmp_path / 'register.xml').write_text(f'<Perusrekisteri>{package("p1", "000007")}{package("p2", "000008")}{product("p1", "Listed")}{product("p2", "Other")}</Perusrekisteri>', encoding='utf-8')
+    for name, value in (('SOURCE', {'groups': [group()], 'own_use': {}}), ('KNOWN', {'pressure': {'C02AC05': ['Moxon [tabletti]']}})):
+        (tmp_path / f'{name}.json').write_text(json.dumps(value), encoding='utf-8')
+        monkeypatch.setattr(word_groups, name, tmp_path / f'{name}.json')
+    assert word_groups.waiting_products(tmp_path, tmp_path / 'register.xml') == [('pressure', 'C02AC05', 'Listed 5 mg [tabletti]')]
+
+
 def test_entries_of_one_product_that_do_not_agree_let_nothing_in():
     names = ['Example 5 mg [injektio-/infuusioneste, liuos]', 'example 5 mg [injektio/infuusioneste, liuos] (prescription)']
     p = {'name': 'Example', 'strength': '5 mg', 'form': 'injektio-/infuusioneste, liuos'}
@@ -883,6 +898,16 @@ def test_every_group_has_medicines_that_are_on_the_market():
     with_packages, published = {g['id'] for g in word_groups.build(GROUPS, built_pages(), META, OWN_USE)['groups']}, {g['id'] for g in read('words.json')['groups']}
     known_left = {id for id in with_packages - published if not any(on_market(id, code) for code in built_pages())}
     assert published | known_left == with_packages <= {g['id'] for g in GROUPS}
+
+
+@built
+def test_every_package_that_needs_a_page_has_one_and_every_group_has_each_medicine_that_counts():
+    """The tests of the words in tests/test_word_search.cjs ask for a medicine only where the built file has it, so one that is missing by a fault of the build is found here."""
+    with_page = {p['vnr'] for page in built_pages().values() for p in word_groups.packs_of(page)}
+    assert sorted({p['vnr'] for packages in in_register().values() for p in packages if needs_a_page(p)} - with_page) == []
+    doc = read('words.json')
+    codes = {g['id']: {doc['medicines'][i][0] for i in g['rows']} for g in doc['groups']}
+    assert {g['id']: found for g in GROUPS if (found := {code for code in built_pages() if on_market(g['id'], code)} ^ codes.get(g['id'], set()))} == {}
 
 
 @built
