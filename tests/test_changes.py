@@ -154,7 +154,7 @@ def test_feed_links_open_the_site_on_the_medicine_and_ids_are_stable():
 def test_feeds_have_every_change_of_the_14_days_also_when_there_are_many():
     """A limit of 200 entries once cut the feeds to 11 of the 14 days that their links promise."""
     always, came = '999999', [f'{n:06d}' for n in range(1, 301)]
-    # 20 packages come on each day from 2026-11-07 to 2026-11-21, and each batch leaves five days later.
+    # 20 packages come on each day from 2026-11-07 to 2026-11-21, and each batch leaves six days later.
     days = [(f'2026-11-{d:02d}', [row(always)] + [row(v) for v in came[max(0, d - 12) * 20:max(0, d - 6) * 20]]) for d in range(6, 22)]
     es, history = events(days)
     expected = {(f'2026-11-{d:02d}', kind, v) for d in range(8, 22) for kind, first in (('new', d - 7), ('left', d - 13)) if first >= 0 for v in came[first * 20:first * 20 + 20]}
