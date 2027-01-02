@@ -219,8 +219,8 @@ test('packages with unclear data are told also when no other package is on the m
 test('unclear packages are told at the top of the page, and beside a name that is not on the list', () => {
   const forms = [{fi: 'x', en: 'X', strengths: [{strength: '1 mg', packs: [pack('000001', {name: 'Differin'}), pack('000002', {name: 'Other'}), listed('000003', {name: 'Listed'})]}]}];
   const more = {forms, unclear: 3, unclear_of: [['Differin', 'x', 'X', '1 mg', 1], ['Listed', '', '', '', 2]]}, say = (name, lang = 'en', extra = more) => words(draw(sample(extra), {lang, box: {name, strength: ''}}));
-  assert.match(say('Differin'), /^Quetiapine 1 of 3 packages is on Fimea’s shortage list now\. Differin : not on the list, 1 package unclear Not on the list does not mean that a pharmacy has it\. The estimate can change\. It does not mean that a pharmacy has the package then\. Not counted: 3 packages whose data/);
-  assert.match(say('Differin', 'fi'), /Differin : ei listalla, 1 pakkaus epäselvä Listalta puuttuvaa pakkausta ei välttämättä ole apteekissa\. Arvio voi muuttua\. Se ei tarkoita, että pakkausta on silloin apteekissa\. Ei mukana: 3 pakkausta/);
+  assert.match(say('Differin'), /^Quetiapine 1 of 3 packages is on Fimea’s shortage list now\. Differin : not on the list, 1 package unclear Not on the list does not mean that a pharmacy has it\. Not counted: 3 packages whose data/);
+  assert.match(say('Differin', 'fi'), /Differin : ei listalla, 1 pakkaus epäselvä Listalta puuttuvaa pakkausta ei välttämättä ole apteekissa\. Ei mukana: 3 pakkausta/);
   // A name without an unclear package, and one that is on the list, keep their words. Each page says it once.
   assert.match(say('Other'), /Other : not on the list Not on the list does/); assert.match(say('Listed'), /Listed : on the list Not on the list does/);
   assert.equal(say('Differin').match(/Not counted/g).length, 1);
