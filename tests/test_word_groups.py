@@ -861,7 +861,7 @@ def test_every_group_has_medicines_that_are_on_the_market():
 
 @built
 def test_every_code_and_product_has_packages_or_has_left_the_market():
-    """A misspelled name fails. The build warns of those that have left: no change of this repository causes that, and none has to wait for it."""
+    """A misspelled name fails. The build names those that have left in its log: no change of this repository causes that, and none has to wait for it."""
     assert word_groups.without_packages(GROUPS, OWN_USE, built_pages(), in_register())[2] == []
 
 
@@ -879,11 +879,11 @@ def test_a_product_that_left_the_market_is_told_from_one_that_never_was():
     assert word_groups.without_packages(groups, {}, {'C02AC05': page(1)}, {})[:2] == ([], [])
 
 
-def test_the_build_warns_of_a_product_that_has_left_the_market_and_goes_on(tmp_path, monkeypatch, capsys):
+def test_the_build_names_a_product_that_has_left_the_market_and_goes_on(tmp_path, monkeypatch, capsys):
     left = {'C03AA03': [package('000002', 'Gone'), package('000003', 'Unclear', market='unknown')]}
     assert publish(tmp_path, monkeypatch, [dict(group(codes=('C02', 'C03AA03')), without={'C03AA03': ['Gone 5 mg', 'Unclear 5 mg']})], left=left) == []
     out = capsys.readouterr().out
-    assert (tmp_path / 'words.json').exists() and "no longer on the market by the register: 1 ('C03AA03 Gone 5 mg')" in out and "does not say that they left the market: 2 ('C03AA03; C03AA03 Unclear 5 mg')" in out
+    assert (tmp_path / 'words.json').exists() and "no longer on the market by the register: 1 ('C03AA03 Gone 5 mg')" in out and "does not say that they left the market: 2 ('C03AA03; C03AA03 Unclear 5 mg')" in out and '::warning::In data' not in out
 
 
 def test_a_name_that_the_register_does_not_have_has_not_left_the_market(monkeypatch):

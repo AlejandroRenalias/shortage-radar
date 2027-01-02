@@ -308,7 +308,7 @@ def build(groups, pages, meta, own_use={}, not_names=(), known=None, new=None, s
 def publish_words(site, meta, codes, supply={}, left={}):
     """Write site/words.json from the medicine pages just written (their `codes`), or nothing when they are missing or the groups have a fault (a warning is printed; the
     search then answers names only). `supply`: the prescription status of the packages, `left`: every package of the register
-    (`register_packages`), of which `build` counts those without a page. Warns of entries of the groups that have left the market (`without_packages`). Never raises; an old file is removed first."""
+    (`register_packages`), of which `build` counts those without a page. Prints the entries of the groups that have left the market (`without_packages`). Never raises; an old file is removed first."""
     out = Path(site) / 'words.json'
     try:
         out.unlink(missing_ok=True)
@@ -333,8 +333,8 @@ def publish_words(site, meta, codes, supply={}, left={}):
             print(f'::warning::{untold} packages have no prescription status: they do not count for a use of only the prescription or only the self-care packages of a product')
         print(f'everyday words: {len(doc["groups"])} groups, {sum(len(g["fi_words"]) + len(g["en_words"]) for g in doc["groups"])} words, {len(doc["medicines"])} medicines')
         for entries, text in ((gone, 'no longer on the market by the register'), (unsettled, 'on no medicine page, although the register does not say that they left the market')):
-            if entries:
-                print(f'::warning::In data/word-groups.json, and {text}: {len(entries)} ({ascii("; ".join(" ".join(x).strip() for x in entries[:20]))})')
+            if entries:     # No `::warning::`: that is for what the site leaves out (checks/altered.py), and such an entry leaves nothing out.
+                print(f'In data/word-groups.json, and {text}: {len(entries)} ({ascii("; ".join(" ".join(x).strip() for x in entries[:20]))})')
         if new:
             print(f'::warning::Left out of the groups for an illness until checked against section 4.1: {len(new)} ({ascii("; ".join(" ".join((group, code, ENTRY.fullmatch(entry)[1])) for group, code, entry in new[:5]))}). `python scripts/word_groups.py` lists all with their form')
     return why
