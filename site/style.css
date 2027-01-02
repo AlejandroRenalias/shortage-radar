@@ -1701,7 +1701,7 @@ html[data-page="shortages"] .size-note{max-width:72ch;margin:0 0 var(--gap-2);fo
 .sp-pack+.sp-pack{border-top:1px solid var(--line)}
 .sp-what>a,.sp-what>b{font-family:var(--head);font-weight:700;overflow-wrap:anywhere}
 .sp-pack small{font-size:16px;color:var(--muted)}
-.sp-pack :is(.sp-vnr,.sp-est){display:block}
+.sp-pack .sp-vnr{display:block}
 .sp-pack .sp-leaves{display:block;color:var(--red)}
 .sp-when{text-align:right}
 /* Two lines: the word, and the form of the package. A long form wraps inside the button. Its area for a finger is at least 50 px high. */

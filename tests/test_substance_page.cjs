@@ -423,11 +423,11 @@ test('an address without a code says that the page did not load when the source 
   }
 });
 
-test('a listed package that leaves the market before its estimated end has the date of leaving in bold, and the estimate small', () => {
+test('a listed package that leaves the market before its estimated end has the date of leaving in bold, and not the estimate', () => {
   const show = (more, lang) => draw(sample({forms: [{fi: 'x', en: 'X', strengths: [{strength: '1 mg', packs: [listed('000001', more)]}]}]}), {lang}), row = html => html.slice(html.indexOf('<li class="sp-pack">'));
   const leaving = show({leaves: '2027-01-15', was: ['2027-01-04']});
-  assert.match(row(leaving), /<small class="sp-est">estimated end 31.Jan.2027<\/small>/); assert.match(row(leaving), /<p class="sp-date"><span>leaves the market <b>15.Jan.2027<\/b><\/span><\/p>/);
-  assert.doesNotMatch(row(leaving), /<s>|sp-moved|<b>31|sp-leaves/); assert.doesNotMatch(leaving, /Package and its estimated end|An estimated end can change/);
+  assert.match(row(leaving), /<p class="sp-date"><span>leaves the market <b>15.Jan.2027<\/b><\/span><\/p>/);
+  assert.doesNotMatch(row(leaving), /<s>|sp-moved|31.Jan|estimated end|sp-leaves/); assert.doesNotMatch(leaving, /Package and its estimated end|An estimated end can change/);
   assert.match(row(show({leaves: '2026-12-20', left: 1})), /left the market <b>20.Dec(.2026)?<\/b>/);
   // On the market after the estimate: the estimate stays the date, as in endShown.
   const later = show({leaves: '2027-02-15'});

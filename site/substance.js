@@ -58,7 +58,7 @@ function sbLine(p, days) {
   }
   return `<svg class="sp-line" viewBox="0 0 1000 8" preserveAspectRatio="none" role="img" aria-label="${esc(words.length ? words.join(', ') : t.sbNever)}">${spans.join('')}</svg>`;
 }
-// A listed package without a day on the market after its estimated end does not come back then: the date of leaving is its date, and the estimate is the small one (endShown in lib.js, which reads notices).
+// A listed package without a day on the market after its estimated end does not come back then: the row has the date of leaving and not the estimate, which the medicine page explains (endShown in lib.js, which reads notices).
 const sbExit = p => p.on === 1 && Boolean(p.leaves) && endShown({market_exit: p.leaves, market_left: p.left, EndingDate: p.end}, '').exit;
 // The date of a package: its estimate with the one before it crossed out, or that it is not on the list. The older ones open with a tap.
 function sbDate(p) {
@@ -74,7 +74,7 @@ function sbDate(p) {
 // button says the form, and its label adds the rest.
 function sbPack(p, days, gone = false, twin = false, form = ['', ''], strength = '', split = '') {
   const t = copy[language], pack_label = {en: p.label[0], fi: p.label[1]}, what = followRest({name: p.name, strength, pack_label}, twin ? p.vnr : ''), label = packText({pack_label}), name = esc(p.name), number = twin ? t.mdVnr(p.vnr) : '';
-  return `<li class="sp-pack"><div class="sp-what">${p.page ? `<a href="medicine.html?vnr=${p.vnr}">${name}</a>` : `<b>${name}</b>`}${label ? ` <small>${esc(label)}</small>` : ''}${number ? `<small class="sp-vnr">${esc(number)}</small>` : ''}${!gone && sbExit(p) ? (p.end ? `<small class="sp-est">${esc(copy[language].sbEnd)} ${esc(sbShort(p.end))}</small>` : '') : !gone && p.leaves ? `<small class="sp-leaves">${esc((p.left ? t.sbLeft : t.sbLeaves)(sbShort(p.leaves)))}</small>` : ''}</div>`
+  return `<li class="sp-pack"><div class="sp-what">${p.page ? `<a href="medicine.html?vnr=${p.vnr}">${name}</a>` : `<b>${name}</b>`}${label ? ` <small>${esc(label)}</small>` : ''}${number ? `<small class="sp-vnr">${esc(number)}</small>` : ''}${!gone && p.leaves && !sbExit(p) ? `<small class="sp-leaves">${esc((p.left ? t.sbLeft : t.sbLeaves)(sbShort(p.leaves)))}</small>` : ''}</div>`
     + (gone ? `<div class="sp-when">${esc(sbShort(p.leaves))}</div></li>` : `<button type="button" class="sp-follow" aria-pressed="false" data-vnrs="${[p.vnr, ...(p.old || [])].join(' ')}" data-name="${esc(what)}"><span>${esc(t.sbFollow)}</span><small${formLang(form) ? ' lang="fi"' : ''}>${esc(formBroken(form))}</small></button>${split ? `<p class="sp-split">${esc(split)}</p>` : ''}<p class="sp-date">${sbDate(p)}</p>${sbLine(p, days)}<p class="sp-say" role="status"></p></li>`);
 }
 // A group of these packages that has no other interchangeable package in the data, and since when ('' when that is not known). The names are written only when it is not true for all rows.
