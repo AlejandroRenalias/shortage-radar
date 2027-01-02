@@ -2,7 +2,8 @@
 
 A calendar asks for its file again from time to time, so its days move when the list changes. It holds the days of the notice that stands for the
 package now, the one that the medicine page shows (lib.js, lookup):
-- on the list: the reported start, and the company's estimated end when there is one;
+- on the list: the reported start, and the company's estimated end when there is one. A package with no day on the market after that end has the day of leaving in its place (triage.shown_exit), because a day
+  with "end of shortage" in its name reads as the day the package comes back;
 - off the list: the first saved list without the package.
 No day says that the package is available. Every text says the day of the list it is from and the day of the last check for a new one: a calendar can stop asking,
 and only the day of the check shows it, because the list keeps its day while Fimea has no new one.
@@ -19,7 +20,7 @@ from changes import date_text
 from medicine_pages import package_number, representative
 from packs import name_with_strength
 from site_url import SITE_URL
-from triage import one_per_vnr, real_day
+from triage import one_per_vnr, real_day, shown_exit
 
 HOST = SITE_URL.split('//')[1].strip('/')
 LANGS = ('fi', 'en')
@@ -28,10 +29,15 @@ TEXTS = {
         'calendar': 'Shortage: {name}',
         'start': 'Reported start of shortage: {name}',
         'end': 'Company’s estimated end of shortage: {name}',
+        'exit': 'Day of leaving the market: {name}',
         'left': 'No longer on Fimea’s shortage list: {name}',
         'start_text': 'The company told Fimea that the shortage starts on this day.',
         'end_text': 'This is the company’s estimate and it can change. It does not mean that a pharmacy has the package on this day.',
         'end_passed': 'This day has passed, and the package was still on the list on {day}.',
+        'exit_text': 'The day this package leaves the market, by Fimea’s register.',
+        'exit_passed': 'This is the day in Fimea’s register. The data does not confirm yet that the package has left the market.',
+        'exit_left': 'The day this package left the market, by Fimea’s register.',
+        'exit_end': 'A later estimated end does not mean that the package comes back. Company’s estimated end: {end}. The estimate can change.',
         'left_text': 'The first saved list without the package is from this day. This does not mean that a pharmacy has it.',
         'left_gap': 'The package left the list after {seen} and by this day. This does not mean that a pharmacy has it.',
         'ask': 'Ask your pharmacy.',
@@ -45,10 +51,15 @@ TEXTS = {
         'calendar': 'Saatavuushäiriö: {name}',
         'start': 'Saatavuushäiriön ilmoitettu alku: {name}',
         'end': 'Yrityksen arvio häiriön päättymisestä: {name}',
+        'exit': 'Poistumispäivä kaupasta: {name}',
         'left': 'Ei enää Fimean häiriölistalla: {name}',
         'start_text': 'Yritys on ilmoittanut Fimealle, että saatavuushäiriö alkaa tänä päivänä.',
         'end_text': 'Tämä on yrityksen arvio, ja se voi muuttua. Se ei tarkoita, että apteekissa on pakkausta tänä päivänä.',
         'end_passed': 'Tämä päivä on mennyt, ja pakkaus oli edelleen listalla {day}.',
+        'exit_text': 'Päivä, jona pakkaus poistuu kaupasta Fimean rekisterin mukaan.',
+        'exit_passed': 'Tämä on Fimean rekisterissä oleva päivä. Aineisto ei vielä vahvista, että pakkaus on poistunut kaupasta.',
+        'exit_left': 'Päivä, jona pakkaus poistui kaupasta Fimean rekisterin mukaan.',
+        'exit_end': 'Myöhempi arvioitu päättyminen ei tarkoita, että pakkaus palaa kauppaan. Yrityksen arvioima päättyminen: {end}. Arvio voi muuttua.',
         'left_text': 'Ensimmäinen tallennettu lista ilman pakkausta on tältä päivältä. Se ei tarkoita, että apteekissa on pakkausta.',
         'left_gap': 'Pakkaus poistui listalta päivän {seen} jälkeen ja viimeistään tänä päivänä. Se ei tarkoita, että apteekissa on pakkausta.',
         'ask': 'Kysy apteekista.',
@@ -68,14 +79,19 @@ def standing_notice(notices):
 
 
 def days_of(e, snapshot_date):
-    """[(kind, day, text key, values)] of the notice `e`."""
+    """[(kind, day, text keys, values)] of the notice `e`."""
     if e['removed_on']:
         gone = real_day(e['removed_on'])
-        return [('left', gone, 'left_gap' if e.get('removed_after_gap') else 'left_text', {'seen': e['last_seen']})] if gone else []
+        return [('left', gone, ['left_gap' if e.get('removed_after_gap') else 'left_text'], {'seen': e['last_seen']})] if gone else []
     start, end = real_day(e.get('UnavailableFrom')), real_day(e.get('EndingDate'))
-    out = [('start', start, 'start_text', {})] if start else []
-    if end:
-        out.append(('end', end, 'end_passed' if end < date.fromisoformat(snapshot_date) else 'end_text', {'day': snapshot_date}))
+    out = [('start', start, ['start_text'], {})] if start else []
+    leaving = shown_exit(e)
+    if leaving:
+        day, left = real_day(leaving[0]), leaving[1]
+        says = 'exit_left' if left else 'exit_passed' if day < date.fromisoformat(snapshot_date) else 'exit_text'
+        out.append(('exit', day, [says, 'exit_end'] if end and end > day else [says], {'end': e['EndingDate']}))
+    elif end:
+        out.append(('end', end, ['end_passed' if end < date.fromisoformat(snapshot_date) else 'end_text'], {'day': snapshot_date}))
     return out
 
 
@@ -108,8 +124,9 @@ def calendar(number, e, snapshot_date, lang, built, checked=None):
     lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Shortage Radar//Medicine shortages in Finland//' + lang.upper(), 'CALSCALE:GREGORIAN',
              'NAME:' + escape(t['calendar'].format(name=name)), 'X-WR-CALNAME:' + escape(t['calendar'].format(name=name)), 'X-WR-CALDESC:' + escape(t['about']),
              'REFRESH-INTERVAL;VALUE=DURATION:PT12H', 'X-PUBLISHED-TTL:PT12H']
-    for kind, day, key, values in days_of(e, snapshot_date):
-        text = ' '.join((t[key].format(**{k: date_text(v, lang) for k, v in values.items()}), t['ask'])) + '\n\n' + as_of + '\n' + t['source'] + '\n' + page
+    for kind, day, keys, values in days_of(e, snapshot_date):
+        dates = {k: date_text(v, lang) for k, v in values.items() if v}
+        text = ' '.join([*(t[key].format(**dates) for key in keys), t['ask']]) + '\n\n' + as_of + '\n' + t['source'] + '\n' + page
         # The same identity while the day moves: the calendar moves the day instead of adding another.
         lines += ['BEGIN:VEVENT', f'UID:{number}-{kind}@{HOST}', 'DTSTAMP:' + stamp, 'LAST-MODIFIED:' + stamp, f'DTSTART;VALUE=DATE:{day:%Y%m%d}', f'DTEND;VALUE=DATE:{day + timedelta(1):%Y%m%d}',
                   'SUMMARY:' + escape(t[kind].format(name=name)), 'DESCRIPTION:' + escape(text), 'URL:' + page, 'TRANSP:TRANSPARENT', 'CLASS:PRIVATE', 'END:VEVENT']
