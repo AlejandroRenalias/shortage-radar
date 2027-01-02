@@ -373,10 +373,16 @@ def in_register():
 
 
 def off_the_pages(name):
-    """Is a product in the register, and on no medicine page: it left the market, or the register does not settle it? `name` is its name and strength, with or without its form, or the beginning of it ("Zyban"). The register can
-    write the strength in another way than the page (word_groups.entries_of): 1.5 g and 1500 mg."""
-    called = lambda packages: any(word_groups.of_product(word_groups.product(p), [name], p['form']) or word_groups.entries_of(p, [name]) for p in packages)
-    return not any(called(word_groups.strengths_of(page)) for page in built_pages().values()) and any(map(called, in_register().values()))
+    """Is a product on no medicine page because the register has no package of it on the market, or does not settle it? One that is on the market and has no page is a fault. `name` is its name
+    and strength, with or without its form, or the beginning of it ("Zyban"). The register can write the strength in another way than the page (word_groups.entries_of): 1.5 g and 1500 mg."""
+    called = lambda packages: [p for p in packages if word_groups.of_product(word_groups.product(p), [name], p['form']) or word_groups.entries_of(p, [name])]
+    there = [p for packages in in_register().values() for p in called(packages)]
+    return not any(called(word_groups.strengths_of(page)) for page in built_pages().values()) and bool(there) and not any(map(needs_a_page, there))
+
+
+def needs_a_page(p):
+    """Is a package of the register on the market, with a number? The others have no page of their own (substances.py)."""
+    return p['market'] == 'yes' and not p['vnr'].startswith('#')
 
 
 def other_kind_only(id, name):
@@ -386,11 +392,15 @@ def other_kind_only(id, name):
 
 
 def on_market(id, code):
-    """Is a package of a code that the group can have on a medicine page?"""
+    """Is a package of a code that counts in the group on a medicine page? A product that nobody has checked for the group does not count, and neither does the other kind of package."""
     g = next(g for g in GROUPS if g['id'] == id)
-    only, without = g.get('only', {}).get(code), word_groups.left_out(code, g, OWN_USE)
-    names = [(word_groups.product(p), p['form']) for p in word_groups.strengths_of(built_pages().get(code, {'forms': []}))]
-    return any((not only or word_groups.of_product(name, only, form)) and not word_groups.of_product(name, without, form) for name, form in names)
+    only, without, names = g.get('only', {}).get(code), word_groups.left_out(code, g, OWN_USE), KNOWN.get(id, {}).get(code, ())
+    for p in word_groups.strengths_of(built_pages().get(code, {'forms': []})) if word_groups.belongs(code, g) else ():
+        kind = '' if g.get('kind') else word_groups.counts_as(p, names)
+        if (not only or word_groups.of_product(word_groups.product(p), only, p['form'])) and not word_groups.of_product(word_groups.product(p), without, p['form']) and (
+                kind == '' or kind and register_packs()[p['vnr']].get('supply') == kind):
+            return True
+    return False
 
 
 def products_of(id, forms=False):
@@ -854,15 +864,17 @@ def test_every_pain_patch_is_found_or_waits_for_a_check():
 def test_every_group_has_medicines_that_are_on_the_market():
     """A group is left out only when none of its medicines has a package left, or when its known products have left and the others wait for a check."""
     with_packages, published = {g['id'] for g in word_groups.build(GROUPS, built_pages(), META, OWN_USE)['groups']}, {g['id'] for g in read('words.json')['groups']}
-    known_left = {id for id in with_packages - published if KNOWN.get(id) and not any(
-        word_groups.is_known(p, names) for code, names in KNOWN[id].items() for p in word_groups.strengths_of(built_pages().get(code, {'forms': []})))}
+    known_left = {id for id in with_packages - published if not any(on_market(id, code) for code in built_pages())}
     assert published | known_left == with_packages <= {g['id'] for g in GROUPS}
 
 
 @built
 def test_every_code_and_product_has_packages_or_has_left_the_market():
     """A misspelled name fails. The build names those that have left in its log: no change of this repository causes that, and none has to wait for it."""
-    assert word_groups.without_packages(GROUPS, OWN_USE, built_pages(), in_register())[2] == []
+    _, unsettled, missing = word_groups.without_packages(GROUPS, OWN_USE, built_pages(), in_register())
+    # A product that is on the market by the register and has no page is a fault of the build.
+    assert missing == [] and [(code, name) for code, name in unsettled if any(needs_a_page(p) and (not name or word_groups.of_product(word_groups.product(p), [name], p['form']))
+                              for c, packages in in_register().items() if c == code or not name and c.startswith(code) for p in packages)] == []
 
 
 def package(vnr, name, strength='5 mg', market='no'):
@@ -887,10 +899,11 @@ def test_the_build_names_a_product_that_has_left_the_market_and_goes_on(tmp_path
 
 
 def test_a_name_that_the_register_does_not_have_has_not_left_the_market(monkeypatch):
-    monkeypatch.setitem(globals(), 'in_register', lambda: {'N06AX12': [package('000001', 'Zyban', '150 mg')]})
-    for pages, left in (({'N06AX12': forms_of('tabletti', name='Zyban', strength='150 mg')}, False), ({}, True)):
+    on_page, names = {'N06AX12': forms_of('tabletti', name='Zyban', strength='150 mg')}, ('Zyban', 'Zyban 150 mg', 'Zyban 150 mg tabletti', 'Zybann', 'Zyban 7 mg')
+    for pages, market, left in ((on_page, 'yes', False), ({}, 'no', True), ({}, 'unknown', True), ({}, 'yes', False)):
+        monkeypatch.setitem(globals(), 'in_register', lambda market=market: {'N06AX12': [package('000001', 'Zyban', '150 mg', market)]})
         monkeypatch.setitem(globals(), 'built_pages', lambda pages=pages: pages)
-        assert [off_the_pages(name) for name in ('Zyban', 'Zyban 150 mg', 'Zyban 150 mg tabletti', 'Zybann', 'Zyban 7 mg')] == [left, left, left, False, False]
+        assert [off_the_pages(name) for name in names] == [left, left, left, False, False]
 
 
 def test_the_packages_of_the_register_are_told_by_their_code_and_their_numbers():
