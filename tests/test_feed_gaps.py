@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from build import HEADER, events
-from changes import FEED_MAX_ENTRIES, feeds
+from changes import feeds
 
 ATOM = '{http://www.w3.org/2005/Atom}'
 
@@ -34,8 +34,7 @@ def test_a_change_across_a_gap_longer_than_the_limit_has_no_dated_entry():
     assert titles([('2026-10-01', before), ('2026-11-15', before), ('2026-11-16', after)]) == both
 
 
-def test_the_subtitle_says_up_to_200_observed_changes():
+def test_the_subtitle_says_observed_changes_and_names_no_limit():
     snapshots = [('2026-11-15', [row('111111')]), ('2026-11-16', [row('111111')])]
-    assert FEED_MAX_ENTRIES == 200
-    assert feed(snapshots).findtext(ATOM + 'subtitle').startswith('Up to 200 observed changes:')
-    assert feed(snapshots, 'feed-fi.xml').findtext(ATOM + 'subtitle').startswith('Enintään 200 havaittua muutosta:')
+    assert feed(snapshots).findtext(ATOM + 'subtitle').startswith('Observed changes: medicine shortages')
+    assert feed(snapshots, 'feed-fi.xml').findtext(ATOM + 'subtitle').startswith('Havaitut muutokset: Fimean listalle')

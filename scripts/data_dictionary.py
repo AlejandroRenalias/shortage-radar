@@ -261,7 +261,7 @@ DATA_JSON = [
 ]
 
 _ATOM = [
-    F('feed', 'element', ('The feed: changes of the 14 days up to and including the latest capture, at most 200 entries. A change across a gap of more than max_gap_days between captures is left out, so do not use the feed to count changes.', 'Syöte: 14 päivän muutokset viimeisimpään tilannekuvaan asti, viimeinen tilannekuva mukaan lukien, enintään 200 merkintää. Yli max_gap_days päivän aukon yli tapahtunut muutos jää pois, joten syötteellä ei pidä laskea muutoksia.')),
+    F('feed', 'element', ('The feed: changes of the 14 days up to and including the latest capture, with no limit on the number of entries. A change across a gap of more than max_gap_days between captures is left out, so do not use the feed to count changes.', 'Syöte: 14 päivän muutokset viimeisimpään tilannekuvaan asti, viimeinen tilannekuva mukaan lukien. Merkintöjen määrää ei ole rajattu. Yli max_gap_days päivän aukon yli tapahtunut muutos jää pois, joten syötteellä ei pidä laskea muutoksia.')),
     F('feed/id', 'text', ('Address of the feed.', 'Syötteen tunniste.')),
     F('feed/title', 'text', ('Name of the feed.', 'Syötteen nimi.')),
     F('feed/subtitle', 'text', ('What the feed holds.', 'Mitä syöte sisältää.')),
