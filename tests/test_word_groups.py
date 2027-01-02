@@ -366,8 +366,8 @@ def in_register():
     return word_groups.register_packages(packs)
 
 
-def has_left(name):
-    """Has a product left the market: in the register, and on no medicine page? `name` is its name and strength, with or without its form, or the beginning of it ("Zyban"). The register can
+def off_the_pages(name):
+    """Is a product in the register, and on no medicine page: it left the market, or the register does not settle it? `name` is its name and strength, with or without its form, or the beginning of it ("Zyban"). The register can
     write the strength in another way than the page (word_groups.entries_of): 1.5 g and 1500 mg."""
     called = lambda packages: any(word_groups.of_product(word_groups.product(p), [name], p['form']) or word_groups.entries_of(p, [name]) for p in packages)
     return not any(called(word_groups.strengths_of(page)) for page in built_pages().values()) and any(map(called, in_register().values()))
@@ -403,7 +403,7 @@ def test_medicines_for_opposite_conditions_and_for_another_use_are_not_in_one_an
     # A product and the only uses that it is approved for: (in this group, and not in that one).
     for name, right, wrong in [('Zyban', 'quit-smoking', 'depression'), ('Loxentia', 'incontinence', 'depression'), ('Oracea', 'rosacea', 'antibiotic'), ('Skyrizi 600 mg', 'bowel-disease', 'psoriasis'), ('Emconcor Chf', 'heart-failure', 'blood-pressure'),
                                ('ZYPADHERA', 'psychosis', 'bipolar'), ('Kyleena', 'birth-control', 'periods'), ('Wegovy', 'weight', 'diabetes'), ('Dormicum', 'sleep', 'epilepsy'), ('Sandimmun 50 mg/ml', 'transplant', 'eczema')]:
-        assert (has(right, name) or has_left(name)) and not has(wrong, name), name
+        assert (has(right, name) or off_the_pages(name)) and not has(wrong, name), name
     assert [id for id in codes if any(has(id, name) for name in ('Hemangiol', 'XGEVA', 'Revatio', 'Tadalafil Aop', 'Zeffix', 'Octostim'))] == []
 
 
@@ -753,7 +753,7 @@ APPROVED = [
 @built
 def test_a_product_is_in_the_groups_of_its_approved_uses():
     groups = {id: products_of(id) for _, right, wrong in APPROVED for id in (*right.split(), *wrong.split())}
-    faults = [f'{name}: {"not " * (name not in groups[id])}in {id}' for name, right, wrong in APPROVED for ids, there in ((right, True), (wrong, False)) for id in ids.split() if (name in groups[id]) != there and not (there and has_left(name))]
+    faults = [f'{name}: {"not " * (name not in groups[id])}in {id}' for name, right, wrong in APPROVED for ids, there in ((right, True), (wrong, False)) for id in ids.split() if (name in groups[id]) != there and not (there and off_the_pages(name))]
     assert faults == [] and [name for name, n in Counter(row[0] for row in APPROVED).items() if n > 1] == []
 
 
@@ -787,12 +787,12 @@ def rows_with(number):
 def test_the_packages_of_a_product_are_in_the_groups_of_their_own_text(name, prescription, self_care, first, second, both):
     on_market = {p['vnr'] for page in built_pages().values() for p in word_groups.packs_of(page)}
     faults, seen = [], 0
-    for numbers, right, wrong in ((prescription, first, second), (self_care, second, first)):
+    for numbers, others, right, wrong in ((prescription, self_care, first, second), (self_care, prescription, second, first)):
         for number in on_market.intersection(numbers.split()):
             rows, seen = rows_with(number), seen + 1
             faults += [f'{number}: not in {id}' for id in (*right.split(), *both.split()) if id not in rows] + [f'{number}: in {id}' for id in wrong.split() if id in rows]
-            # The row says that not all packages count.
-            faults += [f'{id}: {rows[id][7:]}' for id in right.split() if id in rows and not re.search(r'(prescription|self-care) packages only', (rows[id][7:] or [['', '']])[0][1])]
+            # The row says that not all packages count, while one of the others is on the market.
+            faults += [f'{id}: {rows[id][7:]}' for id in right.split() if id in rows and not on_market.isdisjoint(others.split()) and not re.search(r'(prescription|self-care) packages only', (rows[id][7:] or [['', '']])[0][1])]
     # None on the market: the register has them as packages that have left it.
     assert (seen or {*prescription.split(), *self_care.split()} <= {p['vnr'] for packages in in_register().values() for p in packages}) and faults == []
 
@@ -846,39 +846,44 @@ def test_every_group_has_medicines_that_are_on_the_market():
 @built
 def test_every_code_and_product_has_packages_or_has_left_the_market():
     """A misspelled name fails. The build warns of those that have left: no change of this repository causes that, and none has to wait for it."""
-    assert word_groups.without_packages(GROUPS, OWN_USE, built_pages(), in_register())[1] == []
+    assert word_groups.without_packages(GROUPS, OWN_USE, built_pages(), in_register())[2] == []
+
+
+def package(vnr, name, strength='5 mg', market='no'):
+    return {'vnr': vnr, 'name': name, 'strength': strength, 'form': 'tabletti', 'old': [], 'on': False, 'market': market}
 
 
 def test_a_product_that_left_the_market_is_told_from_one_that_never_was():
-    package = lambda vnr, name, strength='5 mg': {'vnr': vnr, 'name': name, 'strength': strength, 'form': 'tabletti', 'old': [], 'on': False}
-    register = {'C02AC05': [package('000000', 'Moxon', ''), package('000001', 'Gone')], 'C03AA03': [package('000002', 'Other')]}
-    groups = [dict(group(codes=('C02', 'C03', 'C09'), out=('C02KX',)), without={'C02AC05': ['Gone 5 mg', 'Gnoe 5 mg', 'Moxon'], 'C03AA03': ['Gone 5 mg']})]
-    pages = {'C02AC05': page(1)}
-    # C03 has a package in the register and none on a page. A name is of its own code.
-    assert word_groups.without_packages(groups, {'C03AA03': {'Other': []}}, pages, register) == (
-        [('C02AC05', 'Gone 5 mg'), ('C03', ''), ('C03AA03', 'Other')], [('C02AC05', 'Gnoe 5 mg'), ('C02KX', ''), ('C03AA03', 'Gone 5 mg'), ('C09', '')])
-    assert word_groups.without_packages(groups, {}, pages, {})[0] == []
+    register = {'C02AC05': [package('000000', 'Moxon', '', 'yes'), package('000001', 'Gone'), package('000003', 'Half'), package('000004', 'Half', market='unknown')], 'C03AA03': [package('000002', 'Other')]}
+    groups = [dict(group(codes=('C02', 'C03', 'C09'), out=('C02KX',)), without={'C02AC05': ['Gone 5 mg', 'Gnoe 5 mg', 'Half', 'Moxon'], 'C03AA03': ['Gone 5 mg']})]
+    # C03 has a package in the register and none on a page; its page can still be there, with the packages that left. A name is of its own code.
+    for pages in ({'C02AC05': page(1)}, {'C02AC05': page(1), 'C03AA03': page(gone=[{'vnr': '000002', 'name': 'Other'}])}):
+        assert word_groups.without_packages(groups, {'C03AA03': {'Other': []}}, pages, register) == (
+            [('C02AC05', 'Gone 5 mg'), ('C03', ''), ('C03AA03', 'Other')], [('C02AC05', 'Half')], [('C02AC05', 'Gnoe 5 mg'), ('C02KX', ''), ('C03AA03', 'Gone 5 mg'), ('C09', '')])
+    assert word_groups.without_packages(groups, {}, {'C02AC05': page(1)}, {})[:2] == ([], [])
 
 
 def test_the_build_warns_of_a_product_that_has_left_the_market_and_goes_on(tmp_path, monkeypatch, capsys):
-    left = {'C03AA03': [{'vnr': '000002', 'name': 'Gone', 'strength': '5 mg', 'form': 'tabletti', 'old': [], 'on': False}]}
-    assert publish(tmp_path, monkeypatch, [dict(group(codes=('C02', 'C03')), without={'C03AA03': ['Gone 5 mg']})], left=left) == []
-    assert (tmp_path / 'words.json').exists() and "no longer on the market by the register: 2 ('C03; C03AA03 Gone 5 mg')" in capsys.readouterr().out
+    left = {'C03AA03': [package('000002', 'Gone'), package('000003', 'Unclear', market='unknown')]}
+    assert publish(tmp_path, monkeypatch, [dict(group(codes=('C02', 'C03AA03')), without={'C03AA03': ['Gone 5 mg', 'Unclear 5 mg']})], left=left) == []
+    out = capsys.readouterr().out
+    assert (tmp_path / 'words.json').exists() and "no longer on the market by the register: 1 ('C03AA03 Gone 5 mg')" in out and "does not say that they left the market: 2 ('C03AA03; C03AA03 Unclear 5 mg')" in out
 
 
-@built
 def test_a_name_that_the_register_does_not_have_has_not_left_the_market(monkeypatch):
-    product = next(word_groups.product(p) for page in built_pages().values() for p in word_groups.strengths_of(page) if p['name'] == 'Zyban')
-    assert not has_left('Zyban') and not has_left(product) and not has_left('Zybann') and not has_left('Zyban 7 mg')
-    monkeypatch.setitem(globals(), 'built_pages', dict)
-    assert has_left('Zyban') and has_left(product) and not has_left('Zybann') and not has_left('Zyban 7 mg')
+    monkeypatch.setitem(globals(), 'in_register', lambda: {'N06AX12': [package('000001', 'Zyban', '150 mg')]})
+    for pages, left in (({'N06AX12': forms_of('tabletti', name='Zyban', strength='150 mg')}, False), ({}, True)):
+        monkeypatch.setitem(globals(), 'built_pages', lambda pages=pages: pages)
+        assert [off_the_pages(name) for name in ('Zyban', 'Zyban 150 mg', 'Zyban 150 mg tabletti', 'Zybann', 'Zyban 7 mg')] == [left, left, left, False, False]
 
 
 def test_the_packages_of_the_register_are_told_by_their_code_and_their_numbers():
     product = {'atc': 'C02AC05', 'name': 'Moxon', 'strength': '5 mg', 'form': 'tabletti'}
-    packs = {'000001': {'old': {'000009'}, 'products': [product]}, '000002': {'old': set(), 'products': [dict(product, atc='C03AA03')]}}
-    found = word_groups.register_packages(packs, {'000009'})
-    assert {code: [(p['vnr'], p['old'], p['on']) for p in packages] for code, packages in found.items()} == {'C02AC05': [('000001', ['000009'], True)], 'C03AA03': [('000002', [], False)]}
+    # A retired record without a number claims 000002 too, which is the number of another package now.
+    packs = {'000001': {'old': {'000009'}, 'products': [product], 'market': 'yes'}, '000002': {'old': set(), 'products': [dict(product, atc='C03AA03')], 'market': 'no'},
+             '#1': {'old': {'000002'}, 'products': [product], 'market': 'no'}}
+    found = word_groups.register_packages(packs, {'000009', '000002'})
+    assert {code: [(p['vnr'], p['old'], p['on']) for p in packages] for code, packages in found.items()} == {'C02AC05': [('000001', ['000009'], True), ('#1', [], False)], 'C03AA03': [('000002', [], True)]}
 
 
 @built
