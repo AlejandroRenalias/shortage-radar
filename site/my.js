@@ -85,7 +85,7 @@ function sheet(item) {
   const t = copy[language], v = viewOf(item.vnr), e = factsOf(item.vnr), pack = v && v.pack, news = pendingOf(item.vnr), told = kind => news.some(p => p.kind === kind), lines = news.map(changeText);
   if (v && v.found) {
     if (v.listed && !told('entered')) lines.push(t.myOn);
-    if (v.listed && (statusOf(v.event) === 'soon' || followBand(v)[3] === 'leaves') && !told('estimate')) lines.push(t.myEnd(v.end ? dateText(v.end) : t.notKnown));
+    if (v.listed && (statusOf(v.event) === 'soon' || followBand(v)[3] === 'leaves') && !told('estimate')) lines.push([t.myEnd(v.end ? dateText(v.end) : t.notKnown), v.end && followBand(v)[3] === 'leaves' && t.endNote].filter(Boolean).join('. '));
     if (!v.listed && !told('left')) lines.push([(v.event ? t.myOff : t.myNever)(dateText(v.date)), leftEnd(item.vnr, v.date)].filter(Boolean).join(' '));
     if (v.alone && !told('alone')) lines.push(t.sbAloneNow);
     if (pack && pack.ended) lines.push(`${t.sbEndedText} ${t.sbEndedAsk}`); else if (pack && pack.ends && v.leaves) lines.push(t.myEnds(dateText(pack.ends)));

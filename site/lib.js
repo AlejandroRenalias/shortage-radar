@@ -713,9 +713,10 @@ const listedAfterEstimate = e => Boolean(e.EndingDate && e.last_seen && e.last_s
 const lateText = (e, t) => listedAfterEstimate(e) ? t.late : t.estimatePassed;
 // The last date of a current notice: {label, date, exit}. A package that has no day on the market after the company's estimated end (it leaves by the day after it, the first day
 // without it, or has left) does not come back then, so the date of leaving (`market_exit`, by the register) stands in place of the estimate. The same rule as shown_exit in scripts/triage.py. `label` is the label of the estimate.
+// A day of leaving that has passed, and that the register has not confirmed yet, is only named: neither "leaves" nor "left" would be known.
 function endShown(e, label) {
   const t = copy[language], end = parsedDate(e.EndingDate), exit = parsedDate(e.market_exit);
-  return exit && !e.removed_on && (e.market_left || !end || exit - end <= DAY) ? {label: e.market_left ? t.leftLabel : t.leavesLabel, date: dateText(e.market_exit), exit: true}
+  return exit && !e.removed_on && (e.market_left || !end || exit - end <= DAY) ? {label: e.market_left ? t.leftLabel : exit.valueOf() < todayUTC() && t.exitDayLabel || t.leavesLabel, date: dateText(e.market_exit), exit: true}
     : {label, date: end ? dateText(e.EndingDate) : t.notKnown, exit: false};
 }
 // `medicine` is true for the lists that open a search result: the card then opens the medicine page when there is one.
@@ -1111,8 +1112,9 @@ function followBand(v) {
   if (!v || !v.found) return ['unknown', v === undefined ? t.myLoading : v === null ? t.myUnchecked : t.myNotFound];
   if (v.listed && statusOf(v.event) === 'soon') return ['soon', t.sbStarts, v.event.UnavailableFrom];
   const last = v.listed ? endShown(v.event, '') : {};
-  if (last.exit) return ['on', v.event.market_left ? t.myLeft : t.myLeaves, v.event.market_exit, 'leaves'];
-  if (v.listed) return ['on', v.end && parsedDate(v.end).valueOf() < todayUTC() ? t.sbPassed : t.sbEnd, v.end || t.notKnown, 'estimate'];
+  if (last.exit) return ['on', last.label.charAt(0).toLowerCase() + last.label.slice(1), v.event.market_exit, 'leaves'];
+  const ahead = v.end ? parsedDate(v.end).valueOf() - todayUTC() : 1;
+  if (v.listed) return ['on', ahead < 0 ? t.sbPassed : !ahead && t.myToday || t.sbEnd, v.end || t.notKnown, 'estimate'];
   return v.leaves ? ['go', v.gone ? t.myLeft : t.myLeaves, v.leaves, 'leaves'] : ['off', t.sbNot];
 }
 // The changes between the saved state of a followed package and what the file says now, at most one of each part (fwPart). What either side does not know is not a change.

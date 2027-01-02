@@ -191,7 +191,7 @@ function heroSays(e, status, kind) {
   const none = parsedDate(e.EndingDate) || kind === 'none' ? '' : t.tlNoEnd;
   if (kind === 'left') return [own, none].filter(Boolean).join(' ');
   const past = model.late ? `${sentence(t.tlPast(model.daysPastEstimate))} ${sentence(lateText(e, t))}` : model.estimatePast ? sentence(t.estimatePassed) : kind === 'end' && e.EndingDate === todayIso() ? t.estToday || '' : '';
-  const estimate = !parsedDate(e.EndingDate) ? '' : kind === 'exit' && t.estAfterExit && e.EndingDate > e.market_exit ? [t.estAfterExit(dateText(e.EndingDate)), past].filter(Boolean).join(' ') : [kind === 'end' ? sentence(estimatesOf(e).length > 1 ? t.estLatest : t.tlEnd) : `${t.tlEnd}: ${dateText(e.EndingDate)}.`, past, kind === 'end' && t.endNote || t.estCanChange].filter(Boolean).join(' ');
+  const estimate = !parsedDate(e.EndingDate) ? '' : kind === 'exit' && t.estAfterExit && e.EndingDate > e.market_exit ? [t.estAfterExit(dateText(e.EndingDate)), past].filter(Boolean).join(' ') : [kind === 'end' ? sentence(estimatesOf(e).length > 1 ? t.estLatest : t.tlEnd) : `${t.tlEnd}: ${dateText(e.EndingDate)}.`, past, kind !== 'start' && t.endNote || t.estCanChange].filter(Boolean).join(' ');
   const first = {start: sentence(t.tlStart), exit: e.market_left ? t.exitPastSays : t.exitSays}[kind] || '';
   return (kind === 'end' ? [estimate, own] : [first, own, estimate, none]).filter(Boolean).join(' ');
 }
@@ -201,7 +201,7 @@ function heroMarkup(e, status, {market = '', marketState = '', leaves = ''} = {}
   const line = text => text ? `<p class="hero-line">${esc(text)}</p>` : '';
   return `<section class="med-hero is-${status}" aria-label="${esc(t.heroLabel)}"><div class="hero-top"><p class="hero-status">${esc(left ? t.medLeft : statusLabel(status))}</p>`
     + (parsedDate(e.Updated) ? `<p class="hero-updated">${esc(t.noticeUpdated(dateText(e.Updated)))}</p>` : '') + '</div>'
-    + (head.kind === 'exit' ? `<p class="hero-kind">${esc(e.market_left ? t.leftLabel : t.leavesLabel)}</p>` : '')
+    + (head.kind === 'exit' ? `<p class="hero-kind">${esc(endShown(e, '').label)}</p>` : '')
     + (head.date ? `<p class="hero-date">${esc(longDate(head.date))}</p>` : `<p class="hero-date is-text">${esc(t.tlNoEnd)}</p>`)
     + (says ? `<p class="hero-says">${esc(says)}</p>` : '')
     + line(left ? endDateText(e) : '') + line(head.kind === 'exit' ? '' : leaves)
@@ -212,7 +212,7 @@ function heroMarkup(e, status, {market = '', marketState = '', leaves = ''} = {}
 // A package that leaves the market before its estimated end has the date of leaving in the place of that end.
 function trackMarkup(e, left) {
   const t = copy[language], now = left ? parsedDate(e.last_seen).valueOf() : todayUTC(), exit = !left && headline(e, statusOf(e)).kind === 'exit', model = timelineModel(exit ? {...e, EndingDate: e.market_exit} : e, now), past = left || model.status !== 'soon';
-  const words = {start: [t.tlStartShort, e.UnavailableFrom], today: [left ? t.tlLastListed : t.tlToday, new Date(now).toISOString().slice(0, 10)], end: exit ? [e.market_left ? t.leftLabel : t.leavesLabel, e.market_exit] : [t.tlEndShort, e.EndingDate]};
+  const words = {start: [t.tlStartShort, e.UnavailableFrom], today: [left ? t.tlLastListed : t.tlToday, new Date(now).toISOString().slice(0, 10)], end: exit ? [endShown(e, '').label, e.market_exit] : [t.tlEndShort, e.EndingDate]};
   // A date that is today is one point with both names, not two points with the same date. A line needs two points, so two are never made one.
   const same = model.order.length > 2 && ['end', 'start'].find(key => model.order.includes(key) && words[key][1] === words.today[1]), keys = same ? model.order.filter(key => key !== 'today') : model.order;
   if (same) words[same][0] += ` · ${words.today[0]}`;
@@ -238,11 +238,11 @@ function storyMarkup(e, left) {
   const name = i => last(i) ? left ? t.storyLast : n > 1 ? t.estLatestLong : t.tlEndShort : !i ? first : i === n - 2 && !taken ? t.estPrevious : t.storyOld;
   const rows = list.map((c, i) => `<li class="story-item${tone(i)}"><strong>${esc(dateText(c.date))}</strong> <span>${esc(name(i))} · ${esc(seen(c))}</span></li>`).reverse()
     .concat(start ? `<li class="story-item is-start"><strong>${esc(dateText(e.UnavailableFrom))}</strong> <span>${esc(t.tlStart)}</span></li>` : []);
-  if (exit && rows.length) rows.unshift(`<li class="story-item is-last is-${statusOf(e) === 'soon' ? 'soon' : 'now'}"><strong>${esc(dateText(e.market_exit))}</strong> <span>${esc(e.market_left ? t.leftLabel : t.leavesLabel)}</span></li>`);
+  if (exit && rows.length) rows.unshift(`<li class="story-item is-last is-${statusOf(e) === 'soon' ? 'soon' : 'now'}"><strong>${esc(dateText(e.market_exit))}</strong> <span>${esc(endShown(e, '').label)}</span></li>`);
   const items = rows.length ? `<ol class="story-list${bars || n < 2 && !taken ? '' : ' is-only'}">${rows.join('')}</ol>` : '';
   const gaps = (e.gaps || []).map(g => `<p class="story-note">${esc(t.tlGap(dateText(g.from), dateText(g.to)))}</p>`).join('');
   if (n < 2) return `<div class="story is-short">${n && !taken && !left ? `<p class="story-note">${esc(t.estSame)}</p>` : ''}${items}${gaps}</div>`;
-  const days = taken ? 0 : Math.round((at(list[n - 1].date) - at(list[n - 2].date)) / DAY), ahead = !left && !taken && at(e.EndingDate) > todayUTC() && !(statusOf(e) === 'soon' && startPassed(e));
+  const days = taken ? 0 : Math.round((at(list[n - 1].date) - at(list[n - 2].date)) / DAY), ahead = !left && !taken && at(exit ? e.market_exit : e.EndingDate) > todayUTC() && !(statusOf(e) === 'soon' && startPassed(e));
   return `<section class="story" aria-labelledby="story-title"><h2 id="story-title">${esc(taken ? t.tlEarlier : t.estMovedTitle(n - 1, movesUnseen(e)))}</h2>${days ? `<p class="story-note">${esc(t.estDiff(days))}</p>` : ''}`
     + bars + items + (bars ? `<p class="story-note story-key">${esc(t.storyNote)}${ahead ? ` ${esc(t.storyAhead)}` : ''}</p>` : '') + gaps + '</section>';
 }

@@ -163,7 +163,7 @@ function bxDates(numbers, all) {
     found.get(key).days.add(known ? day : ''); found.get(key).events.add(e);
   }
   return [...found].map(([key, {days, events}]) => {
-    const [soon, note, exit, label] = key.split('|'), part = (found.size > 1 || exit && events.size < all) && t.bxPart ? `${t.bxPart(events.size)}: ${label.charAt(0).toLowerCase()}${label.slice(1)}` : bxCap(label);
+    const [soon, note, exit, one] = key.split('|'), label = one === t.leavesLabel && events.size > 1 && events.size < all && t.bxLeave || one, part = (found.size > 1 || exit && events.size < all) && t.bxPart ? `${t.bxPart(events.size)}: ${label.charAt(0).toLowerCase()}${label.slice(1)}` : bxCap(label);
     const known = [...days].filter(Boolean).sort(), span = [...new Set([known[0], known[known.length - 1]])].filter(Boolean).map(dateText);
     return {soon: Boolean(soon), estimate: !soon && !exit && known.length > 0, text: `${part}${part.includes(':') ? ' ' : ': '}${[span.join(' – '), days.has('') ? t.notKnown : ''].filter(Boolean).join(', ')}${note && t[note] ? ` (${t[note]})` : ''}`};
   });

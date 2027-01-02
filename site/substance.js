@@ -59,13 +59,13 @@ function sbLine(p, days) {
   return `<svg class="sp-line" viewBox="0 0 1000 8" preserveAspectRatio="none" role="img" aria-label="${esc(words.length ? words.join(', ') : t.sbNever)}">${spans.join('')}</svg>`;
 }
 // A listed package without a day on the market after its estimated end does not come back then: the row has the date of leaving and not the estimate, which the medicine page explains (endShown in lib.js, which reads notices).
-const sbExit = p => p.on === 1 && Boolean(p.leaves) && endShown({market_exit: p.leaves, market_left: p.left, EndingDate: p.end}, '').exit;
+const sbLast = p => endShown({market_exit: p.leaves, market_left: p.left, EndingDate: p.end}, ''), sbExit = p => p.on === 1 && Boolean(p.leaves) && sbLast(p).exit;
 // The date of a package: its estimate with the one before it crossed out, or that it is not on the list. The older ones open with a tap.
 function sbDate(p) {
   const t = copy[language];
   if (!p.on) return `<span class="sp-off">${esc(t.sbNot)}</span>`;
   if (p.on === 2) return `${esc(t.sbStarts)} <b>${esc(p.start ? sbShort(p.start) : t.notKnown)}</b>`;
-  if (sbExit(p)) return `<span>${esc((p.left ? t.sbLeft : t.sbLeaves)(''))}<b>${esc(sbShort(p.leaves))}</b></span>`;
+  if (sbExit(p)) return `<span>${esc(p.left ? t.sbLeft('').trim() : sbLast(p).label.charAt(0).toLowerCase() + sbLast(p).label.slice(1))} <b>${esc(sbShort(p.leaves))}</b></span>`;
   const ahead = p.end ? parsedDate(p.end).valueOf() - todayUTC() : 1, mark = ahead > 0 ? '' : ahead ? t.sbPassed : t.sbToday, was = (p.was || []).map(day => `<s><span class="sr-only">${esc(t.sbEarlier)} </span>${esc(nearDate(day))}</s> `), last = was.pop() || '';
   return (was.length ? `<button type="button" class="sp-moved" aria-expanded="false" data-n="${was.length + 1}">${esc(t.sbMoved(was.length + 1))}</button>` : '')
     + `<span>${was.length ? `<span class="sp-older" hidden>${was.join('')}</span>` : ''}${last}<span class="sr-only">${esc(t.sbEnd)} </span><b>${esc(p.end ? sbShort(p.end) : t.notKnown)}</b>${mark ? ` ${esc(mark)}` : ''}</span>`;

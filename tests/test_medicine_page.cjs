@@ -101,7 +101,7 @@ test('the card has the date that matters for each kind of notice, and says what 
   assert.match(says({Valid: 'E', UnavailableFrom: day(-5)})[1], /The reported start date has passed\. The data does not confirm that the shortage has started\./);
   assert.match(says({Valid: 'E', UnavailableFrom: day(-5), EndingDate: day(-2)})[1], /Company’s estimated end: [^.]*\. The estimate date has passed\. /);
   assert.deepEqual(says({market_exit: day(20)}), [long('en', day(20)), `The day this package leaves the market, by Fimea’s register. This is before the company’s estimated end (${short('en', at)}), so that date does not mean that the package comes back.`]);
-  assert.match(says({market_exit: day(31)})[1], /The estimate can change\.$/, 'the estimate is the last day before the leaving');
+  assert.match(says({market_exit: day(31)})[1], /Company’s estimated end: [^.]*\. An estimated end can change\. It does not mean that a pharmacy has the package then\.$/, 'the estimate is the last day before the leaving');
   assert.deepEqual(says({market_exit: day(-20), market_left: true}), [long('en', day(-20)), `The day this package left the market, by Fimea’s register. This is before the company’s estimated end (${short('en', at)}), so that date does not mean that the package comes back.`]);
   // The date of leaving has its name above it, so that it is not read as the day the package comes back. No other date has such a line.
   const above = (change, lang = 'en') => (hero(page(lang, {...EVENT, ...change})).match(/<p class="hero-kind">([^<]*)<\/p><p class="hero-date">/) || [])[1];
@@ -185,6 +185,9 @@ test('a package that leaves the market before its estimated end: the lines end w
   assert.deepEqual(bars(html).map(r => r.kind), ['', '']);
   const gone = of({market_exit: day(-5), market_left: true}, 'fi');
   assert.match(track(gone).points.map(p => p.words).join(), /Poistui kaupasta/); assert.match(items(gone)[0].words, /Poistui kaupasta$/);
+  // A day of leaving that has passed without the register saying so has a neutral name, and no dashed line is promised.
+  const due = of({market_exit: day(-1)}); assert.equal(track(due).points[1].words, `Day of leaving the market ${short('en', day(-1))}`); assert.match(due, /hero-kind">Day of leaving the market</);
+  assert.match(text(story(html)), /still ahead/); assert.doesNotMatch(text(story(due)), /still ahead/);
   // It stays on the market until after the estimate, or it is off the list: as before.
   for (const change of [{market_exit: day(60)}, {removed_on: '2026-12-01'}]) assert.doesNotMatch(track(of(change)).points.map(p => p.words).join() + items(of(change)).map(r => r.words).join(), /market/);
 });
