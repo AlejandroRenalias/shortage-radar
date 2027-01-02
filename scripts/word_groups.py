@@ -171,7 +171,7 @@ def strengths_of(page):
     return [dict(p, strength=s['strength'], form=form.get('fi', '')) for form in page['forms'] for s in form['strengths'] for p in s['packs']]
 
 
-def register_packages(register_packs, listed=(), day=None):
+def register_packages(register_packs, day, listed=()):
     """{code: packages} of every package of the register (`packs` of build.register for `day`), on the market or not: `on` when its number, or an earlier one, is in `listed`. An earlier number
     that belongs to another package is not one of its own (medicine_map.owners, as on the medicine pages). `market` is that of the number (triage.market_state), or when the number is on the
     market that of the record of the product: a number can have an old product and the one of today."""

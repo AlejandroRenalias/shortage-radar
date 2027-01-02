@@ -4,7 +4,9 @@ import os
 import re
 import sys
 from collections import Counter
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -359,11 +361,16 @@ def built_pages():
     return {code: page for path in (SITE / 'a').glob('*.json') for code, page in json.loads(path.read_text(encoding='utf-8'))['pages'].items()}
 
 
+def build_day():
+    """The day in Helsinki on which the site was built: the build reads the register for it, and the newest list can be older."""
+    return datetime.fromisoformat(read('summary.json')['generated_at']).astimezone(ZoneInfo('Europe/Helsinki')).date().isoformat()
+
+
 @functools.lru_cache(maxsize=None)
 def register_packs():
     """The packages of the register that the site was built from (`packs` of build.register), on the market or not."""
     packs = {}
-    build.register(ROOT / 'data/source/register.xml', set(), packs=packs, day=read('summary.json')['snapshot_date'])
+    build.register(ROOT / 'data/source/register.xml', set(), packs=packs, day=build_day())
     return packs
 
 
@@ -372,7 +379,7 @@ def in_register():
     """{code: packages} of the register (word_groups.register_packages). The market state is unknown of a number that gets no page whatever its state, as its records disagree on the code or
     are not all for people (substances.build_pages)."""
     placed = lambda vnr: all(x['human'] for x in register_packs()[vnr]['products']) and one(x['atc'] for x in register_packs()[vnr]['products'])
-    found = word_groups.register_packages(register_packs(), day=read('summary.json')['snapshot_date'])
+    found = word_groups.register_packages(register_packs(), build_day())
     return {code: [p if placed(p['vnr']) else dict(p, market='unknown') for p in packages] for code, packages in found.items()}
 
 
@@ -817,7 +824,9 @@ def rows_with(number):
 @pytest.mark.parametrize('name, prescription, self_care, first, second, both', KINDS, ids=[x[0] for x in KINDS])
 def test_the_packages_of_a_product_are_in_the_groups_of_their_own_text(name, prescription, self_care, first, second, both):
     on_market = {p['vnr'] for page in built_pages().values() for p in word_groups.packs_of(page)}
-    faults, seen = [], 0
+    need_a_page = {p['vnr'] for packages in in_register().values() for p in packages if needs_a_page(p)}
+    # A package that is on the market by the register and has no page is a fault of the build, not one that left.
+    faults, seen = [f'{number}: no page' for number in sorted(need_a_page.intersection([*prescription.split(), *self_care.split()]) - on_market)], 0
     for numbers, others, right, wrong in ((prescription, self_care, first, second), (self_care, prescription, second, first)):
         for number in on_market.intersection(numbers.split()):
             rows, seen = rows_with(number), seen + 1
@@ -925,7 +934,7 @@ def test_the_packages_of_the_register_are_told_by_their_code_and_their_numbers()
              '#1': {'old': {'000002', '000009'}, 'products': [product], 'market': 'no'},
              # A number with an old product and the one of today.
              '000003': {'old': set(), 'products': [dict(product, atc='C09'), dict(product, atc='C10')], 'market': 'yes', 'records': [{'market': '0', 'entry': None, 'exit': '2020-01-31'}, {'market': '1', 'entry': None, 'exit': None}]}}
-    found = word_groups.register_packages(packs, {'000009', '000002'}, '2026-07-01')
+    found = word_groups.register_packages(packs, '2026-07-01', {'000009', '000002'})
     assert [found.pop(code)[0]['market'] for code in ('C09', 'C10')] == ['no', 'yes'] and found['C02AC05'][1]['market'] == 'no'
     assert {code: [(p['vnr'], p['old'], p['on']) for p in packages] for code, packages in found.items()} == {'C02AC05': [('000001', ['000009'], True), ('#1', [], False)], 'C03AA03': [('000002', [], True)]}
 
