@@ -226,6 +226,9 @@ test('the other packages and the market are changes of their own, and what one s
 test('what the register does not settle is not a change of the market', () => {
   const page = makePage({page: 'x', storage: storageOf()}); load(page, ['i18n.js', 'lib.js']);
   const view = left => plain(page.run(`followView('111111', ${JSON.stringify({...shardOf([ev('111111')]), packs: {'111111': ['Panadol', '500 mg', 'x', 'x', 'N02BE01', '', left, '']}})})`));
+  // A leaving that the notice does not give as a date and a true or false makes the file unusable: no band can then say that the package has left.
+  const leaving = over => page.run(`followView('111111', ${JSON.stringify(shardOf([ev('111111', over)]))})`);
+  for (const ok of [{}, {market_exit: '2027-01-15', market_left: false}]) assert.ok(leaving(ok)); for (const bad of [{market_exit: '2027-01-15', market_left: 'false'}, {market_exit: '2027-01-15'}, {market_exit: 'soon', market_left: false}]) assert.equal(leaving(bad), null);
   const kinds = v => plain(page.run(`followChanges(${JSON.stringify(item('111111', {leaves: '2026-12-31', gone: false}))}, ${JSON.stringify(v)})`)).map(p => p.kind);
   assert.deepEqual([view(null).pack.gone, view(null).leaves, view(null).gone], [null, undefined, undefined]); assert.deepEqual(kinds(view(null)), []); assert.deepEqual(kinds(view(0)), ['leaves']);
   assert.deepEqual(plain(page.run(`followFill(${JSON.stringify(item('111111', {alone: null, leaves: '2026-12-31', gone: false}))}, ${JSON.stringify(view(null))})`)).leaves, '2026-12-31', 'the date that was seen stays');

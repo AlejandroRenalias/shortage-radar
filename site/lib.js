@@ -1059,7 +1059,8 @@ function updateFollow(change) {
 // last_seen (a real date) and, when present, UnavailableFrom and EndingDate (real dates). Anything else makes the whole answer "unknown" (null): no status, no change, no write.
 const FW_STATES = ['K', 'E'];
 const fwOptDate = x => x === undefined || x === null || x === '' || fwDate(x);
-const fwRow = e => FW_STATES.includes(e.Valid) && (e.removed_on === null || fwDate(e.removed_on)) && fwDate(e.last_seen) && fwOptDate(e.UnavailableFrom) && fwOptDate(e.EndingDate);
+const fwRow = e => FW_STATES.includes(e.Valid) && (e.removed_on === null || fwDate(e.removed_on)) && fwDate(e.last_seen) && fwOptDate(e.UnavailableFrom) && fwOptDate(e.EndingDate)
+  && (e.market_exit === undefined || fwOptDate(e.market_exit) && (!e.market_exit || typeof e.market_left === 'boolean'));
 // `build`, when given, is the generated_at of the current.json of this visit: a file of another build is not used (mixed caches, a deployment in between).
 function usableShard(d, vnr, build) {
   if (!fwObject(d) || !Array.isArray(d.events) || !fwDate(d.snapshot_date)) return false;

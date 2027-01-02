@@ -97,7 +97,12 @@ test('the card has the date that matters for each kind of notice, and says what 
   assert.deepEqual(says({EndingDate: '', end_changes: []}), ['The company has not given an end date.']);
   // Under a date that is not the estimate, the estimate is named with its own date.
   const named = `Company’s estimated end: ${short('en', at)}. The estimate can change.`;
-  assert.deepEqual(says({Valid: 'E', UnavailableFrom: day(5)}), [long('en', day(5)), `Reported start. Fimea’s list reports an upcoming shortage of this package. ${named}`]);
+  assert.deepEqual(says({Valid: 'E', UnavailableFrom: day(5)}), [long('en', day(5)), `Reported start. Fimea’s list reports an upcoming shortage of this package. ${named} It does not mean that a pharmacy has the package then.`]);
+  // An upcoming shortage of a package that leaves before the estimated end: the start is the large date, and the estimate is no return.
+  assert.ok(says({Valid: 'E', UnavailableFrom: day(5), market_exit: day(14)})[1].endsWith(`A later estimated end does not mean that the package comes back. ${named}`));
+  // The estimate is today and the package leaves tomorrow: the estimate is still not confirmed.
+  assert.match(says({EndingDate: day(0), last_seen: day(0), market_exit: day(1)})[1], /The estimated day is today\. It is not confirmed\./);
+  assert.match(says({market_exit: day(-1), market_left: false})[1], /^This is the day in Fimea’s register\. The data does not confirm yet that the package has left the market\. /);
   assert.match(says({Valid: 'E', UnavailableFrom: day(-5)})[1], /The reported start date has passed\. The data does not confirm that the shortage has started\./);
   assert.match(says({Valid: 'E', UnavailableFrom: day(-5), EndingDate: day(-2)})[1], /Company’s estimated end: [^.]*\. The estimate date has passed\. /);
   assert.deepEqual(says({market_exit: day(20)}), [long('en', day(20)), `The day this package leaves the market, by Fimea’s register. A later estimated end does not mean that the package comes back. ${named}`]);
@@ -188,6 +193,8 @@ test('a package that leaves the market before its estimated end: the lines end w
   // A day of leaving that has passed without the register saying so has a neutral name, and no dashed line is promised.
   const due = of({market_exit: day(-1)}); assert.equal(track(due).points[1].words, `Day of leaving the market ${short('en', day(-1))}`); assert.match(due, /hero-kind">Day of leaving the market</);
   assert.match(text(story(html)), /still ahead/); assert.doesNotMatch(text(story(due)), /still ahead/);
+  const soon = of({Valid: 'E', UnavailableFrom: day(5)}); assert.deepEqual(track(soon).points.map(p => p.key), ['today', 'start', 'end']); assert.equal(track(soon).points[2].words, `Leaves the market ${short('en', day(14))}`);
+  assert.deepEqual(items(soon).map(r => r.kind), ['is-last is-soon', '', '', 'is-start']);
   // It stays on the market until after the estimate, or it is off the list: as before.
   for (const change of [{market_exit: day(60)}, {removed_on: '2026-12-01'}]) assert.doesNotMatch(track(of(change)).points.map(p => p.words).join() + items(of(change)).map(r => r.words).join(), /market/);
 });

@@ -190,9 +190,10 @@ function heroSays(e, status, kind) {
   const t = copy[language], model = timelineModel(e, todayUTC()), own = status === 'now' ? '' : statusText(e, status);
   const none = parsedDate(e.EndingDate) || kind === 'none' ? '' : t.tlNoEnd;
   if (kind === 'left') return [own, none].filter(Boolean).join(' ');
-  const past = model.late ? `${sentence(t.tlPast(model.daysPastEstimate))} ${sentence(lateText(e, t))}` : model.estimatePast ? sentence(t.estimatePassed) : kind === 'end' && e.EndingDate === todayIso() ? t.estToday || '' : '';
-  const estimate = !parsedDate(e.EndingDate) ? '' : kind === 'exit' && t.estAfterExit && e.EndingDate > e.market_exit ? [t.estAfterExit, `${t.tlEnd}: ${dateText(e.EndingDate)}.`, past, t.estCanChange].filter(Boolean).join(' ') : [kind === 'end' ? sentence(estimatesOf(e).length > 1 ? t.estLatest : t.tlEnd) : `${t.tlEnd}: ${dateText(e.EndingDate)}.`, past, kind !== 'start' && t.endNote || t.estCanChange].filter(Boolean).join(' ');
-  const first = {start: sentence(t.tlStart), exit: e.market_left ? t.exitPastSays : t.exitSays}[kind] || '';
+  const past = model.late ? `${sentence(t.tlPast(model.daysPastEstimate))} ${sentence(lateText(e, t))}` : model.estimatePast ? sentence(t.estimatePassed) : e.EndingDate === todayIso() ? t.estToday || '' : '';
+  const estimate = !parsedDate(e.EndingDate) ? '' : endShown(e, '').exit && t.estAfterExit && e.EndingDate > e.market_exit ? [t.estAfterExit, `${t.tlEnd}: ${dateText(e.EndingDate)}.`, past, t.estCanChange].filter(Boolean).join(' ') : [kind === 'end' ? sentence(estimatesOf(e).length > 1 ? t.estLatest : t.tlEnd) : `${t.tlEnd}: ${dateText(e.EndingDate)}.`, past, t.endNote || t.estCanChange].filter(Boolean).join(' ');
+  // A day of leaving that has passed without the register saying so is not told as if the package leaves or has left.
+  const first = {start: sentence(t.tlStart), exit: e.market_left ? t.exitPastSays : e.market_exit < todayIso() && t.exitDaySays || t.exitSays}[kind] || '';
   return (kind === 'end' ? [estimate, own] : [first, own, estimate, none]).filter(Boolean).join(' ');
 }
 // The card: the status, the large date, the line of dates, and how the estimate has moved.
@@ -211,7 +212,7 @@ function heroMarkup(e, status, {market = '', marketState = '', leaves = ''} = {}
 // what the data does not confirm. The date in the middle stands where it falls between the other two, in tenths and never so near an end that the words would touch.
 // A package that leaves the market before its estimated end has the date of leaving in the place of that end.
 function trackMarkup(e, left) {
-  const t = copy[language], now = left ? parsedDate(e.last_seen).valueOf() : todayUTC(), exit = !left && headline(e, statusOf(e)).kind === 'exit', model = timelineModel(exit ? {...e, EndingDate: e.market_exit} : e, now), past = left || model.status !== 'soon';
+  const t = copy[language], now = left ? parsedDate(e.last_seen).valueOf() : todayUTC(), exit = !left && endShown(e, '').exit, model = timelineModel(exit ? {...e, EndingDate: e.market_exit} : e, now), past = left || model.status !== 'soon';
   const words = {start: [t.tlStartShort, e.UnavailableFrom], today: [left ? t.tlLastListed : t.tlToday, new Date(now).toISOString().slice(0, 10)], end: exit ? [endShown(e, '').label, e.market_exit] : [t.tlEndShort, e.EndingDate]};
   // A date that is today is one point with both names, not two points with the same date. A line needs two points, so two are never made one.
   const same = model.order.length > 2 && ['end', 'start'].find(key => model.order.includes(key) && words[key][1] === words.today[1]), keys = same ? model.order.filter(key => key !== 'today') : model.order;
@@ -226,7 +227,7 @@ function trackMarkup(e, left) {
 // same dates as a list, the latest first, with the reported start at its end. With one estimate there are no bars; a list with dates that nothing else shows is there at every width (`is-only`). When the company has taken its estimate back,
 // every line is an earlier one, and so it is when the package leaves the market before the estimate (`exit`): the date of leaving then stands first in the list, and no estimate looks like the day the package comes back. The widths are SVG attributes, because the page allows no inline styles.
 function storyMarkup(e, left) {
-  const t = copy[language], exit = !left && headline(e, statusOf(e)).kind === 'exit', list = estimatesOf(e), n = list.length, taken = n > 0 && list[n - 1].date !== e.EndingDate, start = parsedDate(e.UnavailableFrom), at = iso => parsedDate(iso).valueOf();
+  const t = copy[language], exit = !left && endShown(e, '').exit, list = estimatesOf(e), n = list.length, taken = n > 0 && list[n - 1].date !== e.EndingDate, start = parsedDate(e.UnavailableFrom), at = iso => parsedDate(iso).valueOf();
   const year = dateYear(left ? e.last_seen : todayIso()), short = iso => dateYear(iso) === year ? dayMonth(iso) : dateText(iso), seen = c => t.estSeen(short(c.seen));
   const last = i => i === n - 1 && !taken, tone = i => !last(i) || exit ? '' : left ? ' is-last' : ` is-last is-${statusOf(e) === 'soon' ? 'soon' : 'now'}`;
   const first = startUnseen(e) ? t.estFirstSeen : t.estFirst;
