@@ -342,15 +342,15 @@ test('dates of different packages in one line say of how many packages they are,
     return {dates: [...html.matchAll(/<small class="bx-date[^"]*">([^<]*)<\/small>/g)].map(x => x[1].replace(/[\u00a0\u202f]/g, ' ')), note: html.split(vm.runInContext('copy[language].endNote', page.env)).length - 1};
   };
   const soon = ['300001', {Valid: 'E', UnavailableFrom: '2027-01-04', EndingDate: '2027-03-01'}], now = ['300002', {EndingDate: '2027-01-15'}], leaving = ['300003', {EndingDate: '2027-01-31', market_exit: '2027-01-15', market_left: false}], today = ['300004', {EndingDate: '2027-01-02'}];
-  assert.deepEqual(await line('21000', [soon, now]), {dates: ['1 package: reported start 4 Jan 2027', '1 package: estimated end 15 Jan 2027'], note: 1});
-  assert.deepEqual(await line('11', [leaving, now]), {dates: ['1 package: leaves the market 15 Jan 2027', '1 package: estimated end 15 Jan 2027'], note: 1});
-  assert.deepEqual((await line('110', [leaving, ['300005', leaving[1]]])).dates, ['2 packages: leave the market 15 Jan 2027']);
+  assert.deepEqual(await line('21000', [soon, now]), {dates: ['1 listed package: reported start 4 Jan 2027', '1 listed package: estimated end 15 Jan 2027'], note: 1});
+  assert.deepEqual(await line('11', [leaving, now]), {dates: ['1 listed package: leaves the market 15 Jan 2027', '1 listed package: estimated end 15 Jan 2027'], note: 1});
+  assert.deepEqual((await line('110', [leaving, ['300005', leaving[1]]])).dates, ['2 listed packages: leave the market 15 Jan 2027']);
   // The other packages of the line stay on the market, or there are none.
-  assert.deepEqual(await line('100', [leaving]), {dates: ['1 package: leaves the market 15 Jan 2027'], note: 0});
+  assert.deepEqual(await line('100', [leaving]), {dates: ['1 listed package: leaves the market 15 Jan 2027'], note: 0});
   assert.deepEqual(await line('1', [leaving]), {dates: ['Leaves the market: 15 Jan 2027'], note: 0});
   assert.deepEqual(await line('1', [now]), {dates: ['Estimated end: 15 Jan 2027'], note: 1});
   assert.deepEqual(await line('1', [today]), {dates: ['Estimated end: 2 Jan 2027 (today, not confirmed)'], note: 1});
-  assert.deepEqual(await line('21', [soon, today], 'fi'), {dates: ['1 pakkaus: ilmoitettu alku 4.1.2027', '1 pakkaus: arvioitu päättyminen 2.1.2027 (tänään, ei vahvistettu)'], note: 1});
+  assert.deepEqual(await line('21', [soon, today], 'fi'), {dates: ['1 listattu pakkaus: ilmoitettu alku 4.1.2027', '1 listattu pakkaus: arvioitu päättyminen 2.1.2027 (tänään, ei vahvistettu)'], note: 1});
   assert.deepEqual(await line('2', [soon]), {dates: ['Reported start: 4 Jan 2027'], note: 0});
 });
 
