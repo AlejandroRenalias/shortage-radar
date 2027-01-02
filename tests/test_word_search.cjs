@@ -18,8 +18,8 @@ function allWords() {
 }
 // Does the built file have a medicine in a group? One that it does not have must still be written for the group by hand, so a code that is taken out of a group is noticed.
 function carries(built, id, code) {
-  const there = Boolean(built.groups.find(g => g.id === id)?.rows.some(i => built.medicines[i][0] === code)), source = SOURCE.find(g => g.id === id);
-  assert.ok(there || (source.kind ? source.codes.some(c => code.startsWith(c)) : KNOWN[id]?.[code]?.length), `${code} is not a medicine of ${id}`);
+  const there = Boolean(built.groups.find(g => g.id === id)?.rows.some(i => built.medicines[i][0] === code)), source = SOURCE.find(g => g.id === id), begins = codes => (codes || []).some(c => code.startsWith(c));
+  assert.ok(there || (source.kind ? begins(source.codes) && !begins(source.not) : KNOWN[id]?.[code]?.length), `${code} is not a medicine of ${id}`);
   return there;
 }
 const rows = [['C07AB07', 'bisoprololi', 'Bisoprolol', '', 0, 7, 45], ['C09AA02', 'enalapriili', 'Enalapril', '', 0, 6, 29], ['C08CA01', 'amlodipiini', 'Amlodipine', '', 0, 0, 60],
