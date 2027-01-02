@@ -4,12 +4,16 @@ import os
 import re
 import sys
 from collections import Counter
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
+import build
+from medicine_map import one, owners
 import word_groups
 SITE = ROOT / 'site'
 META = {'snapshot_date': '2026-12-23', 'generated_at': '2026-12-23T06:00:00Z'}
@@ -136,7 +140,7 @@ def test_a_fault_in_the_file_is_found(groups, fault):
     assert fault in word_groups.faults(groups)
 
 
-def publish(tmp_path, monkeypatch, groups, generated_at=META['generated_at'], codes=('C02AC05',)):
+def publish(tmp_path, monkeypatch, groups, generated_at=META['generated_at'], codes=('C02AC05',), left=None):
     (tmp_path / 'a').mkdir()
     (tmp_path / 'a/C02.json').write_text(json.dumps({'generated_at': generated_at, 'pages': {'C02AC05': page(1)}}), encoding='utf-8')
     (tmp_path / 'words.json').write_text('old', encoding='utf-8')
@@ -146,7 +150,7 @@ def publish(tmp_path, monkeypatch, groups, generated_at=META['generated_at'], co
     known = tmp_path / 'known.json'
     known.write_text(json.dumps({'pressure': {'C02AC05': ['Moxon [tabletti]']}}), encoding='utf-8')
     monkeypatch.setattr(word_groups, 'KNOWN', known)
-    return word_groups.publish_words(tmp_path, META, codes)
+    return word_groups.publish_words(tmp_path, META, codes, left=left or {})
 
 
 def test_the_file_is_written(tmp_path, monkeypatch):
@@ -357,10 +361,68 @@ def built_pages():
     return {code: page for path in (SITE / 'a').glob('*.json') for code, page in json.loads(path.read_text(encoding='utf-8'))['pages'].items()}
 
 
+def build_day():
+    """The day in Helsinki on which the site was built: the build reads the register for it, and the newest list can be older."""
+    return datetime.fromisoformat(read('summary.json')['generated_at']).astimezone(ZoneInfo('Europe/Helsinki')).date().isoformat()
+
+
+@functools.lru_cache(maxsize=None)
+def register_packs():
+    """The packages of the register that the site was built from (`packs` of build.register), on the market or not."""
+    packs = {}
+    build.register(ROOT / 'data/source/register.xml', set(), packs=packs, day=build_day())
+    return packs
+
+
+@functools.lru_cache(maxsize=None)
+def in_register():
+    """{code: packages} of the register (word_groups.register_packages). The market state is unknown of a number that gets no page whatever its state, as its records disagree on the code or
+    are not all for people (substances.build_pages). A package on the shortage list now has a page whatever its market state, and counts here as one on the market."""
+    placed = lambda vnr: all(x['human'] for x in register_packs()[vnr]['products']) and one(x['atc'] for x in register_packs()[vnr]['products'])
+    found, owner = word_groups.register_packages(register_packs(), build_day()), owners(register_packs())
+    listed = {owner.get(e['NordicArticleNumber']) for e in read('current.json')['events']}
+    return {code: [dict(p, market='unknown' if not placed(p['vnr']) else 'yes' if p['vnr'] in listed else p['market']) for p in packages] for code, packages in found.items()}
+
+
+def off_the_pages(name, exact=False):
+    """Is a product on no medicine page because the register has no package of it on the market, or does not settle it? One that is on the market and has no page is a fault. `name` is its name
+    and strength, with or without its form, or without `exact` the beginning of it ("Zyban"). The register can write the strength in another way than the page (word_groups.entries_of): 1.5 g and 1500 mg."""
+    same = (lambda p: name in (word_groups.product(p), f'{word_groups.product(p)} {p["form"]}')) if exact else lambda p: word_groups.of_product(word_groups.product(p), [name], p['form'])
+    called = lambda packages: [p for p in packages if same(p) or word_groups.entries_of(p, [name])]
+    there = [p for packages in in_register().values() for p in called(packages)]
+    return not any(called(word_groups.strengths_of(page)) for page in built_pages().values()) and bool(there) and not any(map(needs_a_page, there))
+
+
+def needs_a_page(p):
+    """Is a package of the register on the market or on the shortage list (in_register), with a number? The others have no page of their own (substances.py)."""
+    return p['market'] == 'yes' and not p['vnr'].startswith('#')
+
+
+def other_kind_only(id, name):
+    """Has the group a product for only its prescription or only its self-care packages, and are all its packages on the medicine pages, and all in the register that need a page, of the other kind?"""
+    called = lambda pages: [(p, KNOWN.get(id, {}).get(code, ())) for code, packages in pages.items() for p in packages if word_groups.of_product(word_groups.product(p), [name], p['form'])]
+    packs = called({code: word_groups.strengths_of(page) for code, page in built_pages().items()})
+    return bool(packs) and all((marks := word_groups.marks_of(p, names)) and not marks & {'', register_packs()[p['vnr']].get('supply')}
+                               for p, names in packs + [x for x in called(in_register()) if needs_a_page(x[0])])
+
+
+def on_market(id, code):
+    """Is a package of a code that counts in the group on a medicine page? A product that nobody has checked for the group does not count, and neither does the other kind of package."""
+    g = next(g for g in GROUPS if g['id'] == id)
+    only, without, names = g.get('only', {}).get(code), word_groups.left_out(code, g, OWN_USE), KNOWN.get(id, {}).get(code, ())
+    for p in word_groups.strengths_of(built_pages().get(code, {'forms': []})) if word_groups.belongs(code, g) else ():
+        kind = '' if g.get('kind') else word_groups.counts_as(p, names)
+        if (not only or word_groups.of_product(word_groups.product(p), only, p['form'])) and not word_groups.of_product(word_groups.product(p), without, p['form']) and (
+                kind == '' or kind and register_packs()[p['vnr']].get('supply') == kind):
+            return True
+    return False
+
+
 def products_of(id, forms=False):
     """The products of a group in the built file, each as its name and strength, and as its name, strength and form; with `forms` as (name and strength, form)."""
     doc, pages, found = read('words.json'), built_pages(), set()
-    for i in next(g['rows'] for g in doc['groups'] if g['id'] == id):
+    assert id in {g['id'] for g in GROUPS}
+    for i in next((g['rows'] for g in doc['groups'] if g['id'] == id), ()):   # no rows when all its medicines have left the market
         only, without, waiting = [*doc['names'].get(str(i), [[], []]), []][:3]
         for p in word_groups.strengths_of(pages[doc['medicines'][i][0]]):
             label, form = word_groups.product(p), p['form']
@@ -373,12 +435,14 @@ def products_of(id, forms=False):
 def test_medicines_for_opposite_conditions_and_for_another_use_are_not_in_one_answer():
     doc = read('words.json')
     codes = {g['id']: {doc['medicines'][i][0] for i in g['rows']} for g in doc['groups']}
-    assert codes['underactive-thyroid'] == {'H03AA01'} and codes['overactive-thyroid'] == {'C07AA05', 'C07AB02', 'C07AB03', 'H03BB01'} and codes['low-blood-sugar'] == {'B05BA03', 'H04AA01'} and not codes['low-blood-sugar'] & codes['high-blood-sugar']
+    for id, right in (('underactive-thyroid', {'H03AA01'}), ('overactive-thyroid', {'C07AA05', 'C07AB02', 'C07AB03', 'H03BB01'}), ('low-blood-sugar', {'B05BA03', 'H04AA01'})):
+        assert codes.get(id, set()) <= right and not any(on_market(id, code) for code in right - codes.get(id, set())), id
+    assert not codes.get('low-blood-sugar', set()) & codes['high-blood-sugar']
     has = lambda id, name: any(word_groups.of_product(p, [name]) for p in products_of(id))
     # A product and the only uses that it is approved for: (in this group, and not in that one).
     for name, right, wrong in [('Zyban', 'quit-smoking', 'depression'), ('Loxentia', 'incontinence', 'depression'), ('Oracea', 'rosacea', 'antibiotic'), ('Skyrizi 600 mg', 'bowel-disease', 'psoriasis'), ('Emconcor Chf', 'heart-failure', 'blood-pressure'),
                                ('ZYPADHERA', 'psychosis', 'bipolar'), ('Kyleena', 'birth-control', 'periods'), ('Wegovy', 'weight', 'diabetes'), ('Dormicum', 'sleep', 'epilepsy'), ('Sandimmun 50 mg/ml', 'transplant', 'eczema')]:
-        assert has(right, name) and not has(wrong, name), name
+        assert (has(right, name) or off_the_pages(name)) and not has(wrong, name), name
     assert [id for id in codes if any(has(id, name) for name in ('Hemangiol', 'XGEVA', 'Revatio', 'Tadalafil Aop', 'Zeffix', 'Octostim'))] == []
 
 
@@ -728,7 +792,7 @@ APPROVED = [
 @built
 def test_a_product_is_in_the_groups_of_its_approved_uses():
     groups = {id: products_of(id) for _, right, wrong in APPROVED for id in (*right.split(), *wrong.split())}
-    faults = [f'{name}: {"not " * (name not in groups[id])}in {id}' for name, right, wrong in APPROVED for ids, there in ((right, True), (wrong, False)) for id in ids.split() if (name in groups[id]) != there]
+    faults = [f'{name}: {"not " * (name not in groups[id])}in {id}' for name, right, wrong in APPROVED for ids, there in ((right, True), (wrong, False)) for id in ids.split() if (name in groups[id]) != there and not (there and (off_the_pages(name, exact=True) or other_kind_only(id, name)))]
     assert faults == [] and [name for name, n in Counter(row[0] for row in APPROVED).items() if n > 1] == []
 
 
@@ -761,14 +825,17 @@ def rows_with(number):
 @pytest.mark.parametrize('name, prescription, self_care, first, second, both', KINDS, ids=[x[0] for x in KINDS])
 def test_the_packages_of_a_product_are_in_the_groups_of_their_own_text(name, prescription, self_care, first, second, both):
     on_market = {p['vnr'] for page in built_pages().values() for p in word_groups.packs_of(page)}
-    faults, seen = [], 0
-    for numbers, right, wrong in ((prescription, first, second), (self_care, second, first)):
+    need_a_page = {p['vnr'] for packages in in_register().values() for p in packages if needs_a_page(p)}
+    # A package that is on the market by the register and has no page is a fault of the build, not one that left.
+    faults, seen = [f'{number}: no page' for number in sorted(need_a_page.intersection([*prescription.split(), *self_care.split()]) - on_market)], 0
+    for numbers, others, right, wrong in ((prescription, self_care, first, second), (self_care, prescription, second, first)):
         for number in on_market.intersection(numbers.split()):
             rows, seen = rows_with(number), seen + 1
             faults += [f'{number}: not in {id}' for id in (*right.split(), *both.split()) if id not in rows] + [f'{number}: in {id}' for id in wrong.split() if id in rows]
-            # The row says that not all packages count.
-            faults += [f'{id}: {rows[id][7:]}' for id in right.split() if id in rows and not re.search(r'(prescription|self-care) packages only', (rows[id][7:] or [['', '']])[0][1])]
-    assert seen and faults == []
+            # The row says that not all packages count, while one of the others is on the market.
+            faults += [f'{id}: {rows[id][7:]}' for id in right.split() if id in rows and not on_market.isdisjoint(others.split()) and not re.search(r'(prescription|self-care) packages only', (rows[id][7:] or [['', '']])[0][1])]
+    # None on the market: the register has them as packages that have left it.
+    assert (seen or {*prescription.split(), *self_care.split()} <= {p['vnr'] for packages in in_register().values() for p in packages}) and faults == []
 
 
 @built
@@ -776,7 +843,7 @@ def test_a_group_for_one_form_has_only_that_form():
     forms = {'inhaler': r'inhal', 'nicotine-patch': r'laastari', 'nicotine-gum': r'purukumi', 'enema': r'peräruiske|rektaali', 'hormone-patch': r'laastari', 'contraceptive-patch': r'laastari', 'contraceptive-ring': r'emät', 'contraceptive-implant': r'implantaatti|kapseli',
              'hormonal-coil': r'kohtuun', 'contraceptive-pill': r'tabletti', 'minipill': r'tabletti', 'allergy-tablet': r'tabletti|kapseli|oraali|siirappi|tipat',
              **{id: r'voide|iholle|geeli|vaahto|shampoo|puuteri' for id in ('eczema-cream', 'psoriasis-cream', 'fungus-cream')}}
-    assert [(id, p) for id, form in forms.items() for p in sorted(products_of(id, forms=True)) if not re.search(form, p[1].lower())] == [] and all(products_of(id) for id in forms)
+    assert [(id, p) for id, form in forms.items() for p in sorted(products_of(id, forms=True)) if not re.search(form, p[1].lower())] == [] and all(products_of(id) for id in forms if id in {g['id'] for g in read('words.json')['groups']})
     # And every cream of the illness.
     for id in ('eczema', 'psoriasis', 'fungus'):
         assert {p for p in products_of(id, forms=True) if re.search(r'voide|iholle|geeli|vaahto|shampoo', p[1].lower()) and not re.search(r'emät', p[1].lower())} <= products_of(f'{id}-cream', forms=True), id
@@ -799,7 +866,7 @@ def test_a_word_for_eye_drops_or_a_nasal_spray_finds_every_one_on_the_market():
         ids = [g['id'] for g in GROUPS if word in {word_groups.key(w) for w in g['fi']['words']}]
         found = {p for id in ids for p in products_of(id, forms=True)}
         every = {(word_groups.product(p), p['form']) for page in built_pages().values() for p in word_groups.strengths_of(page) if form in p['form'] and p['vnr'] not in waits}
-        assert len(every) > 10 and sorted(every - found) == ([] if form == 'silmätipat' else [('EURneffy 2 mg', 'nenäsumute, liuos, kerta-annospakkaus')])
+        assert len(every) > 10 and every - found == every & {('EURneffy 2 mg', 'nenäsumute, liuos, kerta-annospakkaus')}
 
 
 @built
@@ -811,23 +878,71 @@ def test_every_pain_patch_is_found_or_waits_for_a_check():
 
 
 @built
-def test_every_group_has_medicines_and_every_code_is_used():
-    pages = {code for path in (SITE / 'a').glob('*.json') for code in json.loads(path.read_text(encoding='utf-8'))['pages']}
-    assert {g['id'] for g in read('words.json')['groups']} == {g['id'] for g in GROUPS}
-    assert [(g['id'], c) for g in GROUPS for c in (*g['codes'], *g['not']) if not any(code.startswith(c) for code in pages)] == []
+def test_every_group_has_medicines_that_are_on_the_market():
+    """A group is left out only when none of its medicines has a package left, or when its known products have left and the others wait for a check."""
+    with_packages, published = {g['id'] for g in word_groups.build(GROUPS, built_pages(), META, OWN_USE)['groups']}, {g['id'] for g in read('words.json')['groups']}
+    known_left = {id for id in with_packages - published if not any(on_market(id, code) for code in built_pages())}
+    assert published | known_left == with_packages <= {g['id'] for g in GROUPS}
 
 
 @built
-def test_every_product_has_packages():
-    pages = {code: page for path in (SITE / 'a').glob('*.json') for code, page in json.loads(path.read_text(encoding='utf-8'))['pages'].items()}
-    named = {(code, name) for g in GROUPS for code, names in (*g.get('only', {}).items(), *g.get('without', {}).items()) for name in names} | {(code, name) for code, names in OWN_USE.items() for name in names}
-    assert sorted(x for x in named if not any(word_groups.of_product(word_groups.product(p), [x[1]], p['form']) for p in word_groups.strengths_of(pages[x[0]]))) == []
+def test_every_code_and_product_has_packages_or_has_left_the_market():
+    """A misspelled name fails. The build names those that have left in its log: no change of this repository causes that, and none has to wait for it."""
+    _, unsettled, missing = word_groups.without_packages(GROUPS, OWN_USE, built_pages(), in_register())
+    # A product that is on the market by the register and has no page is a fault of the build.
+    assert missing == [] and [(code, name) for code, name in unsettled if any(needs_a_page(p) and (not name or word_groups.of_product(word_groups.product(p), [name], p['form']))
+                              for c, packages in in_register().items() if c == code or not name and c.startswith(code) for p in packages)] == []
+
+
+def package(vnr, name, strength='5 mg', market='no'):
+    return {'vnr': vnr, 'name': name, 'strength': strength, 'form': 'tabletti', 'old': [], 'on': False, 'market': market}
+
+
+def test_a_product_that_left_the_market_is_told_from_one_that_never_was():
+    register = {'C02AC05': [package('000000', 'Moxon', '', 'yes'), package('000001', 'Gone'), package('000003', 'Half'), package('000004', 'Half', market='unknown')], 'C03AA03': [package('000002', 'Other')]}
+    groups = [dict(group(codes=('C02', 'C03', 'C09'), out=('C02KX',)), without={'C02AC05': ['Gone 5 mg', 'Gnoe 5 mg', 'Half', 'Moxon'], 'C03AA03': ['Gone 5 mg']})]
+    # C03 has a package in the register and none on a page; its page can still be there, with the packages that left. A name is of its own code.
+    for pages in ({'C02AC05': page(1)}, {'C02AC05': page(1), 'C03AA03': page(gone=[{'vnr': '000002', 'name': 'Other'}])}):
+        assert word_groups.without_packages(groups, {'C03AA03': {'Other': []}}, pages, register) == (
+            [('C02AC05', 'Gone 5 mg'), ('C03', ''), ('C03AA03', 'Other')], [('C02AC05', 'Half')], [('C02AC05', 'Gnoe 5 mg'), ('C02KX', ''), ('C03AA03', 'Gone 5 mg'), ('C09', '')])
+    assert word_groups.without_packages(groups, {}, {'C02AC05': page(1)}, {})[:2] == ([], [])
+
+
+def test_the_build_names_a_product_that_has_left_the_market_and_goes_on(tmp_path, monkeypatch, capsys):
+    left = {'C03AA03': [package('000002', 'Gone'), package('000003', 'Unclear', market='unknown')]}
+    assert publish(tmp_path, monkeypatch, [dict(group(codes=('C02', 'C03AA03')), without={'C03AA03': ['Gone 5 mg', 'Unclear 5 mg']})], left=left) == []
+    out = capsys.readouterr().out
+    assert (tmp_path / 'words.json').exists() and "off the market by the register: 1 ('C03AA03 Gone 5 mg')" in out and "does not say that they are off the market: 2 ('C03AA03; C03AA03 Unclear 5 mg')" in out and '::warning::In data' not in out
+
+
+def test_a_name_that_the_register_does_not_have_has_not_left_the_market(monkeypatch):
+    on_page, names = {'N06AX12': forms_of('tabletti', name='Zyban', strength='150 mg')}, ('Zyban', 'Zyban 150 mg', 'Zyban 150 mg tabletti', 'Zybann', 'Zyban 7 mg')
+    for pages, market, left in ((on_page, 'yes', False), ({}, 'no', True), ({}, 'unknown', True), ({}, 'yes', False)):
+        monkeypatch.setitem(globals(), 'in_register', lambda market=market: {'N06AX12': [package('000001', 'Zyban', '150 mg', market)]})
+        monkeypatch.setitem(globals(), 'built_pages', lambda pages=pages: pages)
+        assert [off_the_pages(name) for name in names] == [left, left, left, False, False]
+        assert [off_the_pages(name, exact=True) for name in names] == [False, left, left, False, False]
+    # Another product whose name begins with the same words is still there.
+    monkeypatch.setitem(globals(), 'in_register', lambda: {'N06AX12': [package('000001', 'Zyban', ''), package('000000', 'Zyban Forte', '', 'yes')]})
+    monkeypatch.setitem(globals(), 'built_pages', lambda: {'N06AX12': forms_of('tabletti', name='Zyban Forte', strength='')})
+    assert off_the_pages('Zyban', exact=True) and not off_the_pages('Zyban') and not off_the_pages('Zyban Forte', exact=True)
+
+
+def test_the_packages_of_the_register_are_told_by_their_code_and_their_numbers():
+    product = {'atc': 'C02AC05', 'name': 'Moxon', 'strength': '5 mg', 'form': 'tabletti'}
+    # A retired record without a number claims 000002 too, which is the number of another package now.
+    packs = {'000001': {'old': {'000009'}, 'products': [product], 'market': 'yes'}, '000002': {'old': set(), 'products': [dict(product, atc='C03AA03')], 'market': 'no'},
+             '#1': {'old': {'000002', '000009'}, 'products': [product], 'market': 'no'},
+             # A number with an old product and the one of today.
+             '000003': {'old': set(), 'products': [dict(product, atc='C09'), dict(product, atc='C10')], 'market': 'yes', 'records': [{'market': '0', 'entry': None, 'exit': '2020-01-31'}, {'market': '1', 'entry': None, 'exit': None}]}}
+    found = word_groups.register_packages(packs, '2026-07-01', {'000009', '000002'})
+    assert [found.pop(code)[0]['market'] for code in ('C09', 'C10')] == ['no', 'yes'] and found['C02AC05'][1]['market'] == 'no'
+    assert {code: [(p['vnr'], p['old'], p['on']) for p in packages] for code, packages in found.items()} == {'C02AC05': [('000001', ['000009'], True), ('#1', [], False)], 'C03AA03': [('000002', [], True)]}
 
 
 @built
 def test_the_counts_are_those_of_the_shortage_list():
-    listed = {e['NordicArticleNumber'] for e in read('current.json')['events']}
-    pages = {code: page for path in (SITE / 'a').glob('*.json') for code, page in json.loads(path.read_text(encoding='utf-8'))['pages'].items()}
+    listed, pages = {e['NordicArticleNumber'] for e in read('current.json')['events']}, built_pages()
     # A package on the list under an earlier number counts too.
     medicines, names = read('words.json')['medicines'], read('words.json')['names']
     # A product of today's register that nobody has checked yet is left out too: those codes are in `names`.
@@ -872,4 +987,6 @@ def test_medicines_with_the_same_name_are_told_apart():
 def test_a_row_for_headache_or_toothache_names_the_few_products_it_has():
     doc = read('words.json')
     marks = {id: {m[0]: m[3] for m in (doc['medicines'][i] for i in next(g['rows'] for g in doc['groups'] if g['id'] == id))} for id in ('headache', 'toothache')}
-    assert all((of['M01AB05'], of['M01AE03'], of['M01AE17'], of['M01AE51']) == ('Dicuno', '25 mg', 'Ketesse 25 mg', 'Ibumax-C') for of in marks.values()), marks
+    for id, of in marks.items():
+        for code, text in (('M01AB05', 'Dicuno'), ('M01AE03', '25 mg'), ('M01AE17', 'Ketesse 25 mg'), ('M01AE51', 'Ibumax-C')):
+            assert of.get(code) == (text if on_market(id, code) else None), (id, code)

@@ -20,8 +20,10 @@ import unicodedata
 from collections import Counter
 from pathlib import Path
 
+from medicine_map import owners
 from research import strength_signature
 from substances import form_key, link, packs_of, read_pages
+from triage import market_state
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'data/word-groups.json'
@@ -169,6 +171,39 @@ def strengths_of(page):
     return [dict(p, strength=s['strength'], form=form.get('fi', '')) for form in page['forms'] for s in form['strengths'] for p in s['packs']]
 
 
+def register_packages(register_packs, day, listed=()):
+    """{code: packages} of every package of the register (`packs` of build.register for `day`), on the market or not: `on` when its number, or an earlier one, is in `listed`. An earlier number
+    that belongs to another package is not one of its own (medicine_map.owners, as on the medicine pages). `market` is that of the number (triage.market_state), or when the number is on the
+    market that of the record of the product: a number can have an old product and the one of today."""
+    out, owner = {}, owners(register_packs)
+    for vnr, pack in register_packs.items():
+        old = sorted(v for v in pack['old'] if owner.get(v, vnr) == vnr)
+        states = [market_state([record], day) for record in pack.get('records', ())] if pack['market'] == 'yes' else []
+        if len(states) != len(pack['products']):
+            states = [pack['market']] * len(pack['products'])
+        for x, state in zip(pack['products'], states):
+            out.setdefault(x['atc'], []).append({'vnr': vnr, 'old': old, 'name': x['name'], 'strength': x['strength'], 'form': x['form'], 'on': not {vnr, *old}.isdisjoint(listed), 'market': state})
+    return out
+
+
+def without_packages(groups, own_use, pages, register):
+    """(the entries that are off the market, those of which the register does not say so, those that are not in the register) of the hand-written groups: the codes of `codes` and `not` and
+    the products of `only`, `without` and `own_use` that have no package on the medicine pages, as (code, product), with '' for a code. `register` is {code: packages} (register_packages).
+    An entry is off the market when the register says so of all its packages there; it need not say that they were on it before. An entry of the first two kinds does no harm, and is right again when the product has a package on a page; one of
+    the third is misspelled or has another code."""
+    named = {(c, '') for g in groups for c in (*g['codes'], *g.get('not', ()))} | {(c, name) for c, products in own_use.items() for name in products}
+    named |= {(c, name) for g in groups for x in ('only', 'without') for c, names in g.get(x, {}).items() for name in names}
+    def found(entry, packages):
+        code, name = entry
+        return [p for p in packages.get(code, ()) if of_product(product(p), [name], p['form'])] if name else [p for c, every in packages.items() if c.startswith(code) for p in every]
+    on_pages, kinds = {code: strengths_of(page) for code, page in pages.items()}, ([], [], [])
+    for entry in sorted(named):
+        if not found(entry, on_pages):
+            there = found(entry, register)
+            kinds[2 if not there else 0 if all(p['market'] == 'no' for p in there) else 1].append(entry)
+    return kinds
+
+
 def tell_apart(rows, medicines, pages):
     """Two rows of a group with the same name ("Aciclovir": tablets and a cream) get what tells them apart, as an eighth item [Finnish, English, 1 when there are others]:
     their most common form (substances.link), or the most common name of their packages when the form is the same."""
@@ -272,7 +307,8 @@ def build(groups, pages, meta, own_use={}, not_names=(), known=None, new=None, s
 
 def publish_words(site, meta, codes, supply={}, left={}):
     """Write site/words.json from the medicine pages just written (their `codes`), or nothing when they are missing or the groups have a fault (a warning is printed; the
-    search then answers names only). `supply`: the prescription status of the packages, `left`: those without a page (`build`). Never raises; an old file is removed first."""
+    search then answers names only). `supply`: the prescription status of the packages, `left`: every package of the register
+    (`register_packages`), of which `build` counts those without a page. Prints the entries of the groups that have left the market (`without_packages`). Never raises; an old file is removed first."""
     out = Path(site) / 'words.json'
     try:
         out.unlink(missing_ok=True)
@@ -283,6 +319,7 @@ def publish_words(site, meta, codes, supply={}, left={}):
         why = faults(groups, own_use) if pages else ['no medicine pages']
         if not why:
             doc = build(groups, pages, meta, own_use, not_names, known, new, supply, left)
+            gone, unsettled, _ = without_packages(groups, own_use, pages, left)
             untold = sum(not supply.get(p['vnr']) for page in pages.values() for p in packs_of(page))
             temp = out.with_suffix('.tmp')
             temp.write_text(json.dumps(doc, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
@@ -295,6 +332,9 @@ def publish_words(site, meta, codes, supply={}, left={}):
         if untold:
             print(f'::warning::{untold} packages have no prescription status: they do not count for a use of only the prescription or only the self-care packages of a product')
         print(f'everyday words: {len(doc["groups"])} groups, {sum(len(g["fi_words"]) + len(g["en_words"]) for g in doc["groups"])} words, {len(doc["medicines"])} medicines')
+        for entries, text in ((gone, 'off the market by the register'), (unsettled, 'on no medicine page, although the register does not say that they are off the market')):
+            if entries:     # No `::warning::`: that is for what the site leaves out (checks/altered.py), and such an entry leaves nothing out.
+                print(f'In data/word-groups.json, and {text}: {len(entries)} ({ascii("; ".join(" ".join(x).strip() for x in entries[:20]))})')
         if new:
             print(f'::warning::Left out of the groups for an illness until checked against section 4.1: {len(new)} ({ascii("; ".join(" ".join((group, code, ENTRY.fullmatch(entry)[1])) for group, code, entry in new[:5]))}). `python scripts/word_groups.py` lists all with their form')
     return why
