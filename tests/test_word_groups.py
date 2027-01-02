@@ -137,7 +137,7 @@ def test_a_fault_in_the_file_is_found(groups, fault):
     assert fault in word_groups.faults(groups)
 
 
-def publish(tmp_path, monkeypatch, groups, generated_at=META['generated_at'], codes=('C02AC05',), left={}):
+def publish(tmp_path, monkeypatch, groups, generated_at=META['generated_at'], codes=('C02AC05',), left=None):
     (tmp_path / 'a').mkdir()
     (tmp_path / 'a/C02.json').write_text(json.dumps({'generated_at': generated_at, 'pages': {'C02AC05': page(1)}}), encoding='utf-8')
     (tmp_path / 'words.json').write_text('old', encoding='utf-8')
@@ -147,7 +147,7 @@ def publish(tmp_path, monkeypatch, groups, generated_at=META['generated_at'], co
     known = tmp_path / 'known.json'
     known.write_text(json.dumps({'pressure': {'C02AC05': ['Moxon [tabletti]']}}), encoding='utf-8')
     monkeypatch.setattr(word_groups, 'KNOWN', known)
-    return word_groups.publish_words(tmp_path, META, codes, left=left)
+    return word_groups.publish_words(tmp_path, META, codes, left=left or {})
 
 
 def test_the_file_is_written(tmp_path, monkeypatch):
