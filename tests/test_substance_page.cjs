@@ -334,10 +334,12 @@ test('a substance and a package that left the list say it too, and a page with l
 });
 
 test('a card and a row have the date of leaving the market in place of an estimated end that has no day on the market after it', () => {
-  const card = more => words(search('buranagel', index, 'en', [{NordicArticleNumber: '000002', name: 'Buranagel Forte', ...more}])).replace(/^.*Buranagel Forte/, '');
-  assert.match(card({market_exit: '2027-01-15', market_left: false}), /Leaves the market 15 Jan 2027/); assert.doesNotMatch(card({market_exit: '2027-01-15', market_left: false}), /estimated end|1 Feb 2027/);
-  assert.match(card({market_exit: '2027-02-02', market_left: false}), /Leaves the market 2 Feb 2027/);
-  assert.match(card({market_exit: '2027-02-03', market_left: false}), /estimated end 1 Feb 2027/);
+  // The page reads the clock: dates far ahead are still to come on every day that the test runs.
+  const card = more => words(search('buranagel', index, 'en', [{NordicArticleNumber: '000002', name: 'Buranagel Forte', EndingDate: '2099-02-01', ...more}])).replace(/^.*Buranagel Forte/, '');
+  assert.match(card({market_exit: '2099-01-15', market_left: false}), /Leaves the market 15 Jan 2099/); assert.doesNotMatch(card({market_exit: '2099-01-15', market_left: false}), /estimated end|1 Feb 2099/);
+  assert.match(card({market_exit: '2099-02-02', market_left: false}), /Leaves the market 2 Feb 2099/);
+  assert.match(card({market_exit: '2099-02-03', market_left: false}), /estimated end 1 Feb 2099/);
+  assert.match(card({market_exit: '2026-12-01', market_left: false}), /Day of leaving the market 1 Dec 2026/, 'a day that has passed, not confirmed by the register');
   assert.match(card({market_exit: '2026-12-01', market_left: true}), /Left the market 1 Dec 2026/);
   const e = env(); e.row = {...listed('000001'), NordicArticleNumber: '000001', Valid: 'K', UnavailableFrom: '2026-11-01', EndingDate: '2026-12-01', market_exit: '2026-12-02', market_left: true};
   for (const [name, row] of [['pkgCard', 'pkgCard(row)'], ['listRow', 'listRow(row)']]) { const html = words(vm.runInContext(row, e)); assert.match(html, /Left the market 2 Dec 2026/, name); assert.doesNotMatch(html, /1 Dec 2026|estimated end|estimate/i, name); }
