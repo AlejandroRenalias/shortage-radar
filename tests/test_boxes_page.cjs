@@ -336,7 +336,7 @@ test('an open box shows eight strengths and folds the others, says when an estim
 
 test('dates of different packages in one line say of how many packages they are, and an estimated end is never a promise', async () => {
   const line = async (digits, all, lang = 'en') => {
-    const numbers = all.map(([vnr]) => vnr), page = await home({lang, files: {...withPages({J07BC20: ['rokote', 'vaccine', '', 0, [], [['Mixmed', 1, '1 ml', digits, numbers]], []]}), 'current.json': {...meta, source_metadata: {}, events: all.map(([vnr, more]) => notice(vnr, 'Mixmed', '1 ml', 'J07BC20', more))}}});
+    const numbers = all.map(([vnr]) => vnr), page = await home({lang, files: {...withPages({J07BC20: ['rokote', 'vaccine', '', 0, [], [['Mixmed', 1, '1 ml', digits, numbers]], []]}), 'current.json': {...meta, source_metadata: {}, events: all.flatMap(([vnr, ...notices]) => notices.map(more => notice(vnr, 'Mixmed', '1 ml', 'J07BC20', more)))}}});
     vm.runInContext('todayUTC = () => Date.UTC(2027, 0, 2)', page.env);
     const html = await page.type('Mixmed');
     return {dates: [...html.matchAll(/<small class="bx-date[^"]*">([^<]*)<\/small>/g)].map(x => x[1].replace(/[\u00a0\u202f]/g, ' ')), note: html.split(vm.runInContext('copy[language].endNote', page.env)).length - 1};
@@ -345,6 +345,8 @@ test('dates of different packages in one line say of how many packages they are,
   assert.deepEqual(await line('21000', [soon, now]), {dates: ['1 listed package: reported start 4 Jan 2027', '1 listed package: estimated end 15 Jan 2027'], note: 1});
   assert.deepEqual(await line('11', [leaving, now]), {dates: ['1 listed package: leaves the market 15 Jan 2027', '1 listed package: estimated end 15 Jan 2027'], note: 1});
   assert.deepEqual((await line('110', [leaving, ['300005', leaving[1]]])).dates, ['2 listed packages: leave the market 15 Jan 2027']);
+  // A package with an ongoing and an upcoming notice counts once, as ongoing, whatever the order of the notices.
+  for (const both of [[now[1], soon[1]], [soon[1], now[1]]]) assert.deepEqual((await line('112', [now, ['300006', ...both], soon])).dates, ['2 listed packages: estimated end 15 Jan 2027', '1 listed package: reported start 4 Jan 2027']);
   // The other packages of the line stay on the market, or there are none.
   assert.deepEqual(await line('100', [leaving]), {dates: ['1 listed package: leaves the market 15 Jan 2027'], note: 0});
   assert.deepEqual(await line('1', [leaving]), {dates: ['Leaves the market: 15 Jan 2027'], note: 0});

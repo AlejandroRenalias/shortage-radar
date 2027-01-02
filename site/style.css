@@ -1714,6 +1714,7 @@ html[data-page="shortages"] .size-note{max-width:72ch;margin:0 0 var(--gap-2);fo
 .sp-date{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:0 10px;margin:4px 0 0;font-size:17px;line-height:1.45}
 .sp-date s{color:var(--muted);white-space:nowrap;text-decoration-color:var(--red);text-decoration-thickness:2px}
 .sp-date b{font-weight:700;white-space:nowrap}
+.sp-date .sp-exit{white-space:normal}
 .sp-moved{order:1;min-height:36px;padding:0;border:0;background:none;color:var(--link);font:inherit;font-size:16px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .sp-say{grid-column:1/-1;margin:0;font-size:16px;color:var(--muted)}
 .sp-say:not(:empty){padding:var(--s3) 0}

@@ -65,7 +65,7 @@ function sbDate(p) {
   const t = copy[language];
   if (!p.on) return `<span class="sp-off">${esc(t.sbNot)}</span>`;
   if (p.on === 2) return `${esc(t.sbStarts)} <b>${esc(p.start ? sbShort(p.start) : t.notKnown)}</b>`;
-  if (sbExit(p)) return `<b>${esc(p.left ? t.sbLeft('').trim() : sbLast(p).label.charAt(0).toLowerCase() + sbLast(p).label.slice(1))} ${esc(sbShort(p.leaves))}</b>`;   // all of it is bold: a bold date alone reads as the day the package comes back
+  if (sbExit(p)) return `<b class="sp-exit">${esc(p.left ? t.sbLeft('').trim() : sbLast(p).label.charAt(0).toLowerCase() + sbLast(p).label.slice(1))} ${esc(sbShort(p.leaves)).replace(/ /g, '\u00a0')}</b>`;   // all of it is bold: a bold date alone reads as the day the package comes back
   const ahead = p.end ? parsedDate(p.end).valueOf() - todayUTC() : 1, mark = ahead > 0 ? '' : ahead ? t.sbPassed : t.sbToday, was = (p.was || []).map(day => `<s><span class="sr-only">${esc(t.sbEarlier)} </span>${esc(nearDate(day))}</s> `), last = was.pop() || '';
   return (was.length ? `<button type="button" class="sp-moved" aria-expanded="false" data-n="${was.length + 1}">${esc(t.sbMoved(was.length + 1))}</button>` : '')
     + `<span>${was.length ? `<span class="sp-older" hidden>${was.join('')}</span>` : ''}${last}<span class="sr-only">${esc(t.sbEnd)} </span><b>${esc(p.end ? sbShort(p.end) : t.notKnown)}</b>${mark ? ` ${esc(mark)}` : ''}</span>`;

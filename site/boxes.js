@@ -62,7 +62,7 @@ function bxLoad(build, done) {
   const timer = setTimeout(() => { if (bxState === 'loading') { bxState = 'slow'; done(); } }, BX_WAIT);
   Promise.all([fetchJson('boxes.json'), build]).then(([d, current]) => {
     if (!bxValid(d) || !sameBuild(d, current)) throw Error('boxes.json');
-    bxDoc = d; bxEvents = new Map(relevant(current.events || []).map(e => [packageNumber(e), e])); bxState = 'ready';
+    bxDoc = d; bxEvents = new Map(onePerVnr(relevant(current.events || []), packageNumber).map(e => [packageNumber(e), e])); bxState = 'ready';
   }).catch(() => { bxState = 'failed'; }).then(() => { clearTimeout(timer); done(); });
 }
 
