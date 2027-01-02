@@ -15,14 +15,13 @@ WEEK_DAYS = 7
 # A comparison capture further back than this is no longer "this week".
 MAX_WEEK_WINDOW_DAYS = 10
 FEED_DAYS = 14
-FEED_MAX_ENTRIES = 200
 MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 TEXT = {
     'en': {
         'lang': 'en', 'file': 'feed.xml', 'author': 'Shortage Radar', 'title': 'Shortage Radar — Finland: changes',
         'rights': 'Data: Finnish Medicines Agency Fimea, CC BY 4.0. Selected, joined and transformed.',
-        'subtitle': 'Up to 200 observed changes: medicine shortages that appeared on or left the Fimea list in the last 14 days, and medicines that newly have no interchangeable package found in the data. Changes across a gap of more than 14 days between captures are left out.',
+        'subtitle': 'Observed changes: medicine shortages that appeared on or left the Fimea list in the last 14 days, and medicines that newly have no interchangeable package found in the data. Changes across a gap of more than 14 days between captures are left out.',
         'new': 'New on the list', 'left': 'Left the list', 'unknown': 'Unnamed package', 'company': 'Company',
         'since': 'Reported start', 'end': 'Estimated end', 'notified': 'Notification date', 'none': 'not given',
         'first_seen': lambda day, after: f'First seen in the capture of {day}' + (f' (not in the capture of {after})' if after else '') + '.',
@@ -36,7 +35,7 @@ TEXT = {
     'fi': {
         'lang': 'fi', 'file': 'feed-fi.xml', 'author': 'Saatavuustutka', 'title': 'Saatavuustutka — Suomi: muutokset',
         'rights': 'Aineisto: Lääkealan turvallisuus- ja kehittämiskeskus Fimea, CC BY 4.0. Aineistoa on valikoitu, yhdistetty ja muokattu.',
-        'subtitle': 'Enintään 200 havaittua muutosta: Fimean listalle tulleet ja siltä poistuneet lääkkeiden saatavuushäiriöt viimeisen 14 päivän aikana sekä lääkkeet, joille aineistosta ei enää löydy vaihtokelpoista pakkausta. Muutoksia, joiden kohdalla tilannekuvien väli on yli 14 päivää, ei ole mukana.',
+        'subtitle': 'Havaitut muutokset: Fimean listalle tulleet ja siltä poistuneet lääkkeiden saatavuushäiriöt viimeisen 14 päivän aikana sekä lääkkeet, joille aineistosta ei enää löydy vaihtokelpoista pakkausta. Muutoksia, joiden kohdalla tilannekuvien väli on yli 14 päivää, ei ole mukana.',
         'new': 'Uusi listalla', 'left': 'Poistui listalta', 'unknown': 'Nimetön pakkaus', 'company': 'Yritys',
         'since': 'Ilmoitettu alkamispäivä', 'end': 'Arvioitu päättymispäivä', 'notified': 'Ilmoituspäivä', 'none': 'ei ilmoitettu',
         'first_seen': lambda day, after: f'Havaittu ensimmäisen kerran tilannekuvassa {day}' + (f' (ei ollut tilannekuvassa {after})' if after else '') + '.',
@@ -158,7 +157,8 @@ def _critical_text(c, lang):
 
 def feeds(es, snapshots, history, critical=()):
     """Return {'feed.xml': ..., 'feed-fi.xml': ...} with one entry per new and per removed event in the last 14 days, and one per
-    substitution group that newly has no interchangeable product on the market (`critical`); newest 200 at most.
+    substitution group that newly has no interchangeable product on the market (`critical`); newest first.
+    The days are the only limit: 14 days often have more than 200 changes, and a limit on the number of entries would drop the oldest without a word.
     A change between two captures more than MAX_GAP_DAYS apart is left out: when it happened is unknown, so it is not dated in the last 14 days."""
     latest = history[-1]['date']
     cutoff = _shift(latest, FEED_DAYS)
@@ -168,7 +168,6 @@ def feeds(es, snapshots, history, critical=()):
     entries = [(e['first_seen'], 'new', e) for e in new] + [(e['removed_on'], 'left', e) for e in left]
     entries += [(c['date'], 'critical', c) for c in critical if c['date'] > cutoff]
     entries.sort(key=lambda x: (x[0], x[1], x[2].get('NordicArticleNumber') or x[2].get('group')), reverse=True)
-    entries = entries[:FEED_MAX_ENTRIES]
     out = {}
     for lang, t in TEXT.items():
         parts = ['<?xml version="1.0" encoding="utf-8"?>', f'<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="{lang}">',

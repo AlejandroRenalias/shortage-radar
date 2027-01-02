@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from build import HEADER, events, register
-from changes import FEED_MAX_ENTRIES, date_text, day_events, feeds, week_summary
+from changes import date_text, day_events, feeds, week_summary
 
 ATOM = '{http://www.w3.org/2005/Atom}'
 
@@ -135,20 +135,35 @@ def test_feed_window_is_14_days():
     assert titles == ['Left the list: VNR 222222', 'Left the list: VNR 333333', 'New on the list: VNR 333333']
 
 
-def test_feed_is_capped_and_links_open_the_site_on_the_medicine():
+def test_feed_links_open_the_site_on_the_medicine_and_ids_are_stable():
     vnrs = [f'{n:06d}' for n in range(1, 251)]
     snapshots = [('2026-11-10', [row('999999')]), ('2026-11-20', [row('999999')] + [row(v) for v in vnrs])]
     es, history = events(snapshots)
     files = feeds(es, snapshots, history)
     root = ET.fromstring(files['feed.xml'].encode('utf-8'))
     entries = root.findall(ATOM + 'entry')
-    assert len(entries) == FEED_MAX_ENTRIES
+    assert len(entries) == 250
     first = entries[0]
     vnr = first.findtext(ATOM + 'title').rsplit('VNR ', 1)[1]
     assert first.find(ATOM + 'link').get('href') == f'https://shortage-radar.pages.dev/medicine?vnr={vnr}'
     ids_before = [e.findtext(ATOM + 'id') for e in entries]
     assert ids_before == [e.findtext(ATOM + 'id') for e in ET.fromstring(feeds(es, snapshots, history)['feed.xml'].encode('utf-8')).findall(ATOM + 'entry')]
     assert all(i.startswith('tag:alejandrorenalias.github.io,2026:shortage-radar/') for i in ids_before)
+
+
+def test_feeds_have_every_change_of_the_14_days_also_when_there_are_many():
+    """A limit of 200 entries once cut the feeds to 11 of the 14 days that their links promise."""
+    always, came = '999999', [f'{n:06d}' for n in range(1, 301)]
+    # 20 packages come on each day from 2026-11-07 to 2026-11-21, and each batch leaves six days later.
+    days = [(f'2026-11-{d:02d}', [row(always)] + [row(v) for v in came[max(0, d - 12) * 20:max(0, d - 6) * 20]]) for d in range(6, 22)]
+    es, history = events(days)
+    expected = {(f'2026-11-{d:02d}', kind, v) for d in range(8, 22) for kind, first in (('new', d - 7), ('left', d - 13)) if first >= 0 for v in came[first * 20:first * 20 + 20]}
+    assert len(expected) == 460
+    for name, text in feeds(es, days, history).items():
+        entries = ET.fromstring(text.encode('utf-8')).findall(ATOM + 'entry')
+        found = [(e.findtext(ATOM + 'updated')[:10], e.findtext(ATOM + 'id').rsplit('/', 1)[1], e.findtext(ATOM + 'title').rsplit('VNR ', 1)[1]) for e in entries]
+        assert len(found) == len(set(found)) and set(found) == expected, name
+        assert found[-1][0] == '2026-11-08' and [day for day, _, _ in found] == sorted((day for day, _, _ in found), reverse=True), name
 
 
 def test_finnish_feed_uses_finnish_dates_and_english_feed_the_site_format():
