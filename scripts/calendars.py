@@ -89,7 +89,8 @@ def days_of(e, snapshot_date):
     if leaving:
         day, left = real_day(leaving[0]), leaving[1]
         says = 'exit_left' if left else 'exit_passed' if day < date.fromisoformat(snapshot_date) else 'exit_text'
-        out.append(('exit', day, [says, 'exit_end'] if end and end > day else [says], {'end': e['EndingDate']}))
+        later = {'end': e['EndingDate']} if end and end > day else {}
+        out.append(('exit', day, [says, *(['exit_end'] if later else [])], later))
     elif end:
         out.append(('end', end, ['end_passed' if end < date.fromisoformat(snapshot_date) else 'end_text'], {'day': snapshot_date}))
     return out
@@ -125,7 +126,7 @@ def calendar(number, e, snapshot_date, lang, built, checked=None):
              'NAME:' + escape(t['calendar'].format(name=name)), 'X-WR-CALNAME:' + escape(t['calendar'].format(name=name)), 'X-WR-CALDESC:' + escape(t['about']),
              'REFRESH-INTERVAL;VALUE=DURATION:PT12H', 'X-PUBLISHED-TTL:PT12H']
     for kind, day, keys, values in days_of(e, snapshot_date):
-        dates = {k: date_text(v, lang) for k, v in values.items() if v}
+        dates = {k: date_text(v, lang) for k, v in values.items()}
         text = ' '.join([*(t[key].format(**dates) for key in keys), t['ask']]) + '\n\n' + as_of + '\n' + t['source'] + '\n' + page
         # The same identity while the day moves: the calendar moves the day instead of adding another.
         lines += ['BEGIN:VEVENT', f'UID:{number}-{kind}@{HOST}', 'DTSTAMP:' + stamp, 'LAST-MODIFIED:' + stamp, f'DTSTART;VALUE=DATE:{day:%Y%m%d}', f'DTEND;VALUE=DATE:{day + timedelta(1):%Y%m%d}',

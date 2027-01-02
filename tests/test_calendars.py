@@ -82,7 +82,7 @@ def test_a_package_that_leaves_the_market_first_has_that_day_and_no_end_of_the_s
     assert of(day='2027-01-16')[1]['DESCRIPTION'].startswith('This is the day in Fimea’s register. The data does not confirm yet')
     assert of(day='2027-01-16', market_left=True)[1]['DESCRIPTION'].startswith('The day this package left the market')
     # The end is the last day on the market, or there is none: nothing is said of a later end.
-    for end in ('2027-01-14', '', None):
+    for end in ('2027-01-14', '', None, '2027-02-30', 'soon'):
         (only,) = [e for e in of(EndingDate=end) if '-start@' not in e['UID']]
         assert '-exit@' in only['UID'] and 'estimated end' not in only['DESCRIPTION']
     # It stays on the market after the estimate: the estimate is the day, as before.
